@@ -18,4 +18,14 @@ export {
   zRoomSettings,
 } from './protocol';
 export { createRng, newSeed, type Rng } from './rng';
+export { createRoom, reduceRoom } from './room/core';
+export type {
+  Outgoing,
+  RoomCtx,
+  RoomInput,
+  RoomResult,
+  RoomState,
+  Seat,
+} from './room/types';
+export { roomViewFor, viewsForAll } from './room/views';
 export { cleanText, LIMITS, zChat, zName } from './text';

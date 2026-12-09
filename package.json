@@ -1,0 +1,26 @@
+{
+  "name": "mh-tabletop",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "games/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "format": "biome format --write . && prettier --write \"**/*.{md,css}\"",
+    "format:check": "biome format . && prettier --check \"**/*.{md,css}\"",
+    "lint": "biome lint .",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run format:check && npm run lint && npm run type-check && npm run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

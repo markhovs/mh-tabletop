@@ -1,0 +1,28 @@
+export type CardId = string;
+
+/** Authoritative state. Hands and the deck are secret; only views leave the server. */
+export interface SandboxState {
+  players: string[];
+  hands: Record<string, CardId[]>;
+  played: Record<string, CardId[]>;
+  deck: CardId[];
+  /** 1-based; the game is over once it passes `ROUNDS`. */
+  round: number;
+  /** Index into `players` of whoever moves now. */
+  seat: number;
+  moves: number;
+}
+
+export type SandboxIntent = { type: 'play'; card: CardId } | { type: 'pass' };
+
+export interface SandboxView {
+  you: string | null;
+  hand: CardId[];
+  handCounts: Record<string, number>;
+  played: Record<string, CardId[]>;
+  scores: Record<string, number>;
+  deckCount: number;
+  round: number;
+  active: string | null;
+  winners: string[] | null;
+}

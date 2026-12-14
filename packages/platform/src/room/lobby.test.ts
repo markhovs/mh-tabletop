@@ -230,6 +230,14 @@ describe('host controls', () => {
     ).toEqual(settings);
   });
 
+  it('asks everyone to ready again when the settings change', () => {
+    const { state, seatIds } = room(2);
+    const ready = readyAll(state, seatIds);
+    const settings = { ...DEFAULT_SETTINGS, seatOrder: 'random' as const };
+    const changed = send(ready, 'c0', seatIds[0] ?? '', { t: 'settings', settings });
+    expect(changed.state.seats.map((s) => s.ready)).toEqual([false, false, false]);
+  });
+
   it('passes to the earliest remaining player when the host leaves the lobby', () => {
     const { state, seatIds } = room(2);
     const left = send(state, 'c0', seatIds[0] ?? '', { t: 'leave' }).state;

@@ -227,7 +227,11 @@ function onMessage(
       if (msg.settings.turnTimerSec > 0 && ctx.game.autoMove === undefined) {
         return refuse('illegal', 'This game has no turn timer.');
       }
-      return changed(state, ctx, { settings: msg.settings });
+      // Everyone agreed to the old settings, not these.
+      return changed(state, ctx, {
+        settings: msg.settings,
+        seats: state.seats.map((s) => ({ ...s, ready: false })),
+      });
     case 'start':
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'lobby') return refuse('already_started');

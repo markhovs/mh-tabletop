@@ -8,6 +8,8 @@ export interface Seat {
   secret: string;
   name: string;
   connected: boolean;
+  /** The seat's current connection, for the adapter only; never part of a view. */
+  conn: string | null;
   /** When the seat last lost its connection; `null` while connected. */
   disconnectedAt: number | null;
   ready: boolean;
@@ -33,13 +35,15 @@ export interface RoomState<S = unknown> {
 
 export type RoomInput =
   | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }
-  | { kind: 'disconnect'; seatId: string }
+  /** A connection closed; ignored unless it is the seat's current one. */
+  | { kind: 'disconnect'; seatId: string; conn: string }
   | { kind: 'timer'; turnKey: string };
 
 /**
- * A message to send. `{ seatId }` goes to that seat's live connection,
- * `{ conn }` to a connection not yet bound to a seat, and `'all'` to every
- * connected seat; `'all'` only ever carries a payload identical for everyone.
+ * A message to send. `{ seatId }` goes to that seat's current connection,
+ * `{ conn }` to one specific connection (a welcome, or an error back to the
+ * sender), and `'all'` to every connected seat; `'all'` only ever carries a
+ * payload identical for everyone.
  */
 export interface Outgoing {
   to: { seatId: string } | { conn: string } | 'all';
@@ -58,4 +62,6 @@ export interface RoomResult {
   out: Outgoing[];
   /** Bind this connection to this seat before delivering `out`. */
   bind?: { conn: string; seatId: string };
+  /** Close these connections: a seat taken over by a newer connection. */
+  drop?: string[];
 }

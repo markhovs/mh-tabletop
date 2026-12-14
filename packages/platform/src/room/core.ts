@@ -12,7 +12,7 @@ export function createRoom(p: {
   settings: RoomSettings;
   now: number;
 }): { state: RoomState; hostSeat: Seat } {
-  const hostSeat = newSeat(p.hostName, p.now, false);
+  const hostSeat = newSeat(p.hostName, p.now, null);
   return {
     hostSeat,
     state: {
@@ -44,14 +44,16 @@ export function nextDeadline(state: RoomState): number | null {
  */
 export function reduceRoom(state: RoomState, input: RoomInput, ctx: RoomCtx): RoomResult {
   switch (input.kind) {
-    case 'disconnect':
+    case 'disconnect': {
+      const seat = state.seats.find((s) => s.id === input.seatId);
+      // A connection replaced by a newer one may close late; the seat is still here.
+      if (seat === undefined || !seat.connected || seat.conn !== input.conn) {
+        return { state, out: [] };
+      }
       return changed(state, ctx, {
-        seats: state.seats.map((s) =>
-          s.id === input.seatId && s.connected
-            ? { ...s, connected: false, disconnectedAt: ctx.now }
-            : s,
-        ),
+        seats: replaceSeat(state.seats, away(seat, ctx.now)),
       });
+    }
     case 'timer':
       return onTimer(state, input.turnKey, ctx);
     case 'msg':
@@ -77,16 +79,33 @@ const error = (conn: string, code: ErrorCode, message = MESSAGES[code]): Outgoin
   msg: { t: 'error', code, message },
 });
 
-function newSeat(name: string, now: number, connected: boolean): Seat {
+function newSeat(name: string, now: number, conn: string | null): Seat {
   return {
     id: newId('seat'),
     secret: newSeatSecret(),
     name,
-    connected,
-    disconnectedAt: connected ? null : now,
+    connected: conn !== null,
+    conn,
+    disconnectedAt: conn === null ? now : null,
     ready: false,
     joinedAt: now,
   };
+}
+
+const away = (seat: Seat, now: number): Seat => ({
+  ...seat,
+  connected: false,
+  conn: null,
+  disconnectedAt: now,
+});
+
+const replaceSeat = (seats: readonly Seat[], seat: Seat) =>
+  seats.map((s) => (s.id === seat.id ? seat : s));
+
+/** The earliest-joined seat, preferring one that is connected. */
+function nextHost(seats: readonly Seat[]): string {
+  const byJoin = [...seats].sort((a, b) => a.joinedAt - b.joinedAt);
+  return (byJoin.find((s) => s.connected) ?? byJoin[0])?.id ?? '';
 }
 
 /** Compares two strings in time that depends only on their lengths. */
@@ -141,11 +160,23 @@ function activeSeats(state: RoomState, ctx: RoomCtx): Seat[] {
   return state.seats.filter((s) => ids.has(s.id));
 }
 
-/** The turn record for the game as it stands, keeping `startedAt` while the turn is unchanged. */
-function scheduleTurn(state: RoomState, ctx: RoomCtx): RoomState['turn'] {
+const anyoneHere = (state: RoomState) => state.seats.some((s) => s.connected);
+
+/**
+ * The turn record for the game as it stands. `startedAt` holds while the turn
+ * is unchanged, and restarts when the first player returns to an empty table.
+ * While nobody is connected nothing falls due: the game waits for its players.
+ */
+function scheduleTurn(
+  state: RoomState,
+  prev: RoomState,
+  ctx: RoomCtx,
+): RoomState['turn'] {
   if (state.phase !== 'playing' || state.game === null) return null;
   const key = ctx.game.turnKey(state.game);
-  const startedAt = state.turn?.key === key ? state.turn.startedAt : ctx.now;
+  const startedAt =
+    prev.turn?.key === key && anyoneHere(prev) ? prev.turn.startedAt : ctx.now;
+  if (!anyoneHere(state)) return { key, startedAt, deadline: null };
   const due = activeSeats(state, ctx)
     .map((seat) => dueAt(state, seat, startedAt, ctx))
     .filter((t): t is number => t !== null);
@@ -155,7 +186,7 @@ function scheduleTurn(state: RoomState, ctx: RoomCtx): RoomState['turn'] {
 /** Applies a patch, reschedules the turn, and sends every connected seat its view. */
 function changed(state: RoomState, ctx: RoomCtx, patch: Partial<RoomState>): RoomResult {
   const next: RoomState = { ...state, ...patch, updatedAt: ctx.now };
-  next.turn = scheduleTurn(next, ctx);
+  next.turn = scheduleTurn(next, state, ctx);
   return { state: next, out: viewsForAll(next, ctx) };
 }
 
@@ -212,6 +243,12 @@ function onMessage(
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'finished')
         return refuse('illegal', 'The game is not over yet.');
+      if (state.seats.length < ctx.game.minPlayers) {
+        return refuse(
+          'not_ready',
+          `This game needs at least ${ctx.game.minPlayers} players.`,
+        );
+      }
       return startGame(state, ctx, false);
     case 'intent':
       return play(state, seat.id, msg.intent, ctx, refuse);
@@ -231,8 +268,17 @@ function join(state: RoomState, conn: string, name: string, ctx: RoomCtx): RoomR
   if (state.phase !== 'lobby') return { state, out: [error(conn, 'already_started')] };
   if (state.seats.length >= ctx.game.maxPlayers)
     return { state, out: [error(conn, 'room_full')] };
-  const seat = newSeat(uniqueName(name, state.seats), ctx.now, true);
-  return welcome(changed(state, ctx, { seats: [...state.seats, seat] }), conn, seat);
+  const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn);
+  // Everyone left before anyone else came: the newcomer runs the room.
+  const hostHere = state.seats.some((s) => s.id === state.hostSeatId);
+  return welcome(
+    changed(state, ctx, {
+      seats: [...state.seats, seat],
+      hostSeatId: hostHere ? state.hostSeatId : seat.id,
+    }),
+    conn,
+    seat,
+  );
 }
 
 function rejoin(
@@ -247,11 +293,19 @@ function rejoin(
   if (found === undefined) return { state, out: [error(conn, 'bad_secret')] };
   const seat = found;
   const result = changed(state, ctx, {
-    seats: state.seats.map((s) =>
-      s.id === seat.id ? { ...s, connected: true, disconnectedAt: null } : s,
-    ),
+    seats: replaceSeat(state.seats, {
+      ...seat,
+      connected: true,
+      conn,
+      disconnectedAt: null,
+    }),
   });
-  return welcome(result, conn, seat);
+  const previous =
+    seat.connected && seat.conn !== null && seat.conn !== conn ? seat.conn : null;
+  return {
+    ...welcome(result, conn, seat),
+    ...(previous === null ? {} : { drop: [previous] }),
+  };
 }
 
 function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {
@@ -337,26 +391,37 @@ function onTimer(state: RoomState, turnKey: string, ctx: RoomCtx): RoomResult {
   let next = state;
   for (const seat of activeSeats(state, ctx)) {
     const due = dueAt(state, seat, turn.startedAt, ctx);
-    if (due === null || ctx.now < due || next.game === null || next.phase !== 'playing')
+    if (due === null || ctx.now < due || next.game === null || next.phase !== 'playing') {
       continue;
-    const result = applyIntent(next, seat.id, autoMove(next.game, seat.id), ctx);
-    if (result.ok) next = { ...next, ...result.patch };
+    }
+    // The game's own choice first, then its first legal move.
+    const candidates = [
+      autoMove(next.game, seat.id),
+      ...ctx.game.legalIntents(next.game, seat.id).slice(0, 1),
+    ];
+    for (const intent of candidates) {
+      const result = applyIntent(next, seat.id, intent, ctx);
+      if (result.ok) {
+        next = { ...next, ...result.patch };
+        break;
+      }
+    }
   }
-  return next === state ? { state, out: [] } : changed(next, ctx, {});
+  if (next !== state) return changed(next, ctx, {});
+  // Nothing could be played: stop the alarm rather than ring it forever.
+  return { state: { ...state, turn: { ...turn, deadline: null } }, out: [] };
 }
 
+/**
+ * Mid-game a seat that leaves is kept, so the game can go on and they can come
+ * back. In the lobby or after the game it is removed, and the host role passes
+ * on so the room can still start or rematch.
+ */
 function leave(state: RoomState, seat: Seat, ctx: RoomCtx): RoomResult {
-  if (state.phase !== 'lobby') {
-    return changed(state, ctx, {
-      seats: state.seats.map((s) =>
-        s.id === seat.id ? { ...s, connected: false, disconnectedAt: ctx.now } : s,
-      ),
-    });
+  if (state.phase === 'playing') {
+    return changed(state, ctx, { seats: replaceSeat(state.seats, away(seat, ctx.now)) });
   }
   const seats = state.seats.filter((s) => s.id !== seat.id);
-  const nextHost =
-    seat.id === state.hostSeatId
-      ? ([...seats].sort((a, b) => a.joinedAt - b.joinedAt)[0]?.id ?? '')
-      : state.hostSeatId;
-  return changed(state, ctx, { seats, hostSeatId: nextHost });
+  const hostSeatId = seat.id === state.hostSeatId ? nextHost(seats) : state.hostSeatId;
+  return changed(state, ctx, { seats, hostSeatId });
 }

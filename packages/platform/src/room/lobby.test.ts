@@ -106,7 +106,7 @@ describe('rejoining', () => {
     const { state, seatIds } = room(1);
     const away = reduceRoom(
       state,
-      { kind: 'disconnect', seatId: seatIds[1] ?? '' },
+      { kind: 'disconnect', seatId: seatIds[1] ?? '', conn: 'c1' },
       ctx(),
     ).state;
     expect(away.seats[1]?.connected).toBe(false);
@@ -138,6 +138,58 @@ describe('rejoining', () => {
     });
     expect(errorOf(grab.out)).toBe('bad_secret');
     expect(grab.bind).toBeUndefined();
+  });
+});
+
+describe('an empty lobby', () => {
+  it('makes the next player to join the host', () => {
+    const { state, seatIds } = room(0);
+    const empty = send(state, 'c0', seatIds[0] ?? '', { t: 'leave' }).state;
+    expect(empty.seats).toEqual([]);
+    const joined = send(empty, 'c5', null, { t: 'join', v: 1, name: 'Ana' });
+    expect(joined.state.hostSeatId).toBe(joined.bind?.seatId);
+  });
+
+  it('refuses the secret of a seat that has left', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const left = send(state, 'c1', seatIds[1] ?? '', { t: 'leave' }).state;
+    expect(
+      errorOf(send(left, 'c8', null, { t: 'rejoin', v: 1, seatSecret: secret }).out),
+    ).toBe('bad_secret');
+  });
+});
+
+describe('a second connection', () => {
+  it('takes over the seat and drops the old connection', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const second = send(state, 'c1b', null, { t: 'rejoin', v: 1, seatSecret: secret });
+    expect(second.bind).toEqual({ conn: 'c1b', seatId: seatIds[1] });
+    expect(second.drop).toEqual(['c1']);
+  });
+
+  it('ignores the old connection closing late', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const second = send(state, 'c1b', null, {
+      t: 'rejoin',
+      v: 1,
+      seatSecret: secret,
+    }).state;
+    const stale = reduceRoom(
+      second,
+      { kind: 'disconnect', seatId: seatIds[1] ?? '', conn: 'c1' },
+      ctx(),
+    );
+    expect(stale.state).toBe(second);
+    expect(stale.out).toEqual([]);
+    const real = reduceRoom(
+      second,
+      { kind: 'disconnect', seatId: seatIds[1] ?? '', conn: 'c1b' },
+      ctx(),
+    );
+    expect(real.state.seats[1]?.connected).toBe(false);
   });
 });
 

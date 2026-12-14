@@ -33,7 +33,7 @@ function harness(
     seatId: string | null,
     msg: ClientMessage,
     now = 1_000,
-    conn = 'c',
+    conn = `conn-${seatId ?? 'new'}`,
   ) => reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(now));
   const created = createRoom({
     code: 'ABCD2345',
@@ -42,12 +42,20 @@ function harness(
     settings,
     now: 0,
   });
-  let state = send(created.state, null, {
-    t: 'rejoin',
-    v: 1,
-    seatSecret: created.hostSeat.secret,
-  }).state;
-  const guest = send(state, null, { t: 'join', v: 1, name: 'Guest' });
+  let state = send(
+    created.state,
+    null,
+    { t: 'rejoin', v: 1, seatSecret: created.hostSeat.secret },
+    1_000,
+    `conn-${created.hostSeat.id}`,
+  ).state;
+  const guest = send(
+    state,
+    null,
+    { t: 'join', v: 1, name: 'Guest' },
+    1_000,
+    'conn-guest',
+  );
   state = guest.state;
   const host = created.hostSeat.id;
   const other = guest.bind?.seatId ?? '';
@@ -55,7 +63,18 @@ function harness(
   state = send(state, other, { t: 'ready', ready: true }).state;
   state = send(state, host, { t: 'start' }).state;
   const active = (s: RoomState) => game.activePlayers(s.game)[0] ?? '';
-  return { state, host, other, send, ctx, active };
+  /** The seat's current connection closes. */
+  const away = (s: RoomState, seatId: string, now: number) =>
+    reduceRoom(
+      s,
+      {
+        kind: 'disconnect',
+        seatId,
+        conn: s.seats.find((x) => x.id === seatId)?.conn ?? '',
+      },
+      ctx(now),
+    ).state;
+  return { state, host, other, send, ctx, active, away };
 }
 
 const errorOf = (out: Outgoing[]) => {
@@ -147,13 +166,10 @@ describe('turn timers', () => {
 
   it('gives a disconnected player the grace period, then moves for them', () => {
     const grace = { ...DEFAULT_SETTINGS, disconnectGraceSec: 60 as const };
-    const { state, ctx, active } = harness(autoCounter as AnyGame, grace);
+    const h = harness(autoCounter as AnyGame, grace);
+    const { state, ctx, active } = h;
     expect(state.turn?.deadline).toBeNull();
-    const away = reduceRoom(
-      state,
-      { kind: 'disconnect', seatId: active(state) },
-      ctx(5_000),
-    ).state;
+    const away = h.away(state, active(state), 5_000);
     expect(away.turn?.deadline).toBe(65_000);
     const due = reduceRoom(
       away,
@@ -181,15 +197,94 @@ describe('after the game', () => {
   });
 
   it('keeps every seat while everyone is away, so the game resumes', () => {
-    const { state, host, other, ctx, send } = harness();
-    let away = reduceRoom(state, { kind: 'disconnect', seatId: host }, ctx(2_000)).state;
-    away = reduceRoom(away, { kind: 'disconnect', seatId: other }, ctx(2_000)).state;
+    const h = harness();
+    const { state, host, other, send } = h;
+    const away = h.away(h.away(state, host, 2_000), other, 2_000);
     expect(away.phase).toBe('playing');
     expect(away.seats.every((s) => !s.connected)).toBe(true);
     const secret = away.seats.find((s) => s.id === host)?.secret ?? '';
     const back = send(away, null, { t: 'rejoin', v: 1, seatSecret: secret });
     expect(back.bind?.seatId).toBe(host);
     expect(back.state.game).toEqual(state.game);
+  });
+});
+
+describe('an empty table', () => {
+  it('pauses automatic moves while nobody is connected, and restarts the clock on return', () => {
+    const settings = { ...DEFAULT_SETTINGS, turnTimerSec: 30 as const };
+    const h = harness(autoCounter as AnyGame, settings);
+    const empty = h.away(h.away(h.state, h.host, 2_000), h.other, 2_000);
+    expect(empty.turn?.deadline).toBeNull();
+    const late = reduceRoom(
+      empty,
+      { kind: 'timer', turnKey: empty.turn?.key ?? '' },
+      h.ctx(10_000_000),
+    );
+    expect(late.state).toBe(empty);
+    const secret = empty.seats.find((s) => s.id === h.host)?.secret ?? '';
+    const back = h.send(
+      empty,
+      null,
+      { t: 'rejoin', v: 1, seatSecret: secret },
+      10_000_000,
+      'conn-back',
+    );
+    expect(back.state.turn?.startedAt).toBe(10_000_000);
+    expect(back.state.turn?.deadline).toBe(10_030_000);
+  });
+});
+
+describe('automatic moves the game refuses', () => {
+  const timed = { ...DEFAULT_SETTINGS, turnTimerSec: 30 as const };
+
+  it('fall back to the first legal move', () => {
+    const stubborn = {
+      ...autoCounter,
+      autoMove: () => ({ add: 7 }),
+    } as unknown as AnyGame;
+    const { state, ctx } = harness(stubborn, timed);
+    const due = reduceRoom(
+      state,
+      { kind: 'timer', turnKey: state.turn?.key ?? '' },
+      ctx(31_000),
+    );
+    expect(due.state.intents).toHaveLength(1);
+  });
+
+  it('stop the alarm when nothing can be played', () => {
+    const stuck = {
+      ...autoCounter,
+      autoMove: () => ({ add: 7 }),
+      legalIntents: () => [],
+    } as unknown as AnyGame;
+    const { state, ctx } = harness(stuck, timed);
+    const due = reduceRoom(
+      state,
+      { kind: 'timer', turnKey: state.turn?.key ?? '' },
+      ctx(31_000),
+    );
+    expect(due.state.turn?.deadline).toBeNull();
+    expect(nextDeadline(due.state)).toBeNull();
+  });
+});
+
+describe('leaving a finished game', () => {
+  function finished() {
+    const h = harness();
+    let state = h.state;
+    for (let guard = 0; state.phase === 'playing'; guard++) {
+      if (guard > 50) throw new Error('the game did not finish');
+      state = h.send(state, h.active(state), { t: 'intent', intent: { add: 3 } }).state;
+    }
+    return { ...h, state };
+  }
+
+  it('hands the host role on and leaves the seat out of the rematch', () => {
+    const h = finished();
+    const left = h.send(h.state, h.host, { t: 'leave' }).state;
+    expect(left.hostSeatId).toBe(h.other);
+    expect(left.seats.map((s) => s.id)).toEqual([h.other]);
+    expect(errorOf(h.send(left, h.other, { t: 'rematch' }).out)).toBe('not_ready');
   });
 });
 

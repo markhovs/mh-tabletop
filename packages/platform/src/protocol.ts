@@ -1,0 +1,103 @@
+import { z } from 'zod';
+
+import { zChat, zName } from './text';
+
+export const PROTOCOL_VERSION = 1;
+
+/** The longest raw message a room will read; anything larger is refused unparsed. */
+export const MAX_MESSAGE_LENGTH = 16_384;
+
+export const TURN_TIMERS = [0, 30, 60, 120] as const;
+export const DISCONNECT_GRACE = [0, 60, 180] as const;
+
+const oneOf = <const T extends readonly [number, ...number[]]>(values: T) =>
+  z.union(
+    values.map((value) => z.literal(value)) as unknown as [z.ZodLiteral<T[number]>],
+  );
+
+export const zRoomSettings = z.strictObject({
+  /** Seconds per turn; 0 turns the timer off. */
+  turnTimerSec: oneOf(TURN_TIMERS),
+  /** Seconds a disconnected player's turn waits before it is auto-played; 0 waits forever. */
+  disconnectGraceSec: oneOf(DISCONNECT_GRACE),
+  seatOrder: z.enum(['joined', 'random']),
+});
+export type RoomSettings = z.infer<typeof zRoomSettings>;
+
+export const DEFAULT_SETTINGS: RoomSettings = {
+  turnTimerSec: 0,
+  disconnectGraceSec: 60,
+  seatOrder: 'joined',
+};
+
+const zVersion = z.number().int().positive();
+const zSeatSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+export const zClientMessage = z.discriminatedUnion('t', [
+  z.strictObject({ t: z.literal('join'), v: zVersion, name: zName }),
+  z.strictObject({ t: z.literal('rejoin'), v: zVersion, seatSecret: zSeatSecret }),
+  z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
+  z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
+  z.strictObject({ t: z.literal('start') }),
+  // Checked against the game's own schema by the room.
+  z.strictObject({ t: z.literal('intent'), intent: z.unknown() }),
+  z.strictObject({ t: z.literal('chat'), text: zChat }),
+  z.strictObject({ t: z.literal('rematch') }),
+  z.strictObject({ t: z.literal('leave') }),
+]);
+export type ClientMessage = z.infer<typeof zClientMessage>;
+
+export type ErrorCode =
+  | 'bad_message'
+  | 'version'
+  | 'room_full'
+  | 'already_started'
+  | 'bad_secret'
+  | 'not_host'
+  | 'not_ready'
+  | 'not_your_turn'
+  | 'illegal'
+  | 'rate_limited';
+
+export type Phase = 'lobby' | 'playing' | 'finished';
+
+/** What one seat sees of a room. It never carries any seat's secret. */
+export interface RoomView<V> {
+  code: string;
+  gameId: string;
+  phase: Phase;
+  /** The viewer's seat, or `null` for a spectator. */
+  you: string | null;
+  hostSeatId: string;
+  seats: Array<{ id: string; name: string; connected: boolean; ready: boolean }>;
+  settings: RoomSettings;
+  turn: { activeSeatIds: string[]; deadline: number | null } | null;
+  game: V | null;
+  result: { winners: string[] } | null;
+}
+
+export type ServerMessage =
+  | { t: 'welcome'; seatId: string; seatSecret: string }
+  | { t: 'room'; view: RoomView<unknown> }
+  | { t: 'chat'; from: string; text: string; at: number }
+  | { t: 'error'; code: ErrorCode; message: string };
+
+export type ParseResult =
+  | { ok: true; msg: ClientMessage }
+  | { ok: false; code: 'bad_message' | 'version' };
+
+/** Parses and validates one raw client message. Never throws. */
+export function parseClientMessage(raw: string): ParseResult {
+  if (raw.length > MAX_MESSAGE_LENGTH) return { ok: false, code: 'bad_message' };
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return { ok: false, code: 'bad_message' };
+  }
+  const parsed = zClientMessage.safeParse(data);
+  if (!parsed.success) return { ok: false, code: 'bad_message' };
+  const msg = parsed.data;
+  if ('v' in msg && msg.v !== PROTOCOL_VERSION) return { ok: false, code: 'version' };
+  return { ok: true, msg };
+}

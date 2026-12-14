@@ -1,0 +1,278 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ClientMessage, ServerMessage } from '../protocol';
+import { DEFAULT_SETTINGS } from '../protocol';
+import { createRng } from '../rng';
+import { counterGame } from '../testing/counter-game';
+import { assertNoLeaks } from '../testing/leaks';
+import { createRoom, reduceRoom } from './core';
+import type { Outgoing, RoomCtx, RoomState } from './types';
+
+const ctx = (now = 1_000): RoomCtx => ({
+  now,
+  game: counterGame,
+  rng: createRng('lobby'),
+});
+
+/** Every message the room sent during a test, checked for secrets at the end. */
+const sent: Outgoing[] = [];
+
+function send(
+  state: RoomState,
+  conn: string,
+  seatId: string | null,
+  msg: ClientMessage,
+  now = 1_000,
+) {
+  const result = reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(now));
+  sent.push(...result.out);
+  return result;
+}
+
+function errorOf(out: Outgoing[]) {
+  const error = out.find((o) => o.msg.t === 'error')?.msg;
+  return error?.t === 'error' ? error.code : undefined;
+}
+
+/** A room whose host is connected, plus `others` joined players. */
+function room(others: number, settings = DEFAULT_SETTINGS) {
+  const created = createRoom({
+    code: 'ABCD2345',
+    gameId: 'counter',
+    hostName: 'Host',
+    settings,
+    now: 0,
+  });
+  let state = send(created.state, 'c0', null, {
+    t: 'rejoin',
+    v: 1,
+    seatSecret: created.hostSeat.secret,
+  }).state;
+  const seatIds = [created.hostSeat.id];
+  for (let i = 1; i <= others; i++) {
+    const joined = send(state, `c${i}`, null, { t: 'join', v: 1, name: `P${i}` });
+    state = joined.state;
+    seatIds.push(joined.bind?.seatId ?? '');
+  }
+  return { state, seatIds };
+}
+
+function readyAll(state: RoomState, seatIds: string[]) {
+  return seatIds.reduce(
+    (s, id, i) => send(s, `c${i}`, id, { t: 'ready', ready: true }).state,
+    state,
+  );
+}
+
+describe('joining', () => {
+  it('welcomes a new seat and binds the connection to it', () => {
+    const { state } = room(0);
+    const joined = send(state, 'c9', null, { t: 'join', v: 1, name: 'Ana' });
+    const seat = joined.state.seats.at(-1);
+    expect(joined.bind).toEqual({ conn: 'c9', seatId: seat?.id });
+    expect(joined.out[0]).toEqual({
+      to: { conn: 'c9' },
+      msg: { t: 'welcome', seatId: seat?.id, seatSecret: seat?.secret },
+    });
+  });
+
+  it('fills to the game’s maximum and refuses the next player', () => {
+    const { state } = room(3);
+    expect(state.seats).toHaveLength(4);
+    expect(errorOf(send(state, 'c9', null, { t: 'join', v: 1, name: 'Late' }).out)).toBe(
+      'room_full',
+    );
+  });
+
+  it('numbers a repeated name', () => {
+    const { state } = room(1);
+    const twice = send(state, 'c9', null, { t: 'join', v: 1, name: 'P1' });
+    expect(twice.state.seats.at(-1)?.name).toBe('P1 2');
+  });
+
+  it('is closed once the game has started', () => {
+    const { state, seatIds } = room(1);
+    const started = send(readyAll(state, seatIds), 'c0', seatIds[0] ?? '', {
+      t: 'start',
+    }).state;
+    expect(
+      errorOf(send(started, 'c9', null, { t: 'join', v: 1, name: 'Late' }).out),
+    ).toBe('already_started');
+  });
+});
+
+describe('rejoining', () => {
+  it('reconnects the same seat with its secret', () => {
+    const { state, seatIds } = room(1);
+    const away = reduceRoom(
+      state,
+      { kind: 'disconnect', seatId: seatIds[1] ?? '', conn: 'c1' },
+      ctx(),
+    ).state;
+    expect(away.seats[1]?.connected).toBe(false);
+    const secret = away.seats[1]?.secret ?? '';
+    const back = send(away, 'c7', null, { t: 'rejoin', v: 1, seatSecret: secret });
+    expect(back.bind).toEqual({ conn: 'c7', seatId: seatIds[1] });
+    expect(back.state.seats[1]?.connected).toBe(true);
+  });
+
+  it('refuses an unknown secret without touching any seat', () => {
+    const { state } = room(1);
+    const bad = send(state, 'c7', null, {
+      t: 'rejoin',
+      v: 1,
+      seatSecret: 'Z'.repeat(43),
+    });
+    expect(errorOf(bad.out)).toBe('bad_secret');
+    expect(bad.bind).toBeUndefined();
+    expect(bad.state.seats).toEqual(state.seats);
+  });
+
+  it('refuses a seated connection claiming another seat', () => {
+    const { state, seatIds } = room(1);
+    const other = state.seats[0]?.secret ?? '';
+    const grab = send(state, 'c1', seatIds[1] ?? '', {
+      t: 'rejoin',
+      v: 1,
+      seatSecret: other,
+    });
+    expect(errorOf(grab.out)).toBe('bad_secret');
+    expect(grab.bind).toBeUndefined();
+  });
+});
+
+describe('an empty lobby', () => {
+  it('makes the next player to join the host', () => {
+    const { state, seatIds } = room(0);
+    const empty = send(state, 'c0', seatIds[0] ?? '', { t: 'leave' }).state;
+    expect(empty.seats).toEqual([]);
+    const joined = send(empty, 'c5', null, { t: 'join', v: 1, name: 'Ana' });
+    expect(joined.state.hostSeatId).toBe(joined.bind?.seatId);
+  });
+
+  it('refuses the secret of a seat that has left', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const left = send(state, 'c1', seatIds[1] ?? '', { t: 'leave' }).state;
+    expect(
+      errorOf(send(left, 'c8', null, { t: 'rejoin', v: 1, seatSecret: secret }).out),
+    ).toBe('bad_secret');
+  });
+});
+
+describe('a second connection', () => {
+  it('takes over the seat and drops the old connection', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const second = send(state, 'c1b', null, { t: 'rejoin', v: 1, seatSecret: secret });
+    expect(second.bind).toEqual({ conn: 'c1b', seatId: seatIds[1] });
+    expect(second.drop).toEqual(['c1']);
+  });
+
+  it('ignores the old connection closing late', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const second = send(state, 'c1b', null, {
+      t: 'rejoin',
+      v: 1,
+      seatSecret: secret,
+    }).state;
+    const stale = reduceRoom(
+      second,
+      { kind: 'disconnect', seatId: seatIds[1] ?? '', conn: 'c1' },
+      ctx(),
+    );
+    expect(stale.state).toBe(second);
+    expect(stale.out).toEqual([]);
+    const real = reduceRoom(
+      second,
+      { kind: 'disconnect', seatId: seatIds[1] ?? '', conn: 'c1b' },
+      ctx(),
+    );
+    expect(real.state.seats[1]?.connected).toBe(false);
+  });
+});
+
+describe('host controls', () => {
+  it('only the host may start', () => {
+    const { state, seatIds } = room(1);
+    expect(
+      errorOf(send(readyAll(state, seatIds), 'c1', seatIds[1] ?? '', { t: 'start' }).out),
+    ).toBe('not_host');
+  });
+
+  it('waits until everyone is ready', () => {
+    const { state, seatIds } = room(2);
+    const someReady = send(state, 'c0', seatIds[0] ?? '', {
+      t: 'ready',
+      ready: true,
+    }).state;
+    expect(errorOf(send(someReady, 'c0', seatIds[0] ?? '', { t: 'start' }).out)).toBe(
+      'not_ready',
+    );
+  });
+
+  it('needs the game’s minimum number of players', () => {
+    const { state, seatIds } = room(0);
+    expect(
+      errorOf(send(readyAll(state, seatIds), 'c0', seatIds[0] ?? '', { t: 'start' }).out),
+    ).toBe('not_ready');
+  });
+
+  it('only the host may change settings', () => {
+    const { state, seatIds } = room(1);
+    const settings = { ...DEFAULT_SETTINGS, seatOrder: 'random' as const };
+    expect(
+      errorOf(send(state, 'c1', seatIds[1] ?? '', { t: 'settings', settings }).out),
+    ).toBe('not_host');
+    expect(
+      send(state, 'c0', seatIds[0] ?? '', { t: 'settings', settings }).state.settings,
+    ).toEqual(settings);
+  });
+
+  it('passes to the earliest remaining player when the host leaves the lobby', () => {
+    const { state, seatIds } = room(2);
+    const left = send(state, 'c0', seatIds[0] ?? '', { t: 'leave' }).state;
+    expect(left.seats.map((s) => s.id)).toEqual(seatIds.slice(1));
+    expect(left.hostSeatId).toBe(seatIds[1]);
+  });
+
+  it('starts the game in join order by default', () => {
+    const { state, seatIds } = room(2);
+    const started = send(readyAll(state, seatIds), 'c0', seatIds[0] ?? '', {
+      t: 'start',
+    }).state;
+    expect(started.phase).toBe('playing');
+    expect(started.seats.map((s) => s.id)).toEqual(seatIds);
+  });
+
+  it('seats players in a seeded random order when asked', () => {
+    const random = { ...DEFAULT_SETTINGS, seatOrder: 'random' as const };
+    const orders = [0, 1].map(() => {
+      const { state, seatIds } = room(3, random);
+      return send(readyAll(state, seatIds), 'c0', seatIds[0] ?? '', {
+        t: 'start',
+      }).state.seats.map((s) => s.name);
+    });
+    expect(orders[0]).toEqual(orders[1]);
+    expect(orders[0]).not.toEqual(['Host', 'P1', 'P2', 'P3']);
+  });
+});
+
+describe('room messages', () => {
+  it('go to each connected seat separately and never carry a seat secret', () => {
+    const { state, seatIds } = room(2);
+    const out = send(state, 'c1', seatIds[1] ?? '', { t: 'ready', ready: true }).out;
+    expect(out.map((o) => o.to)).toEqual(seatIds.map((seatId) => ({ seatId })));
+
+    // Every secret ever handed out, each only in its own seat's welcome.
+    const welcomes = sent.flatMap(({ msg }) => (msg.t === 'welcome' ? [msg] : []));
+    const secrets = welcomes.map(
+      (w: Extract<ServerMessage, { t: 'welcome' }>) => w.seatSecret,
+    );
+    expect(secrets.length).toBeGreaterThan(10);
+    for (const { msg } of sent) {
+      if (msg.t !== 'welcome') assertNoLeaks(msg, secrets);
+    }
+  });
+});

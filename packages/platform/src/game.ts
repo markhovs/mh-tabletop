@@ -1,0 +1,39 @@
+import type { ZodType } from 'zod';
+
+export type PlayerId = string;
+
+export type ApplyResult<S> =
+  | { ok: true; state: S }
+  | { ok: false; error: { code: string; message: string } };
+
+/**
+ * The contract every game implements. Rules are pure and deterministic: all
+ * randomness comes from `seed`, and state must be JSON-serialisable so a room
+ * can store it and replay its intents exactly.
+ *
+ * Members are method signatures so a concrete game is assignable to
+ * `GameModule<unknown, unknown, unknown>`, which is how rooms hold any game.
+ */
+export interface GameModule<S, I, V> {
+  readonly id: string;
+  readonly title: string;
+  readonly minPlayers: number;
+  readonly maxPlayers: number;
+  readonly intentSchema: ZodType<I>;
+  create(players: readonly PlayerId[], seed: string): S;
+  apply(state: S, player: PlayerId, intent: I): ApplyResult<S>;
+  /** What one player, or a spectator (`null`), may see. Never another player's secrets. */
+  viewFor(state: S, viewer: PlayerId | null): V;
+  /** Whose move it is; empty once the game is over. */
+  activePlayers(state: S): readonly PlayerId[];
+  /** Changes on every new turn, even when the same player moves again. */
+  turnKey(state: S): string;
+  /** `null` while the game is running. */
+  result(state: S): { winners: PlayerId[] } | null;
+  /** Every intent `player` may send now; used by fuzz tests and as a fallback. */
+  legalIntents(state: S, player: PlayerId): I[];
+  /** The move made for a player whose turn timer runs out. Required for timers. */
+  autoMove?(state: S, player: PlayerId): I;
+  /** Test-only: tokens that only `player` may ever see, for leak tests. */
+  secretsOf?(state: S, player: PlayerId): string[];
+}

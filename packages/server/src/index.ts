@@ -7,7 +7,7 @@ import {
 } from '@mh-tabletop/platform';
 import { z } from 'zod';
 
-import { GAMES } from './games';
+import { gameById } from './games';
 
 export { Room } from './room';
 
@@ -69,11 +69,8 @@ async function createRoom(
   ctx: ExecutionContext,
   cors: Record<string, string>,
 ): Promise<Response> {
-  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_CREATE_BODY) {
-    return status(413, cors);
-  }
-  const text = await request.text();
-  if (text.length > MAX_CREATE_BODY) return status(413, cors);
+  const text = await readText(request, MAX_CREATE_BODY);
+  if (text === null) return status(413, cors);
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -83,7 +80,7 @@ async function createRoom(
   const parsed = zCreate.safeParse(body);
   if (!parsed.success) return status(400, cors);
   const { gameId, hostName, settings = DEFAULT_SETTINGS } = parsed.data;
-  const game = GAMES[gameId];
+  const game = gameById(gameId);
   if (game === undefined) return status(400, cors);
   if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400, cors);
 
@@ -101,6 +98,32 @@ async function createRoom(
     }
   }
   return status(503, cors);
+}
+
+/** Reads a body as text, giving up with `null` as soon as it passes `max` bytes. */
+async function readText(request: Request, max: number): Promise<string | null> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > max) return null;
+  if (request.body === null) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 function status(code: number, headers: Record<string, string> = {}): Response {

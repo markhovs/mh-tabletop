@@ -163,4 +163,16 @@ describe('connections', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(client.received).toHaveLength(21);
   });
+
+  it('lets a newcomer in by closing a socket that never joined in time', async () => {
+    const { code } = await table(0);
+    const idle: Client[] = [];
+    // The host holds one socket; the sandbox seats 8, plus 8 spare.
+    for (let i = 0; i < 15; i++) idle.push(await connect(code));
+    expect((await upgrade(code)).status).toBe(429);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10_000 });
+    const late = await upgrade(code);
+    expect(late.status).toBe(101);
+    expect((await idle[0]?.closed)?.code).toBe(4001);
+  });
 });

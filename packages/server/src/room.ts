@@ -14,12 +14,13 @@ import {
 } from '@mh-tabletop/platform';
 import { DurableObject } from 'cloudflare:workers';
 
-import { GAMES } from './games';
+import { gameById } from './games';
 
 /** What a socket remembers about itself across hibernation. */
 interface Attachment {
   conn: string;
   seatId: string | null;
+  openedAt: number;
 }
 
 /** Sockets a room accepts beyond its largest possible table, for spectators and retries. */
@@ -27,6 +28,12 @@ const SOCKET_SLACK = 8;
 
 /** Closes a socket whose seat moved to a newer connection. */
 const REPLACED = 4000;
+
+/** Closes a socket that took a place in a full room without joining. */
+const TOO_SLOW = 4001;
+
+/** How long a new socket may take to join or rejoin before a newcomer can take its place. */
+const JOIN_WINDOW_MS = 10_000;
 
 const ROOM_KEY = 'room';
 
@@ -64,17 +71,21 @@ export class Room extends DurableObject<Env> {
 
   override fetch(_request: Request): Response {
     const state = this.load();
-    const game = state && GAMES[state.gameId];
+    const game = state && gameById(state.gameId);
     if (state === undefined || game === undefined) {
       return new Response('Not found', { status: 404 });
     }
-    if (this.ctx.getWebSockets().length >= game.maxPlayers + SOCKET_SLACK) {
+    if (!this.makeRoom(game.maxPlayers + SOCKET_SLACK)) {
       return new Response('Room is busy', { status: 429 });
     }
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     const conn = crypto.randomUUID();
     this.ctx.acceptWebSocket(server, [conn]);
-    server.serializeAttachment({ conn, seatId: null } satisfies Attachment);
+    server.serializeAttachment({
+      conn,
+      seatId: null,
+      openedAt: Date.now(),
+    } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -141,6 +152,28 @@ export class Room extends DurableObject<Env> {
     return rate.count > RATE.messages;
   }
 
+  /**
+   * True when a new socket fits under `cap`. A full room first closes sockets
+   * that never joined within the join window, oldest first, so idle sockets
+   * cannot keep players out.
+   */
+  private makeRoom(cap: number): boolean {
+    const sockets = this.ctx.getWebSockets();
+    let open = sockets.length;
+    if (open < cap) return true;
+    const cutoff = Date.now() - JOIN_WINDOW_MS;
+    const stale = sockets
+      .map((ws) => ({ ws, at: attachment(ws) }))
+      .filter(({ at }) => at.seatId === null && at.openedAt <= cutoff)
+      .sort((a, b) => a.at.openedAt - b.at.openedAt);
+    for (const { ws } of stale) {
+      if (open < cap) break;
+      ws.close(TOO_SLOW, 'Join the room to stay connected.');
+      open--;
+    }
+    return open < cap;
+  }
+
   /** One alarm serves both the next automatic move and the room's expiry. */
   private arm(state: RoomState): void {
     const deadline = nextDeadline(state);
@@ -153,7 +186,7 @@ export class Room extends DurableObject<Env> {
   /** Runs one input through the reducer, then saves, binds, drops, and delivers. */
   private step(input: RoomInput, from?: WebSocket, msg?: ClientMessage): void {
     const state = this.load();
-    const game = state && GAMES[state.gameId];
+    const game = state && gameById(state.gameId);
     if (state === undefined || game === undefined) {
       from?.close(1000, 'This room has closed.');
       return;
@@ -178,7 +211,7 @@ export class Room extends DurableObject<Env> {
     if (result.bind !== undefined) {
       const { conn, seatId } = result.bind;
       for (const ws of this.ctx.getWebSockets(conn)) {
-        ws.serializeAttachment({ conn, seatId } satisfies Attachment);
+        ws.serializeAttachment({ ...attachment(ws), seatId } satisfies Attachment);
       }
     }
     for (const conn of result.drop ?? []) {

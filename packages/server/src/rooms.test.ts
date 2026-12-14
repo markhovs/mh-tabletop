@@ -3,7 +3,7 @@ import { runInDurableObject } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
-import { connect, createRoom, newRoom, upgrade } from './testing';
+import { BASE, connect, createRoom, newRoom, ORIGIN, upgrade } from './testing';
 
 const stored = (code: string) =>
   runInDurableObject(exports.Room.getByName(code), (_room, state) =>
@@ -43,7 +43,27 @@ describe('creating a room', () => {
   });
 
   it('refuses an unknown game', async () => {
-    expect((await createRoom({ gameId: 'chess', hostName: 'Host' })).status).toBe(400);
+    for (const gameId of ['chess', 'constructor', '__proto__', 'toString']) {
+      expect((await createRoom({ gameId, hostName: 'Host' })).status, gameId).toBe(400);
+    }
+  });
+
+  it('refuses a body that streams past the size cap', async () => {
+    const chunk = new TextEncoder().encode(' '.repeat(1_024));
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 64) controller.enqueue(chunk);
+        else controller.close();
+      },
+    });
+    const response = await exports.default.fetch(`${BASE}/rooms`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN },
+      body,
+    });
+    expect(response.status).toBe(413);
+    expect(sent).toBeLessThan(64);
   });
 
   it('refuses another origin', async () => {

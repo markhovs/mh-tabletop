@@ -3,6 +3,7 @@ import {
   createRoom,
   type ErrorCode,
   errorMessage,
+  nextDeadline,
   type Outgoing,
   parseClientMessage,
   type RoomInput,
@@ -29,12 +30,24 @@ const REPLACED = 4000;
 
 const ROOM_KEY = 'room';
 
+/** A room nobody has touched for this long is deleted. */
+export const ROOM_TTL_MS = 14 * 86_400_000;
+
+/** Each connection may send this many messages per window; the rest are dropped. */
+const RATE = { messages: 20, windowMs: 10_000 };
+
 /**
  * One game room. It keeps the room's state in storage and runs every input
  * through `reduceRoom`; it only binds sockets to seats and delivers what the
  * reducer says to send. No game rules live here.
  */
 export class Room extends DurableObject<Env> {
+  /**
+   * Message counts per connection. Kept in memory: the object only hibernates
+   * after a quiet spell longer than the window, so nothing is lost with it.
+   */
+  private readonly rates = new Map<string, { start: number; count: number }>();
+
   /** Creates the room, unless this code is already taken. */
   create(p: {
     code: string;
@@ -45,6 +58,7 @@ export class Room extends DurableObject<Env> {
     if (this.load() !== undefined) return null;
     const { state, hostSeat } = createRoom({ ...p, now: Date.now() });
     this.save(state);
+    this.arm(state);
     return { seatId: hostSeat.id, seatSecret: hostSeat.secret };
   }
 
@@ -66,6 +80,7 @@ export class Room extends DurableObject<Env> {
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
     const { conn, seatId } = attachment(ws);
+    if (this.limited(ws, conn)) return;
     const parsed =
       typeof message === 'string'
         ? parseClientMessage(message)
@@ -91,9 +106,48 @@ export class Room extends DurableObject<Env> {
     this.gone(ws);
   }
 
+  /** Moves for whoever ran out of time, or deletes the room once it has sat idle too long. */
+  override async alarm(): Promise<void> {
+    const state = this.load();
+    if (state === undefined) return;
+    if (Date.now() >= state.updatedAt + ROOM_TTL_MS) {
+      for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'This room has closed.');
+      await this.ctx.storage.deleteAll();
+      return;
+    }
+    if (state.turn !== null) {
+      this.step({ kind: 'timer', turnKey: state.turn.key });
+    } else {
+      this.arm(state);
+    }
+  }
+
   private gone(ws: WebSocket): void {
     const { conn, seatId } = attachment(ws);
+    this.rates.delete(conn);
     if (seatId !== null) this.step({ kind: 'disconnect', seatId, conn });
+  }
+
+  /** Counts a message against its connection; tells the sender once when it is over. */
+  private limited(ws: WebSocket, conn: string): boolean {
+    const now = Date.now();
+    const rate = this.rates.get(conn);
+    if (rate === undefined || now - rate.start >= RATE.windowMs) {
+      this.rates.set(conn, { start: now, count: 1 });
+      return false;
+    }
+    rate.count++;
+    if (rate.count === RATE.messages + 1) reply(ws, 'rate_limited');
+    return rate.count > RATE.messages;
+  }
+
+  /** One alarm serves both the next automatic move and the room's expiry. */
+  private arm(state: RoomState): void {
+    const deadline = nextDeadline(state);
+    const expiry = state.updatedAt + ROOM_TTL_MS;
+    void this.ctx.storage.setAlarm(
+      deadline === null ? expiry : Math.min(deadline, expiry),
+    );
   }
 
   /** Runs one input through the reducer, then saves, binds, drops, and delivers. */
@@ -120,6 +174,7 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (result.state !== state) this.save(result.state);
+    this.arm(result.state);
     if (result.bind !== undefined) {
       const { conn, seatId } = result.bind;
       for (const ws of this.ctx.getWebSockets(conn)) {

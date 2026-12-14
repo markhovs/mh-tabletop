@@ -14,4 +14,12 @@ describe('assertNoLeaks', () => {
       assertNoLeaks({ a: ['x', { b: 'SECRET_1' }] }, ['SECRET_2']),
     ).not.toThrow();
   });
+
+  it('finds a secret inside a sentence', () => {
+    expect(() => assertNoLeaks({ log: 'p2 drew c37.' }, ['c37'])).toThrow(/c37/);
+  });
+
+  it('ignores a secret that is only part of a longer identifier', () => {
+    expect(() => assertNoLeaks({ seat: 'seat_abc37x' }, ['c37'])).not.toThrow();
+  });
 });

@@ -18,7 +18,7 @@ export {
   zRoomSettings,
 } from './protocol';
 export { createRng, newSeed, type Rng } from './rng';
-export { createRoom, reduceRoom } from './room/core';
+export { createRoom, nextDeadline, reduceRoom } from './room/core';
 export type {
   Outgoing,
   RoomCtx,

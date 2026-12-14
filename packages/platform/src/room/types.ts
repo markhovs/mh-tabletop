@@ -8,6 +8,8 @@ export interface Seat {
   secret: string;
   name: string;
   connected: boolean;
+  /** When the seat last lost its connection; `null` while connected. */
+  disconnectedAt: number | null;
   ready: boolean;
   joinedAt: number;
 }
@@ -23,7 +25,8 @@ export interface RoomState<S = unknown> {
   seed: string | null;
   /** Every accepted intent since the game started, so the game can be replayed. */
   intents: Array<{ seatId: string; intent: unknown }>;
-  turn: { key: string; deadline: number | null } | null;
+  /** `deadline` is when the earliest automatic move falls due, if any. */
+  turn: { key: string; startedAt: number; deadline: number | null } | null;
   createdAt: number;
   updatedAt: number;
 }

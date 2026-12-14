@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+
+import type { GameModule } from '../game';
+import {
+  type ClientMessage,
+  DEFAULT_SETTINGS,
+  parseClientMessage,
+  type RoomSettings,
+} from '../protocol';
+import { createRng } from '../rng';
+import {
+  type CounterIntent,
+  type CounterState,
+  counterGame,
+} from '../testing/counter-game';
+import { createRoom, nextDeadline, reduceRoom } from './core';
+import type { Outgoing, RoomState } from './types';
+
+const autoCounter: GameModule<CounterState, CounterIntent, CounterState> = {
+  ...counterGame,
+  autoMove: () => ({ add: 1 }),
+};
+
+type AnyGame = GameModule<unknown, unknown, unknown>;
+
+function harness(
+  game: AnyGame = counterGame as AnyGame,
+  settings: RoomSettings = DEFAULT_SETTINGS,
+) {
+  const ctx = (now: number) => ({ now, game, rng: createRng('play') });
+  const send = (
+    state: RoomState,
+    seatId: string | null,
+    msg: ClientMessage,
+    now = 1_000,
+    conn = 'c',
+  ) => reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(now));
+  const created = createRoom({
+    code: 'ABCD2345',
+    gameId: game.id,
+    hostName: 'Host',
+    settings,
+    now: 0,
+  });
+  let state = send(created.state, null, {
+    t: 'rejoin',
+    v: 1,
+    seatSecret: created.hostSeat.secret,
+  }).state;
+  const guest = send(state, null, { t: 'join', v: 1, name: 'Guest' });
+  state = guest.state;
+  const host = created.hostSeat.id;
+  const other = guest.bind?.seatId ?? '';
+  state = send(state, host, { t: 'ready', ready: true }).state;
+  state = send(state, other, { t: 'ready', ready: true }).state;
+  state = send(state, host, { t: 'start' }).state;
+  const active = (s: RoomState) => game.activePlayers(s.game)[0] ?? '';
+  return { state, host, other, send, ctx, active };
+}
+
+const errorOf = (out: Outgoing[]) => {
+  const msg = out.find((o) => o.msg.t === 'error')?.msg;
+  return msg?.t === 'error' ? msg.code : undefined;
+};
+
+describe('moves', () => {
+  it('a legal move is recorded and starts a new turn', () => {
+    const { state, send, active } = harness();
+    const moved = send(state, active(state), { t: 'intent', intent: { add: 2 } }).state;
+    expect(moved.intents).toEqual([{ seatId: active(state), intent: { add: 2 } }]);
+    expect(moved.turn?.key).not.toBe(state.turn?.key);
+  });
+
+  it('refuses a move out of turn', () => {
+    const { state, send, host, other, active } = harness();
+    const waiting = active(state) === host ? other : host;
+    expect(errorOf(send(state, waiting, { t: 'intent', intent: { add: 1 } }).out)).toBe(
+      'not_your_turn',
+    );
+  });
+
+  it('refuses an intent the game does not recognise', () => {
+    const { state, send, active } = harness();
+    const result = send(state, active(state), { t: 'intent', intent: { add: 7 } });
+    expect(errorOf(result.out)).toBe('illegal');
+    expect(result.state).toBe(state);
+  });
+
+  it('finishes the game and reports the winner', () => {
+    const h = harness();
+    let state = h.state;
+    for (let guard = 0; state.phase === 'playing'; guard++) {
+      if (guard > 50) throw new Error('the game did not finish');
+      state = h.send(state, h.active(state), { t: 'intent', intent: { add: 3 } }).state;
+    }
+    expect(state.phase).toBe('finished');
+    expect(state.turn).toBeNull();
+    const last = h.send(state, h.host, { t: 'intent', intent: { add: 1 } });
+    expect(errorOf(last.out)).toBe('illegal');
+    const view = h.send(state, h.host, { t: 'chat', text: 'gg' }).state;
+    expect(counterGame.result(view.game as CounterState)?.winners).toHaveLength(1);
+  });
+});
+
+describe('turn timers', () => {
+  const timed = { ...DEFAULT_SETTINGS, turnTimerSec: 30 as const };
+
+  it('cannot be switched on for a game without an automatic move', () => {
+    const created = createRoom({
+      code: 'ABCD2345',
+      gameId: 'counter',
+      hostName: 'H',
+      settings: DEFAULT_SETTINGS,
+      now: 0,
+    });
+    const { send } = harness();
+    const host = send(created.state, null, {
+      t: 'rejoin',
+      v: 1,
+      seatSecret: created.hostSeat.secret,
+    });
+    expect(
+      errorOf(
+        send(host.state, created.hostSeat.id, { t: 'settings', settings: timed }).out,
+      ),
+    ).toBe('illegal');
+  });
+
+  it('sets a deadline and auto-moves when it passes', () => {
+    const { state, ctx } = harness(autoCounter as AnyGame, timed);
+    expect(state.turn?.deadline).toBe(1_000 + 30_000);
+    expect(nextDeadline(state)).toBe(31_000);
+    const key = state.turn?.key ?? '';
+    const early = reduceRoom(state, { kind: 'timer', turnKey: key }, ctx(30_999));
+    expect(early.state).toBe(state);
+    const due = reduceRoom(state, { kind: 'timer', turnKey: key }, ctx(31_000));
+    expect(due.state.intents).toHaveLength(1);
+    expect(due.state.turn?.key).not.toBe(key);
+  });
+
+  it('ignores a timer for a turn that has already moved on', () => {
+    const { state, ctx } = harness(autoCounter as AnyGame, timed);
+    const stale = reduceRoom(state, { kind: 'timer', turnKey: 'old' }, ctx(99_000));
+    expect(stale.state).toBe(state);
+    expect(stale.out).toEqual([]);
+  });
+
+  it('gives a disconnected player the grace period, then moves for them', () => {
+    const grace = { ...DEFAULT_SETTINGS, disconnectGraceSec: 60 as const };
+    const { state, ctx, active } = harness(autoCounter as AnyGame, grace);
+    expect(state.turn?.deadline).toBeNull();
+    const away = reduceRoom(
+      state,
+      { kind: 'disconnect', seatId: active(state) },
+      ctx(5_000),
+    ).state;
+    expect(away.turn?.deadline).toBe(65_000);
+    const due = reduceRoom(
+      away,
+      { kind: 'timer', turnKey: away.turn?.key ?? '' },
+      ctx(65_000),
+    );
+    expect(due.state.intents).toEqual([{ seatId: active(state), intent: { add: 1 } }]);
+  });
+});
+
+describe('after the game', () => {
+  it('the host can start a rematch with the same seats', () => {
+    const h = harness();
+    let state = h.state;
+    for (let guard = 0; state.phase === 'playing'; guard++) {
+      if (guard > 50) throw new Error('the game did not finish');
+      state = h.send(state, h.active(state), { t: 'intent', intent: { add: 3 } }).state;
+    }
+    expect(errorOf(h.send(state, h.other, { t: 'rematch' }).out)).toBe('not_host');
+    const again = h.send(state, h.host, { t: 'rematch' }).state;
+    expect(again.phase).toBe('playing');
+    expect(again.seats.map((s) => s.id)).toEqual(state.seats.map((s) => s.id));
+    expect((again.game as CounterState).total).toBe(0);
+    expect(again.intents).toEqual([]);
+  });
+
+  it('keeps every seat while everyone is away, so the game resumes', () => {
+    const { state, host, other, ctx, send } = harness();
+    let away = reduceRoom(state, { kind: 'disconnect', seatId: host }, ctx(2_000)).state;
+    away = reduceRoom(away, { kind: 'disconnect', seatId: other }, ctx(2_000)).state;
+    expect(away.phase).toBe('playing');
+    expect(away.seats.every((s) => !s.connected)).toBe(true);
+    const secret = away.seats.find((s) => s.id === host)?.secret ?? '';
+    const back = send(away, null, { t: 'rejoin', v: 1, seatSecret: secret });
+    expect(back.bind?.seatId).toBe(host);
+    expect(back.state.game).toEqual(state.game);
+  });
+});
+
+describe('chat', () => {
+  it('reaches everyone, cleaned and attributed', () => {
+    const { state, host, send } = harness();
+    const parsed = parseClientMessage(JSON.stringify({ t: 'chat', text: '  hi​ there ' }));
+    if (!parsed.ok) throw new Error('chat did not parse');
+    const out = send(state, host, parsed.msg, 4_000).out;
+    expect(out).toEqual([
+      { to: 'all', msg: { t: 'chat', from: host, text: 'hi there', at: 4_000 } },
+    ]);
+  });
+});

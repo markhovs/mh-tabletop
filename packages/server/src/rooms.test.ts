@@ -1,0 +1,114 @@
+import { isRoomCode, type RoomState } from '@mh-tabletop/platform';
+import { runInDurableObject } from 'cloudflare:test';
+import { exports } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+
+import { connect, createRoom, newRoom, upgrade } from './testing';
+
+const stored = (code: string) =>
+  runInDurableObject(exports.Room.getByName(code), (_room, state) =>
+    state.storage.kv.get<RoomState>('room'),
+  );
+
+describe('creating a room', () => {
+  it('returns a code and the host seat, and the room holds a lobby', async () => {
+    const response = await createRoom();
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as Record<string, string>;
+    expect(isRoomCode(body.code ?? '')).toBe(true);
+    const room = await stored(body.code ?? '');
+    expect(room?.phase).toBe('lobby');
+    expect(room?.seats.map((s) => s.id)).toEqual([body.seatId]);
+    expect(room?.seats[0]?.secret).toBe(body.seatSecret);
+  });
+
+  it('allows the configured origin', async () => {
+    const response = await createRoom();
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(
+      'http://localhost:5173',
+    );
+  });
+
+  it('refuses an invalid body', async () => {
+    for (const body of [
+      {},
+      { gameId: 'sandbox' },
+      { gameId: 'sandbox', hostName: '' },
+      { gameId: 'sandbox', hostName: 'Host', extra: 1 },
+      { gameId: 'sandbox', hostName: 'Host', settings: { turnTimerSec: 7 } },
+      'not json',
+    ]) {
+      expect((await createRoom(body)).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('refuses an unknown game', async () => {
+    expect((await createRoom({ gameId: 'chess', hostName: 'Host' })).status).toBe(400);
+  });
+
+  it('refuses another origin', async () => {
+    const response = await createRoom(undefined, 'https://evil.example');
+    expect(response.status).toBe(403);
+  });
+});
+
+describe('connecting', () => {
+  it('answers 404 for a malformed code and for a room that does not exist', async () => {
+    expect((await upgrade('nope')).status).toBe(404);
+    expect((await upgrade('ABCDEFGH')).status).toBe(404);
+  });
+
+  it('refuses a socket from another origin or with none', async () => {
+    const { code } = await newRoom();
+    expect((await upgrade(code, 'https://evil.example')).status).toBe(403);
+    expect((await upgrade(code, null)).status).toBe(403);
+  });
+
+  it('welcomes the host back with their secret, then sends the room', async () => {
+    const { code, seatId, seatSecret } = await newRoom();
+    const host = await connect(code);
+    host.send({ t: 'rejoin', v: 1, seatSecret });
+    expect(await host.next()).toEqual({ t: 'welcome', seatId, seatSecret });
+    const room = await host.next();
+    expect(room.t === 'room' && room.view.you).toBe(seatId);
+  });
+
+  it('sends each player their own view when someone joins', async () => {
+    const { code, seatId, seatSecret } = await newRoom();
+    const host = await connect(code);
+    host.send({ t: 'rejoin', v: 1, seatSecret });
+    await host.next();
+    await host.next();
+    const guest = await connect(code);
+    guest.send({ t: 'join', v: 1, name: 'Ana' });
+    const welcome = await guest.next();
+    if (welcome.t !== 'welcome') throw new Error(welcome.t);
+    const [hostView, guestView] = [await host.next(), await guest.next()];
+    expect(hostView.t === 'room' && hostView.view.you).toBe(seatId);
+    expect(guestView.t === 'room' && guestView.view.you).toBe(welcome.seatId);
+    // Each secret only ever went back to its own seat, in its welcome.
+    const has = (msgs: unknown[], secret: string) =>
+      JSON.stringify(msgs).includes(secret);
+    expect(has(host.received, welcome.seatSecret)).toBe(false);
+    expect(has(guest.received, seatSecret)).toBe(false);
+    expect(has(host.received.slice(1), seatSecret)).toBe(false);
+  });
+
+  it('refuses an oversized or binary frame', async () => {
+    const { code } = await newRoom();
+    const client = await connect(code);
+    client.send(JSON.stringify({ t: 'chat', text: 'x'.repeat(16_385) }));
+    expect(await client.next()).toMatchObject({ t: 'error', code: 'bad_message' });
+    client.send(new TextEncoder().encode('{"t":"start"}').buffer);
+    expect(await client.next()).toMatchObject({ t: 'error', code: 'bad_message' });
+  });
+
+  it('closes the socket after the player leaves', async () => {
+    const { code, seatSecret } = await newRoom();
+    const host = await connect(code);
+    host.send({ t: 'rejoin', v: 1, seatSecret });
+    await host.next();
+    host.send({ t: 'leave' });
+    expect((await host.closed).code).toBe(1000);
+  });
+});

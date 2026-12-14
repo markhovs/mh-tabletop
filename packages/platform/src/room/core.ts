@@ -74,6 +74,9 @@ const MESSAGES: Record<ErrorCode, string> = {
   rate_limited: 'Slow down a little.',
 };
 
+/** The player-facing text for an error code. */
+export const errorMessage = (code: ErrorCode): string => MESSAGES[code];
+
 const error = (conn: string, code: ErrorCode, message = MESSAGES[code]): Outgoing => ({
   to: { conn },
   msg: { t: 'error', code, message },

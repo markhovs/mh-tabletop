@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@mh-tabletop/game-sandbox": "*",
-    "@mh-tabletop/platform": "*"
+    "@mh-tabletop/platform": "*",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.3",

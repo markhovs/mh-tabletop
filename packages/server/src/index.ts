@@ -1,9 +1,108 @@
+import {
+  DEFAULT_SETTINGS,
+  isRoomCode,
+  newRoomCode,
+  zName,
+  zRoomSettings,
+} from '@mh-tabletop/platform';
+import { z } from 'zod';
+
+import { GAMES } from './games';
+
 export { Room } from './room';
 
+/** A create request is a few dozen bytes; anything much larger is not one. */
+const MAX_CREATE_BODY = 2_048;
+
+const zCreate = z.strictObject({
+  gameId: z.string().max(40),
+  hostName: zName,
+  settings: zRoomSettings.optional(),
+});
+
 export default {
-  fetch(request): Response {
+  async fetch(request, env, ctx): Promise<Response> {
     const { pathname } = new URL(request.url);
+    const origins = env.ALLOWED_ORIGINS.split(',');
+    const origin = request.headers.get('Origin');
+    const cors: Record<string, string> =
+      origin !== null && origins.includes(origin)
+        ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' }
+        : {};
+
     if (pathname === '/health') return Response.json({ ok: true });
-    return new Response('Not found', { status: 404 });
+
+    if (pathname === '/rooms') {
+      // Browsers always send an Origin here; only ours may create rooms.
+      if (origin !== null && !origins.includes(origin)) return status(403);
+      if (request.method === 'OPTIONS') {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...cors,
+            'Access-Control-Allow-Methods': 'POST',
+            'Access-Control-Allow-Headers': 'Content-Type',
+            'Access-Control-Max-Age': '86400',
+          },
+        });
+      }
+      if (request.method !== 'POST') return status(405, cors);
+      return createRoom(request, ctx, cors);
+    }
+
+    const match = /^\/rooms\/([^/]+)\/ws$/.exec(pathname);
+    if (match !== null) {
+      const code = match[1] ?? '';
+      if (!isRoomCode(code)) return status(404);
+      // A socket from any other page could act as the player whose browser opened it.
+      if (origin === null || !origins.includes(origin)) return status(403);
+      if (request.headers.get('Upgrade') !== 'websocket') return status(426);
+      return ctx.exports.Room.getByName(code).fetch(request);
+    }
+
+    return status(404);
   },
 } satisfies ExportedHandler<Env>;
+
+async function createRoom(
+  request: Request,
+  ctx: ExecutionContext,
+  cors: Record<string, string>,
+): Promise<Response> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_CREATE_BODY) {
+    return status(413, cors);
+  }
+  const text = await request.text();
+  if (text.length > MAX_CREATE_BODY) return status(413, cors);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return status(400, cors);
+  }
+  const parsed = zCreate.safeParse(body);
+  if (!parsed.success) return status(400, cors);
+  const { gameId, hostName, settings = DEFAULT_SETTINGS } = parsed.data;
+  const game = GAMES[gameId];
+  if (game === undefined) return status(400, cors);
+  if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400, cors);
+
+  // Codes are random over 32^8; a clash is rare, so a few tries always suffice.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = newRoomCode();
+    const created = await ctx.exports.Room.getByName(code).create({
+      code,
+      gameId,
+      hostName,
+      settings,
+    });
+    if (created !== null) {
+      return Response.json({ code, ...created }, { status: 201, headers: cors });
+    }
+  }
+  return status(503, cors);
+}
+
+function status(code: number, headers: Record<string, string> = {}): Response {
+  return new Response(null, { status: code, headers });
+}

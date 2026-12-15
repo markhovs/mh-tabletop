@@ -1,5 +1,11 @@
 export type CardId = string;
 
+/** One move, as everyone saw it: a card played, or `null` for a pass. */
+export interface LogEntry {
+  seatId: string;
+  card: CardId | null;
+}
+
 /** Authoritative state. Hands and the deck are secret; only views leave the server. */
 export interface SandboxState {
   players: string[];
@@ -11,6 +17,8 @@ export interface SandboxState {
   /** Index into `players` of whoever moves now. */
   seat: number;
   moves: number;
+  /** The last few moves, newest last; public. */
+  log: LogEntry[];
 }
 
 export type SandboxIntent = { type: 'play'; card: CardId } | { type: 'pass' };
@@ -25,4 +33,5 @@ export interface SandboxView {
   round: number;
   active: string | null;
   winners: string[] | null;
+  log: LogEntry[];
 }

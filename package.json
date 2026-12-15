@@ -22,7 +22,7 @@
     "format": "biome format --write . && prettier --write \"**/*.{md,css}\"",
     "format:check": "biome format . && prettier --check \"**/*.{md,css}\"",
     "lint": "biome lint .",
-    "type-check": "tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p packages/ui && tsc --noEmit -p packages/web && npm run type-check -w @mh-tabletop/server",
+    "type-check": "tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p packages/ui && tsc --noEmit -p packages/web && tsc --noEmit -p games/sandbox && npm run type-check -w @mh-tabletop/server",
     "test": "vitest run",
     "check": "npm run format:check && npm run lint && npm run type-check && npm run test",
     "dev": "concurrently --names rooms,web --prefix-colors yellow,cyan npm:dev:server npm:dev:web",

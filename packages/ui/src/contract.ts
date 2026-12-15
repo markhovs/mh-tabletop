@@ -35,8 +35,10 @@ export interface ResultProps<V> {
   you: string | null;
 }
 
+/** One line of history. With `seatId`, the platform shows the seat's name before `text`. */
 export interface LogEntry {
   id: string;
+  /** What happened, e.g. "played a 7"; a whole sentence when there is no `seatId`. */
   text: string;
   seatId?: string;
 }

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./theme": "./src/theme.ts",
     "./styles.css": "./src/styles.css"
   },
   "dependencies": {

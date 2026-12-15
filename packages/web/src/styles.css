@@ -1,17 +1,5 @@
 @import 'tailwindcss';
-
-/* Theme tokens come from the active GameTheme as --og-* custom properties. */
-@theme inline {
-  --color-felt-1: var(--og-felt-1);
-  --color-felt-2: var(--og-felt-2);
-  --color-felt-3: var(--og-felt-3);
-  --color-accent: var(--og-accent);
-  --color-ink: var(--og-ink);
-  --color-card: var(--og-card-face);
-  --color-card-ink: var(--og-card-ink);
-  --font-display: var(--og-display-font);
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
-}
+@import '@mh-tabletop/ui/styles.css';
 
 @layer base {
   html {
@@ -24,16 +12,4 @@
     margin: 0;
     font-family: var(--font-sans);
   }
-}
-
-@utility felt {
-  background:
-    var(--og-texture),
-    radial-gradient(
-      120% 70% at 50% 35%,
-      var(--og-felt-1) 0%,
-      var(--og-felt-2) 45%,
-      var(--og-felt-3) 100%
-    );
-  background-attachment: fixed;
 }

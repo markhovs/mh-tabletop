@@ -22,6 +22,18 @@ describe('zName', () => {
   it('rejects a name that is empty once cleaned', () => {
     expect(zName.safeParse('​').success).toBe(false);
   });
+
+  it('rejects a name made only of characters that render blank', () => {
+    for (const blank of ['\u3164', '\u2800\u2800', '\u115f', '\uffa0', '\u1160 \u3164']) {
+      expect(zName.safeParse(blank).success, blank).toBe(false);
+    }
+  });
+
+  it('accepts names in any script and emoji', () => {
+    for (const name of ['Ана', '李', '😀', 'O’Neil']) {
+      expect(zName.safeParse(name).success, name).toBe(true);
+    }
+  });
 });
 
 describe('zChat', () => {

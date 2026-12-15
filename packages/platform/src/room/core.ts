@@ -74,6 +74,9 @@ const MESSAGES: Record<ErrorCode, string> = {
   rate_limited: 'Slow down a little.',
 };
 
+/** The player-facing text for an error code. */
+export const errorMessage = (code: ErrorCode): string => MESSAGES[code];
+
 const error = (conn: string, code: ErrorCode, message = MESSAGES[code]): Outgoing => ({
   to: { conn },
   msg: { t: 'error', code, message },
@@ -209,7 +212,8 @@ function onMessage(
       : rejoin(state, conn, msg.seatSecret, ctx);
   }
 
-  const seat = state.seats.find((s) => s.id === seatId);
+  // Only the seat's current connection speaks for it; a replaced one is out.
+  const seat = state.seats.find((s) => s.id === seatId && s.conn === conn);
   if (seat === undefined) return refuse('bad_message', 'Join the room first.');
   const isHost = seat.id === state.hostSeatId;
 
@@ -227,7 +231,11 @@ function onMessage(
       if (msg.settings.turnTimerSec > 0 && ctx.game.autoMove === undefined) {
         return refuse('illegal', 'This game has no turn timer.');
       }
-      return changed(state, ctx, { settings: msg.settings });
+      // Everyone agreed to the old settings, not these.
+      return changed(state, ctx, {
+        settings: msg.settings,
+        seats: state.seats.map((s) => ({ ...s, ready: false })),
+      });
     case 'start':
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'lobby') return refuse('already_started');

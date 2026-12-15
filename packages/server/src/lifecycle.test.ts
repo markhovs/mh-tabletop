@@ -1,0 +1,240 @@
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from 'cloudflare:test';
+import { exports } from 'cloudflare:workers';
+import { sandboxGame } from '@mh-tabletop/game-sandbox';
+import type { RoomState } from '@mh-tabletop/platform';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { type Client, connect, start, table, take, upgrade } from './testing';
+
+const DAY = 86_400_000;
+
+const stub = (code: string) => exports.Room.getByName(code);
+
+const inRoom = (code: string) =>
+  runInDurableObject(stub(code), (_room, state) => ({
+    room: state.storage.kv.get<RoomState>('room'),
+    alarm: state.storage.getAlarm(),
+  })).then(async ({ room, alarm }) => ({ room, alarm: await alarm }));
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('persistence', () => {
+  it('keeps seats and socket bindings after the object is evicted', async () => {
+    const { code, players } = await table(1);
+    const [host, guest] = players as [Client, Client];
+    await evictDurableObject(stub(code));
+    host.send({ t: 'ready', ready: true });
+    const [toHost, toGuest] = [await host.next(), await guest.next()];
+    expect(toHost.t === 'room' && toHost.view.seats.map((s) => s.ready)).toEqual([
+      true,
+      false,
+    ]);
+    expect(toGuest.t === 'room' && toGuest.view.you).not.toBe(
+      toHost.t === 'room' && toHost.view.you,
+    );
+  });
+
+  it('stores the room under its code with the expiry alarm', async () => {
+    const { code } = await table(0);
+    const { room, alarm } = await inRoom(code);
+    expect(room?.code).toBe(code);
+    expect(alarm).toBe((room?.updatedAt ?? 0) + 14 * DAY);
+  });
+});
+
+describe('storage writes', () => {
+  it('leaves the alarm alone for messages that change nothing', async () => {
+    const { code, players } = await table(1);
+    const [host, guest] = players as [Client, Client];
+    const writes = await runInDurableObject(stub(code), (_room, state) => {
+      const spy = vi.spyOn(state.storage, 'setAlarm');
+      return () => spy.mock.calls.length;
+    });
+    host.send({ t: 'chat', text: 'hi' });
+    await host.next();
+    await guest.next();
+    guest.send({ t: 'start' });
+    expect(await guest.next()).toMatchObject({ t: 'error', code: 'not_host' });
+    expect(writes()).toBe(0);
+    host.send({ t: 'ready', ready: true });
+    await host.next();
+    expect(writes()).toBe(1);
+  });
+});
+
+describe('turn alarms', () => {
+  it('auto-moves when the turn timer runs out, then arms the next turn', async () => {
+    const { code, players } = await table(1, {
+      turnTimerSec: 30,
+      disconnectGraceSec: 60,
+      seatOrder: 'joined',
+    });
+    await start(players);
+    const before = await inRoom(code);
+    const deadline = before.room?.turn?.deadline ?? 0;
+    expect(before.alarm).toBe(deadline);
+
+    vi.useFakeTimers({ toFake: ['Date'], now: deadline });
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    const after = await inRoom(code);
+    expect(after.room?.intents).toHaveLength(1);
+    expect(after.room?.turn?.deadline).toBe(deadline + 30_000);
+    expect(after.alarm).toBe(deadline + 30_000);
+    for (const p of players) expect((await p.next()).t).toBe('room');
+  });
+
+  it('does nothing for an alarm that rings before the deadline, and re-arms it', async () => {
+    const { code, players } = await table(1, {
+      turnTimerSec: 30,
+      disconnectGraceSec: 60,
+      seatOrder: 'joined',
+    });
+    await start(players);
+    const before = await inRoom(code);
+    await runInDurableObject(stub(code), (_room, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    const after = await inRoom(code);
+    expect(after.room).toEqual(before.room);
+    expect(after.alarm).toBe(before.room?.turn?.deadline);
+  });
+});
+
+describe('a game that throws', () => {
+  it('still keeps the room’s expiry when its automatic move throws', async () => {
+    const { code, players } = await table(1, {
+      turnTimerSec: 30,
+      disconnectGraceSec: 60,
+      seatOrder: 'joined',
+    });
+    await start(players);
+    const before = await inRoom(code);
+    const spy = vi.spyOn(sandboxGame, 'autoMove').mockImplementation(() => {
+      throw new Error('broken');
+    });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let logged: unknown[][] = [];
+    try {
+      vi.useFakeTimers({ toFake: ['Date'], now: before.room?.turn?.deadline ?? 0 });
+      expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    } finally {
+      logged = [...quiet.mock.calls];
+      spy.mockRestore();
+      quiet.mockRestore();
+    }
+    const after = await inRoom(code);
+    expect(after.room).toEqual(before.room);
+    expect(after.alarm).toBe((before.room?.updatedAt ?? 0) + 14 * DAY);
+    expect(logged).toHaveLength(1);
+  });
+
+  it('answers illegal to the sender and keeps the room when a move throws', async () => {
+    const { code, players } = await table(1);
+    await start(players);
+    const before = await inRoom(code);
+    const spy = vi.spyOn(sandboxGame, 'apply').mockImplementation(() => {
+      throw new Error('broken');
+    });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let logged: unknown[][] = [];
+    // Seats keep join order, so the host moves first.
+    const host = players[0] as Client;
+    try {
+      host.send({ t: 'intent', intent: { type: 'pass' } });
+      expect(await host.next()).toMatchObject({ t: 'error', code: 'illegal' });
+    } finally {
+      logged = [...quiet.mock.calls];
+      spy.mockRestore();
+      quiet.mockRestore();
+    }
+    expect((await inRoom(code)).room).toEqual(before.room);
+    expect(logged).toHaveLength(1);
+    const line = String(logged[0]?.[0]);
+    expect(line).toContain('reduce_failed');
+    for (const seat of before.room?.seats ?? []) expect(line).not.toContain(seat.secret);
+  });
+});
+
+describe('a game that is no longer offered', () => {
+  it('keeps only the expiry alarm for its rooms', async () => {
+    const { code } = await table(0);
+    const { room } = await inRoom(code);
+    const now = Date.now();
+    await runInDurableObject(stub(code), async (_room, state) => {
+      state.storage.kv.put('room', {
+        ...room,
+        gameId: 'retired',
+        phase: 'playing',
+        turn: { key: '0', startedAt: now, deadline: now },
+      });
+      await state.storage.setAlarm(now);
+    });
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    expect((await inRoom(code)).alarm).toBe((room?.updatedAt ?? 0) + 14 * DAY);
+  });
+});
+
+describe('expiry', () => {
+  it('deletes an idle room after 14 days and closes its sockets', async () => {
+    const { code, players } = await table(1);
+    const { room } = await inRoom(code);
+    vi.useFakeTimers({ toFake: ['Date'], now: (room?.updatedAt ?? 0) + 14 * DAY });
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    for (const p of players) expect((await p.closed).code).toBe(1000);
+    expect(await inRoom(code)).toEqual({ room: undefined, alarm: null });
+    expect((await upgrade(code)).status).toBe(404);
+  });
+});
+
+describe('connections', () => {
+  it('closes the replaced socket with 4000 and ignores its late close', async () => {
+    const { code, seatSecret, players } = await table(1);
+    const [old, guest] = players as [Client, Client];
+    const fresh = await connect(code);
+    fresh.send({ t: 'rejoin', v: 1, seatSecret });
+    await take(fresh, 2);
+    await guest.next();
+    expect((await old.closed).code).toBe(4000);
+    const { room } = await inRoom(code);
+    const seat = room?.seats[0];
+    expect(seat?.connected).toBe(true);
+    // Still delivered to the new socket, and nothing new arrived after the old one closed.
+    fresh.send({ t: 'ready', ready: true });
+    const view = await fresh.next();
+    expect(view.t === 'room' && view.view.seats[0]?.connected).toBe(true);
+    expect(fresh.received).toHaveLength(3);
+  });
+
+  it('answers a flood once with rate_limited and drops the rest', async () => {
+    const { code } = await table(0);
+    const client = await connect(code);
+    for (let i = 0; i < 25; i++) client.send({ t: 'start' });
+    const replies = await take(client, 21);
+    const codes = replies.map((m) => (m.t === 'error' ? m.code : m.t));
+    expect(codes.slice(0, 20)).toEqual(Array(20).fill('bad_message'));
+    expect(codes[20]).toBe('rate_limited');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(client.received).toHaveLength(21);
+  });
+
+  it('lets a newcomer in by closing a socket that never joined in time', async () => {
+    const { code } = await table(0);
+    const idle: Client[] = [];
+    // The host holds one socket; the sandbox seats 8, plus 8 spare.
+    for (let i = 0; i < 15; i++) idle.push(await connect(code));
+    expect((await upgrade(code)).status).toBe(429);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10_000 });
+    const late = await upgrade(code);
+    expect(late.status).toBe(101);
+    // Sockets opened in the same millisecond tie; any one of the idle ones may go.
+    const closed = await Promise.race(idle.map((c) => c.closed));
+    expect(closed.code).toBe(4001);
+  });
+});

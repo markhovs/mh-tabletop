@@ -1,0 +1,23 @@
+{
+  "name": "@mh-tabletop/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "types": "cf workers types",
+    "type-check": "cf workers types && tsc --noEmit"
+  },
+  "dependencies": {
+    "@mh-tabletop/game-sandbox": "*",
+    "@mh-tabletop/platform": "*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "cf": "1.1.0",
+    "vite": "8.4.3"
+  }
+}

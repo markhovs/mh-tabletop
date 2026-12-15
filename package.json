@@ -13,12 +13,15 @@
     "format": "biome format --write . && prettier --write \"**/*.{md,css}\"",
     "format:check": "biome format . && prettier --check \"**/*.{md,css}\"",
     "lint": "biome lint .",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc --noEmit && tsc --noEmit -p scripts && npm run type-check -w @mh-tabletop/server",
     "test": "vitest run",
-    "check": "npm run format:check && npm run lint && npm run type-check && npm run test"
+    "check": "npm run format:check && npm run lint && npm run type-check && npm run test",
+    "dev:server": "npm run dev -w @mh-tabletop/server",
+    "smoke": "node scripts/smoke.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@types/node": "24.19.5",
     "@vitest/coverage-v8": "5.1.2",
     "prettier": "3.10.2",
     "typescript": "7.0.2",

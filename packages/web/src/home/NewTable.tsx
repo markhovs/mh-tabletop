@@ -1,25 +1,15 @@
-import {
-  DEFAULT_SETTINGS,
-  DISCONNECT_GRACE,
-  type RoomSettings,
-  TURN_TIMERS,
-  zName,
-} from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, type RoomSettings, zName } from '@mh-tabletop/platform';
 import { Button } from '@mh-tabletop/ui';
 import { useNavigate } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
 import { roomsUrl } from '../config';
 import { gameEntry } from '../games';
 import { createRoom } from '../room/api';
 import { localSeatStore } from '../room/seats';
+import { Field, NameInput, Page } from '../shell/form';
 import { NotFound } from '../shell/NotFound';
-
-const GRACE_LABELS: Record<(typeof DISCONNECT_GRACE)[number], string> = {
-  0: 'Wait for them',
-  60: 'Play for them after 1 min',
-  180: 'Play for them after 3 min',
-};
+import { SettingsFields } from '../shell/SettingsFields';
 
 /** Hosting: a name and the room settings, then a new table. */
 export function NewTable({ gameId }: { gameId: string }) {
@@ -32,10 +22,9 @@ export function NewTable({ gameId }: { gameId: string }) {
   if (entry === undefined) return <NotFound />;
 
   const parsedName = zName.safeParse(name);
-  const set = (patch: Partial<RoomSettings>) => setSettings((s) => ({ ...s, ...patch }));
 
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-6 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+    <Page>
       <h1 className="font-display text-3xl font-extrabold">New {entry.title} table</h1>
       <form
         className="flex flex-col gap-5"
@@ -68,61 +57,13 @@ export function NewTable({ gameId }: { gameId: string }) {
         }}
       >
         <Field label="Your name">
-          {(id) => (
-            <input
-              id={id}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={40}
-              autoComplete="nickname"
-              className="min-h-11 rounded-xl border border-ink/20 bg-black/25 px-3 text-ink focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
-            />
-          )}
+          {(id) => <NameInput id={id} value={name} onChange={setName} />}
         </Field>
-        <Field label="Turn timer">
-          {(id) => (
-            <Select
-              id={id}
-              value={String(settings.turnTimerSec)}
-              disabled={!entry.timers}
-              onChange={(v) =>
-                set({ turnTimerSec: Number(v) as RoomSettings['turnTimerSec'] })
-              }
-              options={TURN_TIMERS.map((s) => [
-                String(s),
-                s === 0 ? 'Off' : `${s} seconds`,
-              ])}
-            />
-          )}
-        </Field>
-        <Field label="If someone drops out">
-          {(id) => (
-            <Select
-              id={id}
-              value={String(settings.disconnectGraceSec)}
-              onChange={(v) =>
-                set({
-                  disconnectGraceSec: Number(v) as RoomSettings['disconnectGraceSec'],
-                })
-              }
-              options={DISCONNECT_GRACE.map((s) => [String(s), GRACE_LABELS[s]])}
-            />
-          )}
-        </Field>
-        <Field label="Seat order">
-          {(id) => (
-            <Select
-              id={id}
-              value={settings.seatOrder}
-              onChange={(v) => set({ seatOrder: v === 'random' ? 'random' : 'joined' })}
-              options={[
-                ['joined', 'As people join'],
-                ['random', 'Shuffled at the start'],
-              ]}
-            />
-          )}
-        </Field>
-        {/* Game options go here once a game has any. */}
+        <SettingsFields
+          settings={settings}
+          onChange={setSettings}
+          timers={entry.timers}
+        />
         {failed ? (
           <p role="alert" className="text-[#ffb4a2]">
             Couldn’t create the table. Check your connection and try again.
@@ -132,54 +73,6 @@ export function NewTable({ gameId }: { gameId: string }) {
           Create table
         </Button>
       </form>
-    </main>
-  );
-}
-
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: (id: string) => ReactNode;
-}) {
-  const id = `field-${label.toLowerCase().replace(/\W+/g, '-')}`;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold text-ink/85">
-        {label}
-      </label>
-      {children(id)}
-    </div>
-  );
-}
-
-function Select({
-  id,
-  value,
-  onChange,
-  options,
-  disabled = false,
-}: {
-  id: string;
-  value: string;
-  onChange(value: string): void;
-  options: ReadonlyArray<readonly [string, string]>;
-  disabled?: boolean;
-}) {
-  return (
-    <select
-      id={id}
-      value={value}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-      className="min-h-11 rounded-xl border border-ink/20 bg-felt-3 px-3 text-ink focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none disabled:opacity-50"
-    >
-      {options.map(([v, text]) => (
-        <option key={v} value={v}>
-          {text}
-        </option>
-      ))}
-    </select>
+    </Page>
   );
 }

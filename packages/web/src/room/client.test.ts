@@ -118,6 +118,7 @@ describe('joining', () => {
       name: 'Ben',
       gameId: 'sandbox',
     });
+    expect(seats.lastName()).toBe('Ben');
   });
 
   it('forgets a seat the room no longer knows', () => {
@@ -127,6 +128,29 @@ describe('joining', () => {
     FakeSocket.last.receive({ t: 'error', code: 'bad_secret', message: 'x' });
     expect(seats.get(CODE)).toBeNull();
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'no_seat' });
+  });
+
+  it('goes back to the join card when the room turns a join down, without retrying', async () => {
+    const { client } = setup({ seat: false });
+    client.connect({ name: 'Ben' });
+    const socket = FakeSocket.last;
+    socket.open();
+    socket.receive({ t: 'error', code: 'room_full', message: 'This room is full.' });
+    expect(client.getSnapshot()).toMatchObject({
+      status: { kind: 'idle' },
+      refusal: { code: 'room_full', message: 'This room is full.' },
+    });
+    expect(socket.readyState).toBe(FakeSocket.CLOSED);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    client.connect({ name: 'Ben' });
+    expect(client.getSnapshot().refusal).toBeNull();
+  });
+
+  it('describes the room it belongs to', async () => {
+    const { client, info } = setup({ seat: false });
+    await expect(client.describe()).resolves.toMatchObject({ seats: 1, maxPlayers: 8 });
+    expect(info).toHaveBeenCalledWith(CODE);
   });
 
   it('marks the page outdated when the server speaks a newer protocol', () => {

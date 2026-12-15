@@ -102,7 +102,10 @@ export class RoomClient {
 
   /** Starts the connection; pass a name to take a new seat when this browser has none. */
   connect(join?: { name: string }): void {
-    if (join !== undefined) this.joinName = join.name;
+    if (join !== undefined) {
+      this.joinName = join.name;
+      this.update({ refusal: null });
+    }
     this.openSocket();
   }
 
@@ -124,6 +127,11 @@ export class RoomClient {
   takeBack(): void {
     const { status } = this.snapshot;
     if (status.kind === 'closed' && status.reason === 'elsewhere') this.openSocket();
+  }
+
+  /** The room's public description, or `null` if it is gone. */
+  describe(): Promise<RoomInfo | null> {
+    return this.deps.info(this.code);
   }
 
   /** Milliseconds until `deadline` by the server's clock, never negative. */
@@ -207,6 +215,7 @@ export class RoomClient {
           name: this.joinName ?? known?.name ?? '',
           savedAt: this.deps.now(),
         });
+        if (this.joinName !== null) this.deps.seats.setLastName(this.joinName);
         this.joinName = null;
         return;
       }
@@ -238,6 +247,16 @@ export class RoomClient {
           this.finish('no_seat');
         } else if (msg.code === 'version') {
           this.update({ outdated: true, pending: null });
+        } else if (this.joinName !== null) {
+          // The room turned the join down (full, or already playing): stop here,
+          // or its join deadline would close the socket and the join would repeat.
+          this.joinName = null;
+          this.clearTimers();
+          this.detach()?.close(1000);
+          this.update({
+            status: { kind: 'idle' },
+            refusal: { code: msg.code, message: msg.message },
+          });
         } else {
           this.update({
             refusal: { code: msg.code, message: msg.message },

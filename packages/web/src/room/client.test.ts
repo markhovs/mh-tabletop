@@ -1,0 +1,386 @@
+import type { RoomView, ServerMessage } from '@mh-tabletop/platform';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { RoomInfo } from './api';
+import { RoomClient, type RoomClientDeps } from './client';
+import { FakeSocket } from './fake-socket';
+import type { SeatStore, StoredSeat } from './seats';
+
+const CODE = 'ABCD2345';
+const SECRET = 'a'.repeat(43);
+
+function memorySeats(initial: StoredSeat[] = []): SeatStore {
+  const seats = new Map(initial.map((s) => [s.code, s]));
+  let name: string | null = null;
+  return {
+    get: (code) => seats.get(code) ?? null,
+    put: (seat) => void seats.set(seat.code, seat),
+    forget: (code) => void seats.delete(code),
+    all: () => [...seats.values()],
+    lastName: () => name,
+    setLastName: (n) => {
+      name = n;
+    },
+  };
+}
+
+const stored: StoredSeat = {
+  code: CODE,
+  gameId: 'sandbox',
+  seatId: 'seat_me',
+  seatSecret: SECRET,
+  name: 'Ana',
+  savedAt: 1,
+};
+
+const view = (
+  phase: RoomView<unknown>['phase'] = 'lobby',
+  deadline: number | null = null,
+) =>
+  ({
+    code: CODE,
+    gameId: 'sandbox',
+    phase,
+    you: 'seat_me',
+    hostSeatId: 'seat_me',
+    seats: [{ id: 'seat_me', name: 'Ana', connected: true, ready: false }],
+    settings: { turnTimerSec: 30, disconnectGraceSec: 60, seatOrder: 'joined' },
+    turn: deadline === null ? null : { activeSeatIds: ['seat_me'], deadline },
+    game: null,
+    result: null,
+  }) satisfies RoomView<unknown>;
+
+const room = (
+  now: number,
+  phase?: RoomView<unknown>['phase'],
+  deadline?: number | null,
+) => ({ t: 'room', view: view(phase, deadline ?? null), now }) satisfies ServerMessage;
+
+function setup(opts: { seat?: boolean; info?: RoomInfo | null | 'error' } = {}) {
+  const seats = memorySeats(opts.seat === false ? [] : [stored]);
+  let wake: () => void = () => {};
+  const info = vi.fn(async (): Promise<RoomInfo | null> => {
+    if (opts.info === 'error') throw new Error('offline');
+    return opts.info === undefined
+      ? { gameId: 'sandbox', phase: 'lobby', seats: 1, maxPlayers: 8 }
+      : opts.info;
+  });
+  const deps: RoomClientDeps = {
+    socketUrl: `wss://rooms.test/rooms/${CODE}/ws`,
+    seats,
+    info,
+    WebSocket: FakeSocket as unknown as typeof WebSocket,
+    now: () => Date.now(),
+    random: () => 0.5,
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (id) => clearTimeout(id),
+    onWake: (listener) => {
+      wake = listener;
+      return () => {
+        wake = () => {};
+      };
+    },
+  };
+  const client = new RoomClient(CODE, deps);
+  return { client, seats, info, wake: () => wake() };
+}
+
+/** Lets pending promise callbacks (such as `info`) run. */
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => {
+  FakeSocket.reset();
+  vi.useFakeTimers({ now: 1_000_000 });
+});
+afterEach(() => vi.useRealTimers());
+
+describe('joining', () => {
+  it('rejoins with the stored secret', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.url).toBe(`wss://rooms.test/rooms/${CODE}/ws`);
+    expect(FakeSocket.last.messages).toEqual([{ t: 'rejoin', v: 1, seatSecret: SECRET }]);
+    expect(client.getSnapshot().status).toEqual({ kind: 'open' });
+  });
+
+  it('joins with a name when it holds no seat, and keeps the seat it is given', () => {
+    const { client, seats } = setup({ seat: false });
+    expect(client.getSnapshot().status).toEqual({ kind: 'idle' });
+    client.connect({ name: 'Ben' });
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([{ t: 'join', v: 1, name: 'Ben' }]);
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ben', seatSecret: SECRET });
+    FakeSocket.last.receive(room(Date.now()));
+    expect(seats.get(CODE)).toMatchObject({
+      seatId: 'seat_ben',
+      seatSecret: SECRET,
+      name: 'Ben',
+      gameId: 'sandbox',
+    });
+  });
+
+  it('forgets a seat the room no longer knows', () => {
+    const { client, seats } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'error', code: 'bad_secret', message: 'x' });
+    expect(seats.get(CODE)).toBeNull();
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'no_seat' });
+  });
+
+  it('marks the page outdated when the server speaks a newer protocol', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x' });
+    expect(client.getSnapshot().outdated).toBe(true);
+  });
+});
+
+describe('the server clock', () => {
+  it('counts down from the server clock when the local clock is 5 minutes fast', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    const serverNow = Date.now() - 5 * 60_000;
+    FakeSocket.last.receive(room(serverNow, 'playing', serverNow + 24_000));
+    expect(client.timeLeft(serverNow + 24_000)).toBeCloseTo(24_000, -2);
+    vi.advanceTimersByTime(4_000);
+    expect(client.timeLeft(serverNow + 24_000)).toBeCloseTo(20_000, -2);
+  });
+
+  it('smooths later samples and never reports negative time', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(room(Date.now() + 1_000));
+    expect(client.getSnapshot().clockOffset).toBe(1_000);
+    FakeSocket.last.receive(room(Date.now() + 2_000));
+    expect(client.getSnapshot().clockOffset).toBeCloseTo(1_200, 5);
+    expect(client.timeLeft(Date.now() - 60_000)).toBe(0);
+  });
+});
+
+describe('reconnecting', () => {
+  it('reconnects with growing, jittered delays and rejoins', async () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.drop();
+    expect(client.getSnapshot().status).toEqual({ kind: 'reconnecting', attempt: 1 });
+    expect(client.getSnapshot().disconnectedSince).toBe(Date.now());
+    await vi.advanceTimersByTimeAsync(499);
+    expect(FakeSocket.instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeSocket.instances).toHaveLength(2);
+    // A second failure before opening waits twice as long.
+    FakeSocket.last.drop();
+    await settle();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(FakeSocket.instances).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([{ t: 'rejoin', v: 1, seatSecret: SECRET }]);
+    expect(client.getSnapshot().disconnectedSince).toBeNull();
+  });
+
+  it('caps the delay at 15 seconds', async () => {
+    const { client } = setup();
+    client.connect();
+    for (let i = 0; i < 8; i++) {
+      FakeSocket.last.drop();
+      await settle();
+      await vi.advanceTimersByTimeAsync(15_000);
+    }
+    const count = FakeSocket.instances.length;
+    FakeSocket.last.drop();
+    await settle();
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(FakeSocket.instances).toHaveLength(count);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeSocket.instances).toHaveLength(count + 1);
+    expect(client.getSnapshot().status.kind).toBe('connecting');
+  });
+
+  it('reconnects immediately when the page becomes visible', () => {
+    const { client, wake } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.drop();
+    wake();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('replaces a socket that went quiet while the page was hidden', () => {
+    const { client, wake } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    vi.advanceTimersByTime(25_000);
+    wake();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('reconnects at once after a 4001', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.drop(4001);
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('does not reconnect after 4000, until asked to take the seat back', async () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.drop(4000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'elsewhere' });
+    client.takeBack();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('forgets a seat whose room is gone', async () => {
+    const { client, seats, info } = setup({ info: null });
+    client.connect();
+    FakeSocket.last.drop();
+    await settle();
+    expect(info).toHaveBeenCalledWith(CODE);
+    expect(seats.get(CODE)).toBeNull();
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'gone' });
+  });
+
+  it('keeps trying when it cannot tell whether the room exists', async () => {
+    const { client, seats } = setup({ info: 'error' });
+    client.connect();
+    FakeSocket.last.drop();
+    await settle();
+    expect(seats.get(CODE)).not.toBeNull();
+    expect(client.getSnapshot().status.kind).toBe('reconnecting');
+  });
+});
+
+describe('keepalive', () => {
+  it('pings every 20 seconds while open', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    vi.advanceTimersByTime(20_000);
+    FakeSocket.last.receive('pong');
+    vi.advanceTimersByTime(20_000);
+    expect(FakeSocket.last.sent.filter((s) => s === 'ping')).toHaveLength(2);
+  });
+
+  it('treats 45 s of silence as a dead socket', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    vi.advanceTimersByTime(44_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    vi.advanceTimersByTime(6_000);
+    expect(FakeSocket.instances[0]?.readyState).toBe(FakeSocket.CLOSED);
+    expect(client.getSnapshot().status.kind).not.toBe('open');
+  });
+});
+
+describe('acting', () => {
+  it('holds the intent as pending until the next view', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    expect(client.act({ type: 'pass' })).toBe(true);
+    expect(client.getSnapshot().pending).toEqual({ type: 'pass' });
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot().pending).toBeNull();
+  });
+
+  it('ignores a second act while one is pending', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    client.act({ type: 'pass' });
+    expect(client.act({ type: 'pass' })).toBe(false);
+    expect(FakeSocket.last.messages.filter((m) => m.t === 'intent')).toHaveLength(1);
+  });
+
+  it('clears pending and shows the refusal when the server says no', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    client.act({ type: 'pass' });
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'not_your_turn',
+      message: 'It is not your turn.',
+    });
+    expect(client.getSnapshot().pending).toBeNull();
+    expect(client.getSnapshot().refusal).toEqual({
+      code: 'not_your_turn',
+      message: 'It is not your turn.',
+    });
+  });
+
+  it('sends nothing while reconnecting', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.drop();
+    expect(client.act({ type: 'pass' })).toBe(false);
+    expect(client.send({ t: 'ready', ready: true })).toBe(false);
+  });
+});
+
+describe('chat', () => {
+  it('keeps the newest 100 messages', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    for (let i = 0; i < 105; i++) {
+      FakeSocket.last.receive({ t: 'chat', from: 'seat_me', text: `m${i}`, at: i });
+    }
+    const chat = client.getSnapshot().chat;
+    expect(chat).toHaveLength(100);
+    expect(chat[0]?.text).toBe('m5');
+    expect(chat.at(-1)?.text).toBe('m104');
+  });
+});
+
+describe('leaving', () => {
+  it('forgets the seat when leaving the lobby', () => {
+    const { client, seats } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(room(Date.now(), 'lobby'));
+    client.send({ t: 'leave' });
+    FakeSocket.last.close(1000, 'Left.');
+    expect(seats.get(CODE)).toBeNull();
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'left' });
+  });
+
+  it('keeps the seat when leaving mid-game, so the player can come back', () => {
+    const { client, seats } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    client.send({ t: 'leave' });
+    FakeSocket.last.close(1000, 'Left.');
+    expect(seats.get(CODE)).not.toBeNull();
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'left' });
+  });
+});
+
+describe('subscribing', () => {
+  it('notifies listeners with a new snapshot object on every change', () => {
+    const { client } = setup();
+    const seen: unknown[] = [];
+    const stop = client.subscribe(() => seen.push(client.getSnapshot()));
+    client.connect();
+    FakeSocket.last.open();
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(seen).size).toBe(seen.length);
+    stop();
+    client.dispose();
+    expect(FakeSocket.last.readyState).toBe(FakeSocket.CLOSED);
+  });
+});

@@ -1,13 +1,14 @@
-import type { RoomState } from '@mh-tabletop/platform';
 import {
   evictDurableObject,
   runDurableObjectAlarm,
   runInDurableObject,
 } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
+import { sandboxGame } from '@mh-tabletop/game-sandbox';
+import type { RoomState } from '@mh-tabletop/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { type Client, connect, createRoom, upgrade } from './testing';
+import { type Client, connect, start, table, take, upgrade } from './testing';
 
 const DAY = 86_400_000;
 
@@ -18,41 +19,6 @@ const inRoom = (code: string) =>
     room: state.storage.kv.get<RoomState>('room'),
     alarm: state.storage.getAlarm(),
   })).then(async ({ room, alarm }) => ({ room, alarm: await alarm }));
-
-/** Collects the next `n` messages. */
-const take = async (client: Client, n: number) => {
-  const out = [];
-  for (let i = 0; i < n; i++) out.push(await client.next());
-  return out;
-};
-
-/** A room with a seated, connected host and `guests` joined players. */
-async function table(guests: number, settings?: object) {
-  const response = await createRoom({ gameId: 'sandbox', hostName: 'Host', settings });
-  const { code, seatSecret } = (await response.json()) as Record<string, string>;
-  const host = await connect(code ?? '');
-  host.send({ t: 'rejoin', v: 1, seatSecret: seatSecret ?? '' });
-  await take(host, 2);
-  const players = [host];
-  for (let i = 0; i < guests; i++) {
-    const guest = await connect(code ?? '');
-    guest.send({ t: 'join', v: 1, name: `P${i}` });
-    await take(guest, 2);
-    for (const p of players) await p.next();
-    players.push(guest);
-  }
-  return { code: code ?? '', seatSecret: seatSecret ?? '', players };
-}
-
-/** Readies everyone and starts; returns once every player has seen the game begin. */
-async function start(players: Client[]) {
-  for (const p of players) {
-    p.send({ t: 'ready', ready: true });
-    for (const q of players) await q.next();
-  }
-  players[0]?.send({ t: 'start' });
-  for (const p of players) await p.next();
-}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -118,6 +84,80 @@ describe('turn alarms', () => {
     const after = await inRoom(code);
     expect(after.room).toEqual(before.room);
     expect(after.alarm).toBe(before.room?.turn?.deadline);
+  });
+});
+
+describe('a game that throws', () => {
+  it('still keeps the room’s expiry when its automatic move throws', async () => {
+    const { code, players } = await table(1, {
+      turnTimerSec: 30,
+      disconnectGraceSec: 60,
+      seatOrder: 'joined',
+    });
+    await start(players);
+    const before = await inRoom(code);
+    const spy = vi.spyOn(sandboxGame, 'autoMove').mockImplementation(() => {
+      throw new Error('broken');
+    });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let logged: unknown[][] = [];
+    try {
+      vi.useFakeTimers({ toFake: ['Date'], now: before.room?.turn?.deadline ?? 0 });
+      expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    } finally {
+      logged = [...quiet.mock.calls];
+      spy.mockRestore();
+      quiet.mockRestore();
+    }
+    const after = await inRoom(code);
+    expect(after.room).toEqual(before.room);
+    expect(after.alarm).toBe((before.room?.updatedAt ?? 0) + 14 * DAY);
+    expect(logged).toHaveLength(1);
+  });
+
+  it('answers illegal to the sender and keeps the room when a move throws', async () => {
+    const { code, players } = await table(1);
+    await start(players);
+    const before = await inRoom(code);
+    const spy = vi.spyOn(sandboxGame, 'apply').mockImplementation(() => {
+      throw new Error('broken');
+    });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let logged: unknown[][] = [];
+    // Seats keep join order, so the host moves first.
+    const host = players[0] as Client;
+    try {
+      host.send({ t: 'intent', intent: { type: 'pass' } });
+      expect(await host.next()).toMatchObject({ t: 'error', code: 'illegal' });
+    } finally {
+      logged = [...quiet.mock.calls];
+      spy.mockRestore();
+      quiet.mockRestore();
+    }
+    expect((await inRoom(code)).room).toEqual(before.room);
+    expect(logged).toHaveLength(1);
+    const line = String(logged[0]?.[0]);
+    expect(line).toContain('reduce_failed');
+    for (const seat of before.room?.seats ?? []) expect(line).not.toContain(seat.secret);
+  });
+});
+
+describe('a game that is no longer offered', () => {
+  it('keeps only the expiry alarm for its rooms', async () => {
+    const { code } = await table(0);
+    const { room } = await inRoom(code);
+    const now = Date.now();
+    await runInDurableObject(stub(code), async (_room, state) => {
+      state.storage.kv.put('room', {
+        ...room,
+        gameId: 'retired',
+        phase: 'playing',
+        turn: { key: '0', startedAt: now, deadline: now },
+      });
+      await state.storage.setAlarm(now);
+    });
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    expect((await inRoom(code)).alarm).toBe((room?.updatedAt ?? 0) + 14 * DAY);
   });
 });
 

@@ -1,6 +1,6 @@
-import { isRoomCode, type RoomState } from '@mh-tabletop/platform';
 import { runInDurableObject } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
+import { isRoomCode, type RoomState } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
 import { BASE, connect, createRoom, newRoom, ORIGIN, upgrade } from './testing';

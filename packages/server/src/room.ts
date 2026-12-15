@@ -1,3 +1,4 @@
+import { DurableObject } from 'cloudflare:workers';
 import {
   type ClientMessage,
   createRoom,
@@ -12,7 +13,6 @@ import {
   reduceRoom,
   type ServerMessage,
 } from '@mh-tabletop/platform';
-import { DurableObject } from 'cloudflare:workers';
 
 import { gameById } from './games';
 
@@ -183,12 +183,22 @@ export class Room extends DurableObject<Env> {
     );
   }
 
+  private armExpiry(state: RoomState): void {
+    void this.ctx.storage.setAlarm(state.updatedAt + ROOM_TTL_MS);
+  }
+
   /** Runs one input through the reducer, then saves, binds, drops, and delivers. */
   private step(input: RoomInput, from?: WebSocket, msg?: ClientMessage): void {
     const state = this.load();
-    const game = state && gameById(state.gameId);
-    if (state === undefined || game === undefined) {
+    if (state === undefined) {
       from?.close(1000, 'This room has closed.');
+      return;
+    }
+    const game = gameById(state.gameId);
+    if (game === undefined) {
+      // A game no longer offered: keep only the expiry so the room still goes away.
+      from?.close(1000, 'This game is no longer available.');
+      this.armExpiry(state);
       return;
     }
     let result: ReturnType<typeof reduceRoom>;
@@ -204,6 +214,9 @@ export class Room extends DurableObject<Env> {
         }),
       );
       if (from !== undefined) reply(from, 'illegal');
+      // The alarm that brought a timer here is spent; re-arming its passed
+      // deadline would ring forever, so keep only the expiry.
+      if (input.kind === 'timer') this.armExpiry(state);
       return;
     }
     if (result.state !== state) this.save(result.state);

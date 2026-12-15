@@ -191,6 +191,26 @@ describe('a second connection', () => {
     );
     expect(real.state.seats[1]?.connected).toBe(false);
   });
+
+  it('no longer lets the old connection act for the seat', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const second = send(state, 'c1b', null, {
+      t: 'rejoin',
+      v: 1,
+      seatSecret: secret,
+    }).state;
+    for (const msg of [
+      { t: 'ready', ready: true },
+      { t: 'chat', text: 'from the old tab' },
+      { t: 'leave' },
+    ] as const) {
+      const stale = send(second, 'c1', seatIds[1] ?? '', msg);
+      expect(stale.state, msg.t).toBe(second);
+      expect(errorOf(stale.out), msg.t).toBe('bad_message');
+      expect(stale.out, msg.t).toHaveLength(1);
+    }
+  });
 });
 
 describe('host controls', () => {

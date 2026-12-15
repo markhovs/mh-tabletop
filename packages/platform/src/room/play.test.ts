@@ -33,7 +33,8 @@ function harness(
     seatId: string | null,
     msg: ClientMessage,
     now = 1_000,
-    conn = `conn-${seatId ?? 'new'}`,
+    // The seat's own connection, as the adapter would send it.
+    conn = state.seats.find((s) => s.id === seatId)?.conn ?? 'conn-new',
   ) => reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(now));
   const created = createRoom({
     code: 'ABCD2345',

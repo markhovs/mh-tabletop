@@ -212,7 +212,8 @@ function onMessage(
       : rejoin(state, conn, msg.seatSecret, ctx);
   }
 
-  const seat = state.seats.find((s) => s.id === seatId);
+  // Only the seat's current connection speaks for it; a replaced one is out.
+  const seat = state.seats.find((s) => s.id === seatId && s.conn === conn);
   if (seat === undefined) return refuse('bad_message', 'Join the room first.');
   const isHost = seat.id === state.hostSeatId;
 

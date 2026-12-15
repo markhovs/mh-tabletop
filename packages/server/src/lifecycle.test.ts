@@ -213,6 +213,8 @@ describe('connections', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10_000 });
     const late = await upgrade(code);
     expect(late.status).toBe(101);
-    expect((await idle[0]?.closed)?.code).toBe(4001);
+    // Sockets opened in the same millisecond tie; any one of the idle ones may go.
+    const closed = await Promise.race(idle.map((c) => c.closed));
+    expect(closed.code).toBe(4001);
   });
 });

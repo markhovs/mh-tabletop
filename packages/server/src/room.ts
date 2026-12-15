@@ -220,7 +220,9 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (result.state !== state) this.save(result.state);
-    this.arm(result.state);
+    // Each alarm write is billed; set it only when its time may have moved,
+    // or to replace the alarm a timer just spent.
+    if (result.state !== state || input.kind === 'timer') this.arm(result.state);
     if (result.bind !== undefined) {
       const { conn, seatId } = result.bind;
       for (const ws of this.ctx.getWebSockets(conn)) {

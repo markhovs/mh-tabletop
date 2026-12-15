@@ -48,6 +48,26 @@ describe('persistence', () => {
   });
 });
 
+describe('storage writes', () => {
+  it('leaves the alarm alone for messages that change nothing', async () => {
+    const { code, players } = await table(1);
+    const [host, guest] = players as [Client, Client];
+    const writes = await runInDurableObject(stub(code), (_room, state) => {
+      const spy = vi.spyOn(state.storage, 'setAlarm');
+      return () => spy.mock.calls.length;
+    });
+    host.send({ t: 'chat', text: 'hi' });
+    await host.next();
+    await guest.next();
+    guest.send({ t: 'start' });
+    expect(await guest.next()).toMatchObject({ t: 'error', code: 'not_host' });
+    expect(writes()).toBe(0);
+    host.send({ t: 'ready', ready: true });
+    await host.next();
+    expect(writes()).toBe(1);
+  });
+});
+
 describe('turn alarms', () => {
   it('auto-moves when the turn timer runs out, then arms the next turn', async () => {
     const { code, players } = await table(1, {

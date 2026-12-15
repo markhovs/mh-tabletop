@@ -7,5 +7,5 @@
     "games/*/*.config.ts",
     "vitest.config.ts"
   ],
-  "exclude": ["packages/server", "packages/ui"]
+  "exclude": ["packages/server", "packages/ui", "packages/web"]
 }

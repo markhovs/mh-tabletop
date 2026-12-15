@@ -6,8 +6,17 @@
     "packages/*",
     "games/*"
   ],
-  "engines": {
-    "node": ">=24"
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=26.12.0",
+      "onFail": "error"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": ">=12.2.3",
+      "onFail": "error"
+    }
   },
   "scripts": {
     "format": "biome format --write . && prettier --write \"**/*.{md,css}\"",
@@ -20,11 +29,15 @@
     "smoke": "node scripts/smoke.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@types/node": "24.19.5",
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "workerd": false,
+    "esbuild": false
   }
 }

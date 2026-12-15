@@ -25,7 +25,7 @@ describe('seat secrets', () => {
   it('carry 32 random bytes as base64url', () => {
     const secret = newSeatSecret();
     expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const bytes = atob(secret.replaceAll('-', '+').replaceAll('_', '/') + '=');
+    const bytes = atob(`${secret.replaceAll('-', '+').replaceAll('_', '/')}=`);
     expect(bytes).toHaveLength(32);
     expect(newSeatSecret()).not.toBe(secret);
   });

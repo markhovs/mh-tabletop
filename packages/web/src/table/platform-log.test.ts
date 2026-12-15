@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+
+import { lobbyView } from './fixtures';
+import { describeEntry, platformLog } from './platform-log';
+
+const ana = { id: 'seat_ana', name: 'Ana', connected: true, ready: false };
+const ben = { id: 'seat_ben', name: 'Ben', connected: true, ready: false };
+const cy = { id: 'seat_cy', name: 'Cy', connected: true, ready: true };
+
+const say = (
+  prev: Parameters<typeof platformLog>[0],
+  next: Parameters<typeof platformLog>[1],
+) =>
+  platformLog(prev, next).map((entry) =>
+    describeEntry(entry, [...(prev?.seats ?? []), ...next.seats]),
+  );
+
+describe('the platform log', () => {
+  it('says nothing about the first view', () => {
+    expect(platformLog(null, lobbyView())).toEqual([]);
+  });
+
+  it('notices who joins and leaves', () => {
+    expect(say(lobbyView({ seats: [ana] }), lobbyView({ seats: [ana, ben] }))).toEqual([
+      'Ben joined',
+    ]);
+    expect(say(lobbyView({ seats: [ana, ben] }), lobbyView({ seats: [ana] }))).toEqual([
+      'Ben left',
+    ]);
+  });
+
+  it('notices who gets ready', () => {
+    expect(
+      say(
+        lobbyView({ seats: [ana, ben] }),
+        lobbyView({ seats: [ana, { ...ben, ready: true }] }),
+      ),
+    ).toEqual(['Ben is ready']);
+  });
+
+  it('notices the start, the winners and a rematch', () => {
+    const lobby = lobbyView({ seats: [ana, cy] });
+    const playing = { ...lobby, phase: 'playing' as const };
+    const finished = {
+      ...lobby,
+      phase: 'finished' as const,
+      result: { winners: ['seat_ana', 'seat_cy'] },
+    };
+    expect(say(lobby, playing)).toEqual(['Game started']);
+    expect(say(playing, finished)).toEqual(['Ana and Cy won']);
+    expect(say(finished, playing)).toEqual(['Rematch started']);
+  });
+
+  it('names a crowd of winners the way people say it', () => {
+    const three = lobbyView({ seats: [ana, ben, cy] });
+    const finished = {
+      ...three,
+      phase: 'finished' as const,
+      result: { winners: ['seat_ana', 'seat_ben', 'seat_cy'] },
+    };
+    expect(say({ ...three, phase: 'playing' }, finished)).toEqual([
+      'Ana, Ben and Cy won',
+    ]);
+  });
+});

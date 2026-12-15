@@ -39,6 +39,6 @@ export function viewsForAll(state: RoomState, ctx: RoomCtx): Outgoing[] {
     .filter((seat) => seat.connected)
     .map((seat) => ({
       to: { seatId: seat.id },
-      msg: { t: 'room', view: roomViewFor(state, seat.id, ctx) },
+      msg: { t: 'room', view: roomViewFor(state, seat.id, ctx), now: ctx.now },
     }));
 }

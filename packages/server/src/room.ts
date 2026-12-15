@@ -37,6 +37,9 @@ const JOIN_WINDOW_MS = 10_000;
 
 const ROOM_KEY = 'room';
 
+const PING = 'ping';
+const PONG = 'pong';
+
 /** A room nobody has touched for this long is deleted. */
 export const ROOM_TTL_MS = 14 * 86_400_000;
 
@@ -55,6 +58,12 @@ export class Room extends DurableObject<Env> {
    */
   private readonly rates = new Map<string, { start: number; count: number }>();
 
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Keepalive pings are answered by the runtime, without waking the room.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+  }
+
   /** Creates the room, unless this code is already taken. */
   create(p: {
     code: string;
@@ -67,6 +76,24 @@ export class Room extends DurableObject<Env> {
     this.save(state);
     this.arm(state);
     return { seatId: hostSeat.id, seatSecret: hostSeat.secret };
+  }
+
+  /** What a player about to join may know: the game, the phase, and how full the table is. */
+  info(): {
+    gameId: string;
+    phase: RoomState['phase'];
+    seats: number;
+    maxPlayers: number;
+  } | null {
+    const state = this.load();
+    const game = state && gameById(state.gameId);
+    if (state === undefined || game === undefined) return null;
+    return {
+      gameId: state.gameId,
+      phase: state.phase,
+      seats: state.seats.length,
+      maxPlayers: game.maxPlayers,
+    };
   }
 
   override fetch(_request: Request): Response {
@@ -90,6 +117,8 @@ export class Room extends DurableObject<Env> {
   }
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+    // Pings normally never get here; one that does is still not a message.
+    if (message === PING) return;
     const { conn, seatId } = attachment(ws);
     if (this.limited(ws, conn)) return;
     const parsed =

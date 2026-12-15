@@ -78,7 +78,8 @@ export interface RoomView<V> {
 
 export type ServerMessage =
   | { t: 'welcome'; seatId: string; seatSecret: string }
-  | { t: 'room'; view: RoomView<unknown> }
+  /** `now` is the server's clock when the view was sent, so clients can correct their own. */
+  | { t: 'room'; view: RoomView<unknown>; now: number }
   | { t: 'chat'; from: string; text: string; at: number }
   | { t: 'error'; code: ErrorCode; message: string };
 

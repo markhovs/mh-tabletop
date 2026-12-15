@@ -48,6 +48,23 @@ describe('persistence', () => {
   });
 });
 
+describe('keepalive', () => {
+  it('answers ping with pong without touching the room or the rate limit', async () => {
+    const { code, players } = await table(0);
+    const [host] = players as [Client];
+    const before = await inRoom(code);
+    const pongs: string[] = [];
+    host.ws.addEventListener('message', (event) => {
+      if (event.data === 'pong') pongs.push(event.data);
+    });
+    for (let i = 0; i < 25; i++) host.ws.send('ping');
+    host.send({ t: 'chat', text: 'still here' });
+    expect(await host.next()).toMatchObject({ t: 'chat', text: 'still here' });
+    expect(pongs).toHaveLength(25);
+    expect((await inRoom(code)).room).toEqual(before.room);
+  });
+});
+
 describe('storage writes', () => {
   it('leaves the alarm alone for messages that change nothing', async () => {
     const { code, players } = await table(1);

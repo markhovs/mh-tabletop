@@ -35,19 +35,20 @@ export default {
     if (pathname === '/rooms') {
       // Browsers always send an Origin here; only ours may create rooms.
       if (origin !== null && !origins.includes(origin)) return status(403);
-      if (request.method === 'OPTIONS') {
-        return new Response(null, {
-          status: 204,
-          headers: {
-            ...cors,
-            'Access-Control-Allow-Methods': 'POST',
-            'Access-Control-Allow-Headers': 'Content-Type',
-            'Access-Control-Max-Age': '86400',
-          },
-        });
-      }
+      if (request.method === 'OPTIONS') return preflight(cors, 'POST');
       if (request.method !== 'POST') return status(405, cors);
       return createRoom(request, ctx, cors);
+    }
+
+    const described = /^\/rooms\/([^/]+)$/.exec(pathname);
+    if (described !== null) {
+      const code = described[1] ?? '';
+      if (origin !== null && !origins.includes(origin)) return status(403);
+      if (request.method === 'OPTIONS') return preflight(cors, 'GET');
+      if (request.method !== 'GET') return status(405, cors);
+      if (!isRoomCode(code)) return status(404, cors);
+      const info = await ctx.exports.Room.getByName(code).info();
+      return info === null ? status(404, cors) : Response.json(info, { headers: cors });
     }
 
     const match = /^\/rooms\/([^/]+)\/ws$/.exec(pathname);
@@ -124,6 +125,18 @@ async function readText(request: Request, max: number): Promise<string | null> {
     offset += chunk.byteLength;
   }
   return new TextDecoder().decode(bytes);
+}
+
+function preflight(cors: Record<string, string>, method: string): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      ...cors,
+      'Access-Control-Allow-Methods': method,
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Max-Age': '86400',
+    },
+  });
 }
 
 function status(code: number, headers: Record<string, string> = {}): Response {

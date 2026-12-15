@@ -84,6 +84,14 @@ const errorOf = (out: Outgoing[]) => {
 };
 
 describe('moves', () => {
+  it('stamps every room view with the server time it was sent', () => {
+    const { state, send, active } = harness();
+    const result = send(state, active(state), { t: 'intent', intent: { add: 1 } }, 4_321);
+    const rooms = result.out.filter((o) => o.msg.t === 'room');
+    expect(rooms.length).toBeGreaterThan(0);
+    for (const { msg } of rooms) expect(msg.t === 'room' && msg.now).toBe(4_321);
+  });
+
   it('a legal move is recorded and starts a new turn', () => {
     const { state, send, active } = harness();
     const moved = send(state, active(state), { t: 'intent', intent: { add: 2 } }).state;

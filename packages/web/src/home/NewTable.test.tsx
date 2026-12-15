@@ -1,0 +1,72 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+
+import { localSeatStore } from '../room/seats';
+import { renderWithRouter } from '../test/router';
+import { NewTable } from './NewTable';
+
+beforeEach(() => localStorage.clear());
+afterEach(() => vi.restoreAllMocks());
+
+const created = { code: 'ABCD2345', seatId: 'seat_me', seatSecret: 'a'.repeat(43) };
+
+describe('NewTable', () => {
+  it('fills in the name used last time', async () => {
+    localSeatStore(localStorage).setLastName('Ana');
+    const { screen } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    await expect
+      .element(screen.getByRole('textbox', { name: 'Your name' }))
+      .toHaveValue('Ana');
+  });
+
+  it('creates the table with the chosen settings, keeps the seat, and opens it', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(created), { status: 201 }));
+    const { screen, router } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Ana');
+    await screen.getByRole('combobox', { name: 'Turn timer' }).selectOptions('60');
+    await screen.getByRole('button', { name: 'Create table' }).click();
+    await expect.poll(() => router.state.location.pathname).toBe('/play');
+    expect(router.state.location.hash).toBe('ABCD2345');
+    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
+    expect(body).toEqual({
+      gameId: 'sandbox',
+      hostName: 'Ana',
+      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+    });
+    const seats = localSeatStore(localStorage);
+    expect(seats.get('ABCD2345')).toMatchObject({
+      seatId: 'seat_me',
+      name: 'Ana',
+      gameId: 'sandbox',
+    });
+    expect(seats.lastName()).toBe('Ana');
+  });
+
+  it('shows a failure in place and keeps what was typed', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 503 }));
+    const { screen, router } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Ana');
+    await screen.getByRole('button', { name: 'Create table' }).click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent(
+        'Couldn’t create the table. Check your connection and try again.',
+      );
+    await expect
+      .element(screen.getByRole('textbox', { name: 'Your name' }))
+      .toHaveValue('Ana');
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('wants a visible name before it creates anything', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const { screen } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'ㅤ');
+    await expect
+      .element(screen.getByRole('button', { name: 'Create table' }))
+      .toBeDisabled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

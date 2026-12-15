@@ -1,7 +1,8 @@
 import type { RoomView } from '@mh-tabletop/platform';
-import type { TableProps } from '@mh-tabletop/ui';
+import { MotionProvider, type TableProps } from '@mh-tabletop/ui';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render } from 'vitest-browser-react';
+import { render as renderReact } from 'vitest-browser-react';
 
 import type { SandboxIntent, SandboxView } from '../types';
 import { sandboxUi } from './index';
@@ -53,6 +54,9 @@ function props(
 }
 
 const { Table, Seat, Result, log } = sandboxUi;
+
+/** Renders the way the app does: inside the motion provider. */
+const render = (ui: ReactNode) => renderReact(<MotionProvider>{ui}</MotionProvider>);
 
 describe('the sandbox table', () => {
   it('shows your hand as cards and plays the one you tap twice', async () => {

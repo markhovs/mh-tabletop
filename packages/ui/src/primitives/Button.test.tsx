@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render } from 'vitest-browser-react';
-
+import { renderUi } from '../test-render';
 import { Button } from './Button';
 
 describe('Button', () => {
   it('ignores clicks and says it is busy while pending', async () => {
     const onClick = vi.fn();
-    const screen = await render(
+    const screen = await renderUi(
       <Button pending onClick={onClick}>
         Pass
       </Button>,
@@ -18,7 +17,7 @@ describe('Button', () => {
   });
 
   it('is at least 44 px in both directions, in both variants', async () => {
-    const screen = await render(
+    const screen = await renderUi(
       <>
         <Button>Go</Button>
         <Button variant="quiet">x</Button>

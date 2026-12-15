@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commands, userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
-
+import { renderUi } from '../test-render';
 import { Hand, type HandCard } from './Hand';
 
 const cards: HandCard[] = [
@@ -21,7 +20,9 @@ function liftOf(element: Element): number {
 describe('Hand', () => {
   it('moves between cards with the arrow keys and plays with Enter', async () => {
     const onPlay = vi.fn();
-    const screen = await render(<Hand label="Your hand" cards={cards} onPlay={onPlay} />);
+    const screen = await renderUi(
+      <Hand label="Your hand" cards={cards} onPlay={onPlay} />,
+    );
     await userEvent.tab();
     await expect.element(screen.getByRole('button', { name: 'One' })).toHaveFocus();
     await userEvent.keyboard('{ArrowRight}');
@@ -32,7 +33,9 @@ describe('Hand', () => {
 
   it('plays with Space too, and wraps around the ends', async () => {
     const onPlay = vi.fn();
-    const screen = await render(<Hand label="Your hand" cards={cards} onPlay={onPlay} />);
+    const screen = await renderUi(
+      <Hand label="Your hand" cards={cards} onPlay={onPlay} />,
+    );
     await userEvent.tab();
     await userEvent.keyboard('{ArrowLeft}');
     await expect.element(screen.getByRole('button', { name: 'Four' })).toHaveFocus();
@@ -42,7 +45,9 @@ describe('Hand', () => {
 
   it('never plays a disabled card', async () => {
     const onPlay = vi.fn();
-    const screen = await render(<Hand label="Your hand" cards={cards} onPlay={onPlay} />);
+    const screen = await renderUi(
+      <Hand label="Your hand" cards={cards} onPlay={onPlay} />,
+    );
     await screen.getByRole('button', { name: 'Three' }).click({ force: true });
     await userEvent.keyboard('{Enter}');
     expect(onPlay).not.toHaveBeenCalled();
@@ -50,7 +55,9 @@ describe('Hand', () => {
 
   it('plays a card that is tapped twice: once to lift it, once to play it', async () => {
     const onPlay = vi.fn();
-    const screen = await render(<Hand label="Your hand" cards={cards} onPlay={onPlay} />);
+    const screen = await renderUi(
+      <Hand label="Your hand" cards={cards} onPlay={onPlay} />,
+    );
     const two = screen.getByRole('button', { name: 'Two' });
     await two.click();
     expect(onPlay).not.toHaveBeenCalled();
@@ -61,7 +68,7 @@ describe('Hand', () => {
 
   it('plays nothing while disabled as a whole', async () => {
     const onPlay = vi.fn();
-    const screen = await render(
+    const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={onPlay} disabled />,
     );
     const one = screen.getByRole('button', { name: 'One' });
@@ -71,7 +78,7 @@ describe('Hand', () => {
   });
 
   it('lifts a chosen card towards the player', async () => {
-    const screen = await render(
+    const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={() => {}} />,
     );
     const two = screen.getByRole('button', { name: 'Two' });
@@ -81,7 +88,7 @@ describe('Hand', () => {
 
   it('marks the chosen card without moving it when motion is reduced', async () => {
     await commands.reducedMotion(true);
-    const screen = await render(
+    const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={() => {}} />,
     );
     const two = screen.getByRole('button', { name: 'Two' });
@@ -92,7 +99,7 @@ describe('Hand', () => {
   });
 
   it('gives every card at least a 44 px target', async () => {
-    const screen = await render(
+    const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={() => {}} />,
     );
     for (const card of cards) {

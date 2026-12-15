@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render } from 'vitest-browser-react';
-
+import { renderUi } from '../test-render';
 import { Avatar, avatarHue } from './Avatar';
 
 describe('Avatar', () => {
@@ -11,7 +10,7 @@ describe('Avatar', () => {
   });
 
   it('shows initials and says who is playing, away, or hosting', async () => {
-    const screen = await render(
+    const screen = await renderUi(
       <>
         <Avatar seatId="seat_a" name="Ana Lee" active host />
         <Avatar seatId="seat_b" name="Ben" away />
@@ -26,7 +25,7 @@ describe('Avatar', () => {
   });
 
   it('is at least 44 px across', async () => {
-    const screen = await render(<Avatar seatId="seat_a" name="Ana" />);
+    const screen = await renderUi(<Avatar seatId="seat_a" name="Ana" />);
     const box = screen
       .getByRole('img', { name: 'Ana' })
       .element()

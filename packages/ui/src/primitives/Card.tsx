@@ -1,4 +1,5 @@
-import { type HTMLMotionProps, motion } from 'motion/react';
+import type { HTMLMotionProps } from 'motion/react';
+import * as m from 'motion/react-m';
 import type { ReactNode } from 'react';
 
 import { SPRING, useReducedMotionSafe } from './motion';
@@ -25,7 +26,7 @@ export function Card({
 }: CardProps) {
   const calm = useReducedMotionSafe();
   return (
-    <motion.button
+    <m.button
       type="button"
       aria-label={faceDown ? 'Face-down card' : label}
       aria-pressed={selected}
@@ -47,6 +48,6 @@ export function Card({
       {...rest}
     >
       {faceDown ? (back ?? <span aria-hidden="true">✦</span>) : face}
-    </motion.button>
+    </m.button>
   );
 }

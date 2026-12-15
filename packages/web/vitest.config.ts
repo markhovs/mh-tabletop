@@ -1,20 +1,12 @@
-import { playwright } from '@vitest/browser-playwright';
 import { defineProject, mergeConfig } from 'vitest/config';
 
+import { browserDeps, chromium } from '../../vitest.browser.ts';
 import viteConfig from './vite.config.ts';
 
 export default mergeConfig(
   viteConfig,
   defineProject({
-    test: {
-      name: 'web',
-      include: ['src/**/*.test.{ts,tsx}'],
-      browser: {
-        enabled: true,
-        provider: playwright(),
-        headless: true,
-        instances: [{ browser: 'chromium' }],
-      },
-    },
+    optimizeDeps: { include: browserDeps },
+    test: { name: 'web', include: ['src/**/*.test.{ts,tsx}'], browser: chromium() },
   }),
 );

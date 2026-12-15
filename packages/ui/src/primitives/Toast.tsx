@@ -1,4 +1,5 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
 import {
   createContext,
   type ReactNode,
@@ -45,7 +46,7 @@ export function ToastProvider({
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (
-            <motion.p
+            <m.p
               key={toast.id}
               initial={calm ? { opacity: 0 } : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -54,7 +55,7 @@ export function ToastProvider({
               className="rounded-xl bg-black/75 px-4 py-2.5 text-sm text-ink shadow-lg backdrop-blur"
             >
               {toast.text}
-            </motion.p>
+            </m.p>
           ))}
         </AnimatePresence>
       </div>

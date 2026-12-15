@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render } from 'vitest-browser-react';
-
+import { renderUi } from '../test-render';
 import { ToastProvider, useToasts } from './Toast';
 
 function Trigger() {
@@ -14,7 +13,7 @@ function Trigger() {
 
 describe('Toast', () => {
   it('announces a message politely and lets it go', async () => {
-    const screen = await render(
+    const screen = await renderUi(
       <ToastProvider duration={200}>
         <Trigger />
       </ToastProvider>,

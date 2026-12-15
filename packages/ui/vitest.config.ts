@@ -1,7 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
-import { playwright } from '@vitest/browser-playwright';
 import { defineProject } from 'vitest/config';
 import type { BrowserCommand } from 'vitest/node';
+
+import { browserDeps, chromium } from '../../vitest.browser.ts';
 
 const reducedMotion: BrowserCommand<[on: boolean]> = async (context, on) => {
   if (context.provider.name !== 'playwright')
@@ -11,26 +12,11 @@ const reducedMotion: BrowserCommand<[on: boolean]> = async (context, on) => {
 
 export default defineProject({
   plugins: [tailwindcss()],
-  // Bundle these up front, so a test run never reloads to discover them.
-  optimizeDeps: {
-    include: [
-      'react',
-      'react-dom',
-      'react-dom/client',
-      'react/jsx-dev-runtime',
-      'motion/react',
-    ],
-  },
+  optimizeDeps: { include: browserDeps },
   test: {
     name: 'ui',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test-setup.ts'],
-    browser: {
-      enabled: true,
-      provider: playwright(),
-      headless: true,
-      instances: [{ browser: 'chromium' }],
-      commands: { reducedMotion },
-    },
+    browser: { ...chromium(), commands: { reducedMotion } },
   },
 });

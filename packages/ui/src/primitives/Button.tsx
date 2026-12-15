@@ -1,4 +1,5 @@
-import { type HTMLMotionProps, motion } from 'motion/react';
+import type { HTMLMotionProps } from 'motion/react';
+import * as m from 'motion/react-m';
 import type { ReactNode } from 'react';
 
 import { SPRING, useReducedMotionSafe } from './motion';
@@ -22,7 +23,7 @@ export function Button({
 }: ButtonProps) {
   const calm = useReducedMotionSafe();
   return (
-    <motion.button
+    <m.button
       type="button"
       aria-busy={pending || undefined}
       disabled={disabled}
@@ -50,6 +51,6 @@ export function Button({
           className="size-2 animate-pulse rounded-full bg-current"
         />
       ) : null}
-    </motion.button>
+    </m.button>
   );
 }

@@ -1,3 +1,4 @@
+import { MotionProvider } from '@mh-tabletop/ui';
 import { createRootRoute, Outlet } from '@tanstack/react-router';
 import { ViewTransition } from 'react';
 
@@ -10,10 +11,12 @@ export const Route = createRootRoute({
 
 function Root() {
   return (
-    <div className="felt min-h-dvh text-ink">
-      <ViewTransition>
-        <Outlet />
-      </ViewTransition>
-    </div>
+    <MotionProvider>
+      <div className="felt min-h-dvh text-ink">
+        <ViewTransition>
+          <Outlet />
+        </ViewTransition>
+      </div>
+    </MotionProvider>
   );
 }

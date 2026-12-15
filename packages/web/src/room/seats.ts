@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 const SEATS_KEY = 'owlgames:seats';
 const NAME_KEY = 'owlgames:name';

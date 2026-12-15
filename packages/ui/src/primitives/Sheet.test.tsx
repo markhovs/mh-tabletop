@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
-
+import { renderUi } from '../test-render';
 import { Sheet } from './Sheet';
 
 function Harness() {
@@ -21,7 +20,7 @@ function Harness() {
 
 describe('Sheet', () => {
   it('opens as a labelled dialog, closes on Escape, and returns focus to its opener', async () => {
-    const screen = await render(<Harness />);
+    const screen = await renderUi(<Harness />);
     const opener = screen.getByRole('button', { name: 'Open chat' });
     await opener.click();
     const dialog = screen.getByRole('dialog', { name: 'Chat' });
@@ -33,7 +32,7 @@ describe('Sheet', () => {
   });
 
   it('closes from its close button', async () => {
-    const screen = await render(<Harness />);
+    const screen = await renderUi(<Harness />);
     await screen.getByRole('button', { name: 'Open chat' }).click();
     await screen.getByRole('button', { name: 'Close' }).click();
     await expect

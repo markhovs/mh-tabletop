@@ -83,8 +83,7 @@ export type ServerMessage =
   | { t: 'error'; code: ErrorCode; message: string };
 
 export type ParseResult =
-  | { ok: true; msg: ClientMessage }
-  | { ok: false; code: 'bad_message' | 'version' };
+  { ok: true; msg: ClientMessage } | { ok: false; code: 'bad_message' | 'version' };
 
 /** Parses and validates one raw client message. Never throws. */
 export function parseClientMessage(raw: string): ParseResult {

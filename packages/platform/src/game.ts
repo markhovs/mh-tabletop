@@ -3,8 +3,7 @@ import type { ZodType } from 'zod';
 export type PlayerId = string;
 
 export type ApplyResult<S> =
-  | { ok: true; state: S }
-  | { ok: false; error: { code: string; message: string } };
+  { ok: true; state: S } | { ok: false; error: { code: string; message: string } };
 
 /**
  * The contract every game implements. Rules are pure and deterministic: all

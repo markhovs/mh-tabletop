@@ -38,8 +38,8 @@ export function Card({
       // Motion reads its own reduced-motion setting only once per card.
       transition={calm ? { duration: 0 } : SPRING}
       className={[
-        'relative grid h-24 w-16 shrink-0 select-none place-items-center rounded-xl',
-        'border font-display text-2xl font-extrabold',
+        'relative grid h-[calc(var(--og-step)*24)] w-[calc(var(--og-step)*16)] shrink-0 select-none place-items-center rounded-xl',
+        'border font-display text-[calc(var(--og-step)*6)] font-extrabold',
         // Pressing dims the card a touch; Motion's tap scale would fight the lift animation.
         'shadow-[0_8px_18px_rgb(0_0_0/0.45)] outline-none transition-[box-shadow,filter] active:brightness-95',
         'focus-visible:ring-4 focus-visible:ring-accent/70',

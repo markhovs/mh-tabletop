@@ -263,6 +263,7 @@ function Table({
         {me !== undefined ? (
           <section
             aria-label="Your seat"
+            data-seat={me.id}
             className={[
               'pointer-events-auto flex min-w-0',
               // On a phone you sit above your tray, leaving the corners to Chat and Log.

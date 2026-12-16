@@ -49,6 +49,20 @@
   initial-value: 16px;
 }
 
+/* How large pieces (cards, avatars) are drawn: 1, or less where the table is short. */
+@property --og-piece {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+/* One spacing step for pieces. Text and controls keep to --spacing. */
+@property --og-step {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 4px;
+}
+
 @utility og-frame {
   container-type: size;
 }
@@ -56,6 +70,7 @@
 @utility og-scale {
   --og-u: clamp(16px, calc(1.1cqmin + 10px), 28px);
   --spacing: calc(var(--og-u) / 4);
+  --og-step: calc(var(--og-u) / 4 * var(--og-piece));
   --text-xs: calc(var(--og-u) * 0.75);
   --text-sm: calc(var(--og-u) * 0.875);
   --text-base: var(--og-u);
@@ -70,4 +85,8 @@
   --radius-2xl: var(--og-u);
   --radius-3xl: calc(var(--og-u) * 1.5);
   font-size: var(--og-u);
+
+  @container (height < 480px) {
+    --og-piece: 0.75;
+  }
 }

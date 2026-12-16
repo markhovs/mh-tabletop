@@ -6,6 +6,7 @@ export type {
   ResultProps,
   SeatAnchors,
   Seating,
+  SeatPlace,
   SeatProps,
   StageInsets,
   StageSize,

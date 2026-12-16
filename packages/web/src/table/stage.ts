@@ -1,4 +1,10 @@
-import type { Layout, SeatAnchors, StageInsets, StageSize } from '@mh-tabletop/ui';
+import type {
+  Layout,
+  SeatAnchors,
+  SeatPlace,
+  StageInsets,
+  StageSize,
+} from '@mh-tabletop/ui';
 import { type RefObject, useLayoutEffect, useState } from 'react';
 
 export interface StageMetrics {
@@ -9,7 +15,7 @@ export interface StageMetrics {
 }
 
 const EMPTY: StageMetrics = {
-  stage: { width: 0, height: 0, unit: 16 },
+  stage: { width: 0, height: 0, unit: 16, piece: 1 },
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   seats: {},
   layout: 'compact',
@@ -22,7 +28,7 @@ const layoutFor = (width: number): Layout =>
  * Measures the stage and what the frame puts over it. Elements marked
  * `data-frame-edge="top|right|bottom|left"` reach into the stage from that
  * edge; elements marked `data-seat-anchor="<seat id>"` are seats, anchored at
- * their centre.
+ * their centre, and cover the area of the nearest `data-seat` around them.
  */
 export function measureStage(frame: Element, stage: Element): StageMetrics {
   const box = stage.getBoundingClientRect();
@@ -45,22 +51,34 @@ export function measureStage(frame: Element, stage: Element): StageMetrics {
         break;
     }
   }
-  const seats: Record<string, { x: number; y: number }> = {};
+  const seats: Record<string, SeatPlace> = {};
   for (const el of frame.querySelectorAll<HTMLElement>('[data-seat-anchor]')) {
     const r = el.getBoundingClientRect();
     const id = el.dataset.seatAnchor;
     if (id === undefined) continue;
+    const all = (el.closest('[data-seat]') ?? el).getBoundingClientRect();
     seats[id] = {
       x: Math.round(r.left + r.width / 2 - box.left),
       y: Math.round(r.top + r.height / 2 - box.top),
+      area: {
+        x: Math.round(all.left - box.left),
+        y: Math.round(all.top - box.top),
+        width: Math.round(all.width),
+        height: Math.round(all.height),
+      },
     };
   }
-  const unit = Number.parseFloat(getComputedStyle(stage).getPropertyValue('--og-u'));
+  const style = getComputedStyle(stage);
+  const read = (name: string, otherwise: number) => {
+    const value = Number.parseFloat(style.getPropertyValue(name));
+    return Number.isFinite(value) ? value : otherwise;
+  };
   return {
     stage: {
       width: Math.round(box.width),
       height: Math.round(box.height),
-      unit: Number.isFinite(unit) ? unit : 16,
+      unit: read('--og-u', 16),
+      piece: read('--og-piece', 1),
     },
     insets: {
       top: Math.round(insets.top),

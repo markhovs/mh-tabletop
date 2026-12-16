@@ -61,6 +61,15 @@ describe('the fluid scale', () => {
     expect(phone.button).toBeGreaterThanOrEqual(44);
   });
 
+  it('draws smaller pieces on a short table, but never smaller controls', async () => {
+    const tall = await measure({ width: 390, height: 844 });
+    const short = await measure({ width: 844, height: 390 });
+    expect(short.card / tall.card).toBeCloseTo(0.75, 2);
+    expect(short.avatar / tall.avatar).toBeCloseTo(0.75, 2);
+    expect(short.card).toBeGreaterThanOrEqual(44);
+    expect(short.button).toBeGreaterThanOrEqual(44);
+  });
+
   it('leaves pieces outside a frame at their usual size', async () => {
     const plain = await measure();
     expect(plain.avatar).toBe(44);

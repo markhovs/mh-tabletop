@@ -4,7 +4,10 @@ import type { ReactNode } from 'react';
 import { FLIGHT, useReducedMotionSafe } from './motion';
 
 export interface PlayedCardProps {
-  /** The card's id. If the same id was just in a `Hand`, the card flies from there; it may be on screen only once. */
+  /**
+   * The card's id. If the same id was just in a `Hand`, the card flies from
+   * there. Only one card with an id may fly at a time; see `flies`.
+   */
   id: string;
   /** What a screen reader says for this card. */
   label: string;
@@ -17,20 +20,29 @@ export interface PlayedCardProps {
    * is simply there.
    */
   from?: { x: number; y: number } | undefined;
+  /** False for a second look at a card that is also somewhere else, such as a close-up. */
+  flies?: boolean;
 }
 
 /** A small face-up card lying on the table. */
-export function PlayedCard({ id, label, face, tilt = 0, from }: PlayedCardProps) {
+export function PlayedCard({
+  id,
+  label,
+  face,
+  tilt = 0,
+  from,
+  flies = true,
+}: PlayedCardProps) {
   const calm = useReducedMotionSafe();
   return (
     <m.span
       role="img"
       aria-label={label}
-      layoutId={id}
+      {...(flies ? { layoutId: id } : {})}
       initial={from === undefined ? false : { ...from, scale: 0.6, opacity: 0 }}
       animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
       transition={calm ? { duration: 0 } : FLIGHT}
-      className="grid h-16 w-11 select-none place-items-center rounded-lg border border-[#d9c79e] bg-[linear-gradient(#fbf5e6,#efe3c6)] font-display text-2xl font-extrabold text-card-ink shadow-[0_6px_14px_rgb(0_0_0/0.4)]"
+      className="grid h-[calc(var(--og-step)*16)] w-[calc(var(--og-step)*11)] select-none place-items-center rounded-lg border border-[#d9c79e] bg-[linear-gradient(#fbf5e6,#efe3c6)] font-display text-[calc(var(--og-step)*6)] font-extrabold text-card-ink shadow-[0_6px_14px_rgb(0_0_0/0.4)]"
       style={{ rotate: tilt }}
     >
       {face}

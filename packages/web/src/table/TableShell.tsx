@@ -10,6 +10,7 @@ import { Chat } from './Chat';
 import { ConnectionBanner } from './ConnectionBanner';
 import { Finished } from './Finished';
 import { forgetUi, loadUi } from './game-ui';
+import { useHistory } from './history';
 import { Log } from './Log';
 import { describeEntry } from './platform-log';
 import { railAcross, SeatAvatar, Seats } from './Seats';
@@ -107,6 +108,29 @@ function LoadedTable({
   return <Table ui={use(loadUi(entry))} title={entry.title} {...rest} />;
 }
 
+/** Long enough for the last move to land and be seen. */
+const LAST_LOOK = 900;
+
+/** When a game ends: the moment its result is shown, and which game this is at this table. */
+function useEnding(finished: boolean): { resultShown: boolean; round: number } {
+  const [was, setWas] = useState(finished);
+  const [resultShown, setResultShown] = useState(finished);
+  const [round, setRound] = useState(0);
+  if (finished !== was) {
+    setWas(finished);
+    if (!finished) {
+      setResultShown(false);
+      setRound(round + 1);
+    }
+  }
+  useEffect(() => {
+    if (!finished || resultShown) return;
+    const timer = setTimeout(() => setResultShown(true), LAST_LOOK);
+    return () => clearTimeout(timer);
+  }, [finished, resultShown]);
+  return { resultShown, round };
+}
+
 function Table({
   ui,
   title,
@@ -142,12 +166,14 @@ function Table({
 
   const { Table: GameTable, Tray } = ui;
   const gameLog = view.game !== null && ui.log !== undefined ? ui.log(view.game) : [];
-  const history = [...tableLog, ...gameLog].map((e) => ({
+  const history = useHistory(tableLog, gameLog).map((e) => ({
     id: e.id,
     text: describeEntry(e, view.seats),
   }));
 
-  const playing = view.phase !== 'finished' && view.game !== null;
+  const finished = view.phase === 'finished';
+  const { resultShown, round } = useEnding(finished);
+  const playing = !finished && view.game !== null;
   const me = view.seats.find((s) => s.id === view.you);
   const deadline = view.turn?.deadline ?? null;
   const timeLeft = (at: number) => client.timeLeft(at);
@@ -187,9 +213,8 @@ function Table({
         aria-label="Table"
         className="absolute inset-0 overflow-hidden"
       >
-        {view.phase !== 'finished' && tableProps !== null ? (
-          <GameTable {...tableProps} />
-        ) : null}
+        {/* A rematch starts on a fresh table; until then the last one stays, under the result. */}
+        {tableProps !== null ? <GameTable key={round} {...tableProps} /> : null}
       </main>
       <TurnAnnouncer yours={yours} />
       <header
@@ -201,13 +226,14 @@ function Table({
           view={view}
           ui={ui}
           layout={layout}
+          status={snapshot.status}
           connected={snapshot.synced}
           onLeave={() => client.send({ t: 'leave' })}
         />
         {across ? seatsHere : null}
       </header>
       {across ? null : seatsHere}
-      {view.phase === 'finished' ? (
+      {resultShown ? (
         // The result sits over the table, above the seats, in reach of every player.
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
           <div className="pointer-events-auto max-h-full max-w-full overflow-y-auto rounded-3xl border border-ink/10 bg-felt-3/85 shadow-2xl backdrop-blur-md">

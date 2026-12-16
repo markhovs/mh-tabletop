@@ -8,7 +8,7 @@ export function ClosedCard({
   reason,
   onTakeBack,
 }: {
-  reason: 'gone' | 'elsewhere' | 'left';
+  reason: 'gone' | 'elsewhere';
   onTakeBack(): void;
 }) {
   switch (reason) {
@@ -32,7 +32,5 @@ export function ClosedCard({
           Everyone has left, or the game ended a while ago.
         </Notice>
       );
-    case 'left':
-      return <Notice title="You left the table" actions={<HomeLink />} />;
   }
 }

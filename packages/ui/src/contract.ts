@@ -76,6 +76,7 @@ export interface ResultProps<V> {
 
 /** One line of history. With `seatId`, the platform shows the seat's name before `text`. */
 export interface LogEntry {
+  /** The same for the same event in every view, even after older ones are dropped. */
   id: string;
   /** What happened, e.g. "played a 7"; a whole sentence when there is no `seatId`. */
   text: string;
@@ -84,7 +85,11 @@ export interface LogEntry {
 
 /** Everything a game gives the platform to be played in the browser. */
 export interface GameUi<V, I> {
-  /** The stage: the whole table behind the frame. It may draw with DOM, SVG, canvas or WebGL. */
+  /**
+   * The stage: the whole table behind the frame. It may draw with DOM, SVG,
+   * canvas or WebGL. It stays up when the game is over, under the result, and a
+   * rematch starts a new one.
+   */
   Table: ComponentType<TableProps<V, I>>;
   /** Defaults to `around`. */
   seating?: Seating;

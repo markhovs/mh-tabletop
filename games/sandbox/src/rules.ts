@@ -35,11 +35,11 @@ function winners(state: SandboxState): string[] | null {
   return state.players.filter((p) => totals[p] === best);
 }
 
-function advance(state: SandboxState, entry: LogEntry): SandboxState {
+function advance(state: SandboxState, entry: Omit<LogEntry, 'move'>): SandboxState {
   const lastSeat = state.seat === state.players.length - 1;
   return {
     ...state,
-    log: [...state.log, entry].slice(-LOG_SIZE),
+    log: [...state.log, { ...entry, move: state.moves }].slice(-LOG_SIZE),
     seat: lastSeat ? 0 : state.seat + 1,
     round: lastSeat ? state.round + 1 : state.round,
     moves: state.moves + 1,

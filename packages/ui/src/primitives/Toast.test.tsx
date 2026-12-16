@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderUi } from '../test/render';
+import { Sheet } from './Sheet';
 import { ToastProvider, useToasts } from './Toast';
 
 function Trigger() {
@@ -24,5 +25,28 @@ describe('Toast', () => {
     await expect
       .element(screen.getByText('It is not your turn.'))
       .not.toBeInTheDocument();
+  });
+
+  it('shows above a sheet that was open before it', async () => {
+    const screen = await renderUi(
+      <ToastProvider>
+        <Sheet open onClose={() => {}} title="Chat" side="bottom">
+          <Trigger />
+        </Sheet>
+      </ToastProvider>,
+    );
+    await expect.element(screen.getByRole('dialog')).toBeVisible();
+    // The browser stacks what it shows over the page in the order it was shown.
+    const shown: string[] = [];
+    document.addEventListener(
+      'beforetoggle',
+      (event) => shown.push((event as ToggleEvent).newState),
+      { capture: true },
+    );
+    await screen.getByRole('button', { name: 'Try' }).click();
+    const toast = screen.getByText('It is not your turn.');
+    await expect.element(toast).toBeVisible();
+    expect(toast.element().closest('[popover]')?.matches(':popover-open')).toBe(true);
+    expect(shown).toEqual(['closed', 'open']);
   });
 });

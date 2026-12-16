@@ -129,8 +129,8 @@ describe('sandbox log', () => {
     state = must(state, 'p1', { type: 'play', card });
     state = must(state, 'p2', { type: 'pass' });
     const expected = [
-      { seatId: 'p1', card },
-      { seatId: 'p2', card: null },
+      { move: 0, seatId: 'p1', card },
+      { move: 1, seatId: 'p2', card: null },
     ];
     expect(state.log).toEqual(expected);
     expect(sandboxGame.viewFor(state, 'p3').log).toEqual(expected);
@@ -144,6 +144,6 @@ describe('sandbox log', () => {
       state = must(state, player ?? '', { type: 'pass' });
     }
     expect(state.log).toHaveLength(10);
-    expect(state.log.at(-1)).toEqual({ seatId: 'p4', card: null });
+    expect(state.log.at(-1)).toEqual({ move: 11, seatId: 'p4', card: null });
   });
 });

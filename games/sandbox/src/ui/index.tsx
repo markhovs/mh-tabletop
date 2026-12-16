@@ -15,8 +15,8 @@ export const sandboxUi: GameUi<SandboxView, SandboxIntent> = {
   Result,
   log: (view) =>
     view.log.map(
-      (entry, i): LogEntry => ({
-        id: String(i),
+      (entry): LogEntry => ({
+        id: String(entry.move),
         seatId: entry.seatId,
         text: entry.card === null ? 'passed' : `played a ${cardValue(entry.card)}`,
       }),

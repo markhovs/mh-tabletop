@@ -17,7 +17,7 @@ const game = (over: Partial<SandboxView> = {}): SandboxView => ({
   round: 2,
   active: 'seat_me',
   winners: null,
-  log: [{ seatId: 'seat_ben', card: 'c20' }],
+  log: [{ move: 0, seatId: 'seat_ben', card: 'c20' }],
   ...over,
 });
 
@@ -366,14 +366,14 @@ describe('the sandbox log', () => {
       log?.(
         game({
           log: [
-            { seatId: 'seat_ben', card: 'c20' },
-            { seatId: 'seat_me', card: null },
+            { move: 4, seatId: 'seat_ben', card: 'c20' },
+            { move: 5, seatId: 'seat_me', card: null },
           ],
         }),
       ),
     ).toEqual([
-      { id: '0', seatId: 'seat_ben', text: 'played a 10' },
-      { id: '1', seatId: 'seat_me', text: 'passed' },
+      { id: '4', seatId: 'seat_ben', text: 'played a 10' },
+      { id: '5', seatId: 'seat_me', text: 'passed' },
     ]);
   });
 });

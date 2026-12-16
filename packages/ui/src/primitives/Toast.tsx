@@ -5,7 +5,9 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -27,8 +29,13 @@ export function ToastProvider({
 }) {
   const [toasts, setToasts] = useState<Array<{ id: number; text: string }>>([]);
   const calm = useReducedMotionSafe();
+  const region = useRef<HTMLDivElement>(null);
+  useEffect(() => region.current?.showPopover(), []);
   const show = useCallback(
     (text: string) => {
+      // Shown again, so it stacks above any sheet opened since.
+      region.current?.hidePopover();
+      region.current?.showPopover();
       const id = Date.now() + Math.random();
       setToasts((list) => [...list.slice(-2), { id, text }]);
       setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), duration);
@@ -40,9 +47,11 @@ export function ToastProvider({
     <ToastContext value={api}>
       {children}
       <div
+        ref={region}
+        popover="manual"
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-[max(6rem,calc(env(safe-area-inset-bottom)+5rem))] z-50 flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 top-auto m-0 w-full overflow-visible border-0 bg-transparent p-0 bottom-[max(6rem,calc(env(safe-area-inset-bottom)+5rem))] flex-col items-center gap-2 px-4 open:flex"
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (

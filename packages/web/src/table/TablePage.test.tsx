@@ -194,18 +194,17 @@ describe('the table page', () => {
     await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
   });
 
-  it('sees a player off after they leave the lobby', async () => {
+  it('goes home after leaving', async () => {
     holdSeat();
-    const { screen } = await renderWithRouter(
+    const { screen, router } = await renderWithRouter(
       <TablePage code={CODE} makeDeps={deps()} />,
+      `/play#${CODE}`,
     );
     FakeSocket.last.open();
     FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
     await screen.getByRole('button', { name: 'Leave' }).click();
     FakeSocket.last.drop(1000);
-    await expect
-      .element(screen.getByRole('heading', { name: 'You left the table' }))
-      .toBeVisible();
+    await expect.poll(() => router.state.location.href).toBe('/');
     expect(localSeatStore(localStorage).get(CODE)).toBeNull();
   });
 });

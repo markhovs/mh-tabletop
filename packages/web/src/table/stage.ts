@@ -92,15 +92,23 @@ export function useStageMetrics(
   useLayoutEffect(() => {
     const [f, s] = [frame.current, stage.current];
     if (f === null || s === null) return;
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const next = measureStage(f, s);
       setMetrics((prev) => (same(prev, next) ? prev : next));
-    });
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(s);
     for (const el of f.querySelectorAll('[data-frame-edge], [data-seat-anchor]')) {
       observer.observe(el);
     }
-    return () => observer.disconnect();
+    // Seats move without resizing when a rail of them scrolls, or a font arrives.
+    f.addEventListener('scroll', measure, { capture: true, passive: true });
+    document.fonts.addEventListener('loadingdone', measure);
+    return () => {
+      observer.disconnect();
+      f.removeEventListener('scroll', measure, { capture: true });
+      document.fonts.removeEventListener('loadingdone', measure);
+    };
   }, [frame, stage]);
   return metrics;
 }

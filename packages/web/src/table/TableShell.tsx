@@ -74,38 +74,41 @@ export function TableShell({
     <div
       ref={frame}
       style={themeStyle(entry.theme)}
-      className="felt flex h-dvh flex-col overflow-hidden text-ink [container-type:inline-size]"
+      className="felt og-frame h-dvh overflow-hidden text-ink"
     >
-      <CatchBoundary
-        getResetKey={() => attempt}
-        errorComponent={() => (
-          <TableTrouble
-            onRetry={() => {
-              forgetUi(entry);
-              setAttempt((n) => n + 1);
-            }}
-          />
-        )}
-      >
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              aria-label="Loading the table"
-              className="flex-1 motion-safe:animate-pulse bg-black/10"
+      {/* Everything on the table sizes from the frame's one unit. */}
+      <div className="og-scale flex h-full flex-col">
+        <CatchBoundary
+          getResetKey={() => attempt}
+          errorComponent={() => (
+            <TableTrouble
+              onRetry={() => {
+                forgetUi(entry);
+                setAttempt((n) => n + 1);
+              }}
             />
-          }
+          )}
         >
-          <LoadedTable
-            entry={entry}
-            view={view}
-            snapshot={snapshot}
-            client={client}
-            layout={layout}
-            tableLog={tableLog}
-          />
-        </Suspense>
-      </CatchBoundary>
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-label="Loading the table"
+                className="flex-1 motion-safe:animate-pulse bg-black/10"
+              />
+            }
+          >
+            <LoadedTable
+              entry={entry}
+              view={view}
+              snapshot={snapshot}
+              client={client}
+              layout={layout}
+              tableLog={tableLog}
+            />
+          </Suspense>
+        </CatchBoundary>
+      </div>
     </div>
   );
 }

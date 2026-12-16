@@ -29,6 +29,15 @@ describe('Invite', () => {
     await expect.element(screen.getByText('Link copied', { exact: true })).toBeVisible();
   });
 
+  it('shows the link to copy by hand where the page can neither share nor copy', async () => {
+    vi.stubGlobal('navigator', { ...navigator, share: undefined, clipboard: undefined });
+    const { screen } = await renderWithRouter(<Invite code="ABCD2345" title="Sandbox" />);
+    await screen.getByRole('button', { name: 'Invite' }).click();
+    const field = screen.getByRole('textbox', { name: 'Invite link' });
+    await expect.element(field).toHaveValue(url);
+    await expect.element(field).toHaveFocus();
+  });
+
   it('shows the code for reading out loud', async () => {
     const { screen } = await renderWithRouter(<Invite code="ABCD2345" title="Sandbox" />);
     await expect.element(screen.getByText('ABCD 2345')).toBeVisible();

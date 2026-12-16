@@ -2,7 +2,7 @@
  * OwlGames tokens and utilities. Import after "tailwindcss". Colours and fonts
  * come from the active GameTheme as --og-* custom properties (see themeStyle).
  */
-@source "./";
+@source './';
 
 @theme inline {
   --color-felt-1: var(--og-felt-1);

@@ -139,6 +139,13 @@ describe('the sandbox table', () => {
     await expect.element(screen.getByText('28 left')).toBeVisible();
   });
 
+  it('reads out only the card on top of each pile', async () => {
+    const screen = await staged(onStage());
+    const pile = screen.getByRole('region', { name: 'Played by Ben' });
+    await expect.element(pile.getByRole('img', { name: '10' })).toBeVisible();
+    expect(pile.getByRole('img').elements()).toHaveLength(1);
+  });
+
   it('puts each player’s last card between their seat and the middle of the table', async () => {
     const screen = await staged(onStage());
     const stage = screen.getByTestId('stage').element();
@@ -231,6 +238,97 @@ describe('the sandbox table', () => {
       expect(box.top).toBeGreaterThanOrEqual(120);
       expect(box.bottom).toBeLessThanOrEqual(600 - 150);
     }
+  });
+});
+
+describe('cards on the move', () => {
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  /** The stage with your tray over the bottom of it, as the frame lays them out. */
+  const both = (p: TableProps<SandboxView, SandboxIntent>) => (
+    <MotionProvider>
+      <div data-testid="stage" style={{ position: 'relative', width: 800, height: 600 }}>
+        <Table {...p} />
+        <div style={{ position: 'absolute', bottom: 0, left: 300 }}>
+          <Tray {...p} />
+        </div>
+      </div>
+    </MotionProvider>
+  );
+  const settled = async () => {
+    await frame();
+    await frame();
+    await expect.poll(() => document.getAnimations().length).toBe(0);
+  };
+  const lastBy = (stage: Element, name: string) => {
+    const cards = stage.querySelectorAll(`[aria-label="Played by ${name}"] [role="img"]`);
+    const last = cards[cards.length - 1];
+    if (last === undefined) throw new Error(`${name} has played`);
+    return within(stage, last);
+  };
+
+  it('deals your cards from the deck', async () => {
+    const screen = await renderReact(both(onStage()));
+    await frame();
+    const stage = screen.getByTestId('stage').element();
+    const deck = within(stage, screen.getByRole('region', { name: 'Deck' }).element());
+    const hand = screen.getByRole('group', { name: 'Your hand' }).getByRole('button');
+    const last = hand.elements().at(-1);
+    if (last === undefined) throw new Error('you hold cards');
+    const start = within(stage, last);
+    expect(Math.hypot(start.x - deck.x, start.y - deck.y)).toBeLessThan(20);
+    await settled();
+    expect(within(stage, last).y).toBeGreaterThan(deck.y + 100);
+  });
+
+  it('brings another player’s card from their seat, and shows the cards already down at rest', async () => {
+    const before = onStage();
+    const screen = await renderReact(both(before));
+    const stage = screen.getByTestId('stage').element();
+    const first = lastBy(stage, 'Ben');
+    await settled();
+    const rest = lastBy(stage, 'Ben');
+    expect(Math.hypot(first.x - rest.x, first.y - rest.y)).toBeLessThan(1);
+
+    const played = before.view.played;
+    await screen.rerender(
+      both({
+        ...before,
+        view: {
+          ...before.view,
+          played: { ...played, seat_ben: [...(played.seat_ben ?? []), 'c31'] },
+        },
+      }),
+    );
+    await frame();
+    const early = lastBy(stage, 'Ben');
+    const seat = { x: 100, y: 100 };
+    expect(Math.hypot(early.x - seat.x, early.y - seat.y)).toBeLessThan(
+      Math.hypot(early.x - rest.x, early.y - rest.y),
+    );
+    await expect.poll(() => Math.abs(lastBy(stage, 'Ben').x - rest.x)).toBeLessThan(1);
+  });
+
+  it('flies the card you play from your hand to the table', async () => {
+    const before = onStage();
+    const screen = await renderReact(both(before));
+    await settled();
+    const stage = screen.getByTestId('stage').element();
+    const inHand = within(stage, screen.getByRole('button', { name: '7' }).element());
+    const played = before.view.played;
+    await screen.rerender(
+      both({
+        ...before,
+        view: {
+          ...before.view,
+          hand: before.view.hand.filter((card) => card !== 'c07'),
+          played: { ...played, seat_me: [...(played.seat_me ?? []), 'c07'] },
+        },
+      }),
+    );
+    await frame();
+    const early = lastBy(stage, 'you');
+    expect(Math.hypot(early.x - inHand.x, early.y - inHand.y)).toBeLessThan(60);
+    await expect.poll(() => lastBy(stage, 'you').y).toBeLessThan(inHand.y - 60);
   });
 });
 

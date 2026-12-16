@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { localSeatStore } from '../room/seats';
 import { renderWithRouter } from '../test/router';
@@ -14,7 +14,28 @@ const put = (code: string, savedAt: number) =>
     savedAt,
   });
 
-beforeEach(() => localStorage.clear());
+/** The room server's answer for each code: a room, 'gone', or 'down' when left out. */
+function rooms(answers: Record<string, object | 'gone'> = {}) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const answer = answers[String(input).split('/').at(-1) ?? ''];
+    if (answer === undefined) throw new TypeError('Failed to fetch');
+    return answer === 'gone'
+      ? new Response(null, { status: 404 })
+      : new Response(JSON.stringify(answer));
+  });
+}
+const info = (phase: string, seats = 3) => ({
+  gameId: 'sandbox',
+  phase,
+  seats,
+  maxPlayers: 8,
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  rooms();
+});
+afterEach(() => vi.restoreAllMocks());
 
 describe('ResumeList', () => {
   it('lists the tables this browser holds a seat at, newest first', async () => {
@@ -42,5 +63,73 @@ describe('ResumeList', () => {
     await expect
       .element(screen.getByRole('heading', { name: 'Your tables' }))
       .not.toBeInTheDocument();
+  });
+
+  it('says where each table stands', async () => {
+    rooms({
+      AAAA2345: info('lobby'),
+      BBBB2345: info('playing'),
+      CCCC2345: info('finished'),
+    });
+    put('AAAA2345', 3);
+    put('BBBB2345', 2);
+    put('CCCC2345', 1);
+    const { screen } = await renderWithRouter(<ResumeList />);
+    const row = (n: number) => screen.getByRole('listitem').nth(n);
+    await expect.element(row(0)).toMatchTextContent('In the lobby · 3 of 8');
+    await expect.element(row(1)).toMatchTextContent('Playing');
+    await expect.element(row(2)).toMatchTextContent('Finished');
+  });
+
+  it('forgets a table that has closed, and says so', async () => {
+    rooms({ AAAA2345: 'gone', BBBB2345: info('playing') });
+    put('AAAA2345', 2);
+    put('BBBB2345', 1);
+    const { screen } = await renderWithRouter(<ResumeList />);
+    await expect
+      .element(screen.getByRole('region', { name: 'Your tables' }).getByRole('status'))
+      .toHaveTextContent('A table you were at has closed.');
+    expect(screen.getByRole('listitem').elements()).toHaveLength(1);
+    expect(
+      localSeatStore(localStorage)
+        .all()
+        .map((s) => s.code),
+    ).toEqual(['BBBB2345']);
+  });
+
+  it('says nothing about a closed table the player had just forgotten', async () => {
+    let answer = (_response: Response) => {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    put('AAAA2345', 1);
+    const { screen } = await renderWithRouter(<ResumeList />);
+    await screen.getByRole('button', { name: 'Forget table AAAA2345' }).click();
+    answer(new Response(null, { status: 404 }));
+    await new Promise((done) => setTimeout(done, 50));
+    await expect.element(screen.getByText(/has closed/)).not.toBeInTheDocument();
+  });
+
+  it('still says so when every table has closed', async () => {
+    rooms({ AAAA2345: 'gone', BBBB2345: 'gone' });
+    put('AAAA2345', 2);
+    put('BBBB2345', 1);
+    const { screen } = await renderWithRouter(<ResumeList />);
+    await expect
+      .element(screen.getByRole('region', { name: 'Your tables' }).getByRole('status'))
+      .toHaveTextContent('2 tables you were at have closed.');
+    await expect.element(screen.getByRole('listitem')).not.toBeInTheDocument();
+  });
+
+  it('keeps a table it could not ask about, without a state', async () => {
+    const fetch = rooms();
+    put('AAAA2345', 1);
+    const { screen } = await renderWithRouter(<ResumeList />);
+    await expect.poll(() => fetch.mock.calls.length).toBeGreaterThan(0);
+    await expect.element(screen.getByRole('link')).toHaveTextContent('SandboxAAAA2345');
+    expect(localSeatStore(localStorage).all()).toHaveLength(1);
   });
 });

@@ -1,0 +1,37 @@
+/*
+ * OwlGames tokens and utilities. Import after "tailwindcss". Colours and fonts
+ * come from the active GameTheme as --og-* custom properties (see themeStyle).
+ */
+@source "./";
+
+@theme inline {
+  --color-felt-1: var(--og-felt-1);
+  --color-felt-2: var(--og-felt-2);
+  --color-felt-3: var(--og-felt-3);
+  --color-accent: var(--og-accent);
+  --color-ink: var(--og-ink);
+  /* Secondary text: the ink at MUTED_INK strength (see theme.ts), never fainter. */
+  --color-ink-muted: color-mix(in srgb, var(--og-ink) 90%, transparent);
+  --color-card: var(--og-card-face);
+  --color-card-ink: var(--og-card-ink);
+  --font-display: var(--og-display-font);
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+}
+
+@utility felt {
+  background:
+    var(--og-texture),
+    radial-gradient(
+      120% 70% at 50% 35%,
+      var(--og-felt-1) 0%,
+      var(--og-felt-2) 45%,
+      var(--og-felt-3) 100%
+    );
+  background-attachment: fixed;
+}
+
+/* Side padding that clears a landscape phone's notch: at least 1rem, more where the screen is cut. */
+@utility px-safe {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}

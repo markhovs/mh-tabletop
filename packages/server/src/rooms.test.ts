@@ -132,3 +132,36 @@ describe('connecting', () => {
     expect((await host.closed).code).toBe(1000);
   });
 });
+
+describe('describing a room', () => {
+  const info = (code: string, origin: string | null = ORIGIN) =>
+    exports.default.fetch(`${BASE}/rooms/${code}`, {
+      headers: origin === null ? {} : { Origin: origin },
+    });
+
+  it('tells a joining player what the table is, without names or secrets', async () => {
+    const { code, seatSecret } = await newRoom();
+    const response = await info(code);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual({
+      gameId: 'sandbox',
+      phase: 'lobby',
+      seats: 1,
+      maxPlayers: 8,
+    });
+    expect(text).not.toContain('Host');
+    expect(text).not.toContain(seatSecret);
+  });
+
+  it('answers 404 for an unknown or malformed code', async () => {
+    expect((await info('ABCDEFGH')).status).toBe(404);
+    expect((await info('nope')).status).toBe(404);
+  });
+
+  it('refuses another origin', async () => {
+    const { code } = await newRoom();
+    expect((await info(code, 'https://evil.example')).status).toBe(403);
+  });
+});

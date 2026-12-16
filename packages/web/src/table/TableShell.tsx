@@ -1,0 +1,230 @@
+import type { ClientMessage, RoomView } from '@mh-tabletop/platform';
+import {
+  Button,
+  type GameUi,
+  type Layout,
+  type LogEntry,
+  Sheet,
+  useToasts,
+} from '@mh-tabletop/ui';
+import { themeStyle } from '@mh-tabletop/ui/theme';
+import { CatchBoundary } from '@tanstack/react-router';
+import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import type { GameEntry } from '../games';
+import type { RoomSnapshot } from '../room/client';
+import { Chat } from './Chat';
+import { ConnectionBanner } from './ConnectionBanner';
+import { Finished } from './Finished';
+import { forgetUi, loadUi } from './game-ui';
+import { Log } from './Log';
+import { describeEntry } from './platform-log';
+import { SeatStrip } from './SeatStrip';
+import { TopBar } from './TopBar';
+import { TurnAnnouncer } from './TurnTimer';
+
+/** What the shell needs from the room connection. */
+export interface TableActions {
+  act(intent: unknown): boolean;
+  send(msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'intent' }>): boolean;
+  timeLeft(deadline: number): number;
+}
+
+/** The frame's width class, kept current as the frame resizes. */
+function useLayout(frame: React.RefObject<HTMLElement | null>): Layout {
+  const [layout, setLayout] = useState<Layout>('compact');
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (element === null) return;
+    const measure = (width: number) =>
+      setLayout(width < 640 ? 'compact' : width < 1024 ? 'regular' : 'wide');
+    measure(element.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry !== undefined) measure(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [frame]);
+  return layout;
+}
+
+const buzz = (ms: number) => {
+  if ('vibrate' in navigator) navigator.vibrate(ms);
+};
+
+/** The frame every game is played in: top bar, seats, the game's stage, and the dock. */
+export function TableShell({
+  entry,
+  view,
+  snapshot,
+  client,
+  tableLog = [],
+}: {
+  entry: GameEntry;
+  view: RoomView<unknown>;
+  snapshot: RoomSnapshot;
+  client: TableActions;
+  /** Arrivals, departures, starts and results, from the platform. */
+  tableLog?: readonly LogEntry[];
+}) {
+  const frame = useRef<HTMLDivElement>(null);
+  const layout = useLayout(frame);
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <div
+      ref={frame}
+      style={themeStyle(entry.theme)}
+      className="felt flex h-dvh flex-col overflow-hidden text-ink [container-type:inline-size]"
+    >
+      <CatchBoundary
+        getResetKey={() => attempt}
+        errorComponent={() => (
+          <TableTrouble
+            onRetry={() => {
+              forgetUi(entry);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        )}
+      >
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-label="Loading the table"
+              className="flex-1 motion-safe:animate-pulse bg-black/10"
+            />
+          }
+        >
+          <LoadedTable
+            entry={entry}
+            view={view}
+            snapshot={snapshot}
+            client={client}
+            layout={layout}
+            tableLog={tableLog}
+          />
+        </Suspense>
+      </CatchBoundary>
+    </div>
+  );
+}
+
+/** The game's code failed to load, or its table broke. */
+function TableTrouble({ onRetry }: { onRetry(): void }) {
+  return (
+    <div className="grid flex-1 place-items-center p-6 text-center">
+      <div className="flex flex-col items-center gap-4">
+        <p className="font-display text-2xl font-bold">This game didn’t load.</p>
+        <Button onClick={onRetry}>Try again</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Waits for the game's table view, then shows it. */
+function LoadedTable({
+  entry,
+  ...rest
+}: Omit<Parameters<typeof Table>[0], 'ui' | 'title'> & { entry: GameEntry }) {
+  return <Table ui={use(loadUi(entry))} title={entry.title} {...rest} />;
+}
+
+function Table({
+  ui,
+  title,
+  view,
+  snapshot,
+  client,
+  layout,
+  tableLog,
+}: {
+  ui: GameUi<unknown, unknown>;
+  title: string;
+  view: RoomView<unknown>;
+  snapshot: RoomSnapshot;
+  client: TableActions;
+  layout: Layout;
+  tableLog: readonly LogEntry[];
+}) {
+  const { show } = useToasts();
+  const { refusal } = snapshot;
+  const yours =
+    view.you !== null && (view.turn?.activeSeatIds.includes(view.you) ?? false);
+  const [logOpen, setLogOpen] = useState(false);
+
+  useEffect(() => {
+    if (refusal === null) return;
+    show(refusal.message);
+    buzz(40);
+  }, [refusal, show]);
+  useEffect(() => {
+    if (yours) buzz(20);
+  }, [yours]);
+
+  const { Table: GameTable } = ui;
+  const gameLog = view.game !== null && ui.log !== undefined ? ui.log(view.game) : [];
+  const history = [...tableLog, ...gameLog].map((e) => ({
+    id: e.id,
+    text: describeEntry(e, view.seats),
+  }));
+
+  return (
+    <>
+      <TopBar
+        title={title}
+        view={view}
+        ui={ui}
+        layout={layout}
+        timeLeft={(deadline) => client.timeLeft(deadline)}
+        connected={snapshot.synced}
+        onLeave={() => client.send({ t: 'leave' })}
+      />
+      <TurnAnnouncer yours={yours} />
+      <SeatStrip view={view} ui={ui} layout={layout} />
+      <main className="relative min-h-0 flex-1 touch-manipulation overflow-hidden overscroll-none">
+        {view.phase === 'finished' ? (
+          <Finished
+            view={view}
+            ui={ui}
+            send={(msg) => client.send(msg)}
+            waiting={snapshot.waiting === 'rematch'}
+            connected={snapshot.synced}
+          />
+        ) : view.game !== null ? (
+          <GameTable
+            view={view.game}
+            room={view}
+            you={view.you}
+            send={(intent) => client.act(intent)}
+            pending={snapshot.pending}
+            refusal={refusal}
+            layout={layout}
+            connected={snapshot.synced}
+          />
+        ) : null}
+      </main>
+      <footer className="flex shrink-0 items-center justify-between gap-3 px-safe pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <Chat
+          chat={snapshot.chat}
+          seats={view.seats}
+          you={view.you}
+          layout={layout}
+          send={(msg) => client.send(msg)}
+        />
+        <ConnectionBanner since={snapshot.disconnectedSince} />
+        <Button variant="quiet" onClick={() => setLogOpen(true)}>
+          Log
+        </Button>
+        <Sheet
+          open={logOpen}
+          onClose={() => setLogOpen(false)}
+          title="Table log"
+          side={layout === 'compact' ? 'bottom' : 'right'}
+        >
+          <Log entries={history} />
+        </Sheet>
+      </footer>
+    </>
+  );
+}

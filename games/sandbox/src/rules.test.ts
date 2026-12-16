@@ -121,3 +121,29 @@ describe('sandbox views', () => {
     expect(sandboxGame.viewFor(state, null).hand).toEqual([]);
   });
 });
+
+describe('sandbox log', () => {
+  it('records each play and pass, newest last, and shows it to everyone', () => {
+    let state = sandboxGame.create(four, 'log');
+    const card = state.hands.p1?.[0] ?? '';
+    state = must(state, 'p1', { type: 'play', card });
+    state = must(state, 'p2', { type: 'pass' });
+    const expected = [
+      { seatId: 'p1', card },
+      { seatId: 'p2', card: null },
+    ];
+    expect(state.log).toEqual(expected);
+    expect(sandboxGame.viewFor(state, 'p3').log).toEqual(expected);
+    expect(sandboxGame.viewFor(state, null).log).toEqual(expected);
+  });
+
+  it('keeps only the last 10 entries', () => {
+    let state = sandboxGame.create(four, 'long');
+    for (let i = 0; i < 12; i++) {
+      const [player] = sandboxGame.activePlayers(state);
+      state = must(state, player ?? '', { type: 'pass' });
+    }
+    expect(state.log).toHaveLength(10);
+    expect(state.log.at(-1)).toEqual({ seatId: 'p4', card: null });
+  });
+});

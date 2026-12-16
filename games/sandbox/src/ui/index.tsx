@@ -1,0 +1,24 @@
+import type { GameUi, LogEntry } from '@mh-tabletop/ui';
+
+import { cardValue } from '../rules';
+import type { SandboxIntent, SandboxView } from '../types';
+import { Result } from './Result';
+import { Seat } from './Seat';
+import { Table } from './Table';
+
+/** The sandbox's table: plain art, but every platform feature in use. */
+export const sandboxUi: GameUi<SandboxView, SandboxIntent> = {
+  Table,
+  Seat,
+  Result,
+  log: (view) =>
+    view.log.map(
+      (entry, i): LogEntry => ({
+        id: String(i),
+        seatId: entry.seatId,
+        text: entry.card === null ? 'passed' : `played a ${cardValue(entry.card)}`,
+      }),
+    ),
+};
+
+export default sandboxUi;

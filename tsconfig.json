@@ -5,7 +5,8 @@
     "games/*/src",
     "packages/*/*.config.ts",
     "games/*/*.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "vitest.browser.ts"
   ],
-  "exclude": ["packages/server"]
+  "exclude": ["packages/server", "packages/ui", "packages/web", "games/*/src/ui"]
 }

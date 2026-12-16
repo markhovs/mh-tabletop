@@ -1,0 +1,52 @@
+import type { RoomView } from '@mh-tabletop/platform';
+import type { LogEntry } from '@mh-tabletop/ui';
+
+type Seat = RoomView<unknown>['seats'][number];
+
+/** "Ana", "Ana and Cy", "Ana, Ben and Cy". */
+export function namesList(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** What happened at the table between two views: arrivals, departures, ready marks, starts and results. */
+export function platformLog(
+  prev: RoomView<unknown> | null,
+  next: RoomView<unknown>,
+): LogEntry[] {
+  if (prev === null) return [];
+  const before = new Map(prev.seats.map((s) => [s.id, s]));
+  const after = new Set(next.seats.map((s) => s.id));
+  const entries: LogEntry[] = [];
+  const add = (text: string, seatId?: string) =>
+    entries.push(
+      seatId === undefined
+        ? { id: text, text }
+        : { id: `${text}:${seatId}`, text, seatId },
+    );
+
+  for (const seat of next.seats) {
+    const was = before.get(seat.id);
+    if (was === undefined) add('joined', seat.id);
+    else if (seat.ready && !was.ready && next.phase === 'lobby') add('is ready', seat.id);
+  }
+  // A whole sentence: the next view no longer has the seat to name it by.
+  for (const seat of prev.seats) if (!after.has(seat.id)) add(`${seat.name} left`);
+
+  if (next.phase === 'playing' && prev.phase === 'lobby') add('Game started');
+  if (next.phase === 'playing' && prev.phase === 'finished') add('Rematch started');
+  if (next.phase === 'finished' && prev.phase !== 'finished') {
+    const names = (next.result?.winners ?? []).map(
+      (id) => next.seats.find((s) => s.id === id)?.name ?? 'Someone',
+    );
+    add(names.length === 0 ? 'Nobody won' : `${namesList(names)} won`);
+  }
+  return entries;
+}
+
+/** An entry as a sentence: the seat's name, then what it did. */
+export function describeEntry(entry: LogEntry, seats: readonly Seat[]): string {
+  if (entry.seatId === undefined) return entry.text;
+  const name = seats.find((s) => s.id === entry.seatId)?.name ?? 'Someone';
+  return `${name} ${entry.text}`;
+}

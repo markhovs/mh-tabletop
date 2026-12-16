@@ -7,8 +7,9 @@
  *   npm run smoke                      # against http://localhost:8787
  *   SMOKE_URL=https://… npm run smoke  # against another server
  */
-import type { ClientMessage, RoomView, ServerMessage } from '@mh-tabletop/platform';
+
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
+import type { ClientMessage, RoomView, ServerMessage } from '@mh-tabletop/platform';
 
 const SERVER = process.env.SMOKE_URL ?? 'http://localhost:8787';
 const ORIGIN = process.env.SMOKE_ORIGIN ?? 'http://localhost:5173';

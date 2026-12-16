@@ -1,0 +1,77 @@
+import { type ReactNode, useEffect, useId, useRef } from 'react';
+
+export interface SheetProps {
+  open: boolean;
+  onClose(): void;
+  title: string;
+  /** A bottom sheet on phones, a side panel on wide screens. */
+  side: 'bottom' | 'right';
+  /** Scroll the content as a whole; false when the content scrolls a part of itself. */
+  scroll?: boolean;
+  children: ReactNode;
+}
+
+/**
+ * A modal panel built on the native dialog: it traps focus, closes on Escape,
+ * and hands focus back to whatever opened it.
+ */
+export function Sheet({
+  open,
+  onClose,
+  title,
+  side,
+  scroll = true,
+  children,
+}: SheetProps) {
+  if (!open) return null;
+  return (
+    <OpenSheet onClose={onClose} title={title} side={side} scroll={scroll}>
+      {children}
+    </OpenSheet>
+  );
+}
+
+function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 'open'>) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      data-side={side}
+      onClose={onClose}
+      className={[
+        'fixed m-0 max-w-none flex-col border-0 p-0 text-ink open:flex',
+        'bg-felt-3/95 shadow-[0_-10px_40px_rgb(0_0_0/0.5)] backdrop:bg-black/45',
+        side === 'bottom'
+          ? 'inset-x-0 top-auto bottom-[var(--og-keyboard,0px)] max-h-[calc(85dvh-var(--og-keyboard,0px))] w-full rounded-t-3xl pb-[env(safe-area-inset-bottom)]'
+          : 'inset-y-0 right-0 left-auto h-dvh max-h-dvh w-[min(26rem,100vw)] rounded-l-3xl',
+      ].join(' ')}
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 px-5 pt-4 pb-2">
+        <h2 id={titleId} className="font-display text-lg font-bold">
+          {title}
+        </h2>
+        <button
+          type="button"
+          onClick={() => dialog.current?.close()}
+          className="grid min-h-11 min-w-11 place-items-center rounded-full text-xl outline-none focus-visible:ring-4 focus-visible:ring-accent/60"
+        >
+          <span aria-hidden="true">×</span>
+          <span className="sr-only">Close</span>
+        </button>
+      </div>
+      <div
+        className={[
+          'flex min-h-0 flex-1 flex-col px-5 pb-5',
+          scroll ? 'overflow-y-auto' : '',
+        ].join(' ')}
+      >
+        {children}
+      </div>
+    </dialog>
+  );
+}

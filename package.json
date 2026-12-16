@@ -22,16 +22,22 @@
     "format": "biome format --write . && prettier --write \"**/*.{md,css}\"",
     "format:check": "biome format . && prettier --check \"**/*.{md,css}\"",
     "lint": "biome lint .",
-    "type-check": "tsc --noEmit && tsc --noEmit -p scripts && npm run type-check -w @mh-tabletop/server",
+    "type-check": "tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p packages/ui && tsc --noEmit -p packages/web && tsc --noEmit -p games/sandbox && npm run type-check -w @mh-tabletop/server",
     "test": "vitest run",
     "check": "npm run format:check && npm run lint && npm run type-check && npm run test",
+    "dev": "concurrently --names rooms,web --prefix-colors yellow,cyan npm:dev:server npm:dev:web",
     "dev:server": "npm run dev -w @mh-tabletop/server",
+    "dev:lan": "node scripts/dev-lan.ts",
+    "dev:web": "npm run dev -w @mh-tabletop/web",
     "smoke": "node scripts/smoke.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "26.6.12",
+    "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
+    "concurrently": "10.1.0",
+    "playwright": "1.66.0",
     "prettier": "3.10.3",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

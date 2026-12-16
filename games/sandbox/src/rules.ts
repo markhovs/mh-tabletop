@@ -1,11 +1,12 @@
 import { createRng, type GameModule } from '@mh-tabletop/platform';
 import { z } from 'zod';
 
-import type { CardId, SandboxIntent, SandboxState, SandboxView } from './types';
+import type { CardId, LogEntry, SandboxIntent, SandboxState, SandboxView } from './types';
 
 const DECK_SIZE = 40;
 const HAND_SIZE = 3;
 const ROUNDS = 3;
+const LOG_SIZE = 10;
 
 const DECK: readonly CardId[] = Array.from(
   { length: DECK_SIZE },
@@ -34,10 +35,11 @@ function winners(state: SandboxState): string[] | null {
   return state.players.filter((p) => totals[p] === best);
 }
 
-function advance(state: SandboxState): SandboxState {
+function advance(state: SandboxState, entry: LogEntry): SandboxState {
   const lastSeat = state.seat === state.players.length - 1;
   return {
     ...state,
+    log: [...state.log, entry].slice(-LOG_SIZE),
     seat: lastSeat ? 0 : state.seat + 1,
     round: lastSeat ? state.round + 1 : state.round,
     moves: state.moves + 1,
@@ -68,13 +70,24 @@ export const sandboxGame: GameModule<SandboxState, SandboxIntent, SandboxView> =
       hands[player] = deck.splice(0, HAND_SIZE);
       played[player] = [];
     }
-    return { players: [...players], hands, played, deck, round: 1, seat: 0, moves: 0 };
+    return {
+      players: [...players],
+      hands,
+      played,
+      deck,
+      round: 1,
+      seat: 0,
+      moves: 0,
+      log: [],
+    };
   },
 
   apply(state, player, intent) {
     if (finished(state)) return fail('finished', 'The game is over.');
     if (player !== current(state)) return fail('not_your_turn', 'It is not your turn.');
-    if (intent.type === 'pass') return { ok: true, state: advance(state) };
+    if (intent.type === 'pass') {
+      return { ok: true, state: advance(state, { seatId: player, card: null }) };
+    }
 
     const hand = state.hands[player] ?? [];
     if (!hand.includes(intent.card))
@@ -84,15 +97,18 @@ export const sandboxGame: GameModule<SandboxState, SandboxIntent, SandboxView> =
     if (drawn !== undefined) nextHand.push(drawn);
     return {
       ok: true,
-      state: advance({
-        ...state,
-        deck,
-        hands: { ...state.hands, [player]: nextHand },
-        played: {
-          ...state.played,
-          [player]: [...(state.played[player] ?? []), intent.card],
+      state: advance(
+        {
+          ...state,
+          deck,
+          hands: { ...state.hands, [player]: nextHand },
+          played: {
+            ...state.played,
+            [player]: [...(state.played[player] ?? []), intent.card],
+          },
         },
-      }),
+        { seatId: player, card: intent.card },
+      ),
     };
   },
 
@@ -111,6 +127,7 @@ export const sandboxGame: GameModule<SandboxState, SandboxIntent, SandboxView> =
       round: Math.min(state.round, ROUNDS),
       active: current(state),
       winners: winners(state),
+      log: state.log.map((entry) => ({ ...entry })),
     };
   },
 

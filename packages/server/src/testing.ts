@@ -47,6 +47,7 @@ export async function connect(code: string): Promise<Client> {
   const waiting: Array<(msg: ServerMessage) => void> = [];
   let read = 0;
   ws.addEventListener('message', (event) => {
+    if (event.data === 'pong') return;
     const msg = JSON.parse(String(event.data)) as ServerMessage;
     received.push(msg);
     waiting.shift()?.(msg);

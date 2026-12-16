@@ -25,6 +25,8 @@ function deps(
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
     onWake: () => () => {},
+    online: () => true,
+    onOffline: () => () => {},
   });
 }
 

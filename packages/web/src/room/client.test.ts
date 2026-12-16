@@ -56,9 +56,12 @@ const room = (
   deadline?: number | null,
 ) => ({ t: 'room', view: view(phase, deadline ?? null), now }) satisfies ServerMessage;
 
-function setup(opts: { seat?: boolean; info?: RoomInfo | null | 'error' } = {}) {
+function setup(
+  opts: { seat?: boolean; info?: RoomInfo | null | 'error'; online?: () => boolean } = {},
+) {
   const seats = memorySeats(opts.seat === false ? [] : [stored]);
   let wake: () => void = () => {};
+  let offline: () => void = () => {};
   const info = vi.fn(async (): Promise<RoomInfo | null> => {
     if (opts.info === 'error') throw new Error('offline');
     return opts.info === undefined
@@ -74,6 +77,13 @@ function setup(opts: { seat?: boolean; info?: RoomInfo | null | 'error' } = {}) 
     random: () => 0.5,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
+    online: opts.online ?? (() => true),
+    onOffline: (listener) => {
+      offline = listener;
+      return () => {
+        offline = () => {};
+      };
+    },
     onWake: (listener) => {
       wake = listener;
       return () => {
@@ -82,7 +92,7 @@ function setup(opts: { seat?: boolean; info?: RoomInfo | null | 'error' } = {}) 
     },
   };
   const client = new RoomClient(CODE, deps);
-  return { client, seats, info, wake: () => wake() };
+  return { client, seats, info, wake: () => wake(), offline: () => offline() };
 }
 
 /** Lets pending promise callbacks (such as `info`) run. */
@@ -241,6 +251,34 @@ describe('reconnecting', () => {
     client.connect();
     FakeSocket.last.open();
     vi.advanceTimersByTime(25_000);
+    wake();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('treats the device going offline as a lost connection, without waiting for the socket', () => {
+    const { client, offline } = setup();
+    client.connect();
+    const socket = FakeSocket.last;
+    socket.open();
+    offline();
+    expect(socket.readyState).toBe(FakeSocket.CLOSED);
+    expect(client.getSnapshot()).toMatchObject({
+      status: { kind: 'reconnecting', attempt: 1 },
+      disconnectedSince: Date.now(),
+    });
+  });
+
+  it('waits for the network to come back instead of retrying while offline', async () => {
+    let online = true;
+    const { client, offline, wake } = setup({ online: () => online });
+    client.connect();
+    FakeSocket.last.open();
+    online = false;
+    offline();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(client.getSnapshot().status).toEqual({ kind: 'reconnecting', attempt: 1 });
+    online = true;
     wake();
     expect(FakeSocket.instances).toHaveLength(2);
   });

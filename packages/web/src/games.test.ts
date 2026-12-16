@@ -1,6 +1,8 @@
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import { themeProblems } from '@mh-tabletop/ui';
+import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-react';
 
 import { GAMES, gameEntry, shelf } from './games';
 
@@ -24,6 +26,43 @@ describe('the game registry', () => {
   it('loads a game’s table view on demand', async () => {
     const ui = await gameEntry('sandbox')?.load();
     expect(typeof ui?.default.Table).toBe('function');
+  });
+
+  it('styles every game’s table with the app’s stylesheet', async () => {
+    const ui = await gameEntry('sandbox')?.load();
+    if (ui === undefined) throw new Error('the sandbox loads');
+    const state = sandboxGame.create(['seat_a', 'seat_b'], 'styles');
+    const view = sandboxGame.viewFor(state, 'seat_a');
+    const screen = await render(
+      createElement(ui.default.Table, {
+        view,
+        room: {
+          code: 'ABCD2345',
+          gameId: 'sandbox',
+          phase: 'playing',
+          you: 'seat_a',
+          hostSeatId: 'seat_a',
+          seats: [
+            { id: 'seat_a', name: 'Ana', connected: true, ready: true },
+            { id: 'seat_b', name: 'Ben', connected: true, ready: true },
+          ],
+          settings: { turnTimerSec: 0, disconnectGraceSec: 60, seatOrder: 'joined' },
+          turn: null,
+          game: view,
+          result: null,
+        },
+        you: 'seat_a',
+        send: () => {},
+        pending: null,
+        refusal: null,
+        layout: 'compact',
+      }),
+    );
+    // A class only the sandbox uses must exist in the app's CSS.
+    const pile = screen.getByRole('region', { name: 'Played by Ben' }).element();
+    const tray = pile.firstElementChild;
+    if (tray === null) throw new Error('the pile has a tray');
+    expect(getComputedStyle(tray).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
   });
 
   it('knows nothing about other ids', () => {

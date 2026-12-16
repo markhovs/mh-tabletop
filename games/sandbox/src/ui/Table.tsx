@@ -31,7 +31,7 @@ export function Table({
       >
         {others.map((seat) => (
           <Pile key={seat.id} label={`Played by ${seat.name}`}>
-            <div className="flex min-h-14 items-center gap-1 rounded-2xl bg-black/15 px-3 py-2">
+            <div className="flex min-h-14 min-w-24 items-center justify-center gap-1 rounded-2xl bg-black/15 px-3 py-2">
               {(view.played[seat.id] ?? []).slice(-4).map((card) => (
                 <span
                   key={card}
@@ -41,6 +41,7 @@ export function Table({
                 </span>
               ))}
             </div>
+            <span className="text-xs text-ink/75">{seat.name}</span>
           </Pile>
         ))}
       </div>

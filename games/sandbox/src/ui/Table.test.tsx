@@ -96,7 +96,14 @@ describe('the sandbox table', () => {
     const screen = await render(<Table {...props()} />);
     await expect
       .element(screen.getByRole('region', { name: 'Played by Ben' }))
-      .toHaveTextContent('910');
+      .toMatchTextContent('910');
+    await expect
+      .element(
+        screen
+          .getByRole('region', { name: 'Played by Ben' })
+          .getByText('Ben', { exact: true }),
+      )
+      .toBeVisible();
     await expect.element(screen.getByText('28 left')).toBeVisible();
   });
 });

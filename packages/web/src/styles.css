@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import '@mh-tabletop/ui/styles.css';
 
+/* Each game's table view brings its own classes. */
+@source '../../../games/*/src/ui/**/*.tsx';
+
 @layer base {
   html {
     color-scheme: dark;

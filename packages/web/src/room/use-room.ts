@@ -17,6 +17,11 @@ export function browserDeps(code: string): RoomClientDeps {
     random: () => Math.random(),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
+    online: () => navigator.onLine,
+    onOffline(listener) {
+      window.addEventListener('offline', listener);
+      return () => window.removeEventListener('offline', listener);
+    },
     onWake(listener) {
       const onVisible = () => {
         if (document.visibilityState === 'visible') listener();

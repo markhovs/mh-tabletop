@@ -7,6 +7,11 @@ export default mergeConfig(
   viteConfig,
   defineProject({
     optimizeDeps: { include: browserDeps },
-    test: { name: 'web', include: ['src/**/*.test.{ts,tsx}'], browser: chromium() },
+    test: {
+      name: 'web',
+      include: ['src/**/*.test.{ts,tsx}'],
+      setupFiles: ['./src/test/setup.ts'],
+      browser: chromium(),
+    },
   }),
 );

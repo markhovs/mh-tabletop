@@ -44,6 +44,10 @@ export interface RoomClientDeps {
   clearTimeout(id: ReturnType<typeof setTimeout>): void;
   /** Calls `listener` when the device comes back: online again, page shown or visible. */
   onWake(listener: () => void): () => void;
+  /** False when the device knows it has no network. */
+  online(): boolean;
+  /** Calls `listener` when the device loses its network. */
+  onOffline(listener: () => void): () => void;
 }
 
 const PROTOCOL = 1;
@@ -91,6 +95,7 @@ export class RoomClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly stopWake: () => void;
+  private readonly stopOffline: () => void;
   private disposed = false;
 
   constructor(
@@ -98,6 +103,7 @@ export class RoomClient {
     private readonly deps: RoomClientDeps,
   ) {
     this.stopWake = deps.onWake(() => this.wake());
+    this.stopOffline = deps.onOffline(() => this.drop());
   }
 
   /** Starts the connection; pass a name to take a new seat when this browser has none. */
@@ -149,6 +155,7 @@ export class RoomClient {
   dispose(): void {
     this.disposed = true;
     this.stopWake();
+    this.stopOffline();
     this.clearTimers();
     this.detach()?.close(1000);
     this.listeners.clear();
@@ -292,6 +299,8 @@ export class RoomClient {
     }
     this.attempt++;
     this.update({ status: { kind: 'reconnecting', attempt: this.attempt } });
+    // Offline, no attempt can work: the device's coming back online wakes us.
+    if (!this.deps.online()) return;
     if (wasOpen) {
       this.scheduleReconnect();
       return;
@@ -332,6 +341,17 @@ export class RoomClient {
     }
   }
 
+  /**
+   * Gives up on the current socket as if the network had closed it: a silent
+   * socket, or a device that went offline, is not worth waiting for.
+   */
+  private drop(): void {
+    const socket = this.socket;
+    if (socket === null) return;
+    this.onClose(new CloseEvent('close', { code: 1006 }));
+    socket.close();
+  }
+
   /** Every few seconds while open: ping on schedule, and give up on a silent socket. */
   private scheduleTick(): void {
     this.tickTimer = this.deps.setTimeout(() => {
@@ -339,9 +359,7 @@ export class RoomClient {
       if (socket === null || this.snapshot.status.kind !== 'open') return;
       const now = this.deps.now();
       if (now - this.lastHeard >= SILENT_AFTER) {
-        // Close through the normal path, as if the network had dropped it.
-        this.onClose(new CloseEvent('close', { code: 1006 }));
-        socket.close();
+        this.drop();
         return;
       }
       if (now - this.lastPing >= PING_EVERY) {

@@ -15,8 +15,9 @@ interface ProbeIntent {
 }
 
 const probe: GameUi<ProbeView, ProbeIntent> = {
-  Table: ({ layout, pending, refusal, send, connected }) => (
+  Table: ({ layout, pending, refusal, send, connected, stage, insets }) => (
     <div>
+      <p data-testid="metrics">{JSON.stringify({ stage, insets })}</p>
       <p>layout: {layout}</p>
       <p>connected: {String(connected)}</p>
       <p>pending: {JSON.stringify(pending)}</p>
@@ -27,6 +28,7 @@ const probe: GameUi<ProbeView, ProbeIntent> = {
     </div>
   ),
   Seat: ({ seatId }) => <span>extra for {seatId}</span>,
+  Tray: () => <div style={{ height: 80, width: 200 }}>tray content</div>,
   Rules: () => <p>How the probe is played</p>,
 };
 
@@ -90,6 +92,74 @@ describe('the table shell', () => {
       await expect.element(screen.getByText(`layout: ${layout}`)).toBeVisible();
     });
   }
+
+  it('fills the frame with the game’s stage', async () => {
+    const { screen } = await setup({}, 1280).rendered;
+    const stage = screen.getByRole('main', { name: 'Table' }).element();
+    const frame = stage.closest('.og-frame');
+    if (frame === null) throw new Error('the stage sits in the frame');
+    const [a, b] = [stage.getBoundingClientRect(), frame.getBoundingClientRect()];
+    expect([a.left, a.top, a.width, a.height]).toEqual([
+      b.left,
+      b.top,
+      b.width,
+      b.height,
+    ]);
+  });
+
+  for (const width of [390, 1280]) {
+    it(`keeps every control in the frame and clear of your seat at ${width} px`, async () => {
+      const { screen } = await setup({}, width).rendered;
+      const tray = screen.getByRole('region', { name: 'Your seat' });
+      await expect.element(tray).toHaveTextContent('tray content');
+      const seat = tray.element().getBoundingClientRect();
+      const frame = tray.element().closest('.og-frame')?.getBoundingClientRect();
+      if (frame === undefined) throw new Error('the tray sits in the frame');
+      for (const name of ['Menu', /^Chat/, 'Log']) {
+        const box = screen
+          .getByRole('button', { name })
+          .element()
+          .getBoundingClientRect();
+        expect(box.left).toBeGreaterThanOrEqual(frame.left);
+        expect(box.top).toBeGreaterThanOrEqual(frame.top);
+        expect(box.right).toBeLessThanOrEqual(frame.right);
+        expect(box.bottom).toBeLessThanOrEqual(frame.bottom);
+        const overlaps =
+          box.left < seat.right &&
+          seat.left < box.right &&
+          box.top < seat.bottom &&
+          seat.top < box.bottom;
+        expect(overlaps, String(name)).toBe(false);
+      }
+    });
+  }
+
+  it('tells the game how big its stage is and how far the frame reaches into it', async () => {
+    const { screen } = await setup({}, 1280).rendered;
+    const stage = screen
+      .getByRole('main', { name: 'Table' })
+      .element()
+      .getBoundingClientRect();
+    const tray = screen
+      .getByRole('region', { name: 'Your seat' })
+      .element()
+      .getBoundingClientRect();
+    const menu = screen
+      .getByRole('button', { name: 'Menu' })
+      .element()
+      .getBoundingClientRect();
+    const metrics = () =>
+      JSON.parse(screen.getByTestId('metrics').element().textContent ?? '{}') as {
+        stage: { width: number; height: number; unit: number };
+        insets: { top: number; right: number; bottom: number; left: number };
+      };
+    await expect.poll(() => metrics().stage.width).toBe(Math.round(stage.width));
+    const { stage: size, insets } = metrics();
+    expect(size.height).toBe(Math.round(stage.height));
+    expect(size.unit).toBeGreaterThanOrEqual(16);
+    expect(insets.bottom).toBeGreaterThanOrEqual(Math.round(tray.height));
+    expect(insets.top).toBeGreaterThanOrEqual(Math.round(menu.bottom - stage.top));
+  });
 
   it('shows the felt while the game’s table loads', async () => {
     const { screen } = await setup({}, 390, probe, () => new Promise(() => {})).rendered;

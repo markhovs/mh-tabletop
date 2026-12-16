@@ -16,17 +16,19 @@ export function SeatStrip({
   return (
     <ul
       aria-label="Seats"
-      className="flex shrink-0 gap-3 overflow-x-auto overscroll-x-contain px-safe py-2 [scrollbar-width:none]"
+      className="pointer-events-auto flex shrink-0 gap-3 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none]"
     >
       {view.seats.map((seat) => (
         <li key={seat.id} className="flex shrink-0 items-center gap-2">
-          <Avatar
-            seatId={seat.id}
-            name={seat.name}
-            active={active.has(seat.id)}
-            away={!seat.connected}
-            host={seat.id === view.hostSeatId}
-          />
+          <span data-seat-anchor={seat.id} className="inline-grid">
+            <Avatar
+              seatId={seat.id}
+              name={seat.name}
+              active={active.has(seat.id)}
+              away={!seat.connected}
+              host={seat.id === view.hostSeatId}
+            />
+          </span>
           <span className="flex flex-col leading-tight">
             <span className="text-sm font-semibold">
               {seat.id === view.you ? 'You' : seat.name}

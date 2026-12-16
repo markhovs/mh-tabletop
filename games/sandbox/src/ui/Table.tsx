@@ -16,6 +16,7 @@ export function Table({
   pending,
   layout,
   connected,
+  insets,
 }: TableProps<SandboxView, SandboxIntent>) {
   const yourTurn = connected && you !== null && view.active === you;
   const waiting = pending !== null;
@@ -23,7 +24,15 @@ export function Table({
   const others = room.seats.filter((s) => s.id !== you);
 
   return (
-    <div className="flex h-full flex-col">
+    <div
+      className="flex h-full flex-col"
+      style={{
+        paddingTop: insets.top,
+        paddingRight: insets.right,
+        paddingBottom: insets.bottom,
+        paddingLeft: insets.left,
+      }}
+    >
       <div
         className={[
           'grid flex-1 content-center justify-center gap-4 px-4',

@@ -33,12 +33,21 @@ export function TopBar({
   const close = () => setPanel(null);
 
   return (
-    <header className="flex shrink-0 items-center gap-3 px-safe pt-[max(0.5rem,env(safe-area-inset-top))]">
-      <h1 className="flex-1 truncate font-display text-xl font-extrabold">{title}</h1>
-      {deadline !== null ? <TurnTimer deadline={deadline} timeLeft={timeLeft} /> : null}
-      <Button variant="quiet" onClick={() => setPanel('menu')}>
-        Menu
-      </Button>
+    <div className="flex items-center gap-3">
+      <h1 className="pointer-events-auto min-w-0 truncate rounded-full bg-black/30 px-4 py-1 font-display text-xl font-extrabold backdrop-blur-md">
+        {title}
+      </h1>
+      <span className="flex-1" />
+      {deadline !== null ? (
+        <span className="pointer-events-auto">
+          <TurnTimer deadline={deadline} timeLeft={timeLeft} />
+        </span>
+      ) : null}
+      <span className="pointer-events-auto">
+        <Button variant="quiet" onClick={() => setPanel('menu')}>
+          Menu
+        </Button>
+      </span>
 
       <Sheet open={panel === 'menu'} onClose={close} title="Menu" side={side}>
         <div className="flex flex-col gap-3">
@@ -80,6 +89,6 @@ export function TopBar({
           </div>
         </div>
       </Sheet>
-    </header>
+    </div>
   );
 }

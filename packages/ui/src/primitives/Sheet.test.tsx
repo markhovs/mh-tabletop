@@ -40,3 +40,20 @@ describe('Sheet', () => {
       .not.toBeInTheDocument();
   });
 });
+
+describe('a sheet opened from a click-through layer', () => {
+  it('still takes clicks and typing', async () => {
+    const screen = await renderUi(
+      <div style={{ pointerEvents: 'none' }}>
+        <Sheet open onClose={() => {}} title="Menu" side="right">
+          <input aria-label="Message" />
+        </Sheet>
+      </div>,
+    );
+    await screen.getByRole('textbox', { name: 'Message' }).click();
+    await userEvent.keyboard('hi');
+    await expect
+      .element(screen.getByRole('textbox', { name: 'Message' }))
+      .toHaveValue('hi');
+  });
+});

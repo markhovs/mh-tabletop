@@ -1,0 +1,106 @@
+import type { Layout, SeatAnchors, StageInsets, StageSize } from '@mh-tabletop/ui';
+import { type RefObject, useLayoutEffect, useState } from 'react';
+
+export interface StageMetrics {
+  stage: StageSize;
+  insets: StageInsets;
+  seats: SeatAnchors;
+  layout: Layout;
+}
+
+const EMPTY: StageMetrics = {
+  stage: { width: 0, height: 0, unit: 16 },
+  insets: { top: 0, right: 0, bottom: 0, left: 0 },
+  seats: {},
+  layout: 'compact',
+};
+
+const layoutFor = (width: number): Layout =>
+  width < 640 ? 'compact' : width < 1024 ? 'regular' : 'wide';
+
+/**
+ * Measures the stage and what the frame puts over it. Elements marked
+ * `data-frame-edge="top|right|bottom|left"` reach into the stage from that
+ * edge; elements marked `data-seat-anchor="<seat id>"` are seats, anchored at
+ * their centre.
+ */
+export function measureStage(frame: Element, stage: Element): StageMetrics {
+  const box = stage.getBoundingClientRect();
+  const insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  for (const el of frame.querySelectorAll<HTMLElement>('[data-frame-edge]')) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    switch (el.dataset.frameEdge) {
+      case 'top':
+        insets.top = Math.max(insets.top, r.bottom - box.top);
+        break;
+      case 'bottom':
+        insets.bottom = Math.max(insets.bottom, box.bottom - r.top);
+        break;
+      case 'left':
+        insets.left = Math.max(insets.left, r.right - box.left);
+        break;
+      case 'right':
+        insets.right = Math.max(insets.right, box.right - r.left);
+        break;
+    }
+  }
+  const seats: Record<string, { x: number; y: number }> = {};
+  for (const el of frame.querySelectorAll<HTMLElement>('[data-seat-anchor]')) {
+    const r = el.getBoundingClientRect();
+    const id = el.dataset.seatAnchor;
+    if (id === undefined) continue;
+    seats[id] = {
+      x: Math.round(r.left + r.width / 2 - box.left),
+      y: Math.round(r.top + r.height / 2 - box.top),
+    };
+  }
+  const unit = Number.parseFloat(getComputedStyle(stage).getPropertyValue('--og-u'));
+  return {
+    stage: {
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+      unit: Number.isFinite(unit) ? unit : 16,
+    },
+    insets: {
+      top: Math.round(insets.top),
+      right: Math.round(insets.right),
+      bottom: Math.round(insets.bottom),
+      left: Math.round(insets.left),
+    },
+    seats,
+    layout: layoutFor(box.width),
+  };
+}
+
+const same = (a: StageMetrics, b: StageMetrics) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** Keeps the stage's metrics current as the frame, its controls, or its seats change size or place. */
+export function useStageMetrics(
+  frame: RefObject<HTMLElement | null>,
+  stage: RefObject<HTMLElement | null>,
+): StageMetrics {
+  const [metrics, setMetrics] = useState(EMPTY);
+  // After every render: seats and controls may have moved without resizing.
+  useLayoutEffect(() => {
+    const [f, s] = [frame.current, stage.current];
+    if (f === null || s === null) return;
+    const next = measureStage(f, s);
+    setMetrics((prev) => (same(prev, next) ? prev : next));
+  });
+  useLayoutEffect(() => {
+    const [f, s] = [frame.current, stage.current];
+    if (f === null || s === null) return;
+    const observer = new ResizeObserver(() => {
+      const next = measureStage(f, s);
+      setMetrics((prev) => (same(prev, next) ? prev : next));
+    });
+    observer.observe(s);
+    for (const el of f.querySelectorAll('[data-frame-edge], [data-seat-anchor]')) {
+      observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [frame, stage]);
+  return metrics;
+}

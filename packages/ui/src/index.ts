@@ -4,7 +4,11 @@ export type {
   LogEntry,
   Refusal,
   ResultProps,
+  SeatAnchors,
+  Seating,
   SeatProps,
+  StageInsets,
+  StageSize,
   TableProps,
 } from './contract';
 export { contrastRatio, type Hex } from './contrast';

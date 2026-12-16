@@ -1,8 +1,36 @@
 import type { ErrorCode, RoomView } from '@mh-tabletop/platform';
 import type { ComponentType } from 'react';
 
-/** How much room the table has, measured on its frame: under 640 px, under 1024 px, or more. */
+/** How much room the table has, measured on its stage: under 640 px, under 1024 px, or more. */
 export type Layout = 'compact' | 'regular' | 'wide';
+
+/** The stage's size in CSS pixels, and the frame's unit (the size everything on the table grows from). */
+export interface StageSize {
+  width: number;
+  height: number;
+  unit: number;
+}
+
+/**
+ * How far the frame's seats, tray and controls reach into the stage from each
+ * edge, in CSS pixels. A game may draw under them, but keeps what matters clear.
+ */
+export interface StageInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** Where each seat sits, in stage coordinates (CSS pixels from its top left), by seat id. */
+export type SeatAnchors = Readonly<Record<string, { x: number; y: number }>>;
+
+/**
+ * How the platform seats the players around the game's stage:
+ * `around` the edge, facing the middle (card games), or in a `rail` along one
+ * side so the stage keeps the middle (board games).
+ */
+export type Seating = 'around' | 'rail';
 
 /** The server's answer when it refused this seat's last message. */
 export interface Refusal {
@@ -22,6 +50,9 @@ export interface TableProps<V, I> {
   layout: Layout;
   /** False while the connection is being restored: hold moves until it is back. */
   connected: boolean;
+  stage: StageSize;
+  insets: StageInsets;
+  seats: SeatAnchors;
 }
 
 /** A game's extra content inside one seat, such as a hand count or chips. */
@@ -47,7 +78,12 @@ export interface LogEntry {
 
 /** Everything a game gives the platform to be played in the browser. */
 export interface GameUi<V, I> {
+  /** The stage: the whole table behind the frame. It may draw with DOM, SVG, canvas or WebGL. */
   Table: ComponentType<TableProps<V, I>>;
+  /** Defaults to `around`. */
+  seating?: Seating;
+  /** What you hold and can do, shown with you at the bottom of the table: a hand, resources, actions. */
+  Tray?: ComponentType<TableProps<V, I>>;
   Seat?: ComponentType<SeatProps<V>>;
   Result?: ComponentType<ResultProps<V>>;
   /** A short how-to-play, shown in a sheet. */

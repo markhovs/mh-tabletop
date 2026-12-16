@@ -22,6 +22,7 @@ function deps(
     info: async () => info,
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
+    steady: () => performance.now(),
     random: () => 0.5,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),

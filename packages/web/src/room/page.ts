@@ -8,20 +8,38 @@ export interface Page {
 }
 
 const KEY = 'owlgames:page:';
+const IN_USE = 'owlgames:in-use';
 const VALID = /^[A-Za-z0-9_-]{8,64}$/;
+
+export interface PageStore {
+  pageFor(code: string): Page;
+  /** The tab is in front of someone. */
+  use(): void;
+  /** The tab went to the background, or is being closed or reloaded. */
+  rest(): void;
+}
 
 /**
  * Page ids kept in `storage` (normally `sessionStorage`, which is per tab and
  * survives reloads, including a tab the browser discarded in the background).
  * Each answer holds for the rest of the load, however often it is asked.
+ *
+ * Duplicating a tab copies its storage, ids included. The original is still in
+ * use at that moment, and storage marked as in use is how the copy can tell
+ * that the ids it finds belong to another tab.
  */
-export function pageStore(storage: Storage): { pageFor(code: string): Page } {
+export function pageStore(storage: Storage): PageStore {
   const known = new Map<string, Page>();
+  const copied = read(storage, IN_USE) !== null;
+  const use = () => write(storage, IN_USE, 'yes');
+  use();
   return {
+    use,
+    rest: () => remove(storage, IN_USE),
     pageFor(code) {
       const cached = known.get(code);
       if (cached !== undefined) return cached;
-      const stored = read(storage, KEY + code);
+      const stored = copied ? null : read(storage, KEY + code);
       const page =
         stored !== null && VALID.test(stored)
           ? { id: stored, fresh: false }
@@ -46,5 +64,13 @@ function write(storage: Storage, key: string, value: string): void {
     storage.setItem(key, value);
   } catch {
     // Without storage the tab simply counts as new after a reload.
+  }
+}
+
+function remove(storage: Storage, key: string): void {
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Then nothing could be written either.
   }
 }

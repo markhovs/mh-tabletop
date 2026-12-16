@@ -3,17 +3,25 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { roomsUrl } from '../config';
 import { roomInfo, socketUrl } from './api';
 import { RoomClient, type RoomClientDeps, type RoomSnapshot } from './client';
-import { pageStore } from './page';
+import { type PageStore, pageStore } from './page';
 import { localSeatStore } from './seats';
 
-/** The real browser: this page's storage, sockets, clock, and wake-up events. */
 /** One page store for the life of the page; made on first use. */
-let store: ReturnType<typeof pageStore> | undefined;
-const pages = () => {
-  store ??= pageStore(sessionStorage);
-  return store;
-};
+let store: PageStore | undefined;
+function pages(): PageStore {
+  if (store !== undefined) return store;
+  const made = pageStore(sessionStorage);
+  const follow = () =>
+    document.visibilityState === 'visible' ? made.use() : made.rest();
+  follow();
+  document.addEventListener('visibilitychange', follow);
+  window.addEventListener('pageshow', follow);
+  window.addEventListener('pagehide', made.rest);
+  store = made;
+  return made;
+}
 
+/** The real browser: this page's storage, sockets, clock, and wake-up events. */
 export function browserDeps(code: string): RoomClientDeps {
   const base = roomsUrl();
   return {
@@ -23,6 +31,7 @@ export function browserDeps(code: string): RoomClientDeps {
     info: (c) => roomInfo(base, c),
     WebSocket,
     now: () => Date.now(),
+    steady: () => performance.now(),
     random: () => Math.random(),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),

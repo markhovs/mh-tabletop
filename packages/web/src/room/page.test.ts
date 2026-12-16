@@ -27,9 +27,28 @@ describe('pageStore', () => {
 
   it('keeps the id across a reload of the tab, no longer fresh', () => {
     const storage = memoryStorage();
-    const before = pageStore(storage).pageFor('ABCD2345');
-    const after = pageStore(storage).pageFor('ABCD2345');
-    expect(after).toEqual({ id: before.id, fresh: false });
+    const before = pageStore(storage);
+    const { id } = before.pageFor('ABCD2345');
+    before.rest();
+    expect(pageStore(storage).pageFor('ABCD2345')).toEqual({ id, fresh: false });
+  });
+
+  it('gives a duplicated tab an id of its own', () => {
+    const storage = memoryStorage();
+    const original = pageStore(storage).pageFor('ABCD2345');
+    // Duplicating a tab copies its storage while the original is still in use.
+    const copy = pageStore(storage).pageFor('ABCD2345');
+    expect(copy.id).not.toBe(original.id);
+    expect(copy.fresh).toBe(true);
+  });
+
+  it('counts as in use again after coming back from the background', () => {
+    const storage = memoryStorage();
+    const tab = pageStore(storage);
+    const { id } = tab.pageFor('ABCD2345');
+    tab.rest();
+    tab.use();
+    expect(pageStore(storage).pageFor('ABCD2345').id).not.toBe(id);
   });
 
   it('uses a different id for each table', () => {

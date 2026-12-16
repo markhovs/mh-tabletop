@@ -131,9 +131,9 @@ export class Room extends DurableObject<Env> {
     const parsed =
       typeof message === 'string'
         ? parseClientMessage(message)
-        : ({ ok: false, code: 'bad_message' } as const);
+        : ({ ok: false, code: 'bad_message', of: null } as const);
     if (!parsed.ok) {
-      reply(ws, parsed.code, null);
+      reply(ws, parsed.code, parsed.of);
       return;
     }
     this.step({ kind: 'msg', conn, seatId, msg: parsed.msg }, ws, parsed.msg);
@@ -187,7 +187,8 @@ export class Room extends DurableObject<Env> {
     if (rate.count === RATE.messages + 1) {
       // Read only the one message answered, so the page knows what was turned down.
       const parsed = typeof message === 'string' ? parseClientMessage(message) : null;
-      reply(ws, 'rate_limited', parsed?.ok === true ? parsed.msg.t : null);
+      const of = parsed === null ? null : parsed.ok ? parsed.msg.t : parsed.of;
+      reply(ws, 'rate_limited', of);
     }
     return rate.count > RATE.messages;
   }

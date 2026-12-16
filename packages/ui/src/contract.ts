@@ -39,7 +39,8 @@ export type Seating = 'around' | 'rail';
 
 /** The server's answer when it refused this seat's last message. */
 export interface Refusal {
-  code: ErrorCode;
+  /** `no_answer` comes from the page itself: the server stayed silent. */
+  code: ErrorCode | 'no_answer';
   message: string;
 }
 

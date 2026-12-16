@@ -67,6 +67,8 @@ const WAKE_PROBE = 3_000;
 const TICK = 5_000;
 /** A socket still connecting after this long is given up on. */
 const CONNECT_DEADLINE = 10_000;
+/** The longest wait between attempts; also the pace while the device says it is offline. */
+const RETRY_CAP = 15_000;
 const CLOCK_SMOOTHING = 0.2;
 
 const ELSEWHERE = 4000;
@@ -74,7 +76,7 @@ const TOO_SLOW = 4001;
 
 /** `min(15 s, 500 ms × 2^(attempt − 1)) × (0.8 + 0.4 × random)`. */
 function backoff(attempt: number, random: number): number {
-  return Math.min(15_000, 500 * 2 ** (attempt - 1)) * (0.8 + 0.4 * random);
+  return Math.min(RETRY_CAP, 500 * 2 ** (attempt - 1)) * (0.8 + 0.4 * random);
 }
 
 /**
@@ -356,8 +358,12 @@ export class RoomClient {
     }
     this.attempt++;
     this.update({ status: { kind: 'reconnecting', attempt: this.attempt } });
-    // Offline, no attempt can work: the device's coming back online wakes us.
-    if (!this.deps.online()) return;
+    // The device says it is offline: coming back online wakes us, but the
+    // browser can be wrong, so keep one slow attempt going meanwhile.
+    if (!this.deps.online()) {
+      this.scheduleReconnect(RETRY_CAP);
+      return;
+    }
     if (wasOpen) {
       this.scheduleReconnect();
       return;
@@ -381,13 +387,10 @@ export class RoomClient {
     );
   };
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect(delay = backoff(this.attempt, this.deps.random())): void {
     // Two overlapping room checks may both get here: keep only the newest timer.
     if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = this.deps.setTimeout(
-      () => this.openSocket(),
-      backoff(this.attempt, this.deps.random()),
-    );
+    this.reconnectTimer = this.deps.setTimeout(() => this.openSocket(), delay);
   }
 
   /** The device is back: reconnect now, or replace a socket that went quiet or never opened. */

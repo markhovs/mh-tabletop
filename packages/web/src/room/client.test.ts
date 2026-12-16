@@ -344,19 +344,26 @@ describe('reconnecting', () => {
     });
   });
 
-  it('waits for the network to come back instead of retrying while offline', async () => {
+  it('retries every 15 s even when the browser insists it is offline', async () => {
     let online = true;
     const { client, offline, wake } = setup({ online: () => online });
     client.connect();
     FakeSocket.last.open();
     online = false;
     offline();
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(14_999);
     expect(FakeSocket.instances).toHaveLength(1);
     expect(client.getSnapshot().status).toEqual({ kind: 'reconnecting', attempt: 1 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeSocket.instances).toHaveLength(2);
+    FakeSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(FakeSocket.instances).toHaveLength(3);
+    // The network coming back still reconnects at once.
+    FakeSocket.last.drop();
     online = true;
     wake();
-    expect(FakeSocket.instances).toHaveLength(2);
+    expect(FakeSocket.instances).toHaveLength(4);
   });
 
   it('reconnects at once after a 4001', () => {

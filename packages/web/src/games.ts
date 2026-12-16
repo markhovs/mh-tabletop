@@ -27,7 +27,7 @@ export interface GameEntry {
  * Registers one game. A game's UI is typed by its own view and intents; the
  * registry holds every game alike, so this is the one place that forgets them.
  */
-function game<V, I>(
+export function game<V, I>(
   entry: Omit<GameEntry, 'load'> & { load(): Promise<{ default: GameUi<V, I> }> },
 ): GameEntry {
   return entry as unknown as GameEntry;

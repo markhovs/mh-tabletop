@@ -26,7 +26,7 @@ describe('Invite', () => {
     const { screen } = await renderWithRouter(<Invite code="ABCD2345" title="Sandbox" />);
     await screen.getByRole('button', { name: 'Invite' }).click();
     expect(writeText).toHaveBeenCalledWith(url);
-    await expect.element(screen.getByRole('status')).toHaveTextContent('Link copied');
+    await expect.element(screen.getByText('Link copied', { exact: true })).toBeVisible();
   });
 
   it('shows the code for reading out loud', async () => {

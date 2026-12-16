@@ -1,12 +1,11 @@
-import { Button } from '@mh-tabletop/ui';
-import { useState } from 'react';
+import { Button, useToasts } from '@mh-tabletop/ui';
 
 /** "ABCD2345" → "ABCD 2345", easier to read out loud. */
 const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
 /** Sharing the table: the phone's share sheet, or a copied link, and the code itself. */
 export function Invite({ code, title }: { code: string; title: string }) {
-  const [copied, setCopied] = useState(false);
+  const { show } = useToasts();
   const url = `${location.origin}/play#${code}`;
 
   const invite = async () => {
@@ -21,7 +20,7 @@ export function Invite({ code, title }: { code: string; title: string }) {
       }
     }
     await navigator.clipboard.writeText(url);
-    setCopied(true);
+    show('Link copied');
   };
 
   return (
@@ -32,12 +31,7 @@ export function Invite({ code, title }: { code: string; title: string }) {
           {spaced(code)}
         </span>
       </div>
-      <div className="flex flex-col items-end gap-1">
-        <Button onClick={() => void invite()}>Invite</Button>
-        <p role="status" className="text-xs text-ink/70">
-          {copied ? 'Link copied' : ''}
-        </p>
-      </div>
+      <Button onClick={() => void invite()}>Invite</Button>
     </div>
   );
 }

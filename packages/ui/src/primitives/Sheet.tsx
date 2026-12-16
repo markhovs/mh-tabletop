@@ -32,12 +32,13 @@ function OpenSheet({ onClose, title, side, children }: Omit<SheetProps, 'open'>)
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
+      data-side={side}
       onClose={onClose}
       className={[
         'fixed m-0 max-h-none max-w-none border-0 p-0 text-ink',
         'bg-felt-3/95 shadow-[0_-10px_40px_rgb(0_0_0/0.5)] backdrop:bg-black/45',
         side === 'bottom'
-          ? 'inset-x-0 top-auto bottom-0 max-h-[85dvh] w-full rounded-t-3xl pb-[env(safe-area-inset-bottom)]'
+          ? 'inset-x-0 top-auto bottom-[var(--og-keyboard,0px)] max-h-[85dvh] w-full rounded-t-3xl pb-[env(safe-area-inset-bottom)]'
           : 'inset-y-0 right-0 left-auto h-dvh w-[min(26rem,100vw)] rounded-l-3xl',
       ].join(' ')}
     >

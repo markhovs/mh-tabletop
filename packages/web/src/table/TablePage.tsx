@@ -1,5 +1,7 @@
+import type { RoomView } from '@mh-tabletop/platform';
+import type { LogEntry } from '@mh-tabletop/ui';
 import { Button } from '@mh-tabletop/ui';
-import { useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState, ViewTransition } from 'react';
 
 import { gameEntry } from '../games';
 import type { RoomInfo } from '../room/api';
@@ -10,6 +12,8 @@ import { Notice } from '../shell/Notice';
 import { ClosedCard } from './ClosedCard';
 import { JoinCard } from './JoinCard';
 import { Lobby } from './Lobby';
+import { platformLog } from './platform-log';
+import { TableShell } from './TableShell';
 
 type InfoState = RoomInfo | null | 'loading' | 'error';
 
@@ -39,6 +43,25 @@ function useRoomInfo(client: RoomClient | null, wanted: boolean) {
   return { info, retry };
 }
 
+const LOG_SIZE = 50;
+
+/** The table's history as the platform saw it, built up from each new view. */
+function useTableLog(view: RoomView<unknown> | null): LogEntry[] {
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const previous = useRef<RoomView<unknown> | null>(null);
+  const count = useRef(0);
+  useEffect(() => {
+    if (view === null) return;
+    const entries = platformLog(previous.current, view).map((entry) => ({
+      ...entry,
+      id: `table-${count.current++}`,
+    }));
+    previous.current = view;
+    if (entries.length > 0) setLog((log) => [...log, ...entries].slice(-LOG_SIZE));
+  }, [view]);
+  return log;
+}
+
 const reload = (
   <Button key="reload" onClick={() => location.reload()}>
     Reload
@@ -58,6 +81,11 @@ export function TablePage({
   const seatless =
     status.kind === 'idle' || (status.kind === 'closed' && status.reason === 'no_seat');
   const { info, retry } = useRoomInfo(client, seatless);
+  const tableLog = useTableLog(view);
+  // Deferred, so moving between the lobby and the table runs as a view transition.
+  const stage = useDeferredValue(
+    view === null ? null : view.phase === 'lobby' ? 'lobby' : 'table',
+  );
 
   if (client === null) return null;
   if (snapshot.outdated) {
@@ -113,10 +141,23 @@ export function TablePage({
       </Notice>
     );
   }
-  if (view.phase === 'lobby') {
-    return (
-      <Lobby view={view} send={(msg) => client.send(msg)} minPlayers={entry.minPlayers} />
-    );
-  }
-  return <Notice title={`${entry.title} is under way`} actions={<HomeLink />} />;
+  return (
+    <ViewTransition key={stage}>
+      {stage === 'lobby' ? (
+        <Lobby
+          view={view}
+          send={(msg) => client.send(msg)}
+          minPlayers={entry.minPlayers}
+        />
+      ) : (
+        <TableShell
+          entry={entry}
+          view={view}
+          snapshot={snapshot}
+          client={client}
+          tableLog={tableLog}
+        />
+      )}
+    </ViewTransition>
+  );
 }

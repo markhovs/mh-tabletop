@@ -19,3 +19,17 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     ...over,
   };
 }
+
+/** The same table mid-game: Ana to play, no turn timer. */
+export function playingView(over: Partial<RoomView<unknown>> = {}): RoomView<unknown> {
+  return lobbyView({
+    phase: 'playing',
+    seats: [
+      { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
+      { id: 'seat_ben', name: 'Ben', connected: true, ready: true },
+    ],
+    turn: { activeSeatIds: ['seat_ana'], deadline: null },
+    game: { n: 1 },
+    ...over,
+  });
+}

@@ -6,7 +6,7 @@ import type { RoomClientDeps } from '../room/client';
 import { FakeSocket } from '../room/fake-socket';
 import { localSeatStore } from '../room/seats';
 import { renderWithRouter } from '../test/router';
-import { lobbyView } from './fixtures';
+import { lobbyView, playingView } from './fixtures';
 import { TablePage } from './TablePage';
 
 const CODE = 'ABCD2345';
@@ -67,6 +67,27 @@ describe('the table page', () => {
     FakeSocket.last.open();
     FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
     await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
+  });
+
+  it('moves from the lobby to the table when the game starts', async () => {
+    holdSeat();
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={deps()} />,
+    );
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
+    await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
+    FakeSocket.last.receive({
+      t: 'room',
+      view: playingView({ game: null }),
+      now: Date.now(),
+    });
+    await expect.element(screen.getByRole('list', { name: 'Seats' })).toBeVisible();
+    await expect
+      .element(screen.getByRole('list', { name: 'Players' }))
+      .not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Log' }).click();
+    await expect.element(screen.getByText('Game started', { exact: true })).toBeVisible();
   });
 
   it('says a table has closed when the invite is stale', async () => {

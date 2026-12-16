@@ -1,0 +1,97 @@
+import { DISCONNECT_GRACE, type ServerMessage, TURN_TIMERS } from '@mh-tabletop/platform';
+import * as z from 'zod/mini';
+
+import type { CreatedRoom, RoomInfo } from './api';
+
+const zPhase = z.enum(['lobby', 'playing', 'finished']);
+
+const zRoomView = z.object({
+  code: z.string(),
+  gameId: z.string(),
+  phase: zPhase,
+  you: z.nullable(z.string()),
+  hostSeatId: z.string(),
+  seats: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      connected: z.boolean(),
+      ready: z.boolean(),
+    }),
+  ),
+  settings: z.object({
+    turnTimerSec: z.literal(TURN_TIMERS),
+    disconnectGraceSec: z.literal(DISCONNECT_GRACE),
+    seatOrder: z.enum(['joined', 'random']),
+  }),
+  turn: z.nullable(
+    z.object({
+      activeSeatIds: z.array(z.string()),
+      deadline: z.nullable(z.number()),
+    }),
+  ),
+  // Each game reads its own view.
+  game: z.unknown(),
+  result: z.nullable(z.object({ winners: z.array(z.string()) })),
+});
+
+/** Every message a room sends; its type must match the protocol's `ServerMessage` exactly. */
+export const zServerMessage = z.discriminatedUnion('t', [
+  z.object({
+    t: z.literal('welcome'),
+    seatId: z.string(),
+    seatSecret: z.string(),
+    claim: z.number(),
+  }),
+  z.object({ t: z.literal('room'), view: zRoomView, now: z.number() }),
+  z.object({ t: z.literal('chat'), from: z.string(), text: z.string(), at: z.number() }),
+  z.object({
+    t: z.literal('error'),
+    code: z.enum([
+      'bad_message',
+      'version',
+      'room_full',
+      'already_started',
+      'bad_secret',
+      'not_host',
+      'not_ready',
+      'not_your_turn',
+      'illegal',
+      'rate_limited',
+      'replaced',
+    ]),
+    message: z.string(),
+    of: z.nullable(
+      z.enum([
+        'join',
+        'rejoin',
+        'ready',
+        'settings',
+        'start',
+        'intent',
+        'chat',
+        'rematch',
+        'leave',
+      ]),
+    ),
+  }),
+]);
+
+/** A server message, or `null` for anything that is not one. */
+export function parseServerMessage(data: unknown): ServerMessage | null {
+  const parsed = zServerMessage.safeParse(data);
+  return parsed.success ? parsed.data : null;
+}
+
+export const zRoomInfo = z.object({
+  gameId: z.string(),
+  phase: zPhase,
+  seats: z.number(),
+  maxPlayers: z.number(),
+}) satisfies z.ZodMiniType<RoomInfo>;
+
+export const zCreatedRoom = z.object({
+  code: z.string(),
+  seatId: z.string(),
+  seatSecret: z.string(),
+}) satisfies z.ZodMiniType<CreatedRoom>;

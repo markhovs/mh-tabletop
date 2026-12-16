@@ -2,11 +2,11 @@ import {
   type ClientMessage,
   PROTOCOL_VERSION,
   type RoomView,
-  type ServerMessage,
 } from '@mh-tabletop/platform';
 import type { Refusal } from '@mh-tabletop/ui';
 
 import type { RoomInfo } from './api';
+import { parseServerMessage } from './schemas';
 import type { SeatStore } from './seats';
 
 export type Status =
@@ -253,12 +253,15 @@ export class RoomClient {
   private readonly onMessage = (event: MessageEvent): void => {
     this.lastHeard = this.deps.now();
     if (event.data === 'pong' || typeof event.data !== 'string') return;
-    let msg: ServerMessage;
+    let data: unknown;
     try {
-      msg = JSON.parse(event.data) as ServerMessage;
+      data = JSON.parse(event.data);
     } catch {
       return;
     }
+    // Anything that is not a message this page understands is ignored.
+    const msg = parseServerMessage(data);
+    if (msg === null) return;
     switch (msg.t) {
       case 'welcome': {
         const known = this.deps.seats.get(this.code);

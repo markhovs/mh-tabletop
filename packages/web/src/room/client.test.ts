@@ -212,6 +212,21 @@ describe('joining', () => {
   });
 });
 
+describe('what arrives', () => {
+  it('ignores a message that isn’t a valid server message', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(JSON.stringify({ t: 'room', view: 'nope', now: 1 }));
+    FakeSocket.last.receive(JSON.stringify({ t: 'surprise' }));
+    FakeSocket.last.receive(JSON.stringify({ t: 'chat', from: 'seat_x' }));
+    expect(client.getSnapshot()).toMatchObject({ view: null, synced: false, chat: [] });
+    // A valid message after them still counts.
+    FakeSocket.last.receive(room(Date.now()));
+    expect(client.getSnapshot().synced).toBe(true);
+  });
+});
+
 describe('the server clock', () => {
   it('counts down from the server clock when the local clock is 5 minutes fast', () => {
     const { client } = setup();

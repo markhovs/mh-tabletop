@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, userEvent } from 'vitest/browser';
-import { renderUi } from '../test-render';
+import { renderUi } from '../test/render';
 import { Hand, type HandCard } from './Hand';
 
 const cards: HandCard[] = [

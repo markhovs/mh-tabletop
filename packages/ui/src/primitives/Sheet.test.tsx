@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { renderUi } from '../test-render';
+import { renderUi } from '../test/render';
 import { Sheet } from './Sheet';
 
 function Harness() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { lobbyView } from './fixtures';
+import { lobbyView } from '../test/fixtures';
 import { describeEntry, platformLog } from './platform-log';
 
 const ana = { id: 'seat_ana', name: 'Ana', connected: true, ready: false };

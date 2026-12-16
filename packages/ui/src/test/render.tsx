@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 
-import { MotionProvider } from './primitives/MotionProvider';
+import { MotionProvider } from '../primitives/MotionProvider';
 
 const wrap = (ui: ReactNode) => <MotionProvider>{ui}</MotionProvider>;
 

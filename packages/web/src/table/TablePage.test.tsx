@@ -3,10 +3,10 @@ import { userEvent } from 'vitest/browser';
 
 import type { RoomInfo } from '../room/api';
 import type { RoomClientDeps } from '../room/client';
-import { FakeSocket } from '../room/fake-socket';
 import { localSeatStore } from '../room/seats';
+import { FakeSocket } from '../test/fake-socket';
+import { lobbyView, playingView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
-import { lobbyView, playingView } from './fixtures';
 import { TablePage } from './TablePage';
 
 const CODE = 'ABCD2345';

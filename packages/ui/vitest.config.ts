@@ -16,7 +16,7 @@ export default defineProject({
   test: {
     name: 'ui',
     include: ['src/**/*.test.{ts,tsx}'],
-    setupFiles: ['./src/test-setup.ts'],
+    setupFiles: ['./src/test/setup.ts'],
     browser: { ...chromium(), commands: { reducedMotion } },
   },
 });

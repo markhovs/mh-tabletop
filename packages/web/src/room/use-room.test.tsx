@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
-
+import { FakeSocket } from '../test/fake-socket';
 import type { RoomClientDeps } from './client';
-import { FakeSocket } from './fake-socket';
 import { localSeatStore } from './seats';
 import { useRoom } from './use-room';
 

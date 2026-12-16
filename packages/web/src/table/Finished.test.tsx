@@ -1,9 +1,8 @@
 import type { GameUi } from '@mh-tabletop/ui';
 import { describe, expect, it, vi } from 'vitest';
-
+import { playingView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { Finished } from './Finished';
-import { playingView } from './fixtures';
 
 const done = playingView({
   phase: 'finished',

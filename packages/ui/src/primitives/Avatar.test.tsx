@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderUi } from '../test-render';
+import { renderUi } from '../test/render';
 import { Avatar, avatarHue } from './Avatar';
 
 describe('Avatar', () => {

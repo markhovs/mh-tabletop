@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 import type { ChatEntry } from '../room/client';
+import { lobbyView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { Chat } from './Chat';
-import { lobbyView } from './fixtures';
 
 const seats = lobbyView().seats;
 const fromBen = (text: string, at: number): ChatEntry => ({ from: 'seat_ben', text, at });

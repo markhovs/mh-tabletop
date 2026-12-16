@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-
+import { lobbyView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
-import { lobbyView } from './fixtures';
 import { Lobby } from './Lobby';
 
 const everyoneReady = lobbyView({

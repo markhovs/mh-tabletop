@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
+import { playingView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
-import { playingView } from './fixtures';
 import { TableShell } from './TableShell';
 
 interface ProbeView {

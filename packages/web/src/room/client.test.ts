@@ -1,9 +1,8 @@
 import type { RoomView, ServerMessage } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { FakeSocket } from '../test/fake-socket';
 import type { RoomInfo } from './api';
 import { RoomClient, type RoomClientDeps } from './client';
-import { FakeSocket } from './fake-socket';
 import type { SeatStore, StoredSeat } from './seats';
 
 const CODE = 'ABCD2345';

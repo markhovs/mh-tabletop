@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { renderUi } from '../test-render';
+import { renderUi } from '../test/render';
 import { Button } from './Button';
 
 describe('Button', () => {

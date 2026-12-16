@@ -78,9 +78,14 @@ const MESSAGES: Record<ErrorCode, string> = {
 /** The player-facing text for an error code. */
 export const errorMessage = (code: ErrorCode): string => MESSAGES[code];
 
-const error = (conn: string, code: ErrorCode, message = MESSAGES[code]): Outgoing => ({
+const error = (
+  conn: string,
+  of: ClientMessage['t'],
+  code: ErrorCode,
+  message = MESSAGES[code],
+): Outgoing => ({
   to: { conn },
-  msg: { t: 'error', code, message },
+  msg: { t: 'error', code, message, of },
 });
 
 function newSeat(name: string, now: number, conn: string | null): Seat {
@@ -204,7 +209,7 @@ function onMessage(
 ): RoomResult {
   const refuse = (code: ErrorCode, message?: string): RoomResult => ({
     state,
-    out: [error(conn, code, message)],
+    out: [error(conn, msg.t, code, message)],
   });
 
   if (msg.t === 'join' || msg.t === 'rejoin') {
@@ -275,9 +280,10 @@ function onMessage(
 }
 
 function join(state: RoomState, conn: string, name: string, ctx: RoomCtx): RoomResult {
-  if (state.phase !== 'lobby') return { state, out: [error(conn, 'already_started')] };
+  if (state.phase !== 'lobby')
+    return { state, out: [error(conn, 'join', 'already_started')] };
   if (state.seats.length >= ctx.game.maxPlayers)
-    return { state, out: [error(conn, 'room_full')] };
+    return { state, out: [error(conn, 'join', 'room_full')] };
   const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn);
   // Everyone left before anyone else came: the newcomer runs the room.
   const hostHere = state.seats.some((s) => s.id === state.hostSeatId);
@@ -301,11 +307,11 @@ function rejoin(
   // Check every seat so the time taken does not reveal which one matched.
   let found: Seat | undefined;
   for (const seat of state.seats) if (sameSecret(seat.secret, secret)) found = seat;
-  if (found === undefined) return { state, out: [error(conn, 'bad_secret')] };
+  if (found === undefined) return { state, out: [error(conn, 'rejoin', 'bad_secret')] };
   const seat = found;
   // A page that lost the seat to a newer one must not take it back by itself.
   if (claim !== undefined && claim < seat.claim) {
-    return { state, out: [error(conn, 'replaced')], drop: [conn] };
+    return { state, out: [error(conn, 'rejoin', 'replaced')], drop: [conn] };
   }
   const taken: Seat = {
     ...seat,

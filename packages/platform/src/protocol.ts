@@ -92,7 +92,8 @@ export type ServerMessage =
   /** `now` is the server's clock when the view was sent, so clients can correct their own. */
   | { t: 'room'; view: RoomView<unknown>; now: number }
   | { t: 'chat'; from: string; text: string; at: number }
-  | { t: 'error'; code: ErrorCode; message: string };
+  /** `of` is the type of the message refused, or `null` when it could not be read. */
+  | { t: 'error'; code: ErrorCode; message: string; of: ClientMessage['t'] | null };
 
 export type ParseResult =
   { ok: true; msg: ClientMessage } | { ok: false; code: 'bad_message' | 'version' };

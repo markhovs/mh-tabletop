@@ -165,7 +165,11 @@ describe('a game that throws', () => {
     const host = players[0] as Client;
     try {
       host.send({ t: 'intent', intent: { type: 'pass' } });
-      expect(await host.next()).toMatchObject({ t: 'error', code: 'illegal' });
+      expect(await host.next()).toMatchObject({
+        t: 'error',
+        code: 'illegal',
+        of: 'intent',
+      });
     } finally {
       logged = [...quiet.mock.calls];
       spy.mockRestore();
@@ -256,7 +260,7 @@ describe('connections', () => {
     const replies = await take(client, 21);
     const codes = replies.map((m) => (m.t === 'error' ? m.code : m.t));
     expect(codes.slice(0, 20)).toEqual(Array(20).fill('bad_message'));
-    expect(codes[20]).toBe('rate_limited');
+    expect(replies[20]).toMatchObject({ code: 'rate_limited', of: 'start' });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(client.received).toHaveLength(21);
   });

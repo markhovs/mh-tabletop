@@ -162,6 +162,7 @@ describe('the table page', () => {
       t: 'error',
       code: 'room_full',
       message: 'This room is full.',
+      of: 'join',
     });
     await expect
       .element(screen.getByRole('alert'))
@@ -185,7 +186,7 @@ describe('the table page', () => {
       <TablePage code={CODE} makeDeps={deps()} />,
     );
     FakeSocket.last.open();
-    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x' });
+    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x', of: null });
     await expect
       .element(screen.getByRole('heading', { name: 'OwlGames has been updated' }))
       .toBeVisible();

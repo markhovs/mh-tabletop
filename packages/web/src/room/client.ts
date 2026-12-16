@@ -310,7 +310,7 @@ export class RoomClient {
           this.finish('elsewhere');
         } else if (msg.code === 'version') {
           this.update({ outdated: true, pending: null });
-        } else if (this.joinName !== null) {
+        } else if (msg.of === 'join') {
           // The room turned the join down (full, or already playing): stop here,
           // or its join deadline would close the socket and the join would repeat.
           this.joinName = null;
@@ -321,10 +321,13 @@ export class RoomClient {
             refusal: { code: msg.code, message: msg.message },
           });
         } else {
+          // Show every refusal, but release only what this one answers: a
+          // refused chat says nothing about the move still on its way.
+          const { pending, waiting } = this.snapshot;
           this.update({
             refusal: { code: msg.code, message: msg.message },
-            pending: null,
-            waiting: null,
+            pending: msg.of === 'intent' ? null : pending,
+            waiting: msg.of === waiting ? null : waiting,
           });
         }
         return;

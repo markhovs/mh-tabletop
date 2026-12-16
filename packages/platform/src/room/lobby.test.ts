@@ -157,6 +157,31 @@ describe('rejoining', () => {
   });
 });
 
+describe('refusals', () => {
+  const ofOf = (out: Outgoing[]) => {
+    const msg = out.find((o) => o.msg.t === 'error')?.msg;
+    return msg?.t === 'error' ? msg.of : undefined;
+  };
+
+  it('every refusal names the message it refused', () => {
+    const { state, seatIds } = room(1);
+    const guest = seatIds[1] ?? '';
+    const cases: Array<[string | null, ClientMessage]> = [
+      [null, { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: 'Z'.repeat(43) }],
+      [guest, { t: 'join', v: PROTOCOL_VERSION, name: 'Again' }],
+      [guest, { t: 'start' }],
+      [guest, { t: 'settings', settings: DEFAULT_SETTINGS }],
+      [guest, { t: 'intent', intent: {} }],
+      [null, { t: 'ready', ready: true }],
+      [null, { t: 'chat', text: 'hi' }],
+    ];
+    for (const [seatId, msg] of cases) {
+      const result = send(state, seatId === null ? 'c9' : 'c1', seatId, msg);
+      expect(ofOf(result.out), msg.t).toBe(msg.t);
+    }
+  });
+});
+
 describe('seat claims', () => {
   const welcomeOf = (out: Outgoing[]) => {
     const msg = out.find((o) => o.msg.t === 'welcome')?.msg;

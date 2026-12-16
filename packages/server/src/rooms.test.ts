@@ -118,9 +118,17 @@ describe('connecting', () => {
     const { code } = await newRoom();
     const client = await connect(code);
     client.send(JSON.stringify({ t: 'chat', text: 'x'.repeat(16_385) }));
-    expect(await client.next()).toMatchObject({ t: 'error', code: 'bad_message' });
+    expect(await client.next()).toMatchObject({
+      t: 'error',
+      code: 'bad_message',
+      of: null,
+    });
     client.send(new TextEncoder().encode('{"t":"start"}').buffer);
-    expect(await client.next()).toMatchObject({ t: 'error', code: 'bad_message' });
+    expect(await client.next()).toMatchObject({
+      t: 'error',
+      code: 'bad_message',
+      of: null,
+    });
   });
 
   it('closes the socket after the player leaves', async () => {

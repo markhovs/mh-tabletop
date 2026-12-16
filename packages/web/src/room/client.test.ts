@@ -156,7 +156,12 @@ describe('joining', () => {
     const { client, seats } = setup();
     client.connect();
     FakeSocket.last.open();
-    FakeSocket.last.receive({ t: 'error', code: 'bad_secret', message: 'x' });
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'bad_secret',
+      message: 'x',
+      of: 'rejoin',
+    });
     expect(seats.get(CODE)).toBeNull();
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'no_seat' });
   });
@@ -166,7 +171,12 @@ describe('joining', () => {
     client.connect({ name: 'Ben' });
     const socket = FakeSocket.last;
     socket.open();
-    socket.receive({ t: 'error', code: 'room_full', message: 'This room is full.' });
+    socket.receive({
+      t: 'error',
+      code: 'room_full',
+      message: 'This room is full.',
+      of: 'join',
+    });
     expect(client.getSnapshot()).toMatchObject({
       status: { kind: 'idle' },
       refusal: { code: 'room_full', message: 'This room is full.' },
@@ -197,7 +207,7 @@ describe('joining', () => {
     const { client } = setup();
     client.connect();
     FakeSocket.last.open();
-    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x' });
+    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x', of: null });
     expect(client.getSnapshot().outdated).toBe(true);
   });
 });
@@ -430,6 +440,7 @@ describe('reconnecting', () => {
       t: 'error',
       code: 'replaced',
       message: 'This seat is open somewhere else.',
+      of: 'rejoin',
     });
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'elsewhere' });
     await vi.advanceTimersByTimeAsync(60_000);
@@ -523,6 +534,7 @@ describe('acting', () => {
       t: 'error',
       code: 'not_your_turn',
       message: 'It is not your turn.',
+      of: 'intent',
     });
     expect(client.getSnapshot().pending).toBeNull();
     expect(client.getSnapshot().refusal).toEqual({
@@ -560,8 +572,26 @@ describe('acting', () => {
       t: 'error',
       code: 'not_host',
       message: 'Only the host can do that.',
+      of: 'rematch',
     });
     expect(client.getSnapshot().waiting).toBeNull();
+  });
+
+  it('a chat rate limit leaves a pending move pending', () => {
+    const { client } = setup();
+    seated(client);
+    client.act({ type: 'pass' });
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'rate_limited',
+      message: 'Slow down a little.',
+      of: 'chat',
+    });
+    expect(client.getSnapshot().pending).toEqual({ type: 'pass' });
+    expect(client.getSnapshot().refusal).toEqual({
+      code: 'rate_limited',
+      message: 'Slow down a little.',
+    });
   });
 
   it('lets a new view replace an old refusal', () => {
@@ -572,6 +602,7 @@ describe('acting', () => {
       t: 'error',
       code: 'illegal',
       message: 'That move is not allowed.',
+      of: 'intent',
     });
     FakeSocket.last.receive(room(Date.now(), 'playing'));
     expect(client.getSnapshot().refusal).toBeNull();

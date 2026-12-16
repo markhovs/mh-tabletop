@@ -45,9 +45,11 @@ export function TableShell({
 }) {
   const [attempt, setAttempt] = useState(0);
   return (
+    // Fingers move cards, never the page. Pinch to zoom stays, and anything
+    // that scrolls inside the table (chat, a game's own panel) still does.
     <div
       style={themeStyle(entry.theme)}
-      className="felt og-frame h-dvh overflow-hidden text-ink"
+      className="felt og-frame h-dvh touch-pinch-zoom overflow-hidden text-ink"
     >
       {/* Everything on the table sizes from the frame's one unit. */}
       <div className="og-scale flex h-full flex-col">
@@ -183,7 +185,7 @@ function Table({
       <main
         ref={stageRef}
         aria-label="Table"
-        className="absolute inset-0 touch-manipulation overflow-hidden overscroll-none"
+        className="absolute inset-0 overflow-hidden"
       >
         {view.phase !== 'finished' && tableProps !== null ? (
           <GameTable {...tableProps} />

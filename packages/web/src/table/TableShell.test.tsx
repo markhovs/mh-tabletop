@@ -6,6 +6,7 @@ import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
 import { playingView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
+import { browserPans } from '../test/touch';
 import { TableShell } from './TableShell';
 
 interface ProbeView {
@@ -32,6 +33,15 @@ const probe: GameUi<ProbeView, ProbeIntent> = {
   Tray: () => <div style={{ height: 80, width: 200 }}>tray content</div>,
   Rules: () => <p>How the probe is played</p>,
 };
+
+/** A game with a scrolling part of its own. */
+function ScrollingTable() {
+  return (
+    <div data-testid="scroller" style={{ height: 500, overflowY: 'auto' }}>
+      <div style={{ height: 2000 }} />
+    </div>
+  );
+}
 
 const base = gameEntry('sandbox');
 if (base === undefined) throw new Error('the sandbox is registered');
@@ -439,5 +449,38 @@ describe('seating', () => {
     const { screen } = await setup({ view }).rendered;
     const seat = screen.getByRole('region', { name: 'Your seat' });
     await expect.element(seat.getByRole('timer')).toMatchTextContent(/0:2[34]/);
+  });
+});
+
+describe('touch', () => {
+  for (const [direction, dx, dy] of [
+    ['up', 0, -60],
+    ['sideways', 60, 0],
+  ] as const) {
+    it(`keeps the page still when a finger drags ${direction} on the table or your seat`, async () => {
+      const { screen } = await setup().rendered;
+      const tray = screen.getByText('tray content');
+      await expect.element(tray).toBeVisible();
+      const stage = screen.getByRole('main', { name: 'Table' });
+      expect(await browserPans(stage.element(), dx, dy), 'the stage').toBe(false);
+      expect(await browserPans(tray.element(), dx, dy), 'your seat').toBe(false);
+    });
+  }
+
+  it('still lets a game scroll a part of its own', async () => {
+    const { screen } = await setup({}, 390, {
+      ...probe,
+      Table: ScrollingTable,
+    }).rendered;
+    const scroller = screen.getByTestId('scroller');
+    await expect.element(scroller).toBeVisible();
+    expect(await browserPans(scroller.element(), 0, -60)).toBe(true);
+    await expect.poll(() => scroller.element().scrollTop).toBeGreaterThan(0);
+  });
+
+  it('turns off bounce and pull-to-refresh for the page while a table is open', async () => {
+    const { screen } = await setup().rendered;
+    await expect.element(screen.getByText('tray content')).toBeVisible();
+    expect(getComputedStyle(document.documentElement).overscrollBehaviorY).toBe('none');
   });
 });

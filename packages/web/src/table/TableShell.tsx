@@ -1,15 +1,8 @@
 import type { ClientMessage, RoomView } from '@mh-tabletop/platform';
-import {
-  Button,
-  type GameUi,
-  type Layout,
-  type LogEntry,
-  Sheet,
-  useToasts,
-} from '@mh-tabletop/ui';
+import { Button, type GameUi, type LogEntry, Sheet, useToasts } from '@mh-tabletop/ui';
 import { themeStyle } from '@mh-tabletop/ui/theme';
 import { CatchBoundary } from '@tanstack/react-router';
-import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, use, useEffect, useRef, useState } from 'react';
 
 import type { GameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
@@ -19,33 +12,16 @@ import { Finished } from './Finished';
 import { forgetUi, loadUi } from './game-ui';
 import { Log } from './Log';
 import { describeEntry } from './platform-log';
-import { SeatStrip } from './SeatStrip';
+import { railAcross, SeatAvatar, Seats } from './Seats';
+import { useStageMetrics } from './stage';
 import { TopBar } from './TopBar';
-import { TurnAnnouncer } from './TurnTimer';
+import { TurnAnnouncer, TurnTimer } from './TurnTimer';
 
 /** What the shell needs from the room connection. */
 export interface TableActions {
   act(intent: unknown): boolean;
   send(msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'intent' }>): boolean;
   timeLeft(deadline: number): number;
-}
-
-/** The frame's width class, kept current as the frame resizes. */
-function useLayout(frame: React.RefObject<HTMLElement | null>): Layout {
-  const [layout, setLayout] = useState<Layout>('compact');
-  useLayoutEffect(() => {
-    const element = frame.current;
-    if (element === null) return;
-    const measure = (width: number) =>
-      setLayout(width < 640 ? 'compact' : width < 1024 ? 'regular' : 'wide');
-    measure(element.getBoundingClientRect().width);
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry !== undefined) measure(entry.contentRect.width);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [frame]);
-  return layout;
 }
 
 const buzz = (ms: number) => {
@@ -67,45 +43,46 @@ export function TableShell({
   /** Arrivals, departures, starts and results, from the platform. */
   tableLog?: readonly LogEntry[];
 }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const layout = useLayout(frame);
   const [attempt, setAttempt] = useState(0);
   return (
+    // Fingers move cards, never the page. Pinch to zoom stays, and anything
+    // that scrolls inside the table (chat, a game's own panel) still does.
     <div
-      ref={frame}
       style={themeStyle(entry.theme)}
-      className="felt flex h-dvh flex-col overflow-hidden text-ink [container-type:inline-size]"
+      className="felt og-frame h-dvh touch-pinch-zoom overflow-hidden text-ink"
     >
-      <CatchBoundary
-        getResetKey={() => attempt}
-        errorComponent={() => (
-          <TableTrouble
-            onRetry={() => {
-              forgetUi(entry);
-              setAttempt((n) => n + 1);
-            }}
-          />
-        )}
-      >
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              aria-label="Loading the table"
-              className="flex-1 motion-safe:animate-pulse bg-black/10"
+      {/* Everything on the table sizes from the frame's one unit. */}
+      <div className="og-scale flex h-full flex-col">
+        <CatchBoundary
+          getResetKey={() => attempt}
+          errorComponent={() => (
+            <TableTrouble
+              onRetry={() => {
+                forgetUi(entry);
+                setAttempt((n) => n + 1);
+              }}
             />
-          }
+          )}
         >
-          <LoadedTable
-            entry={entry}
-            view={view}
-            snapshot={snapshot}
-            client={client}
-            layout={layout}
-            tableLog={tableLog}
-          />
-        </Suspense>
-      </CatchBoundary>
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-label="Loading the table"
+                className="flex-1 motion-safe:animate-pulse bg-black/10"
+              />
+            }
+          >
+            <LoadedTable
+              entry={entry}
+              view={view}
+              snapshot={snapshot}
+              client={client}
+              tableLog={tableLog}
+            />
+          </Suspense>
+        </CatchBoundary>
+      </div>
     </div>
   );
 }
@@ -136,7 +113,6 @@ function Table({
   view,
   snapshot,
   client,
-  layout,
   tableLog,
 }: {
   ui: GameUi<unknown, unknown>;
@@ -144,9 +120,11 @@ function Table({
   view: RoomView<unknown>;
   snapshot: RoomSnapshot;
   client: TableActions;
-  layout: Layout;
   tableLog: readonly LogEntry[];
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const { stage, insets, seats, layout } = useStageMetrics(root, stageRef);
   const { show } = useToasts();
   const { refusal } = snapshot;
   const yours =
@@ -162,60 +140,141 @@ function Table({
     if (yours) buzz(20);
   }, [yours]);
 
-  const { Table: GameTable } = ui;
+  const { Table: GameTable, Tray } = ui;
   const gameLog = view.game !== null && ui.log !== undefined ? ui.log(view.game) : [];
   const history = [...tableLog, ...gameLog].map((e) => ({
     id: e.id,
     text: describeEntry(e, view.seats),
   }));
 
+  const playing = view.phase !== 'finished' && view.game !== null;
+  const me = view.seats.find((s) => s.id === view.you);
+  const deadline = view.turn?.deadline ?? null;
+  const timeLeft = (at: number) => client.timeLeft(at);
+  const across = railAcross(ui, layout, stage);
+  const seatsHere = (
+    <Seats
+      view={view}
+      ui={ui}
+      layout={layout}
+      stage={stage}
+      insets={insets}
+      timeLeft={timeLeft}
+    />
+  );
+  const tableProps =
+    view.game === null
+      ? null
+      : {
+          view: view.game,
+          room: view,
+          you: view.you,
+          send: (intent: unknown) => client.act(intent),
+          pending: snapshot.pending,
+          refusal,
+          layout,
+          connected: snapshot.synced,
+          stage,
+          insets,
+          seats,
+        };
+
   return (
-    <>
-      <TopBar
-        title={title}
-        view={view}
-        ui={ui}
-        layout={layout}
-        timeLeft={(deadline) => client.timeLeft(deadline)}
-        connected={snapshot.synced}
-        onLeave={() => client.send({ t: 'leave' })}
-      />
-      <TurnAnnouncer yours={yours} />
-      <SeatStrip view={view} ui={ui} layout={layout} />
-      <main className="relative min-h-0 flex-1 touch-manipulation overflow-hidden overscroll-none">
-        {view.phase === 'finished' ? (
-          <Finished
-            view={view}
-            ui={ui}
-            send={(msg) => client.send(msg)}
-            waiting={snapshot.waiting === 'rematch'}
-            connected={snapshot.synced}
-          />
-        ) : view.game !== null ? (
-          <GameTable
-            view={view.game}
-            room={view}
-            you={view.you}
-            send={(intent) => client.act(intent)}
-            pending={snapshot.pending}
-            refusal={refusal}
-            layout={layout}
-            connected={snapshot.synced}
-          />
+    <div ref={root} className="relative h-full">
+      {/* The stage: the whole table, the game's to draw. The frame floats over it. */}
+      <main
+        ref={stageRef}
+        aria-label="Table"
+        className="absolute inset-0 overflow-hidden"
+      >
+        {view.phase !== 'finished' && tableProps !== null ? (
+          <GameTable {...tableProps} />
         ) : null}
       </main>
-      <footer className="flex shrink-0 items-center justify-between gap-3 px-safe pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <Chat
-          chat={snapshot.chat}
-          seats={view.seats}
-          you={view.you}
+      <TurnAnnouncer yours={yours} />
+      <header
+        data-frame-edge="top"
+        className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-safe pt-[max(0.5rem,env(safe-area-inset-top))]"
+      >
+        <TopBar
+          title={title}
+          view={view}
+          ui={ui}
           layout={layout}
-          send={(msg) => client.send(msg)}
+          connected={snapshot.synced}
+          onLeave={() => client.send({ t: 'leave' })}
         />
-        <ConnectionBanner since={snapshot.disconnectedSince} />
-        <Button variant="quiet" onClick={() => setLogOpen(true)}>
-          Log
-        </Button>
+        {across ? seatsHere : null}
+      </header>
+      {across ? null : seatsHere}
+      {view.phase === 'finished' ? (
+        // The result sits over the table, above the seats, in reach of every player.
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
+          <div className="pointer-events-auto max-h-full max-w-full overflow-y-auto rounded-3xl border border-ink/10 bg-felt-3/85 shadow-2xl backdrop-blur-md">
+            <Finished
+              view={view}
+              ui={ui}
+              send={(msg) => client.send(msg)}
+              waiting={snapshot.waiting === 'rematch'}
+              connected={snapshot.synced}
+            />
+          </div>
+        </div>
+      ) : null}
+      <footer
+        data-frame-edge="bottom"
+        className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-safe pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="pointer-events-auto">
+          <Chat
+            chat={snapshot.chat}
+            seats={view.seats}
+            you={view.you}
+            layout={layout}
+            send={(msg) => client.send(msg)}
+          />
+        </div>
+        {me !== undefined ? (
+          <section
+            aria-label="Your seat"
+            className={[
+              'pointer-events-auto flex min-w-0',
+              // On a phone you sit above your tray, leaving the corners to Chat and Log.
+              layout === 'compact' ? 'flex-col items-center gap-2' : 'items-end gap-4',
+            ].join(' ')}
+          >
+            <span
+              className={[
+                'flex shrink-0 items-center gap-2',
+                layout === 'compact' ? 'flex-row' : 'flex-col gap-1 pb-1',
+              ].join(' ')}
+            >
+              <SeatAvatar
+                seat={me}
+                view={view}
+                you
+                // With a rail, your row there is your seat's anchor.
+                anchor={ui.seating !== 'rail'}
+                timeLeft={timeLeft}
+              />
+              <span className="text-sm font-semibold">You</span>
+              {yours && deadline !== null ? (
+                <TurnTimer deadline={deadline} timeLeft={timeLeft} />
+              ) : null}
+            </span>
+            {playing && Tray !== undefined && tableProps !== null ? (
+              <Tray {...tableProps} />
+            ) : null}
+          </section>
+        ) : (
+          <span />
+        )}
+        <div className="pointer-events-auto flex items-center gap-3">
+          <ConnectionBanner since={snapshot.disconnectedSince} />
+          <Button variant="quiet" onClick={() => setLogOpen(true)}>
+            Log
+          </Button>
+        </div>
         <Sheet
           open={logOpen}
           onClose={() => setLogOpen(false)}
@@ -225,6 +284,6 @@ function Table({
           <Log entries={history} />
         </Sheet>
       </footer>
-    </>
+    </div>
   );
 }

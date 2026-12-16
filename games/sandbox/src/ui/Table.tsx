@@ -1,84 +1,208 @@
-import { Button, Hand, Pile, type TableProps } from '@mh-tabletop/ui';
+import { Pile, type TableProps } from '@mh-tabletop/ui';
 
 import { cardValue } from '../rules';
 import type { SandboxIntent, SandboxView } from '../types';
 
-/** A face for a sandbox card: just its value, set large. */
-function Face({ card }: { card: string }) {
-  return <span aria-hidden="true">{cardValue(card)}</span>;
+/** A small face-up card, as it lies on the table. */
+function Laid({ card, tilt }: { card: string; tilt: number }) {
+  return (
+    <span
+      className="grid h-16 w-11 place-items-center rounded-lg border border-[#d9c79e] bg-[linear-gradient(#fbf5e6,#efe3c6)] font-display text-2xl font-extrabold text-card-ink shadow-[0_6px_14px_rgb(0_0_0/0.4)]"
+      style={{ rotate: `${tilt}deg` }}
+    >
+      {cardValue(card)}
+    </span>
+  );
 }
 
+/** A box by its centre and half its width and height. */
+type Box = { x: number; y: number; hx: number; hy: number };
+
+const overlaps = (a: Box, b: Box) =>
+  Math.abs(a.x - b.x) < a.hx + b.hx && Math.abs(a.y - b.y) < a.hy + b.hy;
+
+/**
+ * The free spot nearest to where a card wants to lie, trying steps of half its
+ * size outwards across the table. Where nothing is clear of everything, it
+ * settles for a spot clear of the deck and the other cards, so none is hidden.
+ */
+function nearestFree(
+  want: { x: number; y: number },
+  size: { hx: number; hy: number },
+  taken: readonly Box[],
+  pieces: readonly Box[],
+  clamp: (x: number, y: number) => { x: number; y: number },
+) {
+  const steps: [number, number][] = [];
+  for (let i = -16; i <= 16; i++) {
+    for (let j = -8; j <= 8; j++) steps.push([i, j]);
+  }
+  steps.sort(
+    (a, b) =>
+      Math.hypot(a[0] * size.hx, a[1] * size.hy) -
+      Math.hypot(b[0] * size.hx, b[1] * size.hy),
+  );
+  for (const avoid of [taken, pieces]) {
+    for (const [i, j] of steps) {
+      const at = clamp(want.x + i * size.hx, want.y + j * size.hy);
+      if (avoid.every((box) => !overlaps({ ...at, ...size }, box))) return at;
+    }
+  }
+  return clamp(want.x, want.y);
+}
+
+/** A small tilt that stays the same for a seat, so cards don't jump between renders. */
+const tiltFor = (seatId: string) => {
+  let sum = 0;
+  for (const ch of seatId) sum = (sum * 31 + ch.charCodeAt(0)) % 997;
+  return (sum % 13) - 6;
+};
+
+/**
+ * The stage: felt from the game's theme, the deck and the round in the open
+ * middle of the table, and each player's last card in front of their seat.
+ */
 export function Table({
   view,
   room,
   you,
-  send,
-  pending,
-  layout,
   connected,
+  stage,
+  insets,
+  seats,
 }: TableProps<SandboxView, SandboxIntent>) {
   const yourTurn = connected && you !== null && view.active === you;
-  const waiting = pending !== null;
   const nameOf = (id: string) => room.seats.find((s) => s.id === id)?.name ?? 'Someone';
-  const others = room.seats.filter((s) => s.id !== you);
+  const { width: w, height: h, unit } = stage;
+  // A laid card is 4 units tall and 2.75 wide (16 × 11 spacing steps).
+  const card = { x: unit * 1.4, y: unit * 2 };
+
+  // The open middle: below the seats around the top, above your seat.
+  const below = Object.entries(seats)
+    .filter(([id]) => id !== you)
+    .map(([, at]) => at.y + unit * 3);
+  const top = Math.max(insets.top, ...below);
+  const bottom = h - insets.bottom;
+  const middle = {
+    x: insets.left + (w - insets.left - insets.right) / 2,
+    y: top < bottom ? (top + bottom) / 2 : (insets.top + bottom) / 2,
+  };
+  // On a short table the deck and the round sit side by side.
+  const sideBySide = bottom - top < unit * 9;
+  const group = sideBySide
+    ? { x: unit * 8, y: unit * 2 }
+    : { x: unit * 7, y: unit * 3.3 };
+  const clamp = (x: number, y: number) => ({
+    x: Math.min(w - insets.right - card.x, Math.max(insets.left + card.x, x)),
+    y: Math.min(bottom - card.y, Math.max(insets.top + card.y, y)),
+  });
+
+  /**
+   * Where a seat's last card lies: from the seat towards the middle, far
+   * enough to clear the seat's avatar and name (about 4 units below it, and
+   * 3.5 to either side, the width of a name) and short of the deck.
+   */
+  const inFront = (seatId: string) => {
+    const at = seats[seatId];
+    if (at === undefined) return null;
+    if (seatId === you) {
+      // Between the middle and your seat at the bottom, or beside the deck if there is no room.
+      const y = Math.max(
+        middle.y + group.y + card.y + unit * 0.5,
+        (middle.y + group.y + bottom) / 2,
+      );
+      return y + card.y <= bottom
+        ? clamp(middle.x + (at.x - middle.x) * 0.5, y)
+        : clamp(middle.x + group.x + card.x + unit, middle.y);
+    }
+    const dx = middle.x - at.x;
+    const dy = middle.y - at.y;
+    const length = Math.hypot(dx, dy);
+    if (length === 0) return clamp(at.x, at.y);
+    const [ux, uy] = [dx / length, dy / length];
+    const clear =
+      Math.abs(uy) * (unit * 4 + card.y) + Math.abs(ux) * (unit * 3.5 + card.x);
+    const distance = Math.min(
+      Math.max(length * 0.45, clear),
+      Math.max(clear, length - unit * 3),
+    );
+    return clamp(at.x + ux * distance, at.y + uy * distance);
+  };
+
+  // What a laid card must never cover (the deck, the round, other cards), and
+  // what it should not (every opponent's avatar and name).
+  const deck: Box = { x: middle.x, y: middle.y, hx: group.x, hy: group.y };
+  const pieces: Box[] = [deck];
+  const taken: Box[] = [deck];
+  for (const [id, at] of Object.entries(seats)) {
+    if (id !== you)
+      taken.push({ x: at.x, y: at.y + unit * 1.125, hx: unit * 3.5, hy: unit * 2.5 });
+  }
+  // Your card first, then everyone else's in seat order, each nudged to the nearest free spot.
+  const order = [...room.seats].sort(
+    (a, b) => Number(b.id === you) - Number(a.id === you),
+  );
+  const laid = new Map<string, { x: number; y: number }>();
+  const footprint = { hx: card.x + unit * 0.2, hy: card.y + unit * 0.2 };
+  for (const seat of order) {
+    if ((view.played[seat.id] ?? []).length === 0) continue;
+    const want = inFront(seat.id);
+    if (want === null) continue;
+    const at = nearestFree(want, footprint, taken, pieces, clamp);
+    laid.set(seat.id, at);
+    taken.push({ ...at, ...footprint });
+    pieces.push({ ...at, ...footprint });
+  }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative h-full w-full">
       <div
         className={[
-          'grid flex-1 content-center justify-center gap-4 px-4',
-          layout === 'compact' ? 'grid-cols-2' : 'grid-cols-3',
+          'absolute flex w-max -translate-x-1/2 -translate-y-1/2 items-center gap-2',
+          sideBySide ? 'flex-row' : 'flex-col',
         ].join(' ')}
+        style={{ left: middle.x, top: middle.y }}
       >
-        {others.map((seat) => (
-          <Pile key={seat.id} label={`Played by ${seat.name}`}>
-            <div className="flex min-h-14 min-w-24 items-center justify-center gap-1 rounded-2xl bg-black/15 px-3 py-2">
-              {(view.played[seat.id] ?? []).slice(-4).map((card) => (
-                <span
-                  key={card}
-                  className="grid h-12 w-9 place-items-center rounded-lg bg-card font-display text-lg font-extrabold text-card-ink shadow-md"
-                >
-                  {cardValue(card)}
-                </span>
-              ))}
-            </div>
-            <span className="text-xs text-ink-muted">{seat.name}</span>
-          </Pile>
-        ))}
+        <Pile label="Deck">
+          <span className="relative grid h-16 w-11" aria-hidden="true">
+            {[2, 1, 0].map((offset) => (
+              <span
+                key={offset}
+                className="absolute inset-0 rounded-lg border border-ink/35 bg-[repeating-linear-gradient(45deg,#24584a_0_3px,#1a4237_3px_6px)] shadow-md"
+                style={{ translate: `${offset * 2}px ${-offset * 2}px` }}
+              />
+            ))}
+          </span>
+        </Pile>
+        <p className="flex gap-2 whitespace-nowrap rounded-full bg-black/35 px-3 py-1 text-center font-display text-sm text-ink-muted">
+          <span>Round {view.round}</span>
+          <span aria-hidden="true">·</span>
+          <span>{view.deckCount} left</span>
+          {view.active !== null && !yourTurn ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{nameOf(view.active)} is playing</span>
+            </>
+          ) : null}
+        </p>
       </div>
 
-      <p className="flex justify-center gap-2 text-center font-display text-sm text-ink-muted">
-        <span>Round {view.round}</span>
-        <span aria-hidden="true">·</span>
-        <span>{view.deckCount} left</span>
-        {view.active !== null && !yourTurn ? (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>{nameOf(view.active)} is playing</span>
-          </>
-        ) : null}
-      </p>
-
-      <Hand
-        label="Your hand"
-        cards={view.hand.map((card) => ({
-          id: card,
-          label: String(cardValue(card)),
-          face: <Face card={card} />,
-        }))}
-        disabled={!yourTurn || waiting}
-        onPlay={(card) => send({ type: 'play', card })}
-      />
-      <div className="flex justify-center pb-2">
-        <Button
-          variant="quiet"
-          disabled={!yourTurn}
-          pending={waiting}
-          onClick={() => send({ type: 'pass' })}
-        >
-          Pass
-        </Button>
-      </div>
+      {room.seats.map((seat) => {
+        const last = (view.played[seat.id] ?? []).at(-1);
+        const at = laid.get(seat.id);
+        if (last === undefined || at === undefined) return null;
+        return (
+          <div
+            key={seat.id}
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+            style={{ left: at.x, top: at.y }}
+          >
+            <Pile label={seat.id === you ? 'Played by you' : `Played by ${seat.name}`}>
+              <Laid card={last} tilt={tiltFor(seat.id)} />
+            </Pile>
+          </div>
+        );
+      })}
     </div>
   );
 }

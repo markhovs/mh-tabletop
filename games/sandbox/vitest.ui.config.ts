@@ -6,5 +6,10 @@ import { browserDeps, chromium } from '../../vitest.browser.ts';
 export default defineProject({
   plugins: [tailwindcss()],
   optimizeDeps: { include: browserDeps },
-  test: { name: 'sandbox-ui', include: ['src/ui/**/*.test.tsx'], browser: chromium() },
+  test: {
+    name: 'sandbox-ui',
+    include: ['src/ui/**/*.test.tsx'],
+    setupFiles: ['./src/ui/test/setup.ts'],
+    browser: chromium(),
+  },
 });

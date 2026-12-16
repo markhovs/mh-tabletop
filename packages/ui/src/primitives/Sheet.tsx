@@ -44,7 +44,8 @@ function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 
       data-side={side}
       onClose={onClose}
       className={[
-        'fixed m-0 max-w-none flex-col border-0 p-0 text-ink open:flex',
+        // Sheets often open from the table's click-through frame: always take input.
+        'pointer-events-auto fixed m-0 max-w-none flex-col border-0 p-0 text-ink open:flex',
         'bg-felt-3/95 shadow-[0_-10px_40px_rgb(0_0_0/0.5)] backdrop:bg-black/45',
         side === 'bottom'
           ? 'inset-x-0 top-auto bottom-[var(--og-keyboard,0px)] max-h-[calc(85dvh-var(--og-keyboard,0px))] w-full rounded-t-3xl pb-[env(safe-area-inset-bottom)]'

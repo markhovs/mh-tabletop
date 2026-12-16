@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@mh-tabletop/ui/styles.css';
+
+/* The sandbox's own table classes, as the app's stylesheet scans them. */
+@source '../';

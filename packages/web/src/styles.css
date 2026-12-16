@@ -11,6 +11,11 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* A table stays put: no bounce at the edges, no pull to refresh mid-game. */
+  html:has(.og-frame) {
+    overscroll-behavior: none;
+  }
+
   body {
     margin: 0;
     font-family: var(--font-sans);

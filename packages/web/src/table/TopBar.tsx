@@ -3,17 +3,15 @@ import { Button, type GameUi, type Layout, Sheet } from '@mh-tabletop/ui';
 import { useState } from 'react';
 
 import { Invite } from './Invite';
-import { TurnTimer } from './TurnTimer';
 
 type Panel = 'menu' | 'rules' | 'leave';
 
-/** The game's name, the turn clock, and a menu with the rules, the invite and the way out. */
+/** The game's name, and a menu with the rules, the invite and the way out. */
 export function TopBar({
   title,
   view,
   ui,
   layout,
-  timeLeft,
   connected,
   onLeave,
 }: {
@@ -21,24 +19,26 @@ export function TopBar({
   view: RoomView<unknown>;
   ui: GameUi<unknown, unknown>;
   layout: Layout;
-  timeLeft(deadline: number): number;
   /** Whether messages can reach the room right now. */
   connected: boolean;
   onLeave(): void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
-  const deadline = view.turn?.deadline ?? null;
   const { Rules } = ui;
   const side = layout === 'compact' ? 'bottom' : 'right';
   const close = () => setPanel(null);
 
   return (
-    <header className="flex shrink-0 items-center gap-3 px-safe pt-[max(0.5rem,env(safe-area-inset-top))]">
-      <h1 className="flex-1 truncate font-display text-xl font-extrabold">{title}</h1>
-      {deadline !== null ? <TurnTimer deadline={deadline} timeLeft={timeLeft} /> : null}
-      <Button variant="quiet" onClick={() => setPanel('menu')}>
-        Menu
-      </Button>
+    <div className="flex items-center gap-3">
+      <h1 className="pointer-events-auto min-w-0 truncate rounded-full bg-black/30 px-4 py-1 font-display text-xl font-extrabold backdrop-blur-md">
+        {title}
+      </h1>
+      <span className="flex-1" />
+      <span className="pointer-events-auto">
+        <Button variant="quiet" onClick={() => setPanel('menu')}>
+          Menu
+        </Button>
+      </span>
 
       <Sheet open={panel === 'menu'} onClose={close} title="Menu" side={side}>
         <div className="flex flex-col gap-3">
@@ -80,6 +80,6 @@ export function TopBar({
           </div>
         </div>
       </Sheet>
-    </header>
+    </div>
   );
 }

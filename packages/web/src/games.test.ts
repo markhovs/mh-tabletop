@@ -57,13 +57,16 @@ describe('the game registry', () => {
         refusal: null,
         layout: 'compact',
         connected: true,
+        stage: { width: 390, height: 700, unit: 16 },
+        insets: { top: 0, right: 0, bottom: 0, left: 0 },
+        seats: {},
       }),
     );
-    // A class only the sandbox uses must exist in the app's CSS.
-    const pile = screen.getByRole('region', { name: 'Played by Ben' }).element();
-    const tray = pile.firstElementChild;
-    if (tray === null) throw new Error('the pile has a tray');
-    expect(getComputedStyle(tray).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+    // A class only the sandbox uses (its card backs) must exist in the app's CSS.
+    const deck = screen.getByRole('region', { name: 'Deck' }).element();
+    const back = deck.querySelector('span > span');
+    if (back === null) throw new Error('the deck shows card backs');
+    expect(getComputedStyle(back).backgroundImage).toContain('repeating-linear-gradient');
   });
 
   it('knows nothing about other ids', () => {

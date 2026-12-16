@@ -1,0 +1,208 @@
+import type { RoomView } from '@mh-tabletop/platform';
+import {
+  Avatar,
+  type GameUi,
+  type Layout,
+  type Seating,
+  type StageInsets,
+  type StageSize,
+} from '@mh-tabletop/ui';
+
+import { TurnRing } from './TurnTimer';
+
+type Seat = RoomView<unknown>['seats'][number];
+
+/** Everyone else in turn order, starting with the player after you. */
+export function opponents(view: RoomView<unknown>): Seat[] {
+  const at = view.seats.findIndex((s) => s.id === view.you);
+  if (at === -1) return view.seats;
+  return [...view.seats.slice(at + 1), ...view.seats.slice(0, at)];
+}
+
+/**
+ * Where `count` seats sit around the stage, centre of each avatar in stage
+ * pixels: an arc over the top of an oval, left to right. The oval is wide on
+ * landscape screens and tall on portrait ones; the arc moves down if its top
+ * seat would reach the frame's controls (`top`). `half` is half a seat's
+ * width and height, kept inside the stage.
+ */
+export function aroundPositions(
+  count: number,
+  { width: w, height: h }: Pick<StageSize, 'width' | 'height'>,
+  top: number,
+  half: { x: number; y: number },
+): Array<{ x: number; y: number }> {
+  if (count === 0 || w === 0) return [];
+  const portrait = h > w;
+  const rx = portrait ? w * 0.4 : Math.min(w * 0.35, ((h * 0.56) / 2) * 1.9);
+  const ry = portrait ? Math.min(h * 0.28, rx / 0.6) : rx / 1.9;
+  const reach = 1.12;
+  const cy = Math.max(h * (portrait ? 0.42 : 0.41), top + half.y + ry * reach);
+  const [from, to] = portrait ? [205, 335] : [200, 340];
+  return Array.from({ length: count }, (_, k) => {
+    const degrees = count === 1 ? 270 : from + ((to - from) * k) / (count - 1);
+    const a = (degrees * Math.PI) / 180;
+    const x = w / 2 + Math.cos(a) * rx * 1.08;
+    return {
+      x: Math.min(w - half.x, Math.max(half.x, x)),
+      y: cy + Math.sin(a) * ry * reach,
+    };
+  });
+}
+
+/** A player's avatar, with the turn ring when it is their move. Its centre is the seat's anchor. */
+export function SeatAvatar({
+  seat,
+  view,
+  you = false,
+  anchor = true,
+  timeLeft,
+}: {
+  seat: Seat;
+  view: RoomView<unknown>;
+  you?: boolean;
+  /** Publish this avatar as the seat's anchor; false where the seat also shows elsewhere. */
+  anchor?: boolean;
+  timeLeft(deadline: number): number;
+}) {
+  const active = view.turn?.activeSeatIds.includes(seat.id) ?? false;
+  const deadline = view.turn?.deadline ?? null;
+  const { turnTimerSec, disconnectGraceSec } = view.settings;
+  // The deadline is the turn timer's, or a disconnected player's grace if there is no timer.
+  const total = (turnTimerSec > 0 ? turnTimerSec : disconnectGraceSec) * 1000;
+  return (
+    <span
+      {...(anchor ? { 'data-seat-anchor': seat.id } : {})}
+      className="relative inline-grid"
+    >
+      <Avatar
+        seatId={seat.id}
+        name={seat.name}
+        active={active}
+        away={!seat.connected}
+        host={seat.id === view.hostSeatId}
+      />
+      {active && deadline !== null ? (
+        <TurnRing
+          deadline={deadline}
+          total={total}
+          name={seat.name}
+          silent={you}
+          timeLeft={timeLeft}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * True when the game's rail runs across the top (narrow or tall screens). It
+ * then sits in the frame's header, below the title and the menu.
+ */
+export function railAcross(
+  ui: GameUi<unknown, unknown>,
+  layout: Layout,
+  stage: StageSize,
+) {
+  return ui.seating === 'rail' && (layout === 'compact' || stage.height > stage.width);
+}
+
+/** Everyone at the table, seated the way the game asks: around the stage, or in a rail. */
+export function Seats({
+  view,
+  ui,
+  layout,
+  stage,
+  insets,
+  timeLeft,
+}: {
+  view: RoomView<unknown>;
+  ui: GameUi<unknown, unknown>;
+  layout: Layout;
+  stage: StageSize;
+  insets: StageInsets;
+  timeLeft(deadline: number): number;
+}) {
+  const seating: Seating = ui.seating ?? 'around';
+  const { Seat } = ui;
+  const extra = (seatId: string) =>
+    Seat !== undefined && view.game !== null ? (
+      <Seat seatId={seatId} view={view.game} layout={layout} />
+    ) : null;
+  const nameOf = (seat: Seat) => (seat.id === view.you ? 'You' : seat.name);
+
+  if (seating === 'rail') {
+    // Across the top (in the header) on narrow or tall screens, down the left side otherwise.
+    const across = railAcross(ui, layout, stage);
+    return (
+      <ul
+        aria-label="Seats"
+        {...(across ? {} : { 'data-frame-edge': 'left' })}
+        className={[
+          'pointer-events-auto flex gap-2',
+          across
+            ? 'overflow-x-auto overscroll-x-contain [scrollbar-width:none]'
+            : 'absolute left-[max(1rem,env(safe-area-inset-left))] z-10 w-60 flex-col overflow-y-auto overscroll-y-contain [scrollbar-width:none]',
+        ].join(' ')}
+        // Between the header and the footer, scrolling when the seats don't fit.
+        style={
+          across
+            ? {}
+            : {
+                top: insets.top + stage.unit * 0.5,
+                maxHeight: Math.max(
+                  0,
+                  stage.height - insets.top - insets.bottom - stage.unit,
+                ),
+              }
+        }
+      >
+        {view.seats.map((seat) => (
+          <li
+            key={seat.id}
+            className={[
+              'flex shrink-0 items-center gap-3 rounded-2xl border border-ink/10 bg-black/30 px-3 py-2 backdrop-blur-md',
+            ].join(' ')}
+          >
+            <SeatAvatar
+              seat={seat}
+              view={view}
+              timeLeft={timeLeft}
+              you={seat.id === view.you}
+            />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-sm font-semibold">{nameOf(seat)}</span>
+              {extra(seat.id)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const others = opponents(view);
+  // Half a seat: about 3.5 units across (name and extra), the avatar and a line or two down.
+  const half = { x: stage.unit * 3.5, y: stage.unit * 1.75 };
+  const places = aroundPositions(others.length, stage, insets.top, half);
+  // Seats hold nothing to press, so taps go through them to the game's stage.
+  return (
+    <ul aria-label="Seats" className="pointer-events-none absolute inset-0">
+      {others.map((seat, k) => {
+        const at = places[k];
+        if (at === undefined) return null;
+        return (
+          <li
+            key={seat.id}
+            className="absolute flex w-28 -translate-x-1/2 flex-col items-center gap-1 text-center [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]"
+            // The avatar's centre sits on the seat's place.
+            style={{ left: at.x, top: at.y - stage.unit * 1.375 }}
+          >
+            <SeatAvatar seat={seat} view={view} timeLeft={timeLeft} />
+            <span className="max-w-full truncate text-sm font-semibold">{seat.name}</span>
+            {extra(seat.id)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

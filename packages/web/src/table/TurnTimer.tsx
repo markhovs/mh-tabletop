@@ -15,17 +15,12 @@ const URGENCY_STYLE = {
   urgent: 'bg-[#b3261e] text-white motion-safe:animate-pulse',
 } as const;
 
-/** The time left on the current turn, by the server's clock. */
-export function TurnTimer({
-  deadline,
-  timeLeft,
-}: {
-  deadline: number;
-  /** Milliseconds until a deadline by the server's clock (RoomClient.timeLeft). */
-  timeLeft(deadline: number): number;
-}) {
-  // The lowest value seen for this deadline: a clock correction may move the
-  // server's time back, but a turn's countdown never goes up.
+/**
+ * Milliseconds left until `deadline` by the server's clock, refreshed four
+ * times a second. Within one deadline it never goes up: a clock correction
+ * may move the server's time back, but a turn's countdown does not.
+ */
+function useTimeLeft(deadline: number, timeLeft: (deadline: number) => number): number {
   const [shown, setShown] = useState(() => ({ deadline, left: timeLeft(deadline) }));
   useEffect(() => {
     const update = () => {
@@ -38,8 +33,23 @@ export function TurnTimer({
     const tick = setInterval(update, 250);
     return () => clearInterval(tick);
   }, [deadline, timeLeft]);
-  const left = shown.deadline === deadline ? shown.left : timeLeft(deadline);
-  const urgency = left <= URGENT_MS ? 'urgent' : left <= SOON_MS ? 'soon' : 'calm';
+  return shown.deadline === deadline ? shown.left : timeLeft(deadline);
+}
+
+const urgencyOf = (left: number) =>
+  left <= URGENT_MS ? 'urgent' : left <= SOON_MS ? 'soon' : 'calm';
+
+/** The time left on the current turn, by the server's clock. */
+export function TurnTimer({
+  deadline,
+  timeLeft,
+}: {
+  deadline: number;
+  /** Milliseconds until a deadline by the server's clock (RoomClient.timeLeft). */
+  timeLeft(deadline: number): number;
+}) {
+  const left = useTimeLeft(deadline, timeLeft);
+  const urgency = urgencyOf(left);
   return (
     <span
       role="timer"
@@ -48,6 +58,57 @@ export function TurnTimer({
       className={`rounded-full px-3 py-1 font-display text-lg font-bold tabular-nums transition-colors ${URGENCY_STYLE[urgency]}`}
     >
       {clock(left)}
+    </span>
+  );
+}
+
+const RING_COLOUR = {
+  calm: 'var(--og-accent)',
+  soon: 'var(--og-accent)',
+  urgent: '#e0443a',
+} as const;
+
+/**
+ * A ring draining around a player's avatar as their turn runs out. `total` is
+ * the whole turn in milliseconds. Named for screen readers unless `silent`
+ * (when the seconds are shown elsewhere, as in your own seat).
+ */
+export function TurnRing({
+  deadline,
+  total,
+  name,
+  silent = false,
+  timeLeft,
+}: {
+  deadline: number;
+  total: number;
+  name: string;
+  silent?: boolean;
+  timeLeft(deadline: number): number;
+}) {
+  const left = useTimeLeft(deadline, timeLeft);
+  const fraction = total > 0 ? Math.min(1, Math.max(0, left / total)) : 0;
+  const urgency = urgencyOf(left);
+  return (
+    <span
+      aria-hidden={silent || undefined}
+      data-fraction={fraction.toFixed(3)}
+      data-urgency={urgency}
+      className="pointer-events-none absolute -inset-1.5 rounded-full"
+      style={{
+        background: `conic-gradient(${RING_COLOUR[urgency]} ${fraction * 360}deg, rgb(244 234 211 / 0.16) 0)`,
+        mask: 'radial-gradient(farthest-side, transparent calc(100% - 0.3em), #000 calc(100% - 0.3em + 1px))',
+      }}
+    >
+      {silent ? null : (
+        <span
+          role="timer"
+          aria-label={`Time left on ${name}’s turn: ${clock(left)}`}
+          className="sr-only"
+        >
+          {clock(left)}
+        </span>
+      )}
     </span>
   );
 }

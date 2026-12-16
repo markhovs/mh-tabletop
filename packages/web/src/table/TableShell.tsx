@@ -12,10 +12,10 @@ import { Finished } from './Finished';
 import { forgetUi, loadUi } from './game-ui';
 import { Log } from './Log';
 import { describeEntry } from './platform-log';
-import { SeatStrip } from './SeatStrip';
+import { railAcross, SeatAvatar, Seats } from './Seats';
 import { useStageMetrics } from './stage';
 import { TopBar } from './TopBar';
-import { TurnAnnouncer } from './TurnTimer';
+import { TurnAnnouncer, TurnTimer } from './TurnTimer';
 
 /** What the shell needs from the room connection. */
 export interface TableActions {
@@ -146,6 +146,20 @@ function Table({
   }));
 
   const playing = view.phase !== 'finished' && view.game !== null;
+  const me = view.seats.find((s) => s.id === view.you);
+  const deadline = view.turn?.deadline ?? null;
+  const timeLeft = (at: number) => client.timeLeft(at);
+  const across = railAcross(ui, layout, stage);
+  const seatsHere = (
+    <Seats
+      view={view}
+      ui={ui}
+      layout={layout}
+      stage={stage}
+      insets={insets}
+      timeLeft={timeLeft}
+    />
+  );
   const tableProps =
     view.game === null
       ? null
@@ -193,12 +207,12 @@ function Table({
           view={view}
           ui={ui}
           layout={layout}
-          timeLeft={(deadline) => client.timeLeft(deadline)}
           connected={snapshot.synced}
           onLeave={() => client.send({ t: 'leave' })}
         />
-        <SeatStrip view={view} ui={ui} layout={layout} />
+        {across ? seatsHere : null}
       </header>
+      {across ? null : seatsHere}
       <footer
         data-frame-edge="bottom"
         className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-safe pb-[max(0.75rem,env(safe-area-inset-bottom))]"
@@ -212,11 +226,32 @@ function Table({
             send={(msg) => client.send(msg)}
           />
         </div>
-        {playing && Tray !== undefined && tableProps !== null ? (
-          <section aria-label="Your seat" className="pointer-events-auto min-w-0">
-            <Tray {...tableProps} />
+        {me !== undefined ? (
+          <section
+            aria-label="Your seat"
+            className="pointer-events-auto flex min-w-0 items-end gap-4"
+          >
+            <span className="flex shrink-0 flex-col items-center gap-1 pb-1">
+              <SeatAvatar
+                seat={me}
+                view={view}
+                you
+                // With a rail, your row there is your seat's anchor.
+                anchor={ui.seating !== 'rail'}
+                timeLeft={timeLeft}
+              />
+              <span className="text-sm font-semibold">You</span>
+              {yours && deadline !== null ? (
+                <TurnTimer deadline={deadline} timeLeft={timeLeft} />
+              ) : null}
+            </span>
+            {playing && Tray !== undefined && tableProps !== null ? (
+              <Tray {...tableProps} />
+            ) : null}
           </section>
-        ) : null}
+        ) : (
+          <span />
+        )}
         <div className="pointer-events-auto flex items-center gap-3">
           <ConnectionBanner since={snapshot.disconnectedSince} />
           <Button variant="quiet" onClick={() => setLogOpen(true)}>

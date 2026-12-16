@@ -3,17 +3,15 @@ import { Button, type GameUi, type Layout, Sheet } from '@mh-tabletop/ui';
 import { useState } from 'react';
 
 import { Invite } from './Invite';
-import { TurnTimer } from './TurnTimer';
 
 type Panel = 'menu' | 'rules' | 'leave';
 
-/** The game's name, the turn clock, and a menu with the rules, the invite and the way out. */
+/** The game's name, and a menu with the rules, the invite and the way out. */
 export function TopBar({
   title,
   view,
   ui,
   layout,
-  timeLeft,
   connected,
   onLeave,
 }: {
@@ -21,13 +19,11 @@ export function TopBar({
   view: RoomView<unknown>;
   ui: GameUi<unknown, unknown>;
   layout: Layout;
-  timeLeft(deadline: number): number;
   /** Whether messages can reach the room right now. */
   connected: boolean;
   onLeave(): void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
-  const deadline = view.turn?.deadline ?? null;
   const { Rules } = ui;
   const side = layout === 'compact' ? 'bottom' : 'right';
   const close = () => setPanel(null);
@@ -38,11 +34,6 @@ export function TopBar({
         {title}
       </h1>
       <span className="flex-1" />
-      {deadline !== null ? (
-        <span className="pointer-events-auto">
-          <TurnTimer deadline={deadline} timeLeft={timeLeft} />
-        </span>
-      ) : null}
       <span className="pointer-events-auto">
         <Button variant="quiet" onClick={() => setPanel('menu')}>
           Menu

@@ -1,5 +1,6 @@
 import type { GameUi } from '@mh-tabletop/ui';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 
 import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
@@ -15,9 +16,9 @@ interface ProbeIntent {
 }
 
 const probe: GameUi<ProbeView, ProbeIntent> = {
-  Table: ({ layout, pending, refusal, send, connected, stage, insets }) => (
+  Table: ({ layout, pending, refusal, send, connected, stage, insets, seats }) => (
     <div>
-      <p data-testid="metrics">{JSON.stringify({ stage, insets })}</p>
+      <p data-testid="metrics">{JSON.stringify({ stage, insets, seats })}</p>
       <p>layout: {layout}</p>
       <p>connected: {String(connected)}</p>
       <p>pending: {JSON.stringify(pending)}</p>
@@ -111,7 +112,7 @@ describe('the table shell', () => {
     it(`keeps every control in the frame and clear of your seat at ${width} px`, async () => {
       const { screen } = await setup({}, width).rendered;
       const tray = screen.getByRole('region', { name: 'Your seat' });
-      await expect.element(tray).toHaveTextContent('tray content');
+      await expect.element(tray).toMatchTextContent('tray content');
       const seat = tray.element().getBoundingClientRect();
       const frame = tray.element().closest('.og-frame')?.getBoundingClientRect();
       if (frame === undefined) throw new Error('the tray sits in the frame');
@@ -211,8 +212,13 @@ describe('the table shell', () => {
     const { screen } = await setup().rendered;
     const seats = screen.getByRole('list', { name: 'Seats' });
     await expect.element(seats.getByText('extra for seat_ben')).toBeVisible();
+    // You sit in your own seat at the bottom, not among the others.
     await expect
-      .element(seats.getByRole('img', { name: 'Ana, playing now, host' }))
+      .element(
+        screen
+          .getByRole('region', { name: 'Your seat' })
+          .getByRole('img', { name: 'Ana, playing now, host' }),
+      )
       .toBeVisible();
     await expect
       .element(screen.getByText('Your turn', { exact: true }))
@@ -292,5 +298,109 @@ describe('the table shell', () => {
     });
     const { screen } = await setup({ view }).rendered;
     await expect.element(screen.getByRole('heading', { name: 'Ana won' })).toBeVisible();
+  });
+});
+
+describe('seating', () => {
+  afterEach(async () => {
+    await page.viewport(414, 896);
+  });
+
+  /** Five players, Cleo to play with 24 s of a 60 s turn left, seen by Ana. */
+  const five = () =>
+    playingView({
+      seats: ['Ana', 'Ben', 'Cleo', 'Dev', 'Eve'].map((name) => ({
+        id: `seat_${name.toLowerCase()}`,
+        name,
+        connected: true,
+        ready: true,
+      })),
+      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      turn: { activeSeatIds: ['seat_cleo'], deadline: Date.now() + 24_000 },
+    });
+
+  const overlaps = (a: DOMRect, b: DOMRect) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  for (const seating of ['around', 'rail'] as const) {
+    for (const [width, height] of [
+      [390, 844],
+      [1180, 820],
+      [1920, 1080],
+    ] as const) {
+      it(`seats everyone ${seating} at ${width}×${height}, clear of the tray and the controls`, async () => {
+        await page.viewport(width, height);
+        const { screen } = await setup({ view: five() }, width, { ...probe, seating })
+          .rendered;
+        const tray = screen.getByRole('region', { name: 'Your seat' });
+        await expect.element(tray).toMatchTextContent('tray content');
+        const seatBoxes = screen
+          .getByRole('list', { name: 'Seats' })
+          .getByRole('listitem');
+        await expect
+          .poll(() => seatBoxes.elements().length)
+          .toBe(seating === 'rail' ? 5 : 4);
+        const trayBox = tray.element().getBoundingClientRect();
+        const controls = [
+          screen.getByRole('heading', { name: 'Probe' }),
+          screen.getByRole('button', { name: 'Menu' }),
+          screen.getByRole('button', { name: /^Chat/ }),
+          screen.getByRole('button', { name: 'Log' }),
+        ].map((c) => c.element().getBoundingClientRect());
+        for (const seat of seatBoxes.elements()) {
+          const box = seat.getBoundingClientRect();
+          expect(overlaps(box, trayBox), seat.textContent ?? '').toBe(false);
+          for (const control of controls) {
+            expect(overlaps(box, control), seat.textContent ?? '').toBe(false);
+          }
+          if (seating === 'around') expect(box.bottom).toBeLessThanOrEqual(trayBox.top);
+        }
+        // Every seat's anchor is the centre of its avatar, in stage coordinates.
+        const stageBox = screen
+          .getByRole('main', { name: 'Table' })
+          .element()
+          .getBoundingClientRect();
+        const anchors = () =>
+          (
+            JSON.parse(screen.getByTestId('metrics').element().textContent ?? '{}') as {
+              seats: Record<string, { x: number; y: number }>;
+            }
+          ).seats;
+        await expect.poll(() => Object.keys(anchors()).length).toBeGreaterThanOrEqual(4);
+        for (const [id, at] of Object.entries(anchors())) {
+          const avatar = document
+            .querySelector(`[data-seat-anchor="${id}"]`)
+            ?.getBoundingClientRect();
+          if (avatar === undefined) throw new Error(`no avatar for ${id}`);
+          expect(
+            Math.abs(avatar.left + avatar.width / 2 - stageBox.left - at.x),
+          ).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(avatar.top + avatar.height / 2 - stageBox.top - at.y),
+          ).toBeLessThanOrEqual(1);
+        }
+      });
+    }
+  }
+
+  it('drains a ring around the player whose turn it is', async () => {
+    const { screen } = await setup({ view: five() }).rendered;
+    const ring = screen.getByRole('timer', { name: /Cleo/ });
+    await expect.element(ring).toMatchTextContent(/0:2[34]/);
+    const fraction = Number(
+      ring.element().closest('[data-fraction]')?.getAttribute('data-fraction'),
+    );
+    expect(fraction).toBeGreaterThan(0.37);
+    expect(fraction).toBeLessThanOrEqual(0.4);
+  });
+
+  it('shows your seconds in your seat on your turn', async () => {
+    const view = playingView({
+      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      turn: { activeSeatIds: ['seat_ana'], deadline: Date.now() + 24_000 },
+    });
+    const { screen } = await setup({ view }).rendered;
+    const seat = screen.getByRole('region', { name: 'Your seat' });
+    await expect.element(seat.getByRole('timer')).toMatchTextContent(/0:2[34]/);
   });
 });

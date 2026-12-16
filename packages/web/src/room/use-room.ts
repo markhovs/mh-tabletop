@@ -3,14 +3,23 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { roomsUrl } from '../config';
 import { roomInfo, socketUrl } from './api';
 import { RoomClient, type RoomClientDeps, type RoomSnapshot } from './client';
+import { pageStore } from './page';
 import { localSeatStore } from './seats';
 
 /** The real browser: this page's storage, sockets, clock, and wake-up events. */
+/** One page store for the life of the page; made on first use. */
+let store: ReturnType<typeof pageStore> | undefined;
+const pages = () => {
+  store ??= pageStore(sessionStorage);
+  return store;
+};
+
 export function browserDeps(code: string): RoomClientDeps {
   const base = roomsUrl();
   return {
     socketUrl: socketUrl(base, code),
     seats: localSeatStore(localStorage),
+    page: pages().pageFor(code),
     info: (c) => roomInfo(base, c),
     WebSocket,
     now: () => Date.now(),

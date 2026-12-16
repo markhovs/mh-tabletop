@@ -6,8 +6,8 @@ import {
 import { exports } from 'cloudflare:workers';
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import type { RoomState } from '@mh-tabletop/platform';
+import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
 import { type Client, connect, start, table, take, upgrade } from './testing';
 
 const DAY = 86_400_000;
@@ -165,7 +165,11 @@ describe('a game that throws', () => {
     const host = players[0] as Client;
     try {
       host.send({ t: 'intent', intent: { type: 'pass' } });
-      expect(await host.next()).toMatchObject({ t: 'error', code: 'illegal' });
+      expect(await host.next()).toMatchObject({
+        t: 'error',
+        code: 'illegal',
+        of: 'intent',
+      });
     } finally {
       logged = [...quiet.mock.calls];
       spy.mockRestore();
@@ -215,7 +219,7 @@ describe('connections', () => {
     const { code, seatSecret, players } = await table(1);
     const [old, guest] = players as [Client, Client];
     const fresh = await connect(code);
-    fresh.send({ t: 'rejoin', v: 1, seatSecret });
+    fresh.send({ t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret });
     await take(fresh, 2);
     await guest.next();
     expect((await old.closed).code).toBe(4000);
@@ -229,6 +233,33 @@ describe('connections', () => {
     expect(fresh.received).toHaveLength(3);
   });
 
+  it('refuses a page that comes back by itself after another page took its seat', async () => {
+    const { code, seatSecret, players } = await table(1);
+    const [, guest] = players as [Client, Client];
+    // Another page takes the host's seat on purpose.
+    const other = await connect(code);
+    other.send({
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      page: 'other-page',
+      seatSecret,
+      takeover: true,
+    });
+    await take(other, 2);
+    await guest.next();
+    // The first page reconnects by itself.
+    const stale = await connect(code);
+    stale.send({ t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret });
+    const refused = await stale.next();
+    expect(refused.t === 'error' && refused.code).toBe('replaced');
+    expect((await stale.closed).code).toBe(4000);
+    const { room } = await inRoom(code);
+    expect(room?.seats[0]?.holder).toBe('other-page');
+    other.send({ t: 'ready', ready: true });
+    const view = await other.next();
+    expect(view.t === 'room' && view.view.seats[0]?.ready).toBe(true);
+  });
+
   it('answers a flood once with rate_limited and drops the rest', async () => {
     const { code } = await table(0);
     const client = await connect(code);
@@ -236,7 +267,7 @@ describe('connections', () => {
     const replies = await take(client, 21);
     const codes = replies.map((m) => (m.t === 'error' ? m.code : m.t));
     expect(codes.slice(0, 20)).toEqual(Array(20).fill('bad_message'));
-    expect(codes[20]).toBe('rate_limited');
+    expect(replies[20]).toMatchObject({ code: 'rate_limited', of: 'start' });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(client.received).toHaveLength(21);
   });

@@ -120,13 +120,13 @@ export class Room extends DurableObject<Env> {
     // Pings normally never get here; one that does is still not a message.
     if (message === PING) return;
     const { conn, seatId } = attachment(ws);
-    if (this.limited(ws, conn)) return;
+    if (this.limited(ws, conn, message)) return;
     const parsed =
       typeof message === 'string'
         ? parseClientMessage(message)
         : ({ ok: false, code: 'bad_message' } as const);
     if (!parsed.ok) {
-      reply(ws, parsed.code);
+      reply(ws, parsed.code, null);
       return;
     }
     this.step({ kind: 'msg', conn, seatId, msg: parsed.msg }, ws, parsed.msg);
@@ -169,7 +169,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Counts a message against its connection; tells the sender once when it is over. */
-  private limited(ws: WebSocket, conn: string): boolean {
+  private limited(ws: WebSocket, conn: string, message: string | ArrayBuffer): boolean {
     const now = Date.now();
     const rate = this.rates.get(conn);
     if (rate === undefined || now - rate.start >= RATE.windowMs) {
@@ -177,7 +177,11 @@ export class Room extends DurableObject<Env> {
       return false;
     }
     rate.count++;
-    if (rate.count === RATE.messages + 1) reply(ws, 'rate_limited');
+    if (rate.count === RATE.messages + 1) {
+      // Read only the one message answered, so the page knows what was turned down.
+      const parsed = typeof message === 'string' ? parseClientMessage(message) : null;
+      reply(ws, 'rate_limited', parsed?.ok === true ? parsed.msg.t : null);
+    }
     return rate.count > RATE.messages;
   }
 
@@ -242,7 +246,7 @@ export class Room extends DurableObject<Env> {
           error: error instanceof Error ? error.name : 'unknown',
         }),
       );
-      if (from !== undefined) reply(from, 'illegal');
+      if (from !== undefined) reply(from, 'illegal', msg?.t ?? null);
       // The alarm that brought a timer here is spent; re-arming its passed
       // deadline would ring forever, so keep only the expiry.
       if (input.kind === 'timer') this.armExpiry(state);
@@ -258,12 +262,13 @@ export class Room extends DurableObject<Env> {
         ws.serializeAttachment({ ...attachment(ws), seatId } satisfies Attachment);
       }
     }
+    // Deliver first: a refused page must read why before its socket closes.
+    this.deliver(result.state, result.out);
     for (const conn of result.drop ?? []) {
       for (const ws of this.ctx.getWebSockets(conn)) {
         ws.close(REPLACED, 'Opened somewhere else.');
       }
     }
-    this.deliver(result.state, result.out);
     const refused = result.out.some(
       (o) => typeof o.to === 'object' && 'conn' in o.to && o.msg.t === 'error',
     );
@@ -308,6 +313,6 @@ function send(ws: WebSocket, msg: ServerMessage): void {
   }
 }
 
-function reply(ws: WebSocket, code: ErrorCode): void {
-  send(ws, { t: 'error', code, message: errorMessage(code) });
+function reply(ws: WebSocket, code: ErrorCode, of: ClientMessage['t'] | null): void {
+  send(ws, { t: 'error', code, message: errorMessage(code), of });
 }

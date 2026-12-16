@@ -1,4 +1,5 @@
 import type { RoomView, ServerMessage } from '@mh-tabletop/platform';
+import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket } from '../test/fake-socket';
 import type { RoomInfo } from './api';
@@ -61,6 +62,7 @@ function setup(
     info?: RoomInfo | null | 'error';
     online?: () => boolean;
     random?: () => number;
+    fresh?: boolean;
   } = {},
 ) {
   const seats = memorySeats(opts.seat === false ? [] : [stored]);
@@ -79,6 +81,7 @@ function setup(
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
     random: opts.random ?? (() => 0.5),
+    page: { id: 'test-page', fresh: opts.fresh ?? false },
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
     online: opts.online ?? (() => true),
@@ -121,7 +124,9 @@ describe('joining', () => {
     client.connect();
     FakeSocket.last.open();
     expect(FakeSocket.last.url).toBe(`wss://rooms.test/rooms/${CODE}/ws`);
-    expect(FakeSocket.last.messages).toEqual([{ t: 'rejoin', v: 1, seatSecret: SECRET }]);
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
+    ]);
     expect(client.getSnapshot().status).toEqual({ kind: 'open' });
   });
 
@@ -130,8 +135,14 @@ describe('joining', () => {
     expect(client.getSnapshot().status).toEqual({ kind: 'idle' });
     client.connect({ name: 'Ben' });
     FakeSocket.last.open();
-    expect(FakeSocket.last.messages).toEqual([{ t: 'join', v: 1, name: 'Ben' }]);
-    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ben', seatSecret: SECRET });
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ben' },
+    ]);
+    FakeSocket.last.receive({
+      t: 'welcome',
+      seatId: 'seat_ben',
+      seatSecret: SECRET,
+    });
     FakeSocket.last.receive(room(Date.now()));
     expect(seats.get(CODE)).toMatchObject({
       seatId: 'seat_ben',
@@ -146,7 +157,12 @@ describe('joining', () => {
     const { client, seats } = setup();
     client.connect();
     FakeSocket.last.open();
-    FakeSocket.last.receive({ t: 'error', code: 'bad_secret', message: 'x' });
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'bad_secret',
+      message: 'x',
+      of: 'rejoin',
+    });
     expect(seats.get(CODE)).toBeNull();
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'no_seat' });
   });
@@ -156,7 +172,12 @@ describe('joining', () => {
     client.connect({ name: 'Ben' });
     const socket = FakeSocket.last;
     socket.open();
-    socket.receive({ t: 'error', code: 'room_full', message: 'This room is full.' });
+    socket.receive({
+      t: 'error',
+      code: 'room_full',
+      message: 'This room is full.',
+      of: 'join',
+    });
     expect(client.getSnapshot()).toMatchObject({
       status: { kind: 'idle' },
       refusal: { code: 'room_full', message: 'This room is full.' },
@@ -187,8 +208,23 @@ describe('joining', () => {
     const { client } = setup();
     client.connect();
     FakeSocket.last.open();
-    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x' });
+    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x', of: null });
     expect(client.getSnapshot().outdated).toBe(true);
+  });
+});
+
+describe('what arrives', () => {
+  it('ignores a message that isn’t a valid server message', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(JSON.stringify({ t: 'room', view: 'nope', now: 1 }));
+    FakeSocket.last.receive(JSON.stringify({ t: 'surprise' }));
+    FakeSocket.last.receive(JSON.stringify({ t: 'chat', from: 'seat_x' }));
+    expect(client.getSnapshot()).toMatchObject({ view: null, synced: false, chat: [] });
+    // A valid message after them still counts.
+    FakeSocket.last.receive(room(Date.now()));
+    expect(client.getSnapshot().synced).toBe(true);
   });
 });
 
@@ -214,6 +250,16 @@ describe('the server clock', () => {
     expect(client.getSnapshot().clockOffset).toBeCloseTo(1_200, 5);
     expect(client.timeLeft(Date.now() - 60_000)).toBe(0);
   });
+
+  it('a clock jump of more than 2 s is taken at once', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(room(Date.now() + 1_000));
+    // The device's clock was corrected by 3 seconds.
+    FakeSocket.last.receive(room(Date.now() + 4_000));
+    expect(client.getSnapshot().clockOffset).toBe(4_000);
+  });
 });
 
 describe('reconnecting', () => {
@@ -235,7 +281,9 @@ describe('reconnecting', () => {
     expect(FakeSocket.instances).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
     FakeSocket.last.open();
-    expect(FakeSocket.last.messages).toEqual([{ t: 'rejoin', v: 1, seatSecret: SECRET }]);
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
+    ]);
     expect(client.getSnapshot().disconnectedSince).toBeNull();
   });
 
@@ -266,13 +314,57 @@ describe('reconnecting', () => {
     expect(FakeSocket.instances).toHaveLength(2);
   });
 
-  it('replaces a socket that went quiet while the page was hidden', () => {
+  it('a healthy socket survives a wake', () => {
     const { client, wake } = setup();
     client.connect();
     FakeSocket.last.open();
     vi.advanceTimersByTime(25_000);
     wake();
+    expect(FakeSocket.last.sent.at(-1)).toBe('ping');
+    vi.advanceTimersByTime(1_000);
+    FakeSocket.last.receive('pong');
+    vi.advanceTimersByTime(5_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(client.getSnapshot().status.kind).toBe('open');
+  });
+
+  it('a silent socket is replaced 3 s after a wake', () => {
+    const { client, wake } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    const quiet = FakeSocket.last;
+    vi.advanceTimersByTime(1_000);
+    wake();
+    vi.advanceTimersByTime(2_999);
+    expect(quiet.readyState).toBe(FakeSocket.OPEN);
+    vi.advanceTimersByTime(1);
+    expect(quiet.readyState).toBe(FakeSocket.CLOSED);
+    expect(client.getSnapshot().status.kind).toBe('reconnecting');
+  });
+
+  it('gives up on a socket that never opens within 10 s', async () => {
+    const { client } = setup();
+    client.connect();
+    const stuck = FakeSocket.last;
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(client.getSnapshot().status.kind).toBe('connecting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stuck.readyState).toBe(FakeSocket.CLOSED);
+    expect(client.getSnapshot().status).toEqual({ kind: 'reconnecting', attempt: 1 });
+    await vi.advanceTimersByTimeAsync(600);
     expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('waking restarts a socket stuck connecting', () => {
+    const { client, wake } = setup();
+    client.connect();
+    const stuck = FakeSocket.last;
+    // The device slept: the clock moved on, but no timer ran.
+    vi.setSystemTime(Date.now() + 11_000);
+    wake();
+    expect(stuck.readyState).toBe(FakeSocket.CLOSED);
+    expect(FakeSocket.instances).toHaveLength(2);
+    expect(client.getSnapshot().status.kind).toBe('connecting');
   });
 
   it('treats the device going offline as a lost connection, without waiting for the socket', () => {
@@ -288,19 +380,26 @@ describe('reconnecting', () => {
     });
   });
 
-  it('waits for the network to come back instead of retrying while offline', async () => {
+  it('retries every 15 s even when the browser insists it is offline', async () => {
     let online = true;
     const { client, offline, wake } = setup({ online: () => online });
     client.connect();
     FakeSocket.last.open();
     online = false;
     offline();
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(14_999);
     expect(FakeSocket.instances).toHaveLength(1);
     expect(client.getSnapshot().status).toEqual({ kind: 'reconnecting', attempt: 1 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeSocket.instances).toHaveLength(2);
+    FakeSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(FakeSocket.instances).toHaveLength(3);
+    // The network coming back still reconnects at once.
+    FakeSocket.last.drop();
     online = true;
     wake();
-    expect(FakeSocket.instances).toHaveLength(2);
+    expect(FakeSocket.instances).toHaveLength(4);
   });
 
   it('reconnects at once after a 4001', () => {
@@ -321,6 +420,77 @@ describe('reconnecting', () => {
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'elsewhere' });
     client.takeBack();
     expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('a tab new to the table takes its seat over until it is welcomed', async () => {
+    const { client } = setup({ fresh: true });
+    client.connect();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      {
+        t: 'rejoin',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        seatSecret: SECRET,
+        takeover: true,
+      },
+    ]);
+    // The answer was lost: still taking over.
+    FakeSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(500);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages[0]).toMatchObject({ takeover: true });
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_me', seatSecret: SECRET });
+    // Welcomed: from now on it only comes back to its own seat.
+    FakeSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(500);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
+    ]);
+  });
+
+  it('a tab that held the seat before comes back without taking over', () => {
+    const { client } = setup({ fresh: false });
+    client.connect();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
+    ]);
+  });
+
+  it('Use it here takes the seat over', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_me', seatSecret: SECRET });
+    FakeSocket.last.drop(4000);
+    client.takeBack();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      {
+        t: 'rejoin',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        seatSecret: SECRET,
+        takeover: true,
+      },
+    ]);
+  });
+
+  it('replaced closes as opened elsewhere without reconnecting', async () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'replaced',
+      message: 'This seat is open somewhere else.',
+      of: 'rejoin',
+    });
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'elsewhere' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances).toHaveLength(1);
   });
 
   it('forgets a seat whose room is gone', async () => {
@@ -410,6 +580,7 @@ describe('acting', () => {
       t: 'error',
       code: 'not_your_turn',
       message: 'It is not your turn.',
+      of: 'intent',
     });
     expect(client.getSnapshot().pending).toBeNull();
     expect(client.getSnapshot().refusal).toEqual({
@@ -447,8 +618,26 @@ describe('acting', () => {
       t: 'error',
       code: 'not_host',
       message: 'Only the host can do that.',
+      of: 'rematch',
     });
     expect(client.getSnapshot().waiting).toBeNull();
+  });
+
+  it('a chat rate limit leaves a pending move pending', () => {
+    const { client } = setup();
+    seated(client);
+    client.act({ type: 'pass' });
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'rate_limited',
+      message: 'Slow down a little.',
+      of: 'chat',
+    });
+    expect(client.getSnapshot().pending).toEqual({ type: 'pass' });
+    expect(client.getSnapshot().refusal).toEqual({
+      code: 'rate_limited',
+      message: 'Slow down a little.',
+    });
   });
 
   it('lets a new view replace an old refusal', () => {
@@ -459,6 +648,7 @@ describe('acting', () => {
       t: 'error',
       code: 'illegal',
       message: 'That move is not allowed.',
+      of: 'intent',
     });
     FakeSocket.last.receive(room(Date.now(), 'playing'));
     expect(client.getSnapshot().refusal).toBeNull();

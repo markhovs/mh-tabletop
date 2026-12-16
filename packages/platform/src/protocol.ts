@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { zChat, zName } from './text';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** The longest raw message a room will read; anything larger is refused unparsed. */
 export const MAX_MESSAGE_LENGTH = 16_384;
@@ -32,10 +32,23 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 
 const zVersion = z.number().int().positive();
 const zSeatSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** Names one page (one browser tab) for the life of the tab, across reloads. */
+const zPage = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 
 export const zClientMessage = z.discriminatedUnion('t', [
-  z.strictObject({ t: z.literal('join'), v: zVersion, name: zName }),
-  z.strictObject({ t: z.literal('rejoin'), v: zVersion, seatSecret: zSeatSecret }),
+  z.strictObject({ t: z.literal('join'), v: zVersion, page: zPage, name: zName }),
+  z.strictObject({
+    t: z.literal('rejoin'),
+    v: zVersion,
+    page: zPage,
+    seatSecret: zSeatSecret,
+    /**
+     * Take the seat even from another page that is still connected: a page
+     * opened on purpose, or "Use it here". Without it, a page whose seat has
+     * moved to another connected page is refused.
+     */
+    takeover: z.literal(true).optional(),
+  }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
   z.strictObject({ t: z.literal('start') }),
@@ -57,7 +70,8 @@ export type ErrorCode =
   | 'not_ready'
   | 'not_your_turn'
   | 'illegal'
-  | 'rate_limited';
+  | 'rate_limited'
+  | 'replaced';
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
@@ -81,7 +95,8 @@ export type ServerMessage =
   /** `now` is the server's clock when the view was sent, so clients can correct their own. */
   | { t: 'room'; view: RoomView<unknown>; now: number }
   | { t: 'chat'; from: string; text: string; at: number }
-  | { t: 'error'; code: ErrorCode; message: string };
+  /** `of` is the type of the message refused, or `null` when it could not be read. */
+  | { t: 'error'; code: ErrorCode; message: string; of: ClientMessage['t'] | null };
 
 export type ParseResult =
   { ok: true; msg: ClientMessage } | { ok: false; code: 'bad_message' | 'version' };

@@ -1,7 +1,7 @@
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
 import type { RoomView, ServerMessage } from '@mh-tabletop/platform';
+import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { expect, it } from 'vitest';
-
 import { type Client, connect, start, table, take } from './testing';
 
 interface Seat {
@@ -63,7 +63,12 @@ it('sends each socket only its own seat’s view through a whole game and a reco
       // The second player's tab reloads mid-game.
       const seat = seats[1] as Seat;
       const fresh = await connect(code);
-      fresh.send({ t: 'rejoin', v: 1, seatSecret: seat.secret });
+      fresh.send({
+        t: 'rejoin',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        seatSecret: seat.secret,
+      });
       const [welcome] = await take(fresh, 1);
       expect(welcome).toEqual({
         t: 'welcome',

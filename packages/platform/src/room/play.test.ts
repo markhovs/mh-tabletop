@@ -4,6 +4,7 @@ import type { GameModule } from '../game';
 import {
   type ClientMessage,
   DEFAULT_SETTINGS,
+  PROTOCOL_VERSION,
   parseClientMessage,
   type RoomSettings,
 } from '../protocol';
@@ -46,14 +47,19 @@ function harness(
   let state = send(
     created.state,
     null,
-    { t: 'rejoin', v: 1, seatSecret: created.hostSeat.secret },
+    {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      page: 'test-page',
+      seatSecret: created.hostSeat.secret,
+    },
     1_000,
     `conn-${created.hostSeat.id}`,
   ).state;
   const guest = send(
     state,
     null,
-    { t: 'join', v: 1, name: 'Guest' },
+    { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Guest' },
     1_000,
     'conn-guest',
   );
@@ -144,7 +150,8 @@ describe('turn timers', () => {
     const { send } = harness();
     const host = send(created.state, null, {
       t: 'rejoin',
-      v: 1,
+      v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: created.hostSeat.secret,
     });
     expect(
@@ -212,7 +219,12 @@ describe('after the game', () => {
     expect(away.phase).toBe('playing');
     expect(away.seats.every((s) => !s.connected)).toBe(true);
     const secret = away.seats.find((s) => s.id === host)?.secret ?? '';
-    const back = send(away, null, { t: 'rejoin', v: 1, seatSecret: secret });
+    const back = send(away, null, {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      page: 'test-page',
+      seatSecret: secret,
+    });
     expect(back.bind?.seatId).toBe(host);
     expect(back.state.game).toEqual(state.game);
   });
@@ -234,7 +246,7 @@ describe('an empty table', () => {
     const back = h.send(
       empty,
       null,
-      { t: 'rejoin', v: 1, seatSecret: secret },
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: secret },
       10_000_000,
       'conn-back',
     );

@@ -1,7 +1,13 @@
-import type { ClientMessage, RoomView, ServerMessage } from '@mh-tabletop/platform';
+import {
+  type ClientMessage,
+  PROTOCOL_VERSION,
+  type RoomView,
+} from '@mh-tabletop/platform';
 import type { Refusal } from '@mh-tabletop/ui';
 
 import type { RoomInfo } from './api';
+import type { Page } from './page';
+import { parseServerMessage } from './schemas';
 import type { SeatStore } from './seats';
 
 export type Status =
@@ -39,6 +45,8 @@ export interface RoomSnapshot {
 export interface RoomClientDeps {
   socketUrl: string;
   seats: SeatStore;
+  /** This tab, for this table. */
+  page: Page;
   /** The room's public description, `null` if it is gone; throws when the server can't be asked. */
   info(code: string): Promise<RoomInfo | null>;
   WebSocket: typeof WebSocket;
@@ -54,21 +62,26 @@ export interface RoomClientDeps {
   onOffline(listener: () => void): () => void;
 }
 
-const PROTOCOL = 1;
 const CHAT_CAP = 100;
 const PING_EVERY = 20_000;
 const SILENT_AFTER = 45_000;
-/** On waking, a socket quiet for this long is replaced rather than trusted. */
-const STALE_AFTER = 20_000;
+/** On waking, an open socket must answer a ping within this long or be replaced. */
+const WAKE_PROBE = 3_000;
 const TICK = 5_000;
+/** A socket still connecting after this long is given up on. */
+const CONNECT_DEADLINE = 10_000;
+/** The longest wait between attempts; also the pace while the device says it is offline. */
+const RETRY_CAP = 15_000;
 const CLOCK_SMOOTHING = 0.2;
+/** A clock sample this far from the current offset replaces it outright. */
+const CLOCK_JUMP = 2_000;
 
 const ELSEWHERE = 4000;
 const TOO_SLOW = 4001;
 
 /** `min(15 s, 500 ms × 2^(attempt − 1)) × (0.8 + 0.4 × random)`. */
 function backoff(attempt: number, random: number): number {
-  return Math.min(15_000, 500 * 2 ** (attempt - 1)) * (0.8 + 0.4 * random);
+  return Math.min(RETRY_CAP, 500 * 2 ** (attempt - 1)) * (0.8 + 0.4 * random);
 }
 
 /**
@@ -94,11 +107,18 @@ export class RoomClient {
   private opened = false;
   private attempt = 0;
   private joinName: string | null = null;
+  /** The room has welcomed this client into its seat at least once. */
+  private welcomed = false;
+  /** Take the seat even from another connected page: "Use it here". */
+  private takingOver = false;
   private leaving = false;
   private clockSampled = false;
   private lastHeard = 0;
   private lastPing = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private probeTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectStartedAt = 0;
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly stopWake: () => void;
   private readonly stopOffline: () => void;
@@ -144,7 +164,9 @@ export class RoomClient {
   /** After the seat was opened somewhere else: take it back here. */
   takeBack(): void {
     const { status } = this.snapshot;
-    if (status.kind === 'closed' && status.reason === 'elsewhere') this.openSocket();
+    if (status.kind !== 'closed' || status.reason !== 'elsewhere') return;
+    this.takingOver = true;
+    this.openSocket();
   }
 
   /** The room's public description, or `null` if it is gone. */
@@ -183,6 +205,11 @@ export class RoomClient {
     this.update({ status: { kind: 'connecting' }, synced: false, waiting: null });
     const socket = new this.deps.WebSocket(this.deps.socketUrl);
     this.socket = socket;
+    this.connectStartedAt = this.deps.now();
+    this.connectTimer = this.deps.setTimeout(() => {
+      this.connectTimer = null;
+      if (this.socket === socket && !this.opened) this.drop();
+    }, CONNECT_DEADLINE);
     socket.addEventListener('open', this.onOpen);
     socket.addEventListener('message', this.onMessage);
     socket.addEventListener('close', this.onClose);
@@ -201,15 +228,31 @@ export class RoomClient {
 
   private readonly onOpen = (): void => {
     this.opened = true;
+    this.clearConnectTimer();
     this.attempt = 0;
     this.lastHeard = this.deps.now();
     this.lastPing = this.lastHeard;
     this.update({ status: { kind: 'open' }, disconnectedSince: null });
     const seat = this.deps.seats.get(this.code);
     if (seat !== null) {
-      this.transmit({ t: 'rejoin', v: PROTOCOL, seatSecret: seat.seatSecret });
+      this.transmit({
+        t: 'rejoin',
+        v: PROTOCOL_VERSION,
+        page: this.deps.page.id,
+        seatSecret: seat.seatSecret,
+        // A tab opened on the table takes the seat; one coming back by itself
+        // (from the background, or after a reload) only reclaims its own.
+        ...(this.takingOver || (this.deps.page.fresh && !this.welcomed)
+          ? { takeover: true as const }
+          : {}),
+      });
     } else if (this.joinName !== null) {
-      this.transmit({ t: 'join', v: PROTOCOL, name: this.joinName });
+      this.transmit({
+        t: 'join',
+        v: PROTOCOL_VERSION,
+        page: this.deps.page.id,
+        name: this.joinName,
+      });
     } else {
       // The seat was forgotten (in another tab, say) and there is no name to join with.
       this.finish('no_seat');
@@ -221,12 +264,15 @@ export class RoomClient {
   private readonly onMessage = (event: MessageEvent): void => {
     this.lastHeard = this.deps.now();
     if (event.data === 'pong' || typeof event.data !== 'string') return;
-    let msg: ServerMessage;
+    let data: unknown;
     try {
-      msg = JSON.parse(event.data) as ServerMessage;
+      data = JSON.parse(event.data);
     } catch {
       return;
     }
+    // Anything that is not a message this page understands is ignored.
+    const msg = parseServerMessage(data);
+    if (msg === null) return;
     switch (msg.t) {
       case 'welcome': {
         const known = this.deps.seats.get(this.code);
@@ -240,14 +286,19 @@ export class RoomClient {
         });
         if (this.joinName !== null) this.deps.seats.setLastName(this.joinName);
         this.joinName = null;
+        this.welcomed = true;
+        this.takingOver = false;
         return;
       }
       case 'room': {
         const sample = msg.now - this.deps.now();
-        const clockOffset = this.clockSampled
-          ? this.snapshot.clockOffset +
-            CLOCK_SMOOTHING * (sample - this.snapshot.clockOffset)
-          : sample;
+        const drift = sample - this.snapshot.clockOffset;
+        // Smooth out network jitter, but take a real clock change (the device's
+        // clock being corrected) at once.
+        const clockOffset =
+          this.clockSampled && Math.abs(drift) <= CLOCK_JUMP
+            ? this.snapshot.clockOffset + CLOCK_SMOOTHING * drift
+            : sample;
         this.clockSampled = true;
         const seat = this.deps.seats.get(this.code);
         if (seat !== null && seat.gameId !== msg.view.gameId) {
@@ -275,9 +326,11 @@ export class RoomClient {
         if (msg.code === 'bad_secret') {
           this.deps.seats.forget(this.code);
           this.finish('no_seat');
+        } else if (msg.code === 'replaced') {
+          this.finish('elsewhere');
         } else if (msg.code === 'version') {
           this.update({ outdated: true, pending: null });
-        } else if (this.joinName !== null) {
+        } else if (msg.of === 'join') {
           // The room turned the join down (full, or already playing): stop here,
           // or its join deadline would close the socket and the join would repeat.
           this.joinName = null;
@@ -288,10 +341,13 @@ export class RoomClient {
             refusal: { code: msg.code, message: msg.message },
           });
         } else {
+          // Show every refusal, but release only what this one answers: a
+          // refused chat says nothing about the move still on its way.
+          const { pending, waiting } = this.snapshot;
           this.update({
             refusal: { code: msg.code, message: msg.message },
-            pending: null,
-            waiting: null,
+            pending: msg.of === 'intent' ? null : pending,
+            waiting: msg.of === waiting ? null : waiting,
           });
         }
         return;
@@ -325,8 +381,12 @@ export class RoomClient {
     }
     this.attempt++;
     this.update({ status: { kind: 'reconnecting', attempt: this.attempt } });
-    // Offline, no attempt can work: the device's coming back online wakes us.
-    if (!this.deps.online()) return;
+    // The device says it is offline: coming back online wakes us, but the
+    // browser can be wrong, so keep one slow attempt going meanwhile.
+    if (!this.deps.online()) {
+      this.scheduleReconnect(RETRY_CAP);
+      return;
+    }
     if (wasOpen) {
       this.scheduleReconnect();
       return;
@@ -350,23 +410,39 @@ export class RoomClient {
     );
   };
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect(delay = backoff(this.attempt, this.deps.random())): void {
     // Two overlapping room checks may both get here: keep only the newest timer.
     if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = this.deps.setTimeout(
-      () => this.openSocket(),
-      backoff(this.attempt, this.deps.random()),
-    );
+    this.reconnectTimer = this.deps.setTimeout(() => this.openSocket(), delay);
   }
 
-  /** The device is back: reconnect now, or replace a socket that went quiet. */
+  /** The device is back: reconnect now, or replace a socket that went quiet or never opened. */
   private wake(): void {
     const { status } = this.snapshot;
     if (status.kind === 'reconnecting') {
       this.openSocket();
-    } else if (status.kind === 'open' && this.deps.now() - this.lastHeard > STALE_AFTER) {
+    } else if (
+      status.kind === 'connecting' &&
+      this.deps.now() - this.connectStartedAt > CONNECT_DEADLINE
+    ) {
+      // Its deadline could not ring while the device slept.
       this.openSocket();
+    } else if (status.kind === 'open') {
+      this.probe();
     }
+  }
+
+  /** Asks an open socket for a sign of life; one that stays silent is replaced. */
+  private probe(): void {
+    const socket = this.socket;
+    if (socket === null || this.probeTimer !== null) return;
+    const sentAt = this.deps.now();
+    this.lastPing = sentAt;
+    socket.send('ping');
+    this.probeTimer = this.deps.setTimeout(() => {
+      this.probeTimer = null;
+      if (this.socket === socket && this.lastHeard < sentAt) this.drop();
+    }, WAKE_PROBE);
   }
 
   /**
@@ -421,6 +497,14 @@ export class RoomClient {
     if (this.tickTimer !== null) this.deps.clearTimeout(this.tickTimer);
     this.reconnectTimer = null;
     this.tickTimer = null;
+    if (this.probeTimer !== null) this.deps.clearTimeout(this.probeTimer);
+    this.probeTimer = null;
+    this.clearConnectTimer();
+  }
+
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) this.deps.clearTimeout(this.connectTimer);
+    this.connectTimer = null;
   }
 
   private update(patch: Partial<RoomSnapshot>): void {

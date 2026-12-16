@@ -12,7 +12,7 @@ export function createRoom(p: {
   settings: RoomSettings;
   now: number;
 }): { state: RoomState; hostSeat: Seat } {
-  const hostSeat = newSeat(p.hostName, p.now, null);
+  const hostSeat = newSeat(p.hostName, p.now, null, null);
   return {
     hostSeat,
     state: {
@@ -72,17 +72,28 @@ const MESSAGES: Record<ErrorCode, string> = {
   not_your_turn: 'It is not your turn.',
   illegal: 'That move is not allowed.',
   rate_limited: 'Slow down a little.',
+  replaced: 'This seat is open somewhere else.',
 };
 
 /** The player-facing text for an error code. */
 export const errorMessage = (code: ErrorCode): string => MESSAGES[code];
 
-const error = (conn: string, code: ErrorCode, message = MESSAGES[code]): Outgoing => ({
+const error = (
+  conn: string,
+  of: ClientMessage['t'],
+  code: ErrorCode,
+  message = MESSAGES[code],
+): Outgoing => ({
   to: { conn },
-  msg: { t: 'error', code, message },
+  msg: { t: 'error', code, message, of },
 });
 
-function newSeat(name: string, now: number, conn: string | null): Seat {
+function newSeat(
+  name: string,
+  now: number,
+  conn: string | null,
+  holder: string | null,
+): Seat {
   return {
     id: newId('seat'),
     secret: newSeatSecret(),
@@ -92,6 +103,7 @@ function newSeat(name: string, now: number, conn: string | null): Seat {
     disconnectedAt: conn === null ? now : null,
     ready: false,
     joinedAt: now,
+    holder,
   };
 }
 
@@ -202,14 +214,14 @@ function onMessage(
 ): RoomResult {
   const refuse = (code: ErrorCode, message?: string): RoomResult => ({
     state,
-    out: [error(conn, code, message)],
+    out: [error(conn, msg.t, code, message)],
   });
 
   if (msg.t === 'join' || msg.t === 'rejoin') {
     if (seatId !== null) return refuse(msg.t === 'rejoin' ? 'bad_secret' : 'bad_message');
     return msg.t === 'join'
-      ? join(state, conn, msg.name, ctx)
-      : rejoin(state, conn, msg.seatSecret, ctx);
+      ? join(state, conn, msg.page, msg.name, ctx)
+      : rejoin(state, conn, msg, ctx);
   }
 
   // Only the seat's current connection speaks for it; a replaced one is out.
@@ -272,11 +284,18 @@ function onMessage(
   }
 }
 
-function join(state: RoomState, conn: string, name: string, ctx: RoomCtx): RoomResult {
-  if (state.phase !== 'lobby') return { state, out: [error(conn, 'already_started')] };
+function join(
+  state: RoomState,
+  conn: string,
+  page: string,
+  name: string,
+  ctx: RoomCtx,
+): RoomResult {
+  if (state.phase !== 'lobby')
+    return { state, out: [error(conn, 'join', 'already_started')] };
   if (state.seats.length >= ctx.game.maxPlayers)
-    return { state, out: [error(conn, 'room_full')] };
-  const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn);
+    return { state, out: [error(conn, 'join', 'room_full')] };
+  const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn, page);
   // Everyone left before anyone else came: the newcomer runs the room.
   const hostHere = state.seats.some((s) => s.id === state.hostSeatId);
   return welcome(
@@ -292,26 +311,31 @@ function join(state: RoomState, conn: string, name: string, ctx: RoomCtx): RoomR
 function rejoin(
   state: RoomState,
   conn: string,
-  secret: string,
+  { seatSecret, page, takeover }: Extract<ClientMessage, { t: 'rejoin' }>,
   ctx: RoomCtx,
 ): RoomResult {
   // Check every seat so the time taken does not reveal which one matched.
   let found: Seat | undefined;
-  for (const seat of state.seats) if (sameSecret(seat.secret, secret)) found = seat;
-  if (found === undefined) return { state, out: [error(conn, 'bad_secret')] };
+  for (const seat of state.seats) if (sameSecret(seat.secret, seatSecret)) found = seat;
+  if (found === undefined) return { state, out: [error(conn, 'rejoin', 'bad_secret')] };
   const seat = found;
-  const result = changed(state, ctx, {
-    seats: replaceSeat(state.seats, {
-      ...seat,
-      connected: true,
-      conn,
-      disconnectedAt: null,
-    }),
-  });
+  // The seat moved to another page that is still here: a page coming back by
+  // itself (from the background, say) must not take it back unasked.
+  if (takeover !== true && seat.connected && seat.holder !== page) {
+    return { state, out: [error(conn, 'rejoin', 'replaced')], drop: [conn] };
+  }
+  const taken: Seat = {
+    ...seat,
+    connected: true,
+    conn,
+    disconnectedAt: null,
+    holder: page,
+  };
+  const result = changed(state, ctx, { seats: replaceSeat(state.seats, taken) });
   const previous =
     seat.connected && seat.conn !== null && seat.conn !== conn ? seat.conn : null;
   return {
-    ...welcome(result, conn, seat),
+    ...welcome(result, conn, taken),
     ...(previous === null ? {} : { drop: [previous] }),
   };
 }
@@ -321,7 +345,14 @@ function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {
     ...result,
     bind: { conn, seatId: seat.id },
     out: [
-      { to: { conn }, msg: { t: 'welcome', seatId: seat.id, seatSecret: seat.secret } },
+      {
+        to: { conn },
+        msg: {
+          t: 'welcome',
+          seatId: seat.id,
+          seatSecret: seat.secret,
+        },
+      },
       ...result.out,
     ],
   };

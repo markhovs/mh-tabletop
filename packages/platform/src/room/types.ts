@@ -14,6 +14,8 @@ export interface Seat {
   disconnectedAt: number | null;
   ready: boolean;
   joinedAt: number;
+  /** The page that holds the seat, so another page can be kept from taking it by itself. */
+  holder: string | null;
 }
 
 export interface RoomState<S = unknown> {

@@ -1,4 +1,7 @@
 import type { Phase, RoomSettings } from '@mh-tabletop/platform';
+import type * as z from 'zod/mini';
+
+import { zCreatedRoom, zRoomInfo } from './schemas';
 
 /** What the server tells anyone holding a room's code. */
 export interface RoomInfo {
@@ -32,7 +35,7 @@ export async function createRoom(
     body: JSON.stringify(body),
   });
   if (response.status !== 201) throw new ApiError(response.status);
-  return (await response.json()) as CreatedRoom;
+  return read(response, zCreatedRoom);
 }
 
 /** The room's public description, or `null` if there is no such room. */
@@ -40,7 +43,14 @@ export async function roomInfo(base: string, code: string): Promise<RoomInfo | n
   const response = await fetch(`${base}/rooms/${code}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(response.status);
-  return (await response.json()) as RoomInfo;
+  return read(response, zRoomInfo);
+}
+
+/** The response's JSON if it has the expected shape; otherwise an `ApiError`. */
+async function read<T>(response: Response, schema: z.ZodMiniType<T>): Promise<T> {
+  const parsed = schema.safeParse(await response.json().catch(() => undefined));
+  if (!parsed.success) throw new ApiError(response.status);
+  return parsed.data;
 }
 
 export function socketUrl(base: string, code: string): string {

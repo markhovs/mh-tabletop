@@ -40,6 +40,18 @@ describe('createRoom', () => {
   });
 });
 
+describe('createRoom answers', () => {
+  it('rejects a created room without its seat', async () => {
+    respond(201, { code: 'ABCD2345' });
+    const error = await createRoom('https://rooms.test', {
+      gameId: 'sandbox',
+      hostName: 'Ana',
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(201);
+  });
+});
+
 describe('roomInfo', () => {
   it('returns what the server says about the room', async () => {
     const info = { gameId: 'sandbox', phase: 'lobby', seats: 3, maxPlayers: 8 };
@@ -51,6 +63,15 @@ describe('roomInfo', () => {
   it('returns null for a room that does not exist', async () => {
     respond(404);
     expect(await roomInfo('https://rooms.test', 'ABCD2345')).toBeNull();
+  });
+
+  it('rejects a malformed room description', async () => {
+    respond(200, { gameId: 'sandbox', phase: 'lunch', seats: '3' });
+    const error = await roomInfo('https://rooms.test', 'ABCD2345').catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(200);
   });
 
   it('throws for any other failure, so callers can retry', async () => {

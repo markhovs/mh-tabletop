@@ -5,6 +5,7 @@ import {
   DEFAULT_SETTINGS,
   type GameModule,
   type Outgoing,
+  PROTOCOL_VERSION,
   type RoomState,
   reduceRoom,
 } from '@mh-tabletop/platform';
@@ -75,18 +76,34 @@ it('sends no player another player’s hand or any seat secret, from lobby to re
       const conn = connOf.get(seatId) ?? '';
       deliver(reduceRoom(state, { kind: 'disconnect', seatId, conn }, ctx(++now)));
       connOf.delete(seatId);
-      step(null, { t: 'rejoin', v: 1, seatSecret: secretOf(seatId) });
+      step(null, {
+        t: 'rejoin',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        seatSecret: secretOf(seatId),
+      });
       seen.rejoin++;
     };
 
     const seats = [created.hostSeat.id];
-    step(null, { t: 'rejoin', v: 1, seatSecret: created.hostSeat.secret });
+    step(null, {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      page: 'test-page',
+      seatSecret: created.hostSeat.secret,
+    });
     for (const name of ['Ana', 'Ben', 'Cy'])
-      seats.push(step(null, { t: 'join', v: 1, name }).bind?.seatId ?? '');
+      seats.push(
+        step(null, { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name }).bind
+          ?.seatId ?? '',
+      );
     if (rng.int(2) === 0) {
       // Someone leaves the lobby and another player takes the free seat.
       step(seats.pop() ?? '', { t: 'leave' });
-      seats.push(step(null, { t: 'join', v: 1, name: 'Dee' }).bind?.seatId ?? '');
+      seats.push(
+        step(null, { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Dee' })
+          .bind?.seatId ?? '',
+      );
       seen.leave++;
     }
     for (const seat of seats) step(seat, { t: 'ready', ready: true });

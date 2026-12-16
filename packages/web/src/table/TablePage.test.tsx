@@ -1,6 +1,6 @@
+import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-
 import type { RoomInfo } from '../room/api';
 import type { RoomClientDeps } from '../room/client';
 import { localSeatStore } from '../room/seats';
@@ -18,6 +18,7 @@ function deps(
   return (): RoomClientDeps => ({
     socketUrl: `wss://rooms.test/rooms/${CODE}/ws`,
     seats: localSeatStore(localStorage),
+    page: { id: 'test-page', fresh: false },
     info: async () => info,
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
@@ -54,8 +55,14 @@ describe('the table page', () => {
     await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Ana');
     await screen.getByRole('button', { name: 'Join' }).click();
     FakeSocket.last.open();
-    expect(FakeSocket.last.messages).toEqual([{ t: 'join', v: 1, name: 'Ana' }]);
-    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ana', seatSecret: SECRET });
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ana' },
+    ]);
+    FakeSocket.last.receive({
+      t: 'welcome',
+      seatId: 'seat_ana',
+      seatSecret: SECRET,
+    });
     FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
     await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
     expect(localSeatStore(localStorage).lastName()).toBe('Ana');
@@ -155,6 +162,7 @@ describe('the table page', () => {
       t: 'error',
       code: 'room_full',
       message: 'This room is full.',
+      of: 'join',
     });
     await expect
       .element(screen.getByRole('alert'))
@@ -178,7 +186,7 @@ describe('the table page', () => {
       <TablePage code={CODE} makeDeps={deps()} />,
     );
     FakeSocket.last.open();
-    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x' });
+    FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x', of: null });
     await expect
       .element(screen.getByRole('heading', { name: 'OwlGames has been updated' }))
       .toBeVisible();

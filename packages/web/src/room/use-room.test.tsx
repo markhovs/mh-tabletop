@@ -10,6 +10,7 @@ const CODE = 'ABCD2345';
 const testDeps = (): RoomClientDeps => ({
   socketUrl: 'wss://rooms.test/rooms/ABCD2345/ws',
   seats: localSeatStore(localStorage),
+  page: { id: 'test-page', fresh: false },
   info: async () => null,
   WebSocket: FakeSocket as unknown as typeof WebSocket,
   now: () => Date.now(),

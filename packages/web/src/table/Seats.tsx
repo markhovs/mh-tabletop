@@ -142,17 +142,26 @@ export function Seats({
           'pointer-events-auto flex gap-2',
           across
             ? 'overflow-x-auto overscroll-x-contain [scrollbar-width:none]'
-            : 'absolute left-[max(1rem,env(safe-area-inset-left))] z-10 w-60 flex-col',
+            : 'absolute left-[max(1rem,env(safe-area-inset-left))] z-10 w-60 flex-col overflow-y-auto overscroll-y-contain [scrollbar-width:none]',
         ].join(' ')}
-        // Below the header, which is all the top inset measures in this layout.
-        style={across ? {} : { top: insets.top + stage.unit * 0.5 }}
+        // Between the header and the footer, scrolling when the seats don't fit.
+        style={
+          across
+            ? {}
+            : {
+                top: insets.top + stage.unit * 0.5,
+                maxHeight: Math.max(
+                  0,
+                  stage.height - insets.top - insets.bottom - stage.unit,
+                ),
+              }
+        }
       >
         {view.seats.map((seat) => (
           <li
             key={seat.id}
             className={[
-              'flex items-center gap-3 rounded-2xl border border-ink/10 bg-black/30 px-3 py-2 backdrop-blur-md',
-              across ? 'shrink-0' : '',
+              'flex shrink-0 items-center gap-3 rounded-2xl border border-ink/10 bg-black/30 px-3 py-2 backdrop-blur-md',
             ].join(' ')}
           >
             <SeatAvatar
@@ -175,6 +184,7 @@ export function Seats({
   // Half a seat: about 3.5 units across (name and extra), the avatar and a line or two down.
   const half = { x: stage.unit * 3.5, y: stage.unit * 1.75 };
   const places = aroundPositions(others.length, stage, insets.top, half);
+  // Seats hold nothing to press, so taps go through them to the game's stage.
   return (
     <ul aria-label="Seats" className="pointer-events-none absolute inset-0">
       {others.map((seat, k) => {
@@ -183,7 +193,7 @@ export function Seats({
         return (
           <li
             key={seat.id}
-            className="pointer-events-auto absolute flex w-28 -translate-x-1/2 flex-col items-center gap-1 text-center [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]"
+            className="absolute flex w-28 -translate-x-1/2 flex-col items-center gap-1 text-center [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]"
             // The avatar's centre sits on the seat's place.
             style={{ left: at.x, top: at.y - stage.unit * 1.375 }}
           >

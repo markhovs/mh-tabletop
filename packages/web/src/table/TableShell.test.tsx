@@ -325,6 +325,7 @@ describe('seating', () => {
   for (const seating of ['around', 'rail'] as const) {
     for (const [width, height] of [
       [390, 844],
+      [844, 390],
       [1180, 820],
       [1920, 1080],
     ] as const) {
@@ -347,8 +348,24 @@ describe('seating', () => {
           screen.getByRole('button', { name: /^Chat/ }),
           screen.getByRole('button', { name: 'Log' }),
         ].map((c) => c.element().getBoundingClientRect());
+        // What shows of each seat: a rail that doesn't fit scrolls, and clips the rest.
+        const list = screen
+          .getByRole('list', { name: 'Seats' })
+          .element()
+          .getBoundingClientRect();
         for (const seat of seatBoxes.elements()) {
-          const box = seat.getBoundingClientRect();
+          const whole = seat.getBoundingClientRect();
+          const box = DOMRect.fromRect({
+            x: whole.left,
+            y: Math.max(whole.top, list.top),
+            width: whole.width,
+            height: Math.max(
+              0,
+              Math.min(whole.bottom, list.bottom) - Math.max(whole.top, list.top),
+            ),
+          });
+          // A row scrolled wholly out of the rail shows nothing.
+          if (box.height === 0) continue;
           expect(overlaps(box, trayBox), seat.textContent ?? '').toBe(false);
           for (const control of controls) {
             expect(overlaps(box, control), seat.textContent ?? '').toBe(false);
@@ -382,6 +399,26 @@ describe('seating', () => {
       });
     }
   }
+
+  it('lets the host tap Rematch and Leave on the result screen, with five at a phone table', async () => {
+    await page.viewport(390, 844);
+    const view = {
+      ...five(),
+      phase: 'finished' as const,
+      result: { winners: ['seat_ben'] },
+    };
+    const { screen } = await setup({ view }, 390).rendered;
+    for (const name of ['Rematch', 'Leave']) {
+      const button = screen.getByRole('button', { name, exact: true });
+      await expect.element(button).toBeVisible();
+      const box = button.element().getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      expect(button.element().contains(hit), name).toBe(true);
+    }
+  });
 
   it('drains a ring around the player whose turn it is', async () => {
     const { screen } = await setup({ view: five() }).rendered;

@@ -185,15 +185,7 @@ function Table({
         aria-label="Table"
         className="absolute inset-0 touch-manipulation overflow-hidden overscroll-none"
       >
-        {view.phase === 'finished' ? (
-          <Finished
-            view={view}
-            ui={ui}
-            send={(msg) => client.send(msg)}
-            waiting={snapshot.waiting === 'rematch'}
-            connected={snapshot.synced}
-          />
-        ) : tableProps !== null ? (
+        {view.phase !== 'finished' && tableProps !== null ? (
           <GameTable {...tableProps} />
         ) : null}
       </main>
@@ -213,6 +205,20 @@ function Table({
         {across ? seatsHere : null}
       </header>
       {across ? null : seatsHere}
+      {view.phase === 'finished' ? (
+        // The result sits over the table, above the seats, in reach of every player.
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
+          <div className="pointer-events-auto max-h-full max-w-full overflow-y-auto rounded-3xl border border-ink/10 bg-felt-3/85 shadow-2xl backdrop-blur-md">
+            <Finished
+              view={view}
+              ui={ui}
+              send={(msg) => client.send(msg)}
+              waiting={snapshot.waiting === 'rematch'}
+              connected={snapshot.synced}
+            />
+          </div>
+        </div>
+      ) : null}
       <footer
         data-frame-edge="bottom"
         className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-safe pb-[max(0.75rem,env(safe-area-inset-bottom))]"

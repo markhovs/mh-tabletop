@@ -159,6 +159,65 @@ describe('the sandbox table', () => {
     expect(mine.y).toBeGreaterThan(deck.y);
   });
 
+  // Seat places as the frame lays them out on an 844×390 landscape phone.
+  const landscape = {
+    3: { seat_eve: { x: 211, y: 160 }, seat_cleo: { x: 632, y: 160 } },
+    5: {
+      seat_eve: { x: 211, y: 160 },
+      seat_ana: { x: 333, y: 90 },
+      seat_ben: { x: 510, y: 90 },
+      seat_cleo: { x: 632, y: 160 },
+    },
+  } as const;
+  for (const players of [3, 5] as const) {
+    it(`keeps every played card in sight on a landscape phone with ${players} players`, async () => {
+      const others = landscape[players];
+      const ids = ['seat_me', ...Object.keys(others)];
+      const view = game({
+        handCounts: Object.fromEntries(ids.map((id) => [id, 3])),
+        played: Object.fromEntries(ids.map((id, i) => [id, [`c0${i + 1}`]])),
+        scores: Object.fromEntries(ids.map((id) => [id, 0])),
+      });
+      const seated = {
+        ...room(view),
+        seats: ids.map((id) => ({ id, name: id.slice(5), connected: true, ready: true })),
+      };
+      const p = props({
+        view,
+        room: seated,
+        stage: { width: 844, height: 390, unit: 16 },
+        insets: { top: 50, right: 0, bottom: 118, left: 0 },
+        seats: { ...others, seat_me: { x: 288, y: 324 } },
+      });
+      const screen = await render(
+        <div
+          data-testid="stage"
+          style={{ position: 'relative', width: 844, height: 390 }}
+        >
+          <Table {...p} />
+        </div>,
+      );
+      const stage = screen.getByTestId('stage').element();
+      const boxes = ids.map((id) =>
+        within(
+          stage,
+          screen
+            .getByRole('region', {
+              name: id === 'seat_me' ? 'Played by you' : `Played by ${id.slice(5)}`,
+            })
+            .element(),
+        ),
+      );
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) {
+          const overlap =
+            a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          expect(overlap).toBe(false);
+        }
+      }
+    });
+  }
+
   it('keeps the deck, the round and the played cards clear of the frame', async () => {
     const screen = await staged(onStage());
     const stage = screen.getByTestId('stage').element();

@@ -12,8 +12,10 @@ export interface StageSize {
 }
 
 /**
- * How far the frame's seats, tray and controls reach into the stage from each
- * edge, in CSS pixels. A game may draw under them, but keeps what matters clear.
+ * How far the frame reaches into the stage from each edge, in CSS pixels: its
+ * controls, your seat with the tray, and a seat rail. Seats placed `around`
+ * the stage are not edges, so they are not counted here: find them in the
+ * seat anchors. A game may draw under the frame, but keeps what matters clear.
  */
 export interface StageInsets {
   top: number;
@@ -22,7 +24,10 @@ export interface StageInsets {
   left: number;
 }
 
-/** Where each seat sits, in stage coordinates (CSS pixels from its top left), by seat id. */
+/**
+ * Where each seat sits, in stage coordinates (CSS pixels from its top left), by
+ * seat id: the centre of the player's avatar.
+ */
 export type SeatAnchors = Readonly<Record<string, { x: number; y: number }>>;
 
 /**

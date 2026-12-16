@@ -15,6 +15,42 @@ function Laid({ card, tilt }: { card: string; tilt: number }) {
   );
 }
 
+/** A box by its centre and half its width and height. */
+type Box = { x: number; y: number; hx: number; hy: number };
+
+const overlaps = (a: Box, b: Box) =>
+  Math.abs(a.x - b.x) < a.hx + b.hx && Math.abs(a.y - b.y) < a.hy + b.hy;
+
+/**
+ * The free spot nearest to where a card wants to lie, trying steps of half its
+ * size outwards across the table. Where nothing is clear of everything, it
+ * settles for a spot clear of the deck and the other cards, so none is hidden.
+ */
+function nearestFree(
+  want: { x: number; y: number },
+  size: { hx: number; hy: number },
+  taken: readonly Box[],
+  pieces: readonly Box[],
+  clamp: (x: number, y: number) => { x: number; y: number },
+) {
+  const steps: [number, number][] = [];
+  for (let i = -16; i <= 16; i++) {
+    for (let j = -8; j <= 8; j++) steps.push([i, j]);
+  }
+  steps.sort(
+    (a, b) =>
+      Math.hypot(a[0] * size.hx, a[1] * size.hy) -
+      Math.hypot(b[0] * size.hx, b[1] * size.hy),
+  );
+  for (const avoid of [taken, pieces]) {
+    for (const [i, j] of steps) {
+      const at = clamp(want.x + i * size.hx, want.y + j * size.hy);
+      if (avoid.every((box) => !overlaps({ ...at, ...size }, box))) return at;
+    }
+  }
+  return clamp(want.x, want.y);
+}
+
 /** A small tilt that stays the same for a seat, so cards don't jump between renders. */
 const tiltFor = (seatId: string) => {
   let sum = 0;
@@ -61,13 +97,6 @@ export function Table({
     y: Math.min(bottom - card.y, Math.max(insets.top + card.y, y)),
   });
 
-  /** Moves a card that would cover the deck and the round out sideways, away from the middle. */
-  const offTheDeck = (at: { x: number; y: number }, side: number) =>
-    Math.abs(at.x - middle.x) < group.x + card.x &&
-    Math.abs(at.y - middle.y) < group.y + card.y
-      ? clamp(middle.x + Math.sign(side || 1) * (group.x + card.x + unit * 0.5), at.y)
-      : at;
-
   /**
    * Where a seat's last card lies: from the seat towards the middle, far
    * enough to clear the seat's avatar and name (about 4 units below it, and
@@ -97,8 +126,33 @@ export function Table({
       Math.max(length * 0.45, clear),
       Math.max(clear, length - unit * 3),
     );
-    return offTheDeck(clamp(at.x + ux * distance, at.y + uy * distance), at.x - middle.x);
+    return clamp(at.x + ux * distance, at.y + uy * distance);
   };
+
+  // What a laid card must never cover (the deck, the round, other cards), and
+  // what it should not (every opponent's avatar and name).
+  const deck: Box = { x: middle.x, y: middle.y, hx: group.x, hy: group.y };
+  const pieces: Box[] = [deck];
+  const taken: Box[] = [deck];
+  for (const [id, at] of Object.entries(seats)) {
+    if (id !== you)
+      taken.push({ x: at.x, y: at.y + unit * 1.125, hx: unit * 3.5, hy: unit * 2.5 });
+  }
+  // Your card first, then everyone else's in seat order, each nudged to the nearest free spot.
+  const order = [...room.seats].sort(
+    (a, b) => Number(b.id === you) - Number(a.id === you),
+  );
+  const laid = new Map<string, { x: number; y: number }>();
+  const footprint = { hx: card.x + unit * 0.2, hy: card.y + unit * 0.2 };
+  for (const seat of order) {
+    if ((view.played[seat.id] ?? []).length === 0) continue;
+    const want = inFront(seat.id);
+    if (want === null) continue;
+    const at = nearestFree(want, footprint, taken, pieces, clamp);
+    laid.set(seat.id, at);
+    taken.push({ ...at, ...footprint });
+    pieces.push({ ...at, ...footprint });
+  }
 
   return (
     <div className="relative h-full w-full">
@@ -135,8 +189,8 @@ export function Table({
 
       {room.seats.map((seat) => {
         const last = (view.played[seat.id] ?? []).at(-1);
-        const at = inFront(seat.id);
-        if (last === undefined || at === null) return null;
+        const at = laid.get(seat.id);
+        if (last === undefined || at === undefined) return null;
         return (
           <div
             key={seat.id}

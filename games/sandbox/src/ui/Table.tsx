@@ -1,19 +1,9 @@
-import { Pile, type TableProps } from '@mh-tabletop/ui';
+import { Pile, PlayedCard, type TableProps } from '@mh-tabletop/ui';
+import { useState } from 'react';
 
 import { cardValue } from '../rules';
 import type { SandboxIntent, SandboxView } from '../types';
-
-/** A small face-up card, as it lies on the table. */
-function Laid({ card, tilt }: { card: string; tilt: number }) {
-  return (
-    <span
-      className="grid h-16 w-11 place-items-center rounded-lg border border-[#d9c79e] bg-[linear-gradient(#fbf5e6,#efe3c6)] font-display text-2xl font-extrabold text-card-ink shadow-[0_6px_14px_rgb(0_0_0/0.4)]"
-      style={{ rotate: `${tilt}deg` }}
-    >
-      {cardValue(card)}
-    </span>
-  );
-}
+import { DECK_ID } from './deck';
 
 /** A box by its centre and half its width and height. */
 type Box = { x: number; y: number; hx: number; hy: number };
@@ -51,12 +41,8 @@ function nearestFree(
   return clamp(want.x, want.y);
 }
 
-/** A small tilt that stays the same for a seat, so cards don't jump between renders. */
-const tiltFor = (seatId: string) => {
-  let sum = 0;
-  for (const ch of seatId) sum = (sum * 31 + ch.charCodeAt(0)) % 997;
-  return (sum % 13) - 6;
-};
+/** A small tilt of its own for each card, the same on every render. */
+const tiltOf = (card: string) => ((Number(card.slice(1)) * 7) % 13) - 6;
 
 /**
  * The stage: felt from the game's theme, the deck and the round in the open
@@ -73,6 +59,8 @@ export function Table({
 }: TableProps<SandboxView, SandboxIntent>) {
   const yourTurn = connected && you !== null && view.active === you;
   const nameOf = (id: string) => room.seats.find((s) => s.id === id)?.name ?? 'Someone';
+  // Cards already down when you arrive lie still; later ones come from their player's seat.
+  const [atArrival] = useState(() => new Set(Object.values(view.played).flat()));
   const { width: w, height: h, unit } = stage;
   // A laid card is 4 units tall and 2.75 wide (16 × 11 spacing steps).
   const card = { x: unit * 1.4, y: unit * 2 };
@@ -164,7 +152,7 @@ export function Table({
         style={{ left: middle.x, top: middle.y }}
       >
         <Pile label="Deck">
-          <span className="relative grid h-16 w-11" aria-hidden="true">
+          <span id={DECK_ID} className="relative grid h-16 w-11" aria-hidden="true">
             {[2, 1, 0].map((offset) => (
               <span
                 key={offset}
@@ -188,9 +176,12 @@ export function Table({
       </div>
 
       {room.seats.map((seat) => {
-        const last = (view.played[seat.id] ?? []).at(-1);
+        // The last card, landing on the one before it.
+        const top = (view.played[seat.id] ?? []).slice(-2);
         const at = laid.get(seat.id);
-        if (last === undefined || at === undefined) return null;
+        if (at === undefined) return null;
+        const anchor = seat.id === you ? undefined : seats[seat.id];
+        const from = anchor && { x: anchor.x - at.x, y: anchor.y - at.y };
         return (
           <div
             key={seat.id}
@@ -198,7 +189,17 @@ export function Table({
             style={{ left: at.x, top: at.y }}
           >
             <Pile label={seat.id === you ? 'Played by you' : `Played by ${seat.name}`}>
-              <Laid card={last} tilt={tiltFor(seat.id)} />
+              {top.map((card) => (
+                <div key={card} className="col-start-1 row-start-1">
+                  <PlayedCard
+                    id={card}
+                    label={String(cardValue(card))}
+                    face={cardValue(card)}
+                    tilt={tiltOf(card)}
+                    from={atArrival.has(card) ? undefined : from}
+                  />
+                </div>
+              ))}
             </Pile>
           </div>
         );

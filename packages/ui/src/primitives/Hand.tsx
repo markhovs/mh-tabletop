@@ -1,8 +1,17 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { Card } from './Card';
+import { useReducedMotionSafe } from './motion';
 
 export interface HandCard {
+  /** Give a `PlayedCard` the same id, and the card flies from the hand to it. */
   id: string;
   /** What a screen reader says for this card. */
   label: string;
@@ -16,19 +25,87 @@ export interface HandProps {
   onPlay(id: string): void;
   /** Nothing can be played, e.g. while a move is waiting for the server. */
   disabled?: boolean;
+  /**
+   * Where new cards are dealt from, such as the deck, in px from the top left
+   * of the window. Without it they rise from below the hand.
+   */
+  dealFrom?(): { x: number; y: number } | null;
 }
 
 /** How far a card must be dragged up to be played, in px. */
 const PLAY_DISTANCE = 60;
 /** Degrees between neighbouring cards in the fan. */
 const FAN = 6;
+/** Between one card setting off and the next, when several are dealt, in ms. */
+const DEAL_GAP = 50;
+const DEAL_TIME = 380;
+
+/** A card's place in the hand. A card that is new to the hand is dealt into it. */
+function Dealt({
+  order,
+  from,
+  children,
+}: {
+  /** Its turn among the cards dealt together. */
+  order: number;
+  from: HandProps['dealFrom'];
+  children: ReactNode;
+}) {
+  const place = useRef<HTMLSpanElement>(null);
+  const calm = useReducedMotionSafe();
+  // Only what was true when the card arrived matters: it is dealt once.
+  const [arrival] = useState({ order, from, calm });
+  useLayoutEffect(() => {
+    const element = place.current;
+    if (element === null || arrival.calm) return;
+    let deal: Animation | undefined;
+    // Just before the first paint, when the table has taken its final shape.
+    const start = requestAnimationFrame(() => {
+      const box = element.getBoundingClientRect();
+      const deck = arrival.from?.() ?? null;
+      const x = deck === null ? 0 : deck.x - (box.left + box.width / 2);
+      const y = deck === null ? box.height : deck.y - (box.top + box.height / 2);
+      deal = element.animate(
+        [
+          { translate: `${x}px ${y}px`, scale: 0.7, opacity: 0 },
+          { opacity: 1, offset: 0.3 },
+          { translate: '0px 0px', scale: 1, opacity: 1 },
+        ],
+        {
+          duration: DEAL_TIME,
+          delay: arrival.order * DEAL_GAP,
+          easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)',
+          fill: 'backwards',
+        },
+      );
+    });
+    return () => {
+      cancelAnimationFrame(start);
+      deal?.cancel();
+    };
+  }, [arrival]);
+  return (
+    <span ref={place} className="-mx-2 grid">
+      {children}
+    </span>
+  );
+}
 
 /**
  * The player's cards, fanned. Tap a card to lift it and tap again (or drag it
  * up) to play it. With a keyboard, the arrow keys move between cards and
  * Enter or Space plays the one in focus.
  */
-export function Hand({ label, cards, onPlay, disabled = false }: HandProps) {
+export function Hand({ label, cards, onPlay, disabled = false, dealFrom }: HandProps) {
+  // The cards as of the last change, to tell which are new and number them.
+  const [held, setHeld] = useState<{ ids: readonly string[]; fresh: readonly string[] }>({
+    ids: [],
+    fresh: [],
+  });
+  const ids = cards.map((card) => card.id);
+  if (ids.join(' ') !== held.ids.join(' ')) {
+    setHeld({ ids, fresh: ids.filter((id) => !held.ids.includes(id)) });
+  }
   const [focus, setFocus] = useState(0);
   const [lifted, setLifted] = useState<string | null>(null);
   // By card id: Motion keeps a card's first ref callback, so positions would go stale.
@@ -96,30 +173,36 @@ export function Hand({ label, cards, onPlay, disabled = false }: HandProps) {
       className="m-0 flex min-w-0 items-end justify-center border-0 px-4 pt-0 pb-2"
     >
       {cards.map((card, index) => (
-        <Card
+        <Dealt
           key={card.id}
-          ref={(element) => {
-            if (element === null) buttons.current.delete(card.id);
-            else buttons.current.set(card.id, element);
-          }}
-          label={card.label}
-          face={card.face}
-          disabled={!playable(card)}
-          selected={lifted === card.id}
-          tabIndex={index === tabbable ? 0 : -1}
-          style={{ rotate: (index - middle) * FAN, transformOrigin: '50% 120%' }}
-          className="-mx-2"
-          onFocus={() => setFocus(index)}
-          onKeyDown={(event) => onKeyDown(event, index)}
-          onClick={() => (lifted === card.id ? play(card) : setLifted(card.id))}
-          drag={playable(card) ? 'y' : false}
-          dragConstraints={{ top: 0, bottom: 0 }}
-          dragElastic={0.6}
-          dragSnapToOrigin
-          onDragEnd={(_event, info) => {
-            if (info.offset.y < -PLAY_DISTANCE) play(card);
-          }}
-        />
+          order={Math.max(0, held.fresh.indexOf(card.id))}
+          from={dealFrom}
+        >
+          <Card
+            layoutId={card.id}
+            ref={(element) => {
+              if (element === null) buttons.current.delete(card.id);
+              else buttons.current.set(card.id, element);
+            }}
+            label={card.label}
+            face={card.face}
+            disabled={!playable(card)}
+            selected={lifted === card.id}
+            tabIndex={index === tabbable ? 0 : -1}
+            tilt={(index - middle) * FAN}
+            style={{ transformOrigin: '50% 120%' }}
+            onFocus={() => setFocus(index)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            onClick={() => (lifted === card.id ? play(card) : setLifted(card.id))}
+            drag={playable(card) ? 'y' : false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={0.6}
+            dragSnapToOrigin
+            onDragEnd={(_event, info) => {
+              if (info.offset.y < -PLAY_DISTANCE) play(card);
+            }}
+          />
+        </Dealt>
       ))}
     </fieldset>
   );

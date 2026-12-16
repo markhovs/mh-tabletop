@@ -1,6 +1,7 @@
 import { Button, Hand, type TableProps } from '@mh-tabletop/ui';
 import { cardValue } from '../rules';
 import type { SandboxIntent, SandboxView } from '../types';
+import { deckPoint } from './deck';
 import { Face } from './Face';
 
 /** Your hand and Pass, in your seat at the bottom of the table. */
@@ -30,6 +31,7 @@ export function Tray({
         }))}
         disabled={!yourTurn || waiting}
         onPlay={(card) => send({ type: 'play', card })}
+        dealFrom={deckPoint}
       />
       <Button
         variant="quiet"

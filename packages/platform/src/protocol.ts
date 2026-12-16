@@ -32,18 +32,22 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 
 const zVersion = z.number().int().positive();
 const zSeatSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** Names one page (one browser tab) for the life of the tab, across reloads. */
+const zPage = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 
 export const zClientMessage = z.discriminatedUnion('t', [
-  z.strictObject({ t: z.literal('join'), v: zVersion, name: zName }),
+  z.strictObject({ t: z.literal('join'), v: zVersion, page: zPage, name: zName }),
   z.strictObject({
     t: z.literal('rejoin'),
     v: zVersion,
+    page: zPage,
     seatSecret: zSeatSecret,
     /**
-     * The claim this page was last welcomed with. A page that lost its seat to
-     * a newer page sends an older claim and is refused; none takes the seat.
+     * Take the seat even from another page that is still connected: a page
+     * opened on purpose, or "Use it here". Without it, a page whose seat has
+     * moved to another connected page is refused.
      */
-    claim: z.number().int().nonnegative().optional(),
+    takeover: z.literal(true).optional(),
   }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
@@ -87,8 +91,7 @@ export interface RoomView<V> {
 }
 
 export type ServerMessage =
-  /** `claim` rises each time the seat is taken; a page sends it back when it reconnects. */
-  | { t: 'welcome'; seatId: string; seatSecret: string; claim: number }
+  | { t: 'welcome'; seatId: string; seatSecret: string }
   /** `now` is the server's clock when the view was sent, so clients can correct their own. */
   | { t: 'room'; view: RoomView<unknown>; now: number }
   | { t: 'chat'; from: string; text: string; at: number }

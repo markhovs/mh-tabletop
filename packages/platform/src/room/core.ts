@@ -12,7 +12,7 @@ export function createRoom(p: {
   settings: RoomSettings;
   now: number;
 }): { state: RoomState; hostSeat: Seat } {
-  const hostSeat = newSeat(p.hostName, p.now, null);
+  const hostSeat = newSeat(p.hostName, p.now, null, null);
   return {
     hostSeat,
     state: {
@@ -88,7 +88,12 @@ const error = (
   msg: { t: 'error', code, message, of },
 });
 
-function newSeat(name: string, now: number, conn: string | null): Seat {
+function newSeat(
+  name: string,
+  now: number,
+  conn: string | null,
+  holder: string | null,
+): Seat {
   return {
     id: newId('seat'),
     secret: newSeatSecret(),
@@ -98,7 +103,7 @@ function newSeat(name: string, now: number, conn: string | null): Seat {
     disconnectedAt: conn === null ? now : null,
     ready: false,
     joinedAt: now,
-    claim: conn === null ? 0 : 1,
+    holder,
   };
 }
 
@@ -215,8 +220,8 @@ function onMessage(
   if (msg.t === 'join' || msg.t === 'rejoin') {
     if (seatId !== null) return refuse(msg.t === 'rejoin' ? 'bad_secret' : 'bad_message');
     return msg.t === 'join'
-      ? join(state, conn, msg.name, ctx)
-      : rejoin(state, conn, msg.seatSecret, msg.claim, ctx);
+      ? join(state, conn, msg.page, msg.name, ctx)
+      : rejoin(state, conn, msg, ctx);
   }
 
   // Only the seat's current connection speaks for it; a replaced one is out.
@@ -279,12 +284,18 @@ function onMessage(
   }
 }
 
-function join(state: RoomState, conn: string, name: string, ctx: RoomCtx): RoomResult {
+function join(
+  state: RoomState,
+  conn: string,
+  page: string,
+  name: string,
+  ctx: RoomCtx,
+): RoomResult {
   if (state.phase !== 'lobby')
     return { state, out: [error(conn, 'join', 'already_started')] };
   if (state.seats.length >= ctx.game.maxPlayers)
     return { state, out: [error(conn, 'join', 'room_full')] };
-  const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn);
+  const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn, page);
   // Everyone left before anyone else came: the newcomer runs the room.
   const hostHere = state.seats.some((s) => s.id === state.hostSeatId);
   return welcome(
@@ -300,17 +311,17 @@ function join(state: RoomState, conn: string, name: string, ctx: RoomCtx): RoomR
 function rejoin(
   state: RoomState,
   conn: string,
-  secret: string,
-  claim: number | undefined,
+  { seatSecret, page, takeover }: Extract<ClientMessage, { t: 'rejoin' }>,
   ctx: RoomCtx,
 ): RoomResult {
   // Check every seat so the time taken does not reveal which one matched.
   let found: Seat | undefined;
-  for (const seat of state.seats) if (sameSecret(seat.secret, secret)) found = seat;
+  for (const seat of state.seats) if (sameSecret(seat.secret, seatSecret)) found = seat;
   if (found === undefined) return { state, out: [error(conn, 'rejoin', 'bad_secret')] };
   const seat = found;
-  // A page that lost the seat to a newer one must not take it back by itself.
-  if (claim !== undefined && claim < seat.claim) {
+  // The seat moved to another page that is still here: a page coming back by
+  // itself (from the background, say) must not take it back unasked.
+  if (takeover !== true && seat.connected && seat.holder !== page) {
     return { state, out: [error(conn, 'rejoin', 'replaced')], drop: [conn] };
   }
   const taken: Seat = {
@@ -318,7 +329,7 @@ function rejoin(
     connected: true,
     conn,
     disconnectedAt: null,
-    claim: seat.claim + 1,
+    holder: page,
   };
   const result = changed(state, ctx, { seats: replaceSeat(state.seats, taken) });
   const previous =
@@ -340,7 +351,6 @@ function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {
           t: 'welcome',
           seatId: seat.id,
           seatSecret: seat.secret,
-          claim: seat.claim,
         },
       },
       ...result.out,

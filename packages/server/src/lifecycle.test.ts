@@ -219,7 +219,7 @@ describe('connections', () => {
     const { code, seatSecret, players } = await table(1);
     const [old, guest] = players as [Client, Client];
     const fresh = await connect(code);
-    fresh.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
+    fresh.send({ t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret });
     await take(fresh, 2);
     await guest.next();
     expect((await old.closed).code).toBe(4000);
@@ -233,23 +233,30 @@ describe('connections', () => {
     expect(fresh.received).toHaveLength(3);
   });
 
-  it('refuses a page that comes back with an older claim and keeps the newer one', async () => {
+  it('refuses a page that comes back by itself after another page took its seat', async () => {
     const { code, seatSecret, players } = await table(1);
     const [, guest] = players as [Client, Client];
-    // Another page takes the host's seat; the first page then reconnects with claim 1.
-    const fresh = await connect(code);
-    fresh.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
-    await take(fresh, 2);
+    // Another page takes the host's seat on purpose.
+    const other = await connect(code);
+    other.send({
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      page: 'other-page',
+      seatSecret,
+      takeover: true,
+    });
+    await take(other, 2);
     await guest.next();
+    // The first page reconnects by itself.
     const stale = await connect(code);
-    stale.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret, claim: 1 });
+    stale.send({ t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret });
     const refused = await stale.next();
     expect(refused.t === 'error' && refused.code).toBe('replaced');
     expect((await stale.closed).code).toBe(4000);
     const { room } = await inRoom(code);
-    expect(room?.seats[0]?.claim).toBe(2);
-    fresh.send({ t: 'ready', ready: true });
-    const view = await fresh.next();
+    expect(room?.seats[0]?.holder).toBe('other-page');
+    other.send({ t: 'ready', ready: true });
+    const view = await other.next();
     expect(view.t === 'room' && view.view.seats[0]?.ready).toBe(true);
   });
 

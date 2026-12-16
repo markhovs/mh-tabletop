@@ -7,8 +7,8 @@ const parse = (msg: unknown) => parseClientMessage(JSON.stringify(msg));
 
 describe('parseClientMessage', () => {
   it.each([
-    { t: 'join', v: PROTOCOL_VERSION, name: 'Mark' },
-    { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET },
+    { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Mark' },
+    { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
     { t: 'ready', ready: true },
     {
       t: 'settings',
@@ -24,22 +24,33 @@ describe('parseClientMessage', () => {
   });
 
   it('cleans a name on the way in', () => {
-    const result = parse({ t: 'join', v: PROTOCOL_VERSION, name: '  Ma​rk ' });
+    const result = parse({
+      t: 'join',
+      v: PROTOCOL_VERSION,
+      page: 'test-page',
+      name: '  Ma​rk ',
+    });
     expect(result.ok && result.msg.t === 'join' && result.msg.name).toBe('Mark');
   });
 
   it.each([
     ['an unknown type', { t: 'teleport' }],
     ['an extra field', { t: 'start', x: 1 }],
-    ['a 21-character name', { t: 'join', v: PROTOCOL_VERSION, name: 'x'.repeat(21) }],
-    ['a name of only invisible characters', { t: 'join', v: PROTOCOL_VERSION, name: '​​' }],
+    [
+      'a 21-character name',
+      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'x'.repeat(21) },
+    ],
+    [
+      'a name of only invisible characters',
+      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: '​​' },
+    ],
     [
       'a timer off the list',
       { t: 'settings', settings: { ...DEFAULT_SETTINGS, turnTimerSec: 45 } },
     ],
     [
       'a malformed seat secret',
-      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: 'short' },
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: 'short' },
     ],
     ['a 201-character chat', { t: 'chat', text: 'y'.repeat(201) }],
   ])('rejects %s as bad_message', (_, msg) => {
@@ -47,7 +58,9 @@ describe('parseClientMessage', () => {
   });
 
   it('reports a different protocol version', () => {
-    expect(parse({ t: 'join', v: PROTOCOL_VERSION + 1, name: 'Mark' })).toEqual({
+    expect(
+      parse({ t: 'join', v: PROTOCOL_VERSION + 1, page: 'test-page', name: 'Mark' }),
+    ).toEqual({
       ok: false,
       code: 'version',
     });

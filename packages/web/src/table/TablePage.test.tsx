@@ -18,6 +18,7 @@ function deps(
   return (): RoomClientDeps => ({
     socketUrl: `wss://rooms.test/rooms/${CODE}/ws`,
     seats: localSeatStore(localStorage),
+    page: { id: 'test-page', fresh: false },
     info: async () => info,
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
@@ -55,13 +56,12 @@ describe('the table page', () => {
     await screen.getByRole('button', { name: 'Join' }).click();
     FakeSocket.last.open();
     expect(FakeSocket.last.messages).toEqual([
-      { t: 'join', v: PROTOCOL_VERSION, name: 'Ana' },
+      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ana' },
     ]);
     FakeSocket.last.receive({
       t: 'welcome',
       seatId: 'seat_ana',
       seatSecret: SECRET,
-      claim: 1,
     });
     FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
     await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();

@@ -62,6 +62,7 @@ function setup(
     info?: RoomInfo | null | 'error';
     online?: () => boolean;
     random?: () => number;
+    fresh?: boolean;
   } = {},
 ) {
   const seats = memorySeats(opts.seat === false ? [] : [stored]);
@@ -80,6 +81,7 @@ function setup(
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
     random: opts.random ?? (() => 0.5),
+    page: { id: 'test-page', fresh: opts.fresh ?? false },
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
     online: opts.online ?? (() => true),
@@ -123,7 +125,7 @@ describe('joining', () => {
     FakeSocket.last.open();
     expect(FakeSocket.last.url).toBe(`wss://rooms.test/rooms/${CODE}/ws`);
     expect(FakeSocket.last.messages).toEqual([
-      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET },
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
     ]);
     expect(client.getSnapshot().status).toEqual({ kind: 'open' });
   });
@@ -134,13 +136,12 @@ describe('joining', () => {
     client.connect({ name: 'Ben' });
     FakeSocket.last.open();
     expect(FakeSocket.last.messages).toEqual([
-      { t: 'join', v: PROTOCOL_VERSION, name: 'Ben' },
+      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ben' },
     ]);
     FakeSocket.last.receive({
       t: 'welcome',
       seatId: 'seat_ben',
       seatSecret: SECRET,
-      claim: 1,
     });
     FakeSocket.last.receive(room(Date.now()));
     expect(seats.get(CODE)).toMatchObject({
@@ -281,7 +282,7 @@ describe('reconnecting', () => {
     await vi.advanceTimersByTimeAsync(1);
     FakeSocket.last.open();
     expect(FakeSocket.last.messages).toEqual([
-      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET },
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
     ]);
     expect(client.getSnapshot().disconnectedSince).toBeNull();
   });
@@ -421,39 +422,59 @@ describe('reconnecting', () => {
     expect(FakeSocket.instances).toHaveLength(2);
   });
 
-  it('a reconnect sends the claim it was given', async () => {
-    const { client } = setup();
+  it('a tab new to the table takes its seat over until it is welcomed', async () => {
+    const { client } = setup({ fresh: true });
     client.connect();
     FakeSocket.last.open();
-    FakeSocket.last.receive({
-      t: 'welcome',
-      seatId: 'seat_me',
-      seatSecret: SECRET,
-      claim: 3,
-    });
+    expect(FakeSocket.last.messages).toEqual([
+      {
+        t: 'rejoin',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        seatSecret: SECRET,
+        takeover: true,
+      },
+    ]);
+    // The answer was lost: still taking over.
+    FakeSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(500);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages[0]).toMatchObject({ takeover: true });
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_me', seatSecret: SECRET });
+    // Welcomed: from now on it only comes back to its own seat.
     FakeSocket.last.drop();
     await vi.advanceTimersByTimeAsync(500);
     FakeSocket.last.open();
     expect(FakeSocket.last.messages).toEqual([
-      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET, claim: 3 },
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
     ]);
   });
 
-  it('Use it here sends no claim', async () => {
+  it('a tab that held the seat before comes back without taking over', () => {
+    const { client } = setup({ fresh: false });
+    client.connect();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
+    ]);
+  });
+
+  it('Use it here takes the seat over', () => {
     const { client } = setup();
     client.connect();
     FakeSocket.last.open();
-    FakeSocket.last.receive({
-      t: 'welcome',
-      seatId: 'seat_me',
-      seatSecret: SECRET,
-      claim: 3,
-    });
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_me', seatSecret: SECRET });
     FakeSocket.last.drop(4000);
     client.takeBack();
     FakeSocket.last.open();
     expect(FakeSocket.last.messages).toEqual([
-      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET },
+      {
+        t: 'rejoin',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        seatSecret: SECRET,
+        takeover: true,
+      },
     ]);
   });
 

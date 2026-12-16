@@ -47,14 +47,19 @@ function harness(
   let state = send(
     created.state,
     null,
-    { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: created.hostSeat.secret },
+    {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      page: 'test-page',
+      seatSecret: created.hostSeat.secret,
+    },
     1_000,
     `conn-${created.hostSeat.id}`,
   ).state;
   const guest = send(
     state,
     null,
-    { t: 'join', v: PROTOCOL_VERSION, name: 'Guest' },
+    { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Guest' },
     1_000,
     'conn-guest',
   );
@@ -146,6 +151,7 @@ describe('turn timers', () => {
     const host = send(created.state, null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: created.hostSeat.secret,
     });
     expect(
@@ -216,6 +222,7 @@ describe('after the game', () => {
     const back = send(away, null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: secret,
     });
     expect(back.bind?.seatId).toBe(host);
@@ -239,7 +246,7 @@ describe('an empty table', () => {
     const back = h.send(
       empty,
       null,
-      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: secret },
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: secret },
       10_000_000,
       'conn-back',
     );

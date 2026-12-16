@@ -41,7 +41,6 @@ export const zServerMessage = z.discriminatedUnion('t', [
     t: z.literal('welcome'),
     seatId: z.string(),
     seatSecret: z.string(),
-    claim: z.number(),
   }),
   z.object({ t: z.literal('room'), view: zRoomView, now: z.number() }),
   z.object({ t: z.literal('chat'), from: z.string(), text: z.string(), at: z.number() }),

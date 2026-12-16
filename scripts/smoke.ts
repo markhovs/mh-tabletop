@@ -158,7 +158,9 @@ for (const [i, name] of NAMES.entries()) {
   player.name = name;
   send(
     player,
-    i === 0 ? { t: 'rejoin', v: VERSION, seatSecret } : { t: 'join', v: VERSION, name },
+    i === 0
+      ? { t: 'rejoin', v: VERSION, page: 'test-page', seatSecret }
+      : { t: 'join', v: VERSION, page: 'test-page', name },
   );
   const welcome = await next(player);
   if (welcome.t !== 'welcome') fail(`${name} expected a welcome, got ${welcome.t}`);

@@ -87,8 +87,8 @@ describe('connecting', () => {
   it('welcomes the host back with their secret, then sends the room', async () => {
     const { code, seatId, seatSecret } = await newRoom();
     const host = await connect(code);
-    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
-    expect(await host.next()).toEqual({ t: 'welcome', seatId, seatSecret, claim: 1 });
+    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret });
+    expect(await host.next()).toEqual({ t: 'welcome', seatId, seatSecret });
     const room = await host.next();
     expect(room.t === 'room' && room.view.you).toBe(seatId);
   });
@@ -96,11 +96,11 @@ describe('connecting', () => {
   it('sends each player their own view when someone joins', async () => {
     const { code, seatId, seatSecret } = await newRoom();
     const host = await connect(code);
-    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
+    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret });
     await host.next();
     await host.next();
     const guest = await connect(code);
-    guest.send({ t: 'join', v: PROTOCOL_VERSION, name: 'Ana' });
+    guest.send({ t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ana' });
     const welcome = await guest.next();
     if (welcome.t !== 'welcome') throw new Error(welcome.t);
     const [hostView, guestView] = [await host.next(), await guest.next()];
@@ -134,7 +134,7 @@ describe('connecting', () => {
   it('closes the socket after the player leaves', async () => {
     const { code, seatSecret } = await newRoom();
     const host = await connect(code);
-    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
+    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret });
     await host.next();
     host.send({ t: 'leave' });
     expect((await host.closed).code).toBe(1000);

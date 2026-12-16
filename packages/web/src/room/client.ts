@@ -6,6 +6,7 @@ import {
 import type { Refusal } from '@mh-tabletop/ui';
 
 import type { RoomInfo } from './api';
+import type { Page } from './page';
 import { parseServerMessage } from './schemas';
 import type { SeatStore } from './seats';
 
@@ -44,6 +45,8 @@ export interface RoomSnapshot {
 export interface RoomClientDeps {
   socketUrl: string;
   seats: SeatStore;
+  /** This tab, for this table. */
+  page: Page;
   /** The room's public description, `null` if it is gone; throws when the server can't be asked. */
   info(code: string): Promise<RoomInfo | null>;
   WebSocket: typeof WebSocket;
@@ -104,11 +107,10 @@ export class RoomClient {
   private opened = false;
   private attempt = 0;
   private joinName: string | null = null;
-  /**
-   * The claim this page was last welcomed with. Memory only: every tab needs
-   * its own, and `localStorage` is shared between tabs.
-   */
-  private claim: number | null = null;
+  /** The room has welcomed this client into its seat at least once. */
+  private welcomed = false;
+  /** Take the seat even from another connected page: "Use it here". */
+  private takingOver = false;
   private leaving = false;
   private clockSampled = false;
   private lastHeard = 0;
@@ -163,8 +165,7 @@ export class RoomClient {
   takeBack(): void {
     const { status } = this.snapshot;
     if (status.kind !== 'closed' || status.reason !== 'elsewhere') return;
-    // No claim: taking the seat back on purpose outranks the other page.
-    this.claim = null;
+    this.takingOver = true;
     this.openSocket();
   }
 
@@ -237,11 +238,21 @@ export class RoomClient {
       this.transmit({
         t: 'rejoin',
         v: PROTOCOL_VERSION,
+        page: this.deps.page.id,
         seatSecret: seat.seatSecret,
-        ...(this.claim === null ? {} : { claim: this.claim }),
+        // A tab opened on the table takes the seat; one coming back by itself
+        // (from the background, or after a reload) only reclaims its own.
+        ...(this.takingOver || (this.deps.page.fresh && !this.welcomed)
+          ? { takeover: true as const }
+          : {}),
       });
     } else if (this.joinName !== null) {
-      this.transmit({ t: 'join', v: PROTOCOL_VERSION, name: this.joinName });
+      this.transmit({
+        t: 'join',
+        v: PROTOCOL_VERSION,
+        page: this.deps.page.id,
+        name: this.joinName,
+      });
     } else {
       // The seat was forgotten (in another tab, say) and there is no name to join with.
       this.finish('no_seat');
@@ -275,7 +286,8 @@ export class RoomClient {
         });
         if (this.joinName !== null) this.deps.seats.setLastName(this.joinName);
         this.joinName = null;
-        this.claim = msg.claim;
+        this.welcomed = true;
+        this.takingOver = false;
         return;
       }
       case 'room': {

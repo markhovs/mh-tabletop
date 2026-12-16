@@ -46,6 +46,7 @@ function room(others: number, settings = DEFAULT_SETTINGS) {
   let state = send(created.state, 'c0', null, {
     t: 'rejoin',
     v: PROTOCOL_VERSION,
+    page: 'test-page',
     seatSecret: created.hostSeat.secret,
   }).state;
   const seatIds = [created.hostSeat.id];
@@ -53,6 +54,7 @@ function room(others: number, settings = DEFAULT_SETTINGS) {
     const joined = send(state, `c${i}`, null, {
       t: 'join',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       name: `P${i}`,
     });
     state = joined.state;
@@ -74,13 +76,14 @@ describe('joining', () => {
     const joined = send(state, 'c9', null, {
       t: 'join',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       name: 'Ana',
     });
     const seat = joined.state.seats.at(-1);
     expect(joined.bind).toEqual({ conn: 'c9', seatId: seat?.id });
     expect(joined.out[0]).toEqual({
       to: { conn: 'c9' },
-      msg: { t: 'welcome', seatId: seat?.id, seatSecret: seat?.secret, claim: 1 },
+      msg: { t: 'welcome', seatId: seat?.id, seatSecret: seat?.secret },
     });
   });
 
@@ -89,14 +92,24 @@ describe('joining', () => {
     expect(state.seats).toHaveLength(4);
     expect(
       errorOf(
-        send(state, 'c9', null, { t: 'join', v: PROTOCOL_VERSION, name: 'Late' }).out,
+        send(state, 'c9', null, {
+          t: 'join',
+          v: PROTOCOL_VERSION,
+          page: 'test-page',
+          name: 'Late',
+        }).out,
       ),
     ).toBe('room_full');
   });
 
   it('numbers a repeated name', () => {
     const { state } = room(1);
-    const twice = send(state, 'c9', null, { t: 'join', v: PROTOCOL_VERSION, name: 'P1' });
+    const twice = send(state, 'c9', null, {
+      t: 'join',
+      v: PROTOCOL_VERSION,
+      page: 'test-page',
+      name: 'P1',
+    });
     expect(twice.state.seats.at(-1)?.name).toBe('P1 2');
   });
 
@@ -107,7 +120,12 @@ describe('joining', () => {
     }).state;
     expect(
       errorOf(
-        send(started, 'c9', null, { t: 'join', v: PROTOCOL_VERSION, name: 'Late' }).out,
+        send(started, 'c9', null, {
+          t: 'join',
+          v: PROTOCOL_VERSION,
+          page: 'test-page',
+          name: 'Late',
+        }).out,
       ),
     ).toBe('already_started');
   });
@@ -126,6 +144,7 @@ describe('rejoining', () => {
     const back = send(away, 'c7', null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: secret,
     });
     expect(back.bind).toEqual({ conn: 'c7', seatId: seatIds[1] });
@@ -137,6 +156,7 @@ describe('rejoining', () => {
     const bad = send(state, 'c7', null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: 'Z'.repeat(43),
     });
     expect(errorOf(bad.out)).toBe('bad_secret');
@@ -150,6 +170,7 @@ describe('rejoining', () => {
     const grab = send(state, 'c1', seatIds[1] ?? '', {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: other,
     });
     expect(errorOf(grab.out)).toBe('bad_secret');
@@ -167,8 +188,16 @@ describe('refusals', () => {
     const { state, seatIds } = room(1);
     const guest = seatIds[1] ?? '';
     const cases: Array<[string | null, ClientMessage]> = [
-      [null, { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: 'Z'.repeat(43) }],
-      [guest, { t: 'join', v: PROTOCOL_VERSION, name: 'Again' }],
+      [
+        null,
+        {
+          t: 'rejoin',
+          v: PROTOCOL_VERSION,
+          page: 'test-page',
+          seatSecret: 'Z'.repeat(43),
+        },
+      ],
+      [guest, { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Again' }],
       [guest, { t: 'start' }],
       [guest, { t: 'settings', settings: DEFAULT_SETTINGS }],
       [guest, { t: 'intent', intent: {} }],
@@ -182,62 +211,28 @@ describe('refusals', () => {
   });
 });
 
-describe('seat claims', () => {
-  const welcomeOf = (out: Outgoing[]) => {
-    const msg = out.find((o) => o.msg.t === 'welcome')?.msg;
-    return msg?.t === 'welcome' ? msg : undefined;
-  };
-
-  it('gives a new seat its first claim', () => {
-    const { state } = room(0);
-    const joined = send(state, 'c1', null, {
-      t: 'join',
-      v: PROTOCOL_VERSION,
-      name: 'Ana',
-    });
-    expect(welcomeOf(joined.out)?.claim).toBe(1);
+describe('seat holders', () => {
+  const rejoin = (secret: string, page: string, takeover?: true): ClientMessage => ({
+    t: 'rejoin',
+    v: PROTOCOL_VERSION,
+    page,
+    seatSecret: secret,
+    ...(takeover === undefined ? {} : { takeover }),
   });
 
-  it('a rejoin without a claim takes the seat and raises the claim', () => {
+  it('a page that comes back to its own seat is let in, even while its old socket looks connected', () => {
+    // The page's welcome was lost: its seat still lists the old socket.
     const { state, seatIds } = room(1);
     const secret = state.seats[1]?.secret ?? '';
-    const taken = send(state, 'c7', null, {
-      t: 'rejoin',
-      v: PROTOCOL_VERSION,
-      seatSecret: secret,
-    });
-    expect(taken.bind).toEqual({ conn: 'c7', seatId: seatIds[1] });
-    expect(taken.drop).toEqual(['c1']);
-    expect(taken.state.seats[1]?.claim).toBe(2);
+    const back = send(state, 'c7', null, rejoin(secret, 'test-page'));
+    expect(back.bind).toEqual({ conn: 'c7', seatId: seatIds[1] });
+    expect(back.drop).toEqual(['c1']);
   });
 
-  it('welcome on rejoin carries the new claim', () => {
+  it('a rejoin from another page is refused while the seat’s page is connected', () => {
     const { state } = room(1);
     const secret = state.seats[1]?.secret ?? '';
-    const taken = send(state, 'c7', null, {
-      t: 'rejoin',
-      v: PROTOCOL_VERSION,
-      seatSecret: secret,
-      claim: 1,
-    });
-    expect(welcomeOf(taken.out)?.claim).toBe(2);
-  });
-
-  it('a rejoin with an older claim is refused and leaves the seat where it is', () => {
-    const { state } = room(1);
-    const secret = state.seats[1]?.secret ?? '';
-    // Another tab takes the seat (claim 2); the first tab then comes back with claim 1.
-    const elsewhere = send(state, 'c7', null, {
-      t: 'rejoin',
-      v: PROTOCOL_VERSION,
-      seatSecret: secret,
-    }).state;
-    const stale = send(elsewhere, 'c8', null, {
-      t: 'rejoin',
-      v: PROTOCOL_VERSION,
-      seatSecret: secret,
-      claim: 1,
-    });
+    const stale = send(state, 'c8', null, rejoin(secret, 'other-page'));
     expect(errorOf(stale.out)).toBe('replaced');
     expect(
       stale.out.every(
@@ -246,7 +241,29 @@ describe('seat claims', () => {
     ).toBe(true);
     expect(stale.bind).toBeUndefined();
     expect(stale.drop).toEqual(['c8']);
-    expect(stale.state).toBe(elsewhere);
+    expect(stale.state).toBe(state);
+  });
+
+  it('a rejoin from another page takes a seat whose page is gone', () => {
+    const { state, seatIds } = room(1);
+    const away = reduceRoom(
+      state,
+      { kind: 'disconnect', seatId: seatIds[1] ?? '', conn: 'c1' },
+      ctx(),
+    ).state;
+    const secret = away.seats[1]?.secret ?? '';
+    const back = send(away, 'c8', null, rejoin(secret, 'other-page'));
+    expect(back.bind).toEqual({ conn: 'c8', seatId: seatIds[1] });
+    expect(back.state.seats[1]?.holder).toBe('other-page');
+  });
+
+  it('a takeover from another page moves the seat and closes the old socket', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const taken = send(state, 'c8', null, rejoin(secret, 'other-page', true));
+    expect(taken.bind).toEqual({ conn: 'c8', seatId: seatIds[1] });
+    expect(taken.drop).toEqual(['c1']);
+    expect(taken.state.seats[1]?.holder).toBe('other-page');
   });
 });
 
@@ -258,6 +275,7 @@ describe('an empty lobby', () => {
     const joined = send(empty, 'c5', null, {
       t: 'join',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       name: 'Ana',
     });
     expect(joined.state.hostSeatId).toBe(joined.bind?.seatId);
@@ -269,8 +287,12 @@ describe('an empty lobby', () => {
     const left = send(state, 'c1', seatIds[1] ?? '', { t: 'leave' }).state;
     expect(
       errorOf(
-        send(left, 'c8', null, { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: secret })
-          .out,
+        send(left, 'c8', null, {
+          t: 'rejoin',
+          v: PROTOCOL_VERSION,
+          page: 'test-page',
+          seatSecret: secret,
+        }).out,
       ),
     ).toBe('bad_secret');
   });
@@ -283,6 +305,7 @@ describe('a second connection', () => {
     const second = send(state, 'c1b', null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: secret,
     });
     expect(second.bind).toEqual({ conn: 'c1b', seatId: seatIds[1] });
@@ -295,6 +318,7 @@ describe('a second connection', () => {
     const second = send(state, 'c1b', null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: secret,
     }).state;
     const stale = reduceRoom(
@@ -318,6 +342,7 @@ describe('a second connection', () => {
     const second = send(state, 'c1b', null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
+      page: 'test-page',
       seatSecret: secret,
     }).state;
     for (const msg of [

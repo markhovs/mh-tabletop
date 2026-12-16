@@ -1,4 +1,5 @@
 import type { RoomView, ServerMessage } from '@mh-tabletop/platform';
+import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket } from '../test/fake-socket';
 import type { RoomInfo } from './api';
@@ -121,7 +122,9 @@ describe('joining', () => {
     client.connect();
     FakeSocket.last.open();
     expect(FakeSocket.last.url).toBe(`wss://rooms.test/rooms/${CODE}/ws`);
-    expect(FakeSocket.last.messages).toEqual([{ t: 'rejoin', v: 1, seatSecret: SECRET }]);
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET },
+    ]);
     expect(client.getSnapshot().status).toEqual({ kind: 'open' });
   });
 
@@ -130,8 +133,15 @@ describe('joining', () => {
     expect(client.getSnapshot().status).toEqual({ kind: 'idle' });
     client.connect({ name: 'Ben' });
     FakeSocket.last.open();
-    expect(FakeSocket.last.messages).toEqual([{ t: 'join', v: 1, name: 'Ben' }]);
-    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ben', seatSecret: SECRET });
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'join', v: PROTOCOL_VERSION, name: 'Ben' },
+    ]);
+    FakeSocket.last.receive({
+      t: 'welcome',
+      seatId: 'seat_ben',
+      seatSecret: SECRET,
+      claim: 1,
+    });
     FakeSocket.last.receive(room(Date.now()));
     expect(seats.get(CODE)).toMatchObject({
       seatId: 'seat_ben',
@@ -235,7 +245,9 @@ describe('reconnecting', () => {
     expect(FakeSocket.instances).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
     FakeSocket.last.open();
-    expect(FakeSocket.last.messages).toEqual([{ t: 'rejoin', v: 1, seatSecret: SECRET }]);
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET },
+    ]);
     expect(client.getSnapshot().disconnectedSince).toBeNull();
   });
 
@@ -321,6 +333,56 @@ describe('reconnecting', () => {
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'elsewhere' });
     client.takeBack();
     expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('a reconnect sends the claim it was given', async () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({
+      t: 'welcome',
+      seatId: 'seat_me',
+      seatSecret: SECRET,
+      claim: 3,
+    });
+    FakeSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(500);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET, claim: 3 },
+    ]);
+  });
+
+  it('Use it here sends no claim', async () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({
+      t: 'welcome',
+      seatId: 'seat_me',
+      seatSecret: SECRET,
+      claim: 3,
+    });
+    FakeSocket.last.drop(4000);
+    client.takeBack();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: SECRET },
+    ]);
+  });
+
+  it('replaced closes as opened elsewhere without reconnecting', async () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'replaced',
+      message: 'This seat is open somewhere else.',
+    });
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'elsewhere' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances).toHaveLength(1);
   });
 
   it('forgets a seat whose room is gone', async () => {

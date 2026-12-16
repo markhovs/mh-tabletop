@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { zChat, zName } from './text';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** The longest raw message a room will read; anything larger is refused unparsed. */
 export const MAX_MESSAGE_LENGTH = 16_384;
@@ -35,7 +35,16 @@ const zSeatSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 export const zClientMessage = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('join'), v: zVersion, name: zName }),
-  z.strictObject({ t: z.literal('rejoin'), v: zVersion, seatSecret: zSeatSecret }),
+  z.strictObject({
+    t: z.literal('rejoin'),
+    v: zVersion,
+    seatSecret: zSeatSecret,
+    /**
+     * The claim this page was last welcomed with. A page that lost its seat to
+     * a newer page sends an older claim and is refused; none takes the seat.
+     */
+    claim: z.number().int().nonnegative().optional(),
+  }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
   z.strictObject({ t: z.literal('start') }),
@@ -57,7 +66,8 @@ export type ErrorCode =
   | 'not_ready'
   | 'not_your_turn'
   | 'illegal'
-  | 'rate_limited';
+  | 'rate_limited'
+  | 'replaced';
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
@@ -77,7 +87,8 @@ export interface RoomView<V> {
 }
 
 export type ServerMessage =
-  | { t: 'welcome'; seatId: string; seatSecret: string }
+  /** `claim` rises each time the seat is taken; a page sends it back when it reconnects. */
+  | { t: 'welcome'; seatId: string; seatSecret: string; claim: number }
   /** `now` is the server's clock when the view was sent, so clients can correct their own. */
   | { t: 'room'; view: RoomView<unknown>; now: number }
   | { t: 'chat'; from: string; text: string; at: number }

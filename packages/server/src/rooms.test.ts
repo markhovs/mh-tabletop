@@ -1,6 +1,6 @@
 import { runInDurableObject } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
-import { isRoomCode, type RoomState } from '@mh-tabletop/platform';
+import { isRoomCode, PROTOCOL_VERSION, type RoomState } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
 import { BASE, connect, createRoom, newRoom, ORIGIN, upgrade } from './testing';
@@ -87,8 +87,8 @@ describe('connecting', () => {
   it('welcomes the host back with their secret, then sends the room', async () => {
     const { code, seatId, seatSecret } = await newRoom();
     const host = await connect(code);
-    host.send({ t: 'rejoin', v: 1, seatSecret });
-    expect(await host.next()).toEqual({ t: 'welcome', seatId, seatSecret });
+    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
+    expect(await host.next()).toEqual({ t: 'welcome', seatId, seatSecret, claim: 1 });
     const room = await host.next();
     expect(room.t === 'room' && room.view.you).toBe(seatId);
   });
@@ -96,11 +96,11 @@ describe('connecting', () => {
   it('sends each player their own view when someone joins', async () => {
     const { code, seatId, seatSecret } = await newRoom();
     const host = await connect(code);
-    host.send({ t: 'rejoin', v: 1, seatSecret });
+    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
     await host.next();
     await host.next();
     const guest = await connect(code);
-    guest.send({ t: 'join', v: 1, name: 'Ana' });
+    guest.send({ t: 'join', v: PROTOCOL_VERSION, name: 'Ana' });
     const welcome = await guest.next();
     if (welcome.t !== 'welcome') throw new Error(welcome.t);
     const [hostView, guestView] = [await host.next(), await guest.next()];
@@ -126,7 +126,7 @@ describe('connecting', () => {
   it('closes the socket after the player leaves', async () => {
     const { code, seatSecret } = await newRoom();
     const host = await connect(code);
-    host.send({ t: 'rejoin', v: 1, seatSecret });
+    host.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
     await host.next();
     host.send({ t: 'leave' });
     expect((await host.closed).code).toBe(1000);

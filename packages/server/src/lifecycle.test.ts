@@ -6,8 +6,8 @@ import {
 import { exports } from 'cloudflare:workers';
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import type { RoomState } from '@mh-tabletop/platform';
+import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
 import { type Client, connect, start, table, take, upgrade } from './testing';
 
 const DAY = 86_400_000;
@@ -215,7 +215,7 @@ describe('connections', () => {
     const { code, seatSecret, players } = await table(1);
     const [old, guest] = players as [Client, Client];
     const fresh = await connect(code);
-    fresh.send({ t: 'rejoin', v: 1, seatSecret });
+    fresh.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
     await take(fresh, 2);
     await guest.next();
     expect((await old.closed).code).toBe(4000);
@@ -227,6 +227,26 @@ describe('connections', () => {
     const view = await fresh.next();
     expect(view.t === 'room' && view.view.seats[0]?.connected).toBe(true);
     expect(fresh.received).toHaveLength(3);
+  });
+
+  it('refuses a page that comes back with an older claim and keeps the newer one', async () => {
+    const { code, seatSecret, players } = await table(1);
+    const [, guest] = players as [Client, Client];
+    // Another page takes the host's seat; the first page then reconnects with claim 1.
+    const fresh = await connect(code);
+    fresh.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret });
+    await take(fresh, 2);
+    await guest.next();
+    const stale = await connect(code);
+    stale.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret, claim: 1 });
+    const refused = await stale.next();
+    expect(refused.t === 'error' && refused.code).toBe('replaced');
+    expect((await stale.closed).code).toBe(4000);
+    const { room } = await inRoom(code);
+    expect(room?.seats[0]?.claim).toBe(2);
+    fresh.send({ t: 'ready', ready: true });
+    const view = await fresh.next();
+    expect(view.t === 'room' && view.view.seats[0]?.ready).toBe(true);
   });
 
   it('answers a flood once with rate_limited and drops the rest', async () => {

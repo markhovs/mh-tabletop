@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ClientMessage, ServerMessage } from '../protocol';
-import { DEFAULT_SETTINGS } from '../protocol';
+import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '../protocol';
 import { createRng } from '../rng';
 import { counterGame } from '../testing/counter-game';
 import { assertNoLeaks } from '../testing/leaks';
@@ -45,12 +45,16 @@ function room(others: number, settings = DEFAULT_SETTINGS) {
   });
   let state = send(created.state, 'c0', null, {
     t: 'rejoin',
-    v: 1,
+    v: PROTOCOL_VERSION,
     seatSecret: created.hostSeat.secret,
   }).state;
   const seatIds = [created.hostSeat.id];
   for (let i = 1; i <= others; i++) {
-    const joined = send(state, `c${i}`, null, { t: 'join', v: 1, name: `P${i}` });
+    const joined = send(state, `c${i}`, null, {
+      t: 'join',
+      v: PROTOCOL_VERSION,
+      name: `P${i}`,
+    });
     state = joined.state;
     seatIds.push(joined.bind?.seatId ?? '');
   }
@@ -67,26 +71,32 @@ function readyAll(state: RoomState, seatIds: string[]) {
 describe('joining', () => {
   it('welcomes a new seat and binds the connection to it', () => {
     const { state } = room(0);
-    const joined = send(state, 'c9', null, { t: 'join', v: 1, name: 'Ana' });
+    const joined = send(state, 'c9', null, {
+      t: 'join',
+      v: PROTOCOL_VERSION,
+      name: 'Ana',
+    });
     const seat = joined.state.seats.at(-1);
     expect(joined.bind).toEqual({ conn: 'c9', seatId: seat?.id });
     expect(joined.out[0]).toEqual({
       to: { conn: 'c9' },
-      msg: { t: 'welcome', seatId: seat?.id, seatSecret: seat?.secret },
+      msg: { t: 'welcome', seatId: seat?.id, seatSecret: seat?.secret, claim: 1 },
     });
   });
 
   it('fills to the game’s maximum and refuses the next player', () => {
     const { state } = room(3);
     expect(state.seats).toHaveLength(4);
-    expect(errorOf(send(state, 'c9', null, { t: 'join', v: 1, name: 'Late' }).out)).toBe(
-      'room_full',
-    );
+    expect(
+      errorOf(
+        send(state, 'c9', null, { t: 'join', v: PROTOCOL_VERSION, name: 'Late' }).out,
+      ),
+    ).toBe('room_full');
   });
 
   it('numbers a repeated name', () => {
     const { state } = room(1);
-    const twice = send(state, 'c9', null, { t: 'join', v: 1, name: 'P1' });
+    const twice = send(state, 'c9', null, { t: 'join', v: PROTOCOL_VERSION, name: 'P1' });
     expect(twice.state.seats.at(-1)?.name).toBe('P1 2');
   });
 
@@ -96,7 +106,9 @@ describe('joining', () => {
       t: 'start',
     }).state;
     expect(
-      errorOf(send(started, 'c9', null, { t: 'join', v: 1, name: 'Late' }).out),
+      errorOf(
+        send(started, 'c9', null, { t: 'join', v: PROTOCOL_VERSION, name: 'Late' }).out,
+      ),
     ).toBe('already_started');
   });
 });
@@ -111,7 +123,11 @@ describe('rejoining', () => {
     ).state;
     expect(away.seats[1]?.connected).toBe(false);
     const secret = away.seats[1]?.secret ?? '';
-    const back = send(away, 'c7', null, { t: 'rejoin', v: 1, seatSecret: secret });
+    const back = send(away, 'c7', null, {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      seatSecret: secret,
+    });
     expect(back.bind).toEqual({ conn: 'c7', seatId: seatIds[1] });
     expect(back.state.seats[1]?.connected).toBe(true);
   });
@@ -120,7 +136,7 @@ describe('rejoining', () => {
     const { state } = room(1);
     const bad = send(state, 'c7', null, {
       t: 'rejoin',
-      v: 1,
+      v: PROTOCOL_VERSION,
       seatSecret: 'Z'.repeat(43),
     });
     expect(errorOf(bad.out)).toBe('bad_secret');
@@ -133,11 +149,79 @@ describe('rejoining', () => {
     const other = state.seats[0]?.secret ?? '';
     const grab = send(state, 'c1', seatIds[1] ?? '', {
       t: 'rejoin',
-      v: 1,
+      v: PROTOCOL_VERSION,
       seatSecret: other,
     });
     expect(errorOf(grab.out)).toBe('bad_secret');
     expect(grab.bind).toBeUndefined();
+  });
+});
+
+describe('seat claims', () => {
+  const welcomeOf = (out: Outgoing[]) => {
+    const msg = out.find((o) => o.msg.t === 'welcome')?.msg;
+    return msg?.t === 'welcome' ? msg : undefined;
+  };
+
+  it('gives a new seat its first claim', () => {
+    const { state } = room(0);
+    const joined = send(state, 'c1', null, {
+      t: 'join',
+      v: PROTOCOL_VERSION,
+      name: 'Ana',
+    });
+    expect(welcomeOf(joined.out)?.claim).toBe(1);
+  });
+
+  it('a rejoin without a claim takes the seat and raises the claim', () => {
+    const { state, seatIds } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const taken = send(state, 'c7', null, {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      seatSecret: secret,
+    });
+    expect(taken.bind).toEqual({ conn: 'c7', seatId: seatIds[1] });
+    expect(taken.drop).toEqual(['c1']);
+    expect(taken.state.seats[1]?.claim).toBe(2);
+  });
+
+  it('welcome on rejoin carries the new claim', () => {
+    const { state } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    const taken = send(state, 'c7', null, {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      seatSecret: secret,
+      claim: 1,
+    });
+    expect(welcomeOf(taken.out)?.claim).toBe(2);
+  });
+
+  it('a rejoin with an older claim is refused and leaves the seat where it is', () => {
+    const { state } = room(1);
+    const secret = state.seats[1]?.secret ?? '';
+    // Another tab takes the seat (claim 2); the first tab then comes back with claim 1.
+    const elsewhere = send(state, 'c7', null, {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      seatSecret: secret,
+    }).state;
+    const stale = send(elsewhere, 'c8', null, {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      seatSecret: secret,
+      claim: 1,
+    });
+    expect(errorOf(stale.out)).toBe('replaced');
+    expect(
+      stale.out.every(
+        (o) => typeof o.to === 'object' && 'conn' in o.to && o.to.conn === 'c8',
+      ),
+    ).toBe(true);
+    expect(stale.bind).toBeUndefined();
+    expect(stale.drop).toEqual(['c8']);
+    expect(stale.state).toBe(elsewhere);
   });
 });
 
@@ -146,7 +230,11 @@ describe('an empty lobby', () => {
     const { state, seatIds } = room(0);
     const empty = send(state, 'c0', seatIds[0] ?? '', { t: 'leave' }).state;
     expect(empty.seats).toEqual([]);
-    const joined = send(empty, 'c5', null, { t: 'join', v: 1, name: 'Ana' });
+    const joined = send(empty, 'c5', null, {
+      t: 'join',
+      v: PROTOCOL_VERSION,
+      name: 'Ana',
+    });
     expect(joined.state.hostSeatId).toBe(joined.bind?.seatId);
   });
 
@@ -155,7 +243,10 @@ describe('an empty lobby', () => {
     const secret = state.seats[1]?.secret ?? '';
     const left = send(state, 'c1', seatIds[1] ?? '', { t: 'leave' }).state;
     expect(
-      errorOf(send(left, 'c8', null, { t: 'rejoin', v: 1, seatSecret: secret }).out),
+      errorOf(
+        send(left, 'c8', null, { t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: secret })
+          .out,
+      ),
     ).toBe('bad_secret');
   });
 });
@@ -164,7 +255,11 @@ describe('a second connection', () => {
   it('takes over the seat and drops the old connection', () => {
     const { state, seatIds } = room(1);
     const secret = state.seats[1]?.secret ?? '';
-    const second = send(state, 'c1b', null, { t: 'rejoin', v: 1, seatSecret: secret });
+    const second = send(state, 'c1b', null, {
+      t: 'rejoin',
+      v: PROTOCOL_VERSION,
+      seatSecret: secret,
+    });
     expect(second.bind).toEqual({ conn: 'c1b', seatId: seatIds[1] });
     expect(second.drop).toEqual(['c1']);
   });
@@ -174,7 +269,7 @@ describe('a second connection', () => {
     const secret = state.seats[1]?.secret ?? '';
     const second = send(state, 'c1b', null, {
       t: 'rejoin',
-      v: 1,
+      v: PROTOCOL_VERSION,
       seatSecret: secret,
     }).state;
     const stale = reduceRoom(
@@ -197,7 +292,7 @@ describe('a second connection', () => {
     const secret = state.seats[1]?.secret ?? '';
     const second = send(state, 'c1b', null, {
       t: 'rejoin',
-      v: 1,
+      v: PROTOCOL_VERSION,
       seatSecret: secret,
     }).state;
     for (const msg of [

@@ -1,5 +1,6 @@
 import { exports } from 'cloudflare:workers';
 import type { ClientMessage, ServerMessage } from '@mh-tabletop/platform';
+import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 
 export const ORIGIN = 'http://localhost:5173';
 export const BASE = 'https://rooms.test';
@@ -96,12 +97,12 @@ export async function table(guests: number, settings?: object) {
   const response = await createRoom({ gameId: 'sandbox', hostName: 'Host', settings });
   const { code, seatSecret } = (await response.json()) as Record<string, string>;
   const host = await connect(code ?? '');
-  host.send({ t: 'rejoin', v: 1, seatSecret: seatSecret ?? '' });
+  host.send({ t: 'rejoin', v: PROTOCOL_VERSION, seatSecret: seatSecret ?? '' });
   await take(host, 2);
   const players = [host];
   for (let i = 0; i < guests; i++) {
     const guest = await connect(code ?? '');
-    guest.send({ t: 'join', v: 1, name: `P${i}` });
+    guest.send({ t: 'join', v: PROTOCOL_VERSION, name: `P${i}` });
     await take(guest, 2);
     for (const p of players) await p.next();
     players.push(guest);

@@ -1,6 +1,6 @@
+import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-
 import type { RoomInfo } from '../room/api';
 import type { RoomClientDeps } from '../room/client';
 import { localSeatStore } from '../room/seats';
@@ -54,8 +54,15 @@ describe('the table page', () => {
     await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Ana');
     await screen.getByRole('button', { name: 'Join' }).click();
     FakeSocket.last.open();
-    expect(FakeSocket.last.messages).toEqual([{ t: 'join', v: 1, name: 'Ana' }]);
-    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ana', seatSecret: SECRET });
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'join', v: PROTOCOL_VERSION, name: 'Ana' },
+    ]);
+    FakeSocket.last.receive({
+      t: 'welcome',
+      seatId: 'seat_ana',
+      seatSecret: SECRET,
+      claim: 1,
+    });
     FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
     await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
     expect(localSeatStore(localStorage).lastName()).toBe('Ana');

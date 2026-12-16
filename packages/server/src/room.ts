@@ -258,12 +258,13 @@ export class Room extends DurableObject<Env> {
         ws.serializeAttachment({ ...attachment(ws), seatId } satisfies Attachment);
       }
     }
+    // Deliver first: a refused page must read why before its socket closes.
+    this.deliver(result.state, result.out);
     for (const conn of result.drop ?? []) {
       for (const ws of this.ctx.getWebSockets(conn)) {
         ws.close(REPLACED, 'Opened somewhere else.');
       }
     }
-    this.deliver(result.state, result.out);
     const refused = result.out.some(
       (o) => typeof o.to === 'object' && 'conn' in o.to && o.msg.t === 'error',
     );

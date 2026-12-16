@@ -9,7 +9,16 @@
  */
 
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
-import type { ClientMessage, RoomView, ServerMessage } from '@mh-tabletop/platform';
+import type {
+  ClientMessage,
+  PROTOCOL_VERSION,
+  RoomView,
+  ServerMessage,
+} from '@mh-tabletop/platform';
+
+// Node runs this file as is, so it imports platform types only. Typed as the
+// platform's constant, this stops type-checking the day the protocol moves on.
+const VERSION: typeof PROTOCOL_VERSION = 2;
 
 const SERVER = process.env.SMOKE_URL ?? 'http://localhost:8787';
 const ORIGIN = process.env.SMOKE_ORIGIN ?? 'http://localhost:5173';
@@ -147,7 +156,10 @@ const players: Player[] = [];
 for (const [i, name] of NAMES.entries()) {
   const player = await open();
   player.name = name;
-  send(player, i === 0 ? { t: 'rejoin', v: 1, seatSecret } : { t: 'join', v: 1, name });
+  send(
+    player,
+    i === 0 ? { t: 'rejoin', v: VERSION, seatSecret } : { t: 'join', v: VERSION, name },
+  );
   const welcome = await next(player);
   if (welcome.t !== 'welcome') fail(`${name} expected a welcome, got ${welcome.t}`);
   player.seatId = welcome.seatId;

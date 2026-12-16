@@ -72,6 +72,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   not_your_turn: 'It is not your turn.',
   illegal: 'That move is not allowed.',
   rate_limited: 'Slow down a little.',
+  replaced: 'This seat is open somewhere else.',
 };
 
 /** The player-facing text for an error code. */
@@ -92,6 +93,7 @@ function newSeat(name: string, now: number, conn: string | null): Seat {
     disconnectedAt: conn === null ? now : null,
     ready: false,
     joinedAt: now,
+    claim: conn === null ? 0 : 1,
   };
 }
 
@@ -209,7 +211,7 @@ function onMessage(
     if (seatId !== null) return refuse(msg.t === 'rejoin' ? 'bad_secret' : 'bad_message');
     return msg.t === 'join'
       ? join(state, conn, msg.name, ctx)
-      : rejoin(state, conn, msg.seatSecret, ctx);
+      : rejoin(state, conn, msg.seatSecret, msg.claim, ctx);
   }
 
   // Only the seat's current connection speaks for it; a replaced one is out.
@@ -293,6 +295,7 @@ function rejoin(
   state: RoomState,
   conn: string,
   secret: string,
+  claim: number | undefined,
   ctx: RoomCtx,
 ): RoomResult {
   // Check every seat so the time taken does not reveal which one matched.
@@ -300,18 +303,22 @@ function rejoin(
   for (const seat of state.seats) if (sameSecret(seat.secret, secret)) found = seat;
   if (found === undefined) return { state, out: [error(conn, 'bad_secret')] };
   const seat = found;
-  const result = changed(state, ctx, {
-    seats: replaceSeat(state.seats, {
-      ...seat,
-      connected: true,
-      conn,
-      disconnectedAt: null,
-    }),
-  });
+  // A page that lost the seat to a newer one must not take it back by itself.
+  if (claim !== undefined && claim < seat.claim) {
+    return { state, out: [error(conn, 'replaced')], drop: [conn] };
+  }
+  const taken: Seat = {
+    ...seat,
+    connected: true,
+    conn,
+    disconnectedAt: null,
+    claim: seat.claim + 1,
+  };
+  const result = changed(state, ctx, { seats: replaceSeat(state.seats, taken) });
   const previous =
     seat.connected && seat.conn !== null && seat.conn !== conn ? seat.conn : null;
   return {
-    ...welcome(result, conn, seat),
+    ...welcome(result, conn, taken),
     ...(previous === null ? {} : { drop: [previous] }),
   };
 }
@@ -321,7 +328,15 @@ function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {
     ...result,
     bind: { conn, seatId: seat.id },
     out: [
-      { to: { conn }, msg: { t: 'welcome', seatId: seat.id, seatSecret: seat.secret } },
+      {
+        to: { conn },
+        msg: {
+          t: 'welcome',
+          seatId: seat.id,
+          seatSecret: seat.secret,
+          claim: seat.claim,
+        },
+      },
       ...result.out,
     ],
   };

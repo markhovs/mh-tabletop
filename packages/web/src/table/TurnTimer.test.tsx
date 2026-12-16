@@ -20,18 +20,34 @@ describe('TurnTimer', () => {
     await expect.element(screen.getByRole('timer')).toHaveTextContent('0:00');
   });
 
-  it('turns urgent in the last 10 seconds', async () => {
-    const calm = await render(
-      <TurnTimer deadline={Date.now() + 30_000} timeLeft={timeLeft} />,
-    );
-    await expect.element(calm.getByRole('timer')).toHaveAttribute('data-urgent', 'false');
-    await calm.unmount();
-    const urgent = await render(
-      <TurnTimer deadline={Date.now() + 9_000} timeLeft={timeLeft} />,
-    );
-    await expect
-      .element(urgent.getByRole('timer'))
-      .toHaveAttribute('data-urgent', 'true');
+  it('turns accent at 20 s and urgent at 10 s', async () => {
+    for (const [ms, urgency] of [
+      [30_000, 'calm'],
+      [15_000, 'soon'],
+      [9_000, 'urgent'],
+    ] as const) {
+      const screen = await render(
+        <TurnTimer deadline={Date.now() + ms} timeLeft={timeLeft} />,
+      );
+      await expect
+        .element(screen.getByRole('timer'))
+        .toHaveAttribute('data-urgency', urgency);
+      await screen.unmount();
+    }
+  });
+
+  it('never counts up within a turn', async () => {
+    let left = 20_000;
+    const screen = await render(<TurnTimer deadline={1} timeLeft={() => left} />);
+    const timer = screen.getByRole('timer');
+    await expect.element(timer).toHaveTextContent('0:20');
+    // A clock correction makes the server's deadline look further away.
+    left = 23_000;
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect.element(timer).toHaveTextContent('0:20');
+    // A new turn starts afresh.
+    await screen.rerender(<TurnTimer deadline={2} timeLeft={() => left} />);
+    await expect.element(timer).toHaveTextContent('0:23');
   });
 });
 

@@ -234,6 +234,16 @@ describe('the server clock', () => {
     expect(client.getSnapshot().clockOffset).toBeCloseTo(1_200, 5);
     expect(client.timeLeft(Date.now() - 60_000)).toBe(0);
   });
+
+  it('a clock jump of more than 2 s is taken at once', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(room(Date.now() + 1_000));
+    // The device's clock was corrected by 3 seconds.
+    FakeSocket.last.receive(room(Date.now() + 4_000));
+    expect(client.getSnapshot().clockOffset).toBe(4_000);
+  });
 });
 
 describe('reconnecting', () => {

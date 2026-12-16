@@ -70,6 +70,8 @@ const CONNECT_DEADLINE = 10_000;
 /** The longest wait between attempts; also the pace while the device says it is offline. */
 const RETRY_CAP = 15_000;
 const CLOCK_SMOOTHING = 0.2;
+/** A clock sample this far from the current offset replaces it outright. */
+const CLOCK_JUMP = 2_000;
 
 const ELSEWHERE = 4000;
 const TOO_SLOW = 4001;
@@ -275,10 +277,13 @@ export class RoomClient {
       }
       case 'room': {
         const sample = msg.now - this.deps.now();
-        const clockOffset = this.clockSampled
-          ? this.snapshot.clockOffset +
-            CLOCK_SMOOTHING * (sample - this.snapshot.clockOffset)
-          : sample;
+        const drift = sample - this.snapshot.clockOffset;
+        // Smooth out network jitter, but take a real clock change (the device's
+        // clock being corrected) at once.
+        const clockOffset =
+          this.clockSampled && Math.abs(drift) <= CLOCK_JUMP
+            ? this.snapshot.clockOffset + CLOCK_SMOOTHING * drift
+            : sample;
         this.clockSampled = true;
         const seat = this.deps.seats.get(this.code);
         if (seat !== null && seat.gameId !== msg.view.gameId) {

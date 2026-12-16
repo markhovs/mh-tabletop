@@ -9,12 +9,10 @@
     "lineWidth": 90
   },
   "javascript": { "formatter": { "quoteStyle": "single", "trailingCommas": "all" } },
-  "markdown": { "formatter": { "enabled": false } },
   "css": {
     "parser": { "tailwindDirectives": true },
-    "formatter": { "enabled": false }
+    "formatter": { "quoteStyle": "single" }
   },
-  "yaml": { "formatter": { "enabled": false } },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {
     "enabled": true,

@@ -11,7 +11,10 @@ import { Card } from './Card';
 import { useReducedMotionSafe } from './motion';
 
 export interface HandCard {
-  /** Give a `PlayedCard` the same id, and the card flies from the hand to it. */
+  /**
+   * Give a `PlayedCard` the same id, and the card flies from the hand to it.
+   * One card, one place: an id may be on screen only once at a time.
+   */
   id: string;
   /** What a screen reader says for this card. */
   label: string;
@@ -36,6 +39,25 @@ export interface HandProps {
 const PLAY_DISTANCE = 60;
 /** Degrees between neighbouring cards in the fan. */
 const FAN = 6;
+/**
+ * How far below its own middle a card in the fan turns, in spacing steps: a
+ * card is 24 steps tall, and turns a little below its bottom edge.
+ */
+const PIVOT = 24 * 0.7;
+
+/** Where turning `degrees` around the fan's pivot moves a card's middle. */
+function fanned(degrees: number) {
+  const angle = (degrees * Math.PI) / 180;
+  const steps = (n: number) => `calc(var(--spacing) * ${n.toFixed(3)})`;
+  return {
+    left: steps(Math.sin(angle) * PIVOT),
+    top: steps((1 - Math.cos(angle)) * PIVOT),
+  };
+}
+
+const sameCards = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
 /** Between one card setting off and the next, when several are dealt, in ms. */
 const DEAL_GAP = 50;
 const DEAL_TIME = 380;
@@ -43,11 +65,14 @@ const DEAL_TIME = 380;
 /** A card's place in the hand. A card that is new to the hand is dealt into it. */
 function Dealt({
   order,
+  tilt,
   from,
   children,
 }: {
   /** Its turn among the cards dealt together. */
   order: number;
+  /** How far it is turned in the fan, in degrees. */
+  tilt: number;
   from: HandProps['dealFrom'];
   children: ReactNode;
 }) {
@@ -85,7 +110,8 @@ function Dealt({
     };
   }, [arrival]);
   return (
-    <span ref={place} className="-mx-2 grid">
+    // The fan's arc is layout, not a transform origin: Motion sets its own origin on cards it moves.
+    <span ref={place} className="relative -mx-2 grid" style={fanned(tilt)}>
       {children}
     </span>
   );
@@ -103,7 +129,7 @@ export function Hand({ label, cards, onPlay, disabled = false, dealFrom }: HandP
     fresh: [],
   });
   const ids = cards.map((card) => card.id);
-  if (ids.join(' ') !== held.ids.join(' ')) {
+  if (!sameCards(ids, held.ids)) {
     setHeld({ ids, fresh: ids.filter((id) => !held.ids.includes(id)) });
   }
   const [focus, setFocus] = useState(0);
@@ -176,6 +202,7 @@ export function Hand({ label, cards, onPlay, disabled = false, dealFrom }: HandP
         <Dealt
           key={card.id}
           order={Math.max(0, held.fresh.indexOf(card.id))}
+          tilt={(index - middle) * FAN}
           from={dealFrom}
         >
           <Card
@@ -190,7 +217,6 @@ export function Hand({ label, cards, onPlay, disabled = false, dealFrom }: HandP
             selected={lifted === card.id}
             tabIndex={index === tabbable ? 0 : -1}
             tilt={(index - middle) * FAN}
-            style={{ transformOrigin: '50% 120%' }}
             onFocus={() => setFocus(index)}
             onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => (lifted === card.id ? play(card) : setLifted(card.id))}

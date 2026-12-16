@@ -72,6 +72,23 @@ describe('creating a room', () => {
   });
 });
 
+describe('asking about a room', () => {
+  it('does not call a room gone when only its game is missing from this server', async () => {
+    const { code } = await newRoom();
+    await runInDurableObject(exports.Room.getByName(code), (_room, state) => {
+      const room = state.storage.kv.get<RoomState>('room');
+      if (room !== undefined)
+        state.storage.kv.put('room', { ...room, gameId: 'retired' });
+    });
+    const response = await exports.default.fetch(`${BASE}/rooms/${code}`, {
+      headers: { Origin: ORIGIN },
+    });
+    // A 404 makes browsers forget their seat for good.
+    expect(response.status).toBe(503);
+    expect((await upgrade(code)).status).toBe(503);
+  });
+});
+
 describe('connecting', () => {
   it('answers 404 for a malformed code and for a room that does not exist', async () => {
     expect((await upgrade('nope')).status).toBe(404);

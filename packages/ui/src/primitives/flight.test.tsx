@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
+import { cleanup } from 'vitest-browser-react';
 
 import { renderUi } from '../test/render';
 import { Hand } from './Hand';
@@ -9,6 +10,12 @@ import { PlayedCard } from './PlayedCard';
 afterEach(() => commands.reducedMotion(false));
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));
+
+// Clear the last test's table and let a frame pass, or its cards would fly into this one's.
+beforeEach(async () => {
+  await cleanup();
+  await frame();
+});
 const cards = (ids: readonly string[]) =>
   ids.map((id) => ({ id, label: `Card ${id}`, face: id }));
 
@@ -46,7 +53,7 @@ function Table({ hand, played }: { hand: readonly string[]; played: string | nul
 async function settled() {
   await frame();
   await frame();
-  await expect.poll(() => document.getAnimations().length).toBe(0);
+  await expect.poll(() => document.getAnimations().length, { timeout: 3000 }).toBe(0);
 }
 
 describe('a played card', () => {
@@ -124,6 +131,49 @@ describe('a played card', () => {
   });
 });
 
+describe('the fan', () => {
+  it('keeps its shape after a card is played and another is drawn', async () => {
+    const ids = [...'abcdefghijklm'];
+    const hand = (held: string[]) => (
+      <div style={{ width: 900, paddingTop: 100 }}>
+        <Hand label="Your hand" cards={cards(held)} onPlay={() => {}} />
+      </div>
+    );
+    const centres = (container: Element) =>
+      [...container.querySelectorAll('button')].map((card) => centre(card));
+    const screen = await renderUi(hand(ids));
+    await settled();
+    const fresh = centres(screen.container);
+    // An arc: the middle card highest, the ends lowest and level.
+    expect((fresh[0]?.y ?? 0) - (fresh[6]?.y ?? 0)).toBeGreaterThan(8);
+    await screen.rerender(hand([...ids.filter((id) => id !== 'd'), 'n']));
+    await settled();
+    await expect
+      .poll(() =>
+        Math.max(
+          ...centres(screen.container).map((at, i) =>
+            distance(at, fresh[i] ?? { x: 0, y: 0 }),
+          ),
+        ),
+      )
+      .toBeLessThan(1);
+  });
+
+  it('stops moving when reduced motion is turned on during a game', async () => {
+    const screen = await renderUi(<Table hand={['a', 'b', 'c']} played={null} />);
+    await expect.element(screen.getByRole('button', { name: 'Card c' })).toBeVisible();
+    await settled();
+    await commands.reducedMotion(true);
+    await frame();
+    await screen.rerender(<Table hand={['b', 'c']} played="a" />);
+    await frame();
+    const held = screen.getByRole('button', { name: 'Card c' }).element();
+    const early = centre(held);
+    await new Promise((done) => setTimeout(done, 300));
+    expect(distance(early, centre(held))).toBeLessThan(1);
+  });
+});
+
 describe('dealing', () => {
   const deals = (container: Element) =>
     [...container.querySelectorAll('button')].map((button) => {
@@ -146,9 +196,14 @@ describe('dealing', () => {
     await frame();
     const delays = deals(screen.container);
     expect(delays).toEqual([0, 50, 100]);
-    // The last card has not set off yet: it waits, unseen, at the deck.
+    // Before it sets off, a card waits at the deck. Held there, however slow the test runs.
     const last = screen.getByRole('button', { name: 'Card c' }).element();
-    expect(distance(centre(last), from)).toBeLessThan(20);
+    const [deal] = last.parentElement?.getAnimations() ?? [];
+    if (deal === undefined) throw new Error('the last card is being dealt');
+    deal.pause();
+    deal.currentTime = 0;
+    expect(distance(centre(last), from)).toBeLessThan(1);
+    deal.play();
     await settled();
     expect(distance(centre(last), from)).toBeGreaterThan(200);
   });

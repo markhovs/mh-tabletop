@@ -78,16 +78,24 @@ export class Room extends DurableObject<Env> {
     return { seatId: hostSeat.id, seatSecret: hostSeat.secret };
   }
 
-  /** What a player about to join may know: the game, the phase, and how full the table is. */
-  info(): {
-    gameId: string;
-    phase: RoomState['phase'];
-    seats: number;
-    maxPlayers: number;
-  } | null {
+  /**
+   * What a player about to join may know: the game, the phase, and how full
+   * the table is. `'unavailable'` is a room whose game this server doesn't have,
+   * such as after a rollback: it still exists, and its seats are still held.
+   */
+  info():
+    | 'unavailable'
+    | {
+        gameId: string;
+        phase: RoomState['phase'];
+        seats: number;
+        maxPlayers: number;
+      }
+    | null {
     const state = this.load();
-    const game = state && gameById(state.gameId);
-    if (state === undefined || game === undefined) return null;
+    if (state === undefined) return null;
+    const game = gameById(state.gameId);
+    if (game === undefined) return 'unavailable';
     return {
       gameId: state.gameId,
       phase: state.phase,
@@ -98,10 +106,9 @@ export class Room extends DurableObject<Env> {
 
   override fetch(_request: Request): Response {
     const state = this.load();
-    const game = state && gameById(state.gameId);
-    if (state === undefined || game === undefined) {
-      return new Response('Not found', { status: 404 });
-    }
+    if (state === undefined) return new Response('Not found', { status: 404 });
+    const game = gameById(state.gameId);
+    if (game === undefined) return new Response('Unavailable', { status: 503 });
     if (!this.makeRoom(game.maxPlayers + SOCKET_SLACK)) {
       return new Response('Room is busy', { status: 429 });
     }

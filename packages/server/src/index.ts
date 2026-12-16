@@ -48,7 +48,10 @@ export default {
       if (request.method !== 'GET') return status(405, cors);
       if (!isRoomCode(code)) return status(404, cors);
       const info = await ctx.exports.Room.getByName(code).info();
-      return info === null ? status(404, cors) : Response.json(info, { headers: cors });
+      // Browsers forget their seat on a 404, so only a room that is gone gets one.
+      if (info === null) return status(404, cors);
+      if (info === 'unavailable') return status(503, cors);
+      return Response.json(info, { headers: cors });
     }
 
     const match = /^\/rooms\/([^/]+)\/ws$/.exec(pathname);

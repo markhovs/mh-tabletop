@@ -190,7 +190,11 @@ export function Table({
           >
             <Pile label={seat.id === you ? 'Played by you' : `Played by ${seat.name}`}>
               {top.map((card) => (
-                <div key={card} className="col-start-1 row-start-1">
+                <div
+                  key={card}
+                  className="col-start-1 row-start-1"
+                  aria-hidden={card !== top.at(-1)}
+                >
                   <PlayedCard
                     id={card}
                     label={String(cardValue(card))}

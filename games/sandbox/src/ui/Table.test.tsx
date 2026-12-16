@@ -139,6 +139,13 @@ describe('the sandbox table', () => {
     await expect.element(screen.getByText('28 left')).toBeVisible();
   });
 
+  it('reads out only the card on top of each pile', async () => {
+    const screen = await staged(onStage());
+    const pile = screen.getByRole('region', { name: 'Played by Ben' });
+    await expect.element(pile.getByRole('img', { name: '10' })).toBeVisible();
+    expect(pile.getByRole('img').elements()).toHaveLength(1);
+  });
+
   it('puts each player’s last card between their seat and the middle of the table', async () => {
     const screen = await staged(onStage());
     const stage = screen.getByTestId('stage').element();

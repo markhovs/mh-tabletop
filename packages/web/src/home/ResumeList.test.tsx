@@ -97,6 +97,22 @@ describe('ResumeList', () => {
     ).toEqual(['BBBB2345']);
   });
 
+  it('says nothing about a closed table the player had just forgotten', async () => {
+    let answer = (_response: Response) => {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    put('AAAA2345', 1);
+    const { screen } = await renderWithRouter(<ResumeList />);
+    await screen.getByRole('button', { name: 'Forget table AAAA2345' }).click();
+    answer(new Response(null, { status: 404 }));
+    await new Promise((done) => setTimeout(done, 50));
+    await expect.element(screen.getByText(/has closed/)).not.toBeInTheDocument();
+  });
+
   it('still says so when every table has closed', async () => {
     rooms({ AAAA2345: 'gone', BBBB2345: 'gone' });
     put('AAAA2345', 2);

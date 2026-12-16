@@ -37,6 +37,8 @@ export function ResumeList() {
             setRooms((known) => ({ ...known, [code]: room }));
             return;
           }
+          // Forgotten by the player in the meantime: nothing to report.
+          if (store.get(code) === null) return;
           store.forget(code);
           setSeats(store.all());
           setClosed((codes) => (codes.includes(code) ? codes : [...codes, code]));

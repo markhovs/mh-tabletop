@@ -35,7 +35,8 @@ export function Card({
       aria-pressed={selected}
       initial={false}
       animate={{ y: selected && !calm ? -16 : 0, rotate: tilt }}
-      transition={SPRING}
+      // Motion reads its own reduced-motion setting only once per card.
+      transition={calm ? { duration: 0 } : SPRING}
       className={[
         'relative grid h-24 w-16 shrink-0 select-none place-items-center rounded-xl',
         'border font-display text-2xl font-extrabold',

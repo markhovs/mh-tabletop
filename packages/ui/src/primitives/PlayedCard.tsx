@@ -1,10 +1,10 @@
 import * as m from 'motion/react-m';
 import type { ReactNode } from 'react';
 
-import { FLIGHT } from './motion';
+import { FLIGHT, useReducedMotionSafe } from './motion';
 
 export interface PlayedCardProps {
-  /** The card's id. If the same id was just in a `Hand`, the card flies from there. */
+  /** The card's id. If the same id was just in a `Hand`, the card flies from there; it may be on screen only once. */
   id: string;
   /** What a screen reader says for this card. */
   label: string;
@@ -21,6 +21,7 @@ export interface PlayedCardProps {
 
 /** A small face-up card lying on the table. */
 export function PlayedCard({ id, label, face, tilt = 0, from }: PlayedCardProps) {
+  const calm = useReducedMotionSafe();
   return (
     <m.span
       role="img"
@@ -28,7 +29,7 @@ export function PlayedCard({ id, label, face, tilt = 0, from }: PlayedCardProps)
       layoutId={id}
       initial={from === undefined ? false : { ...from, scale: 0.6, opacity: 0 }}
       animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
-      transition={FLIGHT}
+      transition={calm ? { duration: 0 } : FLIGHT}
       className="grid h-16 w-11 select-none place-items-center rounded-lg border border-[#d9c79e] bg-[linear-gradient(#fbf5e6,#efe3c6)] font-display text-2xl font-extrabold text-card-ink shadow-[0_6px_14px_rgb(0_0_0/0.4)]"
       style={{ rotate: tilt }}
     >

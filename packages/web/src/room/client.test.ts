@@ -287,6 +287,31 @@ describe('reconnecting', () => {
     expect(FakeSocket.instances).toHaveLength(2);
   });
 
+  it('gives up on a socket that never opens within 10 s', async () => {
+    const { client } = setup();
+    client.connect();
+    const stuck = FakeSocket.last;
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(client.getSnapshot().status.kind).toBe('connecting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stuck.readyState).toBe(FakeSocket.CLOSED);
+    expect(client.getSnapshot().status).toEqual({ kind: 'reconnecting', attempt: 1 });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('waking restarts a socket stuck connecting', () => {
+    const { client, wake } = setup();
+    client.connect();
+    const stuck = FakeSocket.last;
+    // The device slept: the clock moved on, but no timer ran.
+    vi.setSystemTime(Date.now() + 11_000);
+    wake();
+    expect(stuck.readyState).toBe(FakeSocket.CLOSED);
+    expect(FakeSocket.instances).toHaveLength(2);
+    expect(client.getSnapshot().status.kind).toBe('connecting');
+  });
+
   it('treats the device going offline as a lost connection, without waiting for the socket', () => {
     const { client, offline } = setup();
     client.connect();

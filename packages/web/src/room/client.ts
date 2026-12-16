@@ -65,6 +65,8 @@ const SILENT_AFTER = 45_000;
 /** On waking, a socket quiet for this long is replaced rather than trusted. */
 const STALE_AFTER = 20_000;
 const TICK = 5_000;
+/** A socket still connecting after this long is given up on. */
+const CONNECT_DEADLINE = 10_000;
 const CLOCK_SMOOTHING = 0.2;
 
 const ELSEWHERE = 4000;
@@ -108,6 +110,8 @@ export class RoomClient {
   private lastHeard = 0;
   private lastPing = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectStartedAt = 0;
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly stopWake: () => void;
   private readonly stopOffline: () => void;
@@ -195,6 +199,11 @@ export class RoomClient {
     this.update({ status: { kind: 'connecting' }, synced: false, waiting: null });
     const socket = new this.deps.WebSocket(this.deps.socketUrl);
     this.socket = socket;
+    this.connectStartedAt = this.deps.now();
+    this.connectTimer = this.deps.setTimeout(() => {
+      this.connectTimer = null;
+      if (this.socket === socket && !this.opened) this.drop();
+    }, CONNECT_DEADLINE);
     socket.addEventListener('open', this.onOpen);
     socket.addEventListener('message', this.onMessage);
     socket.addEventListener('close', this.onClose);
@@ -213,6 +222,7 @@ export class RoomClient {
 
   private readonly onOpen = (): void => {
     this.opened = true;
+    this.clearConnectTimer();
     this.attempt = 0;
     this.lastHeard = this.deps.now();
     this.lastPing = this.lastHeard;
@@ -379,10 +389,16 @@ export class RoomClient {
     );
   }
 
-  /** The device is back: reconnect now, or replace a socket that went quiet. */
+  /** The device is back: reconnect now, or replace a socket that went quiet or never opened. */
   private wake(): void {
     const { status } = this.snapshot;
     if (status.kind === 'reconnecting') {
+      this.openSocket();
+    } else if (
+      status.kind === 'connecting' &&
+      this.deps.now() - this.connectStartedAt > CONNECT_DEADLINE
+    ) {
+      // Its deadline could not ring while the device slept.
       this.openSocket();
     } else if (status.kind === 'open' && this.deps.now() - this.lastHeard > STALE_AFTER) {
       this.openSocket();
@@ -441,6 +457,12 @@ export class RoomClient {
     if (this.tickTimer !== null) this.deps.clearTimeout(this.tickTimer);
     this.reconnectTimer = null;
     this.tickTimer = null;
+    this.clearConnectTimer();
+  }
+
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) this.deps.clearTimeout(this.connectTimer);
+    this.connectTimer = null;
   }
 
   private update(patch: Partial<RoomSnapshot>): void {

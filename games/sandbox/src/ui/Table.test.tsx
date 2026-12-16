@@ -57,7 +57,37 @@ function props(
   };
 }
 
-const { Table, Seat, Result, log } = sandboxUi;
+const { Table, Tray, Seat, Result, log } = sandboxUi;
+if (Tray === undefined) throw new Error('the sandbox has a tray');
+
+/** An 800×600 stage with the frame's header and tray over it, Ben seated top left and you at the bottom. */
+const onStage = (over: Partial<TableProps<SandboxView, SandboxIntent>> = {}) =>
+  props({
+    stage: { width: 800, height: 600, unit: 16 },
+    insets: { top: 120, right: 0, bottom: 150, left: 0 },
+    seats: { seat_ben: { x: 100, y: 100 }, seat_me: { x: 400, y: 560 } },
+    ...over,
+  });
+
+/** Where an element sits inside the 800×600 stage box. */
+function within(stage: Element, el: Element) {
+  const [s, e] = [stage.getBoundingClientRect(), el.getBoundingClientRect()];
+  return {
+    left: e.left - s.left,
+    top: e.top - s.top,
+    right: e.right - s.left,
+    bottom: e.bottom - s.top,
+    x: e.left + e.width / 2 - s.left,
+    y: e.top + e.height / 2 - s.top,
+  };
+}
+
+const staged = (p: TableProps<SandboxView, SandboxIntent>) =>
+  render(
+    <div data-testid="stage" style={{ position: 'relative', width: 800, height: 600 }}>
+      <Table {...p} />
+    </div>,
+  );
 
 /** Renders the way the app does: inside the motion provider. */
 const render = (ui: ReactNode) => renderReact(<MotionProvider>{ui}</MotionProvider>);
@@ -65,7 +95,7 @@ const render = (ui: ReactNode) => renderReact(<MotionProvider>{ui}</MotionProvid
 describe('the sandbox table', () => {
   it('shows your hand as cards and plays the one you tap twice', async () => {
     const p = props();
-    const screen = await render(<Table {...p} />);
+    const screen = await render(<Tray {...p} />);
     const seven = screen.getByRole('button', { name: '7' });
     await seven.click();
     await seven.click();
@@ -74,14 +104,14 @@ describe('the sandbox table', () => {
 
   it('passes', async () => {
     const p = props();
-    const screen = await render(<Table {...p} />);
+    const screen = await render(<Tray {...p} />);
     await screen.getByRole('button', { name: 'Pass' }).click();
     expect(p.send).toHaveBeenCalledWith({ type: 'pass' });
   });
 
   it('holds everything while a move is waiting for the server', async () => {
     const p = props({ pending: { type: 'pass' } });
-    const screen = await render(<Table {...p} />);
+    const screen = await render(<Tray {...p} />);
     await expect.element(screen.getByRole('button', { name: '7' })).toBeDisabled();
     await expect
       .element(screen.getByRole('button', { name: 'Pass' }))
@@ -90,31 +120,64 @@ describe('the sandbox table', () => {
 
   it('lets you look but not play when it is someone else’s turn', async () => {
     const p = props({ view: game({ active: 'seat_ben' }) });
-    const screen = await render(<Table {...p} />);
-    await expect.element(screen.getByRole('button', { name: '7' })).toBeDisabled();
-    await expect.element(screen.getByRole('button', { name: 'Pass' })).toBeDisabled();
-    await expect.element(screen.getByText('Ben is playing')).toBeVisible();
+    const tray = await render(<Tray {...p} />);
+    await expect.element(tray.getByRole('button', { name: '7' })).toBeDisabled();
+    await expect.element(tray.getByRole('button', { name: 'Pass' })).toBeDisabled();
+    await tray.unmount();
+    const table = await staged(onStage(p));
+    await expect.element(table.getByText('Ben is playing')).toBeVisible();
   });
 
-  it('shows what each player has played and what is left in the deck', async () => {
-    const screen = await render(<Table {...props()} />);
+  it('shows each player’s last card and what is left in the deck', async () => {
+    const screen = await staged(onStage());
     await expect
       .element(screen.getByRole('region', { name: 'Played by Ben' }))
-      .toMatchTextContent('910');
+      .toMatchTextContent('10');
     await expect
-      .element(
-        screen
-          .getByRole('region', { name: 'Played by Ben' })
-          .getByText('Ben', { exact: true }),
-      )
-      .toBeVisible();
+      .element(screen.getByRole('region', { name: 'Played by you' }))
+      .toMatchTextContent('5');
     await expect.element(screen.getByText('28 left')).toBeVisible();
+  });
+
+  it('puts each player’s last card between their seat and the middle of the table', async () => {
+    const screen = await staged(onStage());
+    const stage = screen.getByTestId('stage').element();
+    const ben = within(
+      stage,
+      screen.getByRole('region', { name: 'Played by Ben' }).element(),
+    );
+    const deck = within(stage, screen.getByRole('region', { name: 'Deck' }).element());
+    // On the way from Ben's seat (100, 100) to the middle, not at either end.
+    expect(ben.x).toBeGreaterThan(100);
+    expect(ben.x).toBeLessThan(deck.x);
+    expect(ben.y).toBeGreaterThan(100);
+    expect(ben.y).toBeLessThan(deck.y);
+    const mine = within(
+      stage,
+      screen.getByRole('region', { name: 'Played by you' }).element(),
+    );
+    expect(mine.y).toBeGreaterThan(deck.y);
+  });
+
+  it('keeps the deck, the round and the played cards clear of the frame', async () => {
+    const screen = await staged(onStage());
+    const stage = screen.getByTestId('stage').element();
+    for (const el of [
+      screen.getByRole('region', { name: 'Deck' }),
+      screen.getByText('28 left'),
+      screen.getByRole('region', { name: 'Played by Ben' }),
+      screen.getByRole('region', { name: 'Played by you' }),
+    ]) {
+      const box = within(stage, el.element());
+      expect(box.top).toBeGreaterThanOrEqual(120);
+      expect(box.bottom).toBeLessThanOrEqual(600 - 150);
+    }
   });
 });
 
 describe('the sandbox table while reconnecting', () => {
   it('holds moves until the connection is back', async () => {
-    const screen = await render(<Table {...props({ connected: false })} />);
+    const screen = await render(<Tray {...props({ connected: false })} />);
     await expect.element(screen.getByRole('button', { name: '7' })).toBeDisabled();
     await expect.element(screen.getByRole('button', { name: 'Pass' })).toBeDisabled();
   });

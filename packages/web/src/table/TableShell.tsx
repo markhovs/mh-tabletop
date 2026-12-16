@@ -229,9 +229,18 @@ function Table({
         {me !== undefined ? (
           <section
             aria-label="Your seat"
-            className="pointer-events-auto flex min-w-0 items-end gap-4"
+            className={[
+              'pointer-events-auto flex min-w-0',
+              // On a phone you sit above your tray, leaving the corners to Chat and Log.
+              layout === 'compact' ? 'flex-col items-center gap-2' : 'items-end gap-4',
+            ].join(' ')}
           >
-            <span className="flex shrink-0 flex-col items-center gap-1 pb-1">
+            <span
+              className={[
+                'flex shrink-0 items-center gap-2',
+                layout === 'compact' ? 'flex-row' : 'flex-col gap-1 pb-1',
+              ].join(' ')}
+            >
               <SeatAvatar
                 seat={me}
                 view={view}

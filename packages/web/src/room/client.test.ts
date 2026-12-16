@@ -278,13 +278,32 @@ describe('reconnecting', () => {
     expect(FakeSocket.instances).toHaveLength(2);
   });
 
-  it('replaces a socket that went quiet while the page was hidden', () => {
+  it('a healthy socket survives a wake', () => {
     const { client, wake } = setup();
     client.connect();
     FakeSocket.last.open();
     vi.advanceTimersByTime(25_000);
     wake();
-    expect(FakeSocket.instances).toHaveLength(2);
+    expect(FakeSocket.last.sent.at(-1)).toBe('ping');
+    vi.advanceTimersByTime(1_000);
+    FakeSocket.last.receive('pong');
+    vi.advanceTimersByTime(5_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(client.getSnapshot().status.kind).toBe('open');
+  });
+
+  it('a silent socket is replaced 3 s after a wake', () => {
+    const { client, wake } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    const quiet = FakeSocket.last;
+    vi.advanceTimersByTime(1_000);
+    wake();
+    vi.advanceTimersByTime(2_999);
+    expect(quiet.readyState).toBe(FakeSocket.OPEN);
+    vi.advanceTimersByTime(1);
+    expect(quiet.readyState).toBe(FakeSocket.CLOSED);
+    expect(client.getSnapshot().status.kind).toBe('reconnecting');
   });
 
   it('gives up on a socket that never opens within 10 s', async () => {

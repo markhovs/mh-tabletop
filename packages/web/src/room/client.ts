@@ -62,8 +62,8 @@ export interface RoomClientDeps {
 const CHAT_CAP = 100;
 const PING_EVERY = 20_000;
 const SILENT_AFTER = 45_000;
-/** On waking, a socket quiet for this long is replaced rather than trusted. */
-const STALE_AFTER = 20_000;
+/** On waking, an open socket must answer a ping within this long or be replaced. */
+const WAKE_PROBE = 3_000;
 const TICK = 5_000;
 /** A socket still connecting after this long is given up on. */
 const CONNECT_DEADLINE = 10_000;
@@ -111,6 +111,7 @@ export class RoomClient {
   private lastPing = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private probeTimer: ReturnType<typeof setTimeout> | null = null;
   private connectStartedAt = 0;
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly stopWake: () => void;
@@ -400,9 +401,22 @@ export class RoomClient {
     ) {
       // Its deadline could not ring while the device slept.
       this.openSocket();
-    } else if (status.kind === 'open' && this.deps.now() - this.lastHeard > STALE_AFTER) {
-      this.openSocket();
+    } else if (status.kind === 'open') {
+      this.probe();
     }
+  }
+
+  /** Asks an open socket for a sign of life; one that stays silent is replaced. */
+  private probe(): void {
+    const socket = this.socket;
+    if (socket === null || this.probeTimer !== null) return;
+    const sentAt = this.deps.now();
+    this.lastPing = sentAt;
+    socket.send('ping');
+    this.probeTimer = this.deps.setTimeout(() => {
+      this.probeTimer = null;
+      if (this.socket === socket && this.lastHeard < sentAt) this.drop();
+    }, WAKE_PROBE);
   }
 
   /**
@@ -457,6 +471,8 @@ export class RoomClient {
     if (this.tickTimer !== null) this.deps.clearTimeout(this.tickTimer);
     this.reconnectTimer = null;
     this.tickTimer = null;
+    if (this.probeTimer !== null) this.deps.clearTimeout(this.probeTimer);
+    this.probeTimer = null;
     this.clearConnectTimer();
   }
 

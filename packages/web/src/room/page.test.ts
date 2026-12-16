@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { pageStore } from './page';
 
@@ -35,6 +35,15 @@ describe('pageStore', () => {
   it('uses a different id for each table', () => {
     const pages = pageStore(memoryStorage());
     expect(pages.pageFor('ABCD2345').id).not.toBe(pages.pageFor('WXYZ6789').id);
+  });
+
+  it('works on a page served over plain http, such as a dev server on the local network', () => {
+    // Browsers leave `randomUUID` out of pages that aren't a secure context; localhost is one.
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+    onTestFinished(() => void Reflect.deleteProperty(crypto, 'randomUUID'));
+    expect(pageStore(memoryStorage()).pageFor('ABCD2345').id).toMatch(
+      /^[A-Za-z0-9_-]{8,64}$/,
+    );
   });
 
   it('still works when storage refuses to be written', () => {

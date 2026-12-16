@@ -1,3 +1,5 @@
+import { newId } from '@mh-tabletop/platform';
+
 /** Which page (browser tab) this is, for one table. */
 export interface Page {
   id: string;
@@ -23,7 +25,7 @@ export function pageStore(storage: Storage): { pageFor(code: string): Page } {
       const page =
         stored !== null && VALID.test(stored)
           ? { id: stored, fresh: false }
-          : { id: crypto.randomUUID(), fresh: true };
+          : { id: newId('page'), fresh: true };
       if (page.fresh) write(storage, KEY + code, page.id);
       known.set(code, page);
       return page;

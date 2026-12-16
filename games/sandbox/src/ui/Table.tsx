@@ -11,6 +11,12 @@ type Box = { x: number; y: number; hx: number; hy: number };
 const overlaps = (a: Box, b: Box) =>
   Math.abs(a.x - b.x) < a.hx + b.hx && Math.abs(a.y - b.y) < a.hy + b.hy;
 
+/** Half card widths and heights to step away from a spot, nearest first. */
+const STEPS: readonly (readonly [number, number])[] = Array.from(
+  { length: 33 * 17 },
+  (_, k) => [(k % 33) - 16, Math.floor(k / 33) - 8] as const,
+).sort(([a, b], [c, d]) => Math.hypot(a * 3, b * 4) - Math.hypot(c * 3, d * 4));
+
 /**
  * The free spot nearest to where a card wants to lie, trying steps of half its
  * size outwards across the table. Where nothing is clear of everything, it
@@ -23,17 +29,8 @@ function nearestFree(
   pieces: readonly Box[],
   clamp: (x: number, y: number) => { x: number; y: number },
 ) {
-  const steps: [number, number][] = [];
-  for (let i = -16; i <= 16; i++) {
-    for (let j = -8; j <= 8; j++) steps.push([i, j]);
-  }
-  steps.sort(
-    (a, b) =>
-      Math.hypot(a[0] * size.hx, a[1] * size.hy) -
-      Math.hypot(b[0] * size.hx, b[1] * size.hy),
-  );
   for (const avoid of [taken, pieces]) {
-    for (const [i, j] of steps) {
+    for (const [i, j] of STEPS) {
       const at = clamp(want.x + i * size.hx, want.y + j * size.hy);
       if (avoid.every((box) => !overlaps({ ...at, ...size }, box))) return at;
     }

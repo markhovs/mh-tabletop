@@ -219,7 +219,8 @@ export function Hand({
           from={dealFrom}
         >
           <Card
-            {...(flies ? { layoutId: card.id } : {})}
+            // Measured again only when the cards change, not on every update of the table.
+            {...(flies ? { layoutId: card.id, layoutDependency: held } : {})}
             ref={(element) => {
               if (element === null) buttons.current.delete(card.id);
               else buttons.current.set(card.id, element);

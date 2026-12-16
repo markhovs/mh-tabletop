@@ -10,7 +10,7 @@ export function Shelf() {
     <section className="flex flex-col gap-2">
       <h2 className="font-display text-lg font-bold">Games</h2>
       {games.length === 0 ? (
-        <p className="text-ink/70">The first games are on their way.</p>
+        <p className="text-ink-muted">The first games are on their way.</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {games.map((game) => (
@@ -21,8 +21,8 @@ export function Shelf() {
                 className="felt flex min-h-24 flex-col justify-end gap-1 rounded-2xl border border-ink/15 p-4 shadow-[0_10px_30px_rgb(0_0_0/0.35)] [background-attachment:scroll] focus-visible:ring-4 focus-visible:ring-accent/60 focus-visible:outline-none"
               >
                 <span className="font-display text-xl font-extrabold">{game.title}</span>
-                <span className="text-sm text-ink/80">{game.tagline}</span>
-                <span className="text-xs text-ink/60">
+                <span className="text-sm text-ink-muted">{game.tagline}</span>
+                <span className="text-xs text-ink-muted">
                   {game.minPlayers}–{game.maxPlayers} players · {game.minutes}
                 </span>
               </Link>

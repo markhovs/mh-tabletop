@@ -14,6 +14,7 @@ export function TopBar({
   ui,
   layout,
   timeLeft,
+  connected,
   onLeave,
 }: {
   title: string;
@@ -21,6 +22,8 @@ export function TopBar({
   ui: GameUi<unknown, unknown>;
   layout: Layout;
   timeLeft(deadline: number): number;
+  /** Whether messages can reach the room right now. */
+  connected: boolean;
   onLeave(): void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -30,7 +33,7 @@ export function TopBar({
   const close = () => setPanel(null);
 
   return (
-    <header className="flex shrink-0 items-center gap-3 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <header className="flex shrink-0 items-center gap-3 px-safe pt-[max(0.5rem,env(safe-area-inset-top))]">
       <h1 className="flex-1 truncate font-display text-xl font-extrabold">{title}</h1>
       {deadline !== null ? <TurnTimer deadline={deadline} timeLeft={timeLeft} /> : null}
       <Button variant="quiet" onClick={() => setPanel('menu')}>
@@ -68,7 +71,9 @@ export function TopBar({
             <p>You can come back from Resume while the game runs.</p>
           ) : null}
           <div className="flex gap-3">
-            <Button onClick={onLeave}>Leave</Button>
+            <Button onClick={onLeave} disabled={!connected}>
+              Leave
+            </Button>
             <Button variant="quiet" onClick={close}>
               Stay
             </Button>

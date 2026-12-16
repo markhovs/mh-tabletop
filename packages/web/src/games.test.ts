@@ -56,6 +56,7 @@ describe('the game registry', () => {
         pending: null,
         refusal: null,
         layout: 'compact',
+        connected: true,
       }),
     );
     // A class only the sandbox uses must exist in the app's CSS.

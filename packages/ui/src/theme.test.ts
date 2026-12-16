@@ -14,6 +14,11 @@ describe('themeProblems', () => {
     expect(problems.some((p) => p.includes('ink'))).toBe(true);
   });
 
+  it('names muted text that is too faint on the felt, even when full-strength text is fine', () => {
+    const problems = themeProblems({ ...gameNightTheme, ink: '#ede3cc' });
+    expect(problems).toEqual([expect.stringContaining('muted ink on felt 1')]);
+  });
+
   it('names card text that is too faint on the card', () => {
     const problems = themeProblems({ ...gameNightTheme, cardInk: '#efe3c6' });
     expect(problems.some((p) => p.includes('cardInk'))).toBe(true);

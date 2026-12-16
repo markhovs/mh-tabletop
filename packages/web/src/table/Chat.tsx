@@ -1,6 +1,6 @@
 import { type RoomView, zChat } from '@mh-tabletop/platform';
 import { Button, type Layout, Sheet } from '@mh-tabletop/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { ChatEntry } from '../room/client';
 
@@ -22,8 +22,12 @@ export function Chat({
   const [seenAt, setSeenAt] = useState(0);
   const [text, setText] = useState('');
   const latest = chat.at(-1)?.at ?? 0;
+  const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    if (open) setSeenAt(latest);
+    if (!open) return;
+    setSeenAt(latest);
+    // Newest at the bottom, in view: on opening and as messages arrive.
+    list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [open, latest]);
 
   const unread = open ? 0 : chat.filter((m) => m.at > seenAt && m.from !== you).length;
@@ -53,15 +57,16 @@ export function Chat({
         onClose={() => setOpen(false)}
         title="Chat"
         side={layout === 'compact' ? 'bottom' : 'right'}
+        scroll={false}
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
           {chat.length === 0 ? (
-            <p className="text-ink/60">No messages yet.</p>
+            <p className="text-ink-muted">No messages yet.</p>
           ) : (
-            <ol className="flex flex-col gap-2">
+            <ol ref={list} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
               {chat.map((m) => (
                 <li key={`${m.at}:${m.from}`} className="flex flex-col">
-                  <span className="text-xs font-semibold text-ink/65">
+                  <span className="text-xs font-semibold text-ink-muted">
                     {nameOf(m.from)}
                   </span>
                   <span className="break-words">{m.text}</span>
@@ -70,7 +75,7 @@ export function Chat({
             </ol>
           )}
           <form
-            className="flex gap-2"
+            className="flex shrink-0 gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               if (

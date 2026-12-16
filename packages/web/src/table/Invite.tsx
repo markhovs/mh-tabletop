@@ -1,11 +1,12 @@
-import { Button, useToasts } from '@mh-tabletop/ui';
+import { Button } from '@mh-tabletop/ui';
+import { useState } from 'react';
 
 /** "ABCD2345" → "ABCD 2345", easier to read out loud. */
 const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
 /** Sharing the table: the phone's share sheet, or a copied link, and the code itself. */
 export function Invite({ code, title }: { code: string; title: string }) {
-  const { show } = useToasts();
+  const [copied, setCopied] = useState(false);
   const url = `${location.origin}/play#${code}`;
 
   const invite = async () => {
@@ -20,18 +21,24 @@ export function Invite({ code, title }: { code: string; title: string }) {
       }
     }
     await navigator.clipboard.writeText(url);
-    show('Link copied');
+    setCopied(true);
   };
 
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="flex flex-col">
-        <span className="text-xs text-ink/60">Table code</span>
+        <span className="text-xs text-ink-muted">Table code</span>
         <span className="font-display text-xl font-bold tracking-[0.15em]">
           {spaced(code)}
         </span>
       </div>
-      <Button onClick={() => void invite()}>Invite</Button>
+      <div className="flex flex-col items-end gap-1">
+        <Button onClick={() => void invite()}>Invite</Button>
+        {/* Inline, not a toast: the invite often sits in a sheet, above every toast. */}
+        <p aria-live="polite" className="min-h-4 text-xs text-ink-muted">
+          {copied ? 'Link copied' : ''}
+        </p>
+      </div>
     </div>
   );
 }

@@ -30,7 +30,8 @@ export function platformLog(
     if (was === undefined) add('joined', seat.id);
     else if (seat.ready && !was.ready && next.phase === 'lobby') add('is ready', seat.id);
   }
-  for (const seat of prev.seats) if (!after.has(seat.id)) add('left', seat.id);
+  // A whole sentence: the next view no longer has the seat to name it by.
+  for (const seat of prev.seats) if (!after.has(seat.id)) add(`${seat.name} left`);
 
   if (next.phase === 'playing' && prev.phase === 'lobby') add('Game started');
   if (next.phase === 'playing' && prev.phase === 'finished') add('Rematch started');

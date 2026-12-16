@@ -15,9 +15,10 @@ interface ProbeIntent {
 }
 
 const probe: GameUi<ProbeView, ProbeIntent> = {
-  Table: ({ layout, pending, refusal, send }) => (
+  Table: ({ layout, pending, refusal, send, connected }) => (
     <div>
       <p>layout: {layout}</p>
+      <p>connected: {String(connected)}</p>
       <p>pending: {JSON.stringify(pending)}</p>
       <p>refusal: {refusal?.message ?? 'none'}</p>
       <button type="button" onClick={() => send({ go: true })}>
@@ -31,8 +32,12 @@ const probe: GameUi<ProbeView, ProbeIntent> = {
 
 const base = gameEntry('sandbox');
 if (base === undefined) throw new Error('the sandbox is registered');
-const entry = (ui: GameUi<ProbeView, ProbeIntent> = probe) =>
-  game({ ...base, id: 'probe', title: 'Probe', load: async () => ({ default: ui }) });
+const entry = (
+  ui: GameUi<ProbeView, ProbeIntent> = probe,
+  load: () => Promise<{ default: GameUi<ProbeView, ProbeIntent> }> = async () => ({
+    default: ui,
+  }),
+) => game({ ...base, id: 'probe', title: 'Probe', load });
 
 function snapshot(over: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return {
@@ -44,11 +49,20 @@ function snapshot(over: Partial<RoomSnapshot> = {}): RoomSnapshot {
     clockOffset: 0,
     outdated: false,
     disconnectedSince: null,
+    synced: true,
+    waiting: null,
     ...over,
   };
 }
 
-function setup(over: Partial<RoomSnapshot> = {}, width = 390, ui = probe) {
+function setup(
+  over: Partial<RoomSnapshot> = {},
+  width = 390,
+  ui = probe,
+  load: () => Promise<{ default: GameUi<ProbeView, ProbeIntent> }> = async () => ({
+    default: ui,
+  }),
+) {
   const client = {
     act: vi.fn(() => true),
     send: vi.fn(() => true),
@@ -59,7 +73,7 @@ function setup(over: Partial<RoomSnapshot> = {}, width = 390, ui = probe) {
   if (view === null) throw new Error('the shell needs a view');
   const rendered = renderWithRouter(
     <div style={{ width, height: 700 }}>
-      <TableShell entry={entry(ui)} view={view} snapshot={snap} client={client} />
+      <TableShell entry={entry(ui, load)} view={view} snapshot={snap} client={client} />
     </div>,
   );
   return { client, rendered };
@@ -76,6 +90,31 @@ describe('the table shell', () => {
       await expect.element(screen.getByText(`layout: ${layout}`)).toBeVisible();
     });
   }
+
+  it('shows the felt while the game’s table loads', async () => {
+    const { screen } = await setup({}, 390, probe, () => new Promise(() => {})).rendered;
+    await expect
+      .element(screen.getByRole('status', { name: 'Loading the table' }))
+      .toBeVisible();
+  });
+
+  it('offers to try again when the game’s table cannot load', async () => {
+    let calls = 0;
+    const flaky = async () => {
+      calls++;
+      if (calls === 1) throw new Error('chunk failed');
+      return { default: probe };
+    };
+    const { screen } = await setup({}, 390, probe, flaky).rendered;
+    await expect.element(screen.getByText('This game didn’t load.')).toBeVisible();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('layout: compact')).toBeVisible();
+  });
+
+  it('tells the game when moves cannot be sent', async () => {
+    const { screen } = await setup({ synced: false }).rendered;
+    await expect.element(screen.getByText('connected: false')).toBeVisible();
+  });
 
   it('passes the waiting move and the refusal to the game, and shows the refusal', async () => {
     const { screen } = await setup({
@@ -116,6 +155,26 @@ describe('the table shell', () => {
     });
     const { screen } = await setup({ view }).rendered;
     await expect.element(screen.getByRole('timer')).toMatchTextContent(/0:2[34]/);
+  });
+
+  it('confirms a copied invite above the open menu', async () => {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      share: undefined,
+      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    const { screen } = await setup().rendered;
+    await screen.getByRole('button', { name: 'Menu' }).click();
+    await screen.getByRole('button', { name: 'Invite' }).click();
+    const note = screen.getByText('Link copied', { exact: true });
+    await expect.element(note).toBeVisible();
+    const box = note.element().getBoundingClientRect();
+    const top = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    );
+    expect(note.element().contains(top)).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it('opens the game’s rules from the menu', async () => {

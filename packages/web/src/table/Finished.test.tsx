@@ -40,6 +40,15 @@ describe('Finished', () => {
     expect(send).toHaveBeenCalledWith({ t: 'rematch' });
   });
 
+  it('shows Rematch as busy until the room answers', async () => {
+    const { screen } = await renderWithRouter(
+      <Finished view={done} ui={plain} send={vi.fn()} waiting />,
+    );
+    await expect
+      .element(screen.getByRole('button', { name: 'Rematch' }))
+      .toHaveAttribute('aria-busy', 'true');
+  });
+
   it('lets everyone else wait for the host or leave', async () => {
     const send = vi.fn();
     const { screen } = await renderWithRouter(

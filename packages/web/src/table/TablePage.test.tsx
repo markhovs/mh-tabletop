@@ -92,6 +92,34 @@ describe('the table page', () => {
     await expect.element(screen.getByText('Game started', { exact: true })).toBeVisible();
   });
 
+  it('opens the lobby without flashing the table first', async () => {
+    holdSeat();
+    // Load the sandbox's table once, as an earlier game in this tab would have.
+    const warm = await renderWithRouter(<TablePage code={CODE} makeDeps={deps()} />);
+    FakeSocket.last.open();
+    FakeSocket.last.receive({
+      t: 'room',
+      view: playingView({ game: null }),
+      now: Date.now(),
+    });
+    await expect.element(warm.screen.getByRole('list', { name: 'Seats' })).toBeVisible();
+    await warm.screen.unmount();
+
+    let flashed = false;
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[aria-label="Seats"]') !== null) flashed = true;
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={deps()} />,
+    );
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
+    await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
+    watch.disconnect();
+    expect(flashed).toBe(false);
+  });
+
   it('says a table has closed when the invite is stale', async () => {
     const { screen } = await renderWithRouter(
       <TablePage code={CODE} makeDeps={deps(null)} />,

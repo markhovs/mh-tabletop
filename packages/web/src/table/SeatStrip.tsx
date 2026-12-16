@@ -16,7 +16,7 @@ export function SeatStrip({
   return (
     <ul
       aria-label="Seats"
-      className="flex shrink-0 gap-3 overflow-x-auto overscroll-x-contain px-4 py-2 [scrollbar-width:none]"
+      className="flex shrink-0 gap-3 overflow-x-auto overscroll-x-contain px-safe py-2 [scrollbar-width:none]"
     >
       {view.seats.map((seat) => (
         <li key={seat.id} className="flex shrink-0 items-center gap-2">

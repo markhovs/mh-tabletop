@@ -10,6 +10,8 @@
   --color-felt-3: var(--og-felt-3);
   --color-accent: var(--og-accent);
   --color-ink: var(--og-ink);
+  /* Secondary text: the ink at MUTED_INK strength (see theme.ts), never fainter. */
+  --color-ink-muted: color-mix(in srgb, var(--og-ink) 90%, transparent);
   --color-card: var(--og-card-face);
   --color-card-ink: var(--og-card-ink);
   --font-display: var(--og-display-font);
@@ -26,4 +28,10 @@
       var(--og-felt-3) 100%
     );
   background-attachment: fixed;
+}
+
+/* Side padding that clears a landscape phone's notch: at least 1rem, more where the screen is cut. */
+@utility px-safe {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
 }

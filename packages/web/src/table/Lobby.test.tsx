@@ -11,8 +11,21 @@ const everyoneReady = lobbyView({
   ],
 });
 
-const show = (view = lobbyView(), send = vi.fn()) =>
-  renderWithRouter(<Lobby view={view} send={send} minPlayers={2} />);
+type Extra = Partial<Omit<Parameters<typeof Lobby>[0], 'view' | 'send'>>;
+
+const show = (view = lobbyView(), send = vi.fn(), extra: Extra = {}) =>
+  renderWithRouter(
+    <Lobby
+      view={view}
+      send={send}
+      minPlayers={2}
+      connected
+      disconnectedSince={null}
+      refusal={null}
+      waiting={false}
+      {...extra}
+    />,
+  );
 
 describe('Lobby', () => {
   it('lists the seats with who is ready', async () => {
@@ -84,6 +97,33 @@ describe('Lobby', () => {
     const { screen } = await show(lobbyView(), send);
     await screen.getByRole('button', { name: 'Not ready yet' }).click();
     expect(send).toHaveBeenCalledWith({ t: 'ready', ready: false });
+  });
+
+  it('says why the room turned something down', async () => {
+    const { screen } = await show(everyoneReady, vi.fn(), {
+      refusal: { code: 'not_ready', message: 'Not everyone is ready yet.' },
+    });
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('Not everyone is ready yet.');
+  });
+
+  it('shows Start as busy until the room answers', async () => {
+    const { screen } = await show(everyoneReady, vi.fn(), { waiting: true });
+    await expect
+      .element(screen.getByRole('button', { name: 'Start' }))
+      .toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('holds every button while the connection is down, and says so', async () => {
+    const { screen } = await show(everyoneReady, vi.fn(), {
+      connected: false,
+      disconnectedSince: Date.now() - 3_000,
+    });
+    for (const name of ['Start', 'Not ready yet', 'Leave']) {
+      await expect.element(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    await expect.element(screen.getByText('Reconnecting…')).toBeVisible();
   });
 
   it('leaves the table', async () => {

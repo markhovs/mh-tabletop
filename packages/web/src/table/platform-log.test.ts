@@ -11,9 +11,8 @@ const say = (
   prev: Parameters<typeof platformLog>[0],
   next: Parameters<typeof platformLog>[1],
 ) =>
-  platformLog(prev, next).map((entry) =>
-    describeEntry(entry, [...(prev?.seats ?? []), ...next.seats]),
-  );
+  // Described against the newer view's seats, as the table does.
+  platformLog(prev, next).map((entry) => describeEntry(entry, next.seats));
 
 describe('the platform log', () => {
   it('says nothing about the first view', () => {

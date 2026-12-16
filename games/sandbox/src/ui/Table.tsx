@@ -15,8 +15,9 @@ export function Table({
   send,
   pending,
   layout,
+  connected,
 }: TableProps<SandboxView, SandboxIntent>) {
-  const yourTurn = you !== null && view.active === you;
+  const yourTurn = connected && you !== null && view.active === you;
   const waiting = pending !== null;
   const nameOf = (id: string) => room.seats.find((s) => s.id === id)?.name ?? 'Someone';
   const others = room.seats.filter((s) => s.id !== you);
@@ -41,12 +42,12 @@ export function Table({
                 </span>
               ))}
             </div>
-            <span className="text-xs text-ink/75">{seat.name}</span>
+            <span className="text-xs text-ink-muted">{seat.name}</span>
           </Pile>
         ))}
       </div>
 
-      <p className="flex justify-center gap-2 text-center font-display text-sm text-ink/80">
+      <p className="flex justify-center gap-2 text-center font-display text-sm text-ink-muted">
         <span>Round {view.round}</span>
         <span aria-hidden="true">·</span>
         <span>{view.deckCount} left</span>

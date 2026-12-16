@@ -10,6 +10,7 @@ import { browserDeps, useRoom } from '../room/use-room';
 import { HomeLink } from '../shell/HomeLink';
 import { Notice } from '../shell/Notice';
 import { ClosedCard } from './ClosedCard';
+import { forgetUi, loadUi } from './game-ui';
 import { JoinCard } from './JoinCard';
 import { Lobby } from './Lobby';
 import { platformLog } from './platform-log';
@@ -86,6 +87,13 @@ export function TablePage({
   const stage = useDeferredValue(
     view === null ? null : view.phase === 'lobby' ? 'lobby' : 'table',
   );
+  const entry = view === null ? undefined : gameEntry(view.gameId);
+  // Fetch the game's table while people gather, so the start isn't kept waiting.
+  useEffect(() => {
+    if (entry !== undefined && stage === 'lobby')
+      // A failed early fetch is forgotten; the start tries again.
+      void loadUi(entry).catch(() => forgetUi(entry));
+  }, [entry, stage]);
 
   if (client === null) return null;
   if (snapshot.outdated) {
@@ -124,16 +132,15 @@ export function TablePage({
       />
     );
   }
-  if (view === null) {
+  // `stage` trails `view` by a render; until it catches up there is no screen to choose.
+  if (view === null || stage === null) {
     return (
       <Notice
         title={status.kind === 'reconnecting' ? 'Reconnecting…' : 'Taking your seat…'}
-        actions={null}
+        actions={<HomeLink />}
       />
     );
   }
-
-  const entry = gameEntry(view.gameId);
   if (entry === undefined) {
     return (
       <Notice title="OwlGames has been updated" actions={reload}>
@@ -148,6 +155,10 @@ export function TablePage({
           view={view}
           send={(msg) => client.send(msg)}
           minPlayers={entry.minPlayers}
+          connected={snapshot.synced}
+          disconnectedSince={snapshot.disconnectedSince}
+          refusal={snapshot.refusal}
+          waiting={snapshot.waiting === 'start'}
         />
       ) : (
         <TableShell

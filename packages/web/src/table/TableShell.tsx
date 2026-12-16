@@ -8,6 +8,7 @@ import {
   useToasts,
 } from '@mh-tabletop/ui';
 import { themeStyle } from '@mh-tabletop/ui/theme';
+import { CatchBoundary } from '@tanstack/react-router';
 import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { GameEntry } from '../games';
@@ -15,6 +16,7 @@ import type { RoomSnapshot } from '../room/client';
 import { Chat } from './Chat';
 import { ConnectionBanner } from './ConnectionBanner';
 import { Finished } from './Finished';
+import { forgetUi, loadUi } from './game-ui';
 import { Log } from './Log';
 import { describeEntry } from './platform-log';
 import { SeatStrip } from './SeatStrip';
@@ -26,18 +28,6 @@ export interface TableActions {
   act(intent: unknown): boolean;
   send(msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'intent' }>): boolean;
   timeLeft(deadline: number): number;
-}
-
-const loaded = new WeakMap<GameEntry, Promise<GameUi<unknown, unknown>>>();
-
-/** A game's UI, loaded once per entry and shared by every render (for `use`). */
-function loadUi(entry: GameEntry): Promise<GameUi<unknown, unknown>> {
-  let promise = loaded.get(entry);
-  if (promise === undefined) {
-    promise = entry.load().then((module) => module.default);
-    loaded.set(entry, promise);
-  }
-  return promise;
 }
 
 /** The frame's width class, kept current as the frame resizes. */
@@ -79,27 +69,65 @@ export function TableShell({
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const layout = useLayout(frame);
+  const [attempt, setAttempt] = useState(0);
   return (
     <div
       ref={frame}
       style={themeStyle(entry.theme)}
       className="felt flex h-dvh flex-col overflow-hidden text-ink [container-type:inline-size]"
     >
-      <Suspense
-        fallback={<div aria-hidden="true" className="flex-1 animate-pulse bg-black/10" />}
+      <CatchBoundary
+        getResetKey={() => attempt}
+        errorComponent={() => (
+          <TableTrouble
+            onRetry={() => {
+              forgetUi(entry);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        )}
       >
-        <Table
-          ui={use(loadUi(entry))}
-          title={entry.title}
-          view={view}
-          snapshot={snapshot}
-          client={client}
-          layout={layout}
-          tableLog={tableLog}
-        />
-      </Suspense>
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-label="Loading the table"
+              className="flex-1 motion-safe:animate-pulse bg-black/10"
+            />
+          }
+        >
+          <LoadedTable
+            entry={entry}
+            view={view}
+            snapshot={snapshot}
+            client={client}
+            layout={layout}
+            tableLog={tableLog}
+          />
+        </Suspense>
+      </CatchBoundary>
     </div>
   );
+}
+
+/** The game's code failed to load, or its table broke. */
+function TableTrouble({ onRetry }: { onRetry(): void }) {
+  return (
+    <div className="grid flex-1 place-items-center p-6 text-center">
+      <div className="flex flex-col items-center gap-4">
+        <p className="font-display text-2xl font-bold">This game didn’t load.</p>
+        <Button onClick={onRetry}>Try again</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Waits for the game's table view, then shows it. */
+function LoadedTable({
+  entry,
+  ...rest
+}: Omit<Parameters<typeof Table>[0], 'ui' | 'title'> & { entry: GameEntry }) {
+  return <Table ui={use(loadUi(entry))} title={entry.title} {...rest} />;
 }
 
 function Table({
@@ -149,13 +177,20 @@ function Table({
         ui={ui}
         layout={layout}
         timeLeft={(deadline) => client.timeLeft(deadline)}
+        connected={snapshot.synced}
         onLeave={() => client.send({ t: 'leave' })}
       />
       <TurnAnnouncer yours={yours} />
       <SeatStrip view={view} ui={ui} layout={layout} />
       <main className="relative min-h-0 flex-1 touch-manipulation overflow-hidden overscroll-none">
         {view.phase === 'finished' ? (
-          <Finished view={view} ui={ui} send={(msg) => client.send(msg)} />
+          <Finished
+            view={view}
+            ui={ui}
+            send={(msg) => client.send(msg)}
+            waiting={snapshot.waiting === 'rematch'}
+            connected={snapshot.synced}
+          />
         ) : view.game !== null ? (
           <GameTable
             view={view.game}
@@ -165,10 +200,11 @@ function Table({
             pending={snapshot.pending}
             refusal={refusal}
             layout={layout}
+            connected={snapshot.synced}
           />
         ) : null}
       </main>
-      <footer className="flex shrink-0 items-center justify-between gap-3 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <footer className="flex shrink-0 items-center justify-between gap-3 px-safe pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <Chat
           chat={snapshot.chat}
           seats={view.seats}

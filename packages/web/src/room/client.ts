@@ -30,6 +30,10 @@ export interface RoomSnapshot {
   outdated: boolean;
   /** When the connection was lost, or `null` while connected. */
   disconnectedSince: number | null;
+  /** This socket has the room's current view, so moves and messages can be sent. */
+  synced: boolean;
+  /** A Start or Rematch waiting for the room's answer. */
+  waiting: 'start' | 'rematch' | null;
 }
 
 export interface RoomClientDeps {
@@ -82,6 +86,8 @@ export class RoomClient {
     clockOffset: 0,
     outdated: false,
     disconnectedSince: null,
+    synced: false,
+    waiting: null,
   };
   private readonly listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
@@ -117,7 +123,7 @@ export class RoomClient {
 
   /** Sends a game move. False if not connected or a move is already waiting. */
   act(intent: unknown): boolean {
-    if (this.snapshot.pending !== null) return false;
+    if (!this.snapshot.synced || this.snapshot.pending !== null) return false;
     if (!this.transmit({ t: 'intent', intent })) return false;
     this.update({ pending: intent, refusal: null });
     return true;
@@ -125,7 +131,13 @@ export class RoomClient {
 
   /** Sends a room message such as ready, chat, start or leave. False if not connected. */
   send(msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'intent' }>): boolean {
-    if (msg.t === 'leave' && this.snapshot.status.kind === 'open') this.leaving = true;
+    if (!this.snapshot.synced) return false;
+    if (msg.t === 'start' || msg.t === 'rematch') {
+      if (this.snapshot.waiting !== null || !this.transmit(msg)) return false;
+      this.update({ waiting: msg.t });
+      return true;
+    }
+    if (msg.t === 'leave') this.leaving = true;
     return this.transmit(msg);
   }
 
@@ -168,7 +180,7 @@ export class RoomClient {
     this.clearTimers();
     this.detach()?.close(1000);
     this.opened = false;
-    this.update({ status: { kind: 'connecting' } });
+    this.update({ status: { kind: 'connecting' }, synced: false, waiting: null });
     const socket = new this.deps.WebSocket(this.deps.socketUrl);
     this.socket = socket;
     socket.addEventListener('open', this.onOpen);
@@ -198,6 +210,10 @@ export class RoomClient {
       this.transmit({ t: 'rejoin', v: PROTOCOL, seatSecret: seat.seatSecret });
     } else if (this.joinName !== null) {
       this.transmit({ t: 'join', v: PROTOCOL, name: this.joinName });
+    } else {
+      // The seat was forgotten (in another tab, say) and there is no name to join with.
+      this.finish('no_seat');
+      return;
     }
     this.scheduleTick();
   };
@@ -237,7 +253,14 @@ export class RoomClient {
         if (seat !== null && seat.gameId !== msg.view.gameId) {
           this.deps.seats.put({ ...seat, gameId: msg.view.gameId });
         }
-        this.update({ view: msg.view, clockOffset, pending: null });
+        this.update({
+          view: msg.view,
+          clockOffset,
+          pending: null,
+          refusal: null,
+          synced: true,
+          waiting: null,
+        });
         return;
       }
       case 'chat': {
@@ -268,6 +291,7 @@ export class RoomClient {
           this.update({
             refusal: { code: msg.code, message: msg.message },
             pending: null,
+            waiting: null,
           });
         }
         return;
@@ -292,6 +316,8 @@ export class RoomClient {
     this.update({
       disconnectedSince: this.snapshot.disconnectedSince ?? this.deps.now(),
       pending: null,
+      synced: false,
+      waiting: null,
     });
     if (event.code === TOO_SLOW) {
       this.openSocket();
@@ -325,6 +351,8 @@ export class RoomClient {
   };
 
   private scheduleReconnect(): void {
+    // Two overlapping room checks may both get here: keep only the newest timer.
+    if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = this.deps.setTimeout(
       () => this.openSocket(),
       backoff(this.attempt, this.deps.random()),
@@ -380,7 +408,12 @@ export class RoomClient {
   private finish(reason: Extract<Status, { kind: 'closed' }>['reason']): void {
     this.clearTimers();
     this.detach()?.close(1000);
-    this.update({ status: { kind: 'closed', reason }, pending: null });
+    this.update({
+      status: { kind: 'closed', reason },
+      pending: null,
+      synced: false,
+      waiting: null,
+    });
   }
 
   private clearTimers(): void {

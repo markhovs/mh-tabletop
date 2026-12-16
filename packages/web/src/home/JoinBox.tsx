@@ -43,7 +43,7 @@ export function JoinBox() {
           autoCapitalize="characters"
           autoComplete="off"
           spellCheck={false}
-          className="min-h-11 min-w-0 flex-1 rounded-xl border border-ink/20 bg-black/25 px-3 tracking-[0.2em] text-ink uppercase placeholder:tracking-normal placeholder:text-ink/45 placeholder:normal-case focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-ink/20 bg-black/25 px-3 tracking-[0.2em] text-ink uppercase placeholder:tracking-normal placeholder:text-ink-muted placeholder:normal-case focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
         />
         <Button type="submit">Join</Button>
       </div>

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Card } from './Card';
 
@@ -31,23 +31,45 @@ const FAN = 6;
 export function Hand({ label, cards, onPlay, disabled = false }: HandProps) {
   const [focus, setFocus] = useState(0);
   const [lifted, setLifted] = useState<string | null>(null);
-  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
+  // By card id: Motion keeps a card's first ref callback, so positions would go stale.
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const focusCard = (index: number) => {
+    const card = cards[index];
+    if (card !== undefined) buttons.current.get(card.id)?.focus();
+  };
+  // Set when a card is played, so focus can come back once the hand is usable again.
+  const returnFocus = useRef(false);
 
   const playable = (card: HandCard | undefined) =>
     card !== undefined && !card.disabled && !disabled;
+  // The one card Tab lands on: the last focused, or else the first that can be played.
+  const tabbable = playable(cards[focus])
+    ? focus
+    : cards.findIndex((card) => playable(card));
 
   const play = (card: HandCard | undefined) => {
     if (!playable(card) || card === undefined) return;
     setLifted(null);
+    returnFocus.current = true;
     onPlay(card.id);
   };
+
+  const target = cards[tabbable]?.id ?? null;
+  useEffect(() => {
+    if (disabled || !returnFocus.current || target === null) return;
+    returnFocus.current = false;
+    // Only if focus fell out of the page (the hand was disabled), never stealing it back.
+    if (document.activeElement === null || document.activeElement === document.body) {
+      buttons.current.get(target)?.focus();
+    }
+  }, [disabled, target]);
 
   const move = (from: number, step: 1 | -1) => {
     for (let i = 1; i <= cards.length; i++) {
       const next = (from + step * i + cards.length) % cards.length;
       if (playable(cards[next])) {
         setFocus(next);
-        buttons.current[next]?.focus();
+        focusCard(next);
         return;
       }
     }
@@ -77,13 +99,14 @@ export function Hand({ label, cards, onPlay, disabled = false }: HandProps) {
         <Card
           key={card.id}
           ref={(element) => {
-            buttons.current[index] = element;
+            if (element === null) buttons.current.delete(card.id);
+            else buttons.current.set(card.id, element);
           }}
           label={card.label}
           face={card.face}
           disabled={!playable(card)}
           selected={lifted === card.id}
-          tabIndex={index === focus ? 0 : -1}
+          tabIndex={index === tabbable ? 0 : -1}
           style={{ rotate: (index - middle) * FAN, transformOrigin: '50% 120%' }}
           className="-mx-2"
           onFocus={() => setFocus(index)}

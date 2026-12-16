@@ -1,4 +1,4 @@
-import { contrastRatio, type Hex } from './contrast';
+import { blend, contrastRatio, type Hex } from './contrast';
 
 /** The look a game hands the platform frame. Colours are hex so they can be checked. */
 export interface GameTheme {
@@ -26,6 +26,8 @@ export const gameNightTheme: GameTheme = {
 };
 
 const TEXT = 4.5;
+/** Secondary text is the ink at this strength (`text-ink-muted`); it must still read as body text. */
+export const MUTED_INK = 0.9;
 const LARGE = 3;
 
 /** Every way the theme falls short of readable contrast; empty when it is fine. */
@@ -35,6 +37,10 @@ export function themeProblems(theme: GameTheme): string[] {
     const ratio = contrastRatio(theme.ink, felt);
     if (ratio < TEXT)
       problems.push(`ink on felt ${i + 1} is ${ratio.toFixed(2)}:1, needs ${TEXT}`);
+    const muted = contrastRatio(blend(theme.ink, felt, MUTED_INK), felt);
+    if (ratio >= TEXT && muted < TEXT) {
+      problems.push(`muted ink on felt ${i + 1} is ${muted.toFixed(2)}:1, needs ${TEXT}`);
+    }
   }
   const card = contrastRatio(theme.cardInk, theme.cardFace);
   if (card < TEXT)

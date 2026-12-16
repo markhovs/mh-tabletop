@@ -57,7 +57,12 @@ const room = (
 ) => ({ t: 'room', view: view(phase, deadline ?? null), now }) satisfies ServerMessage;
 
 function setup(
-  opts: { seat?: boolean; info?: RoomInfo | null | 'error'; online?: () => boolean } = {},
+  opts: {
+    seat?: boolean;
+    info?: RoomInfo | null | 'error';
+    online?: () => boolean;
+    random?: () => number;
+  } = {},
 ) {
   const seats = memorySeats(opts.seat === false ? [] : [stored]);
   let wake: () => void = () => {};
@@ -74,7 +79,7 @@ function setup(
     info,
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
-    random: () => 0.5,
+    random: opts.random ?? (() => 0.5),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
     online: opts.online ?? (() => true),
@@ -93,6 +98,13 @@ function setup(
   };
   const client = new RoomClient(CODE, deps);
   return { client, seats, info, wake: () => wake(), offline: () => offline() };
+}
+
+/** Connects, opens, and receives the room's view: ready to play. */
+function seated(client: RoomClient, phase: RoomView<unknown>['phase'] = 'playing') {
+  client.connect();
+  FakeSocket.last.open();
+  FakeSocket.last.receive(room(Date.now(), phase));
 }
 
 /** Lets pending promise callbacks (such as `info`) run. */
@@ -161,6 +173,15 @@ describe('joining', () => {
     const { client, info } = setup({ seat: false });
     await expect(client.describe()).resolves.toMatchObject({ seats: 1, maxPlayers: 8 });
     expect(info).toHaveBeenCalledWith(CODE);
+  });
+
+  it('asks for a name instead of looping when the seat was forgotten in another tab', () => {
+    const { client, seats } = setup();
+    client.connect();
+    seats.forget(CODE);
+    FakeSocket.last.open();
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'no_seat' });
+    expect(FakeSocket.last.readyState).toBe(FakeSocket.CLOSED);
   });
 
   it('marks the page outdated when the server speaks a newer protocol', () => {
@@ -313,6 +334,24 @@ describe('reconnecting', () => {
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'gone' });
   });
 
+  it('schedules one reconnect even when two room checks finish together', async () => {
+    // The first check draws the longest jitter, so its timer would fire last.
+    const jitter = [1, 0];
+    const { client, wake } = setup({ random: () => jitter.shift() ?? 0.5 });
+    client.connect();
+    FakeSocket.last.drop();
+    wake();
+    FakeSocket.last.drop();
+    await settle();
+    // The short timer (800 ms) fires; the long one (1200 ms) must not follow it.
+    await vi.advanceTimersByTimeAsync(900);
+    const opened = FakeSocket.instances.length;
+    FakeSocket.last.open();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(FakeSocket.instances).toHaveLength(opened);
+    expect(client.getSnapshot().status).toEqual({ kind: 'open' });
+  });
+
   it('keeps trying when it cannot tell whether the room exists', async () => {
     const { client, seats } = setup({ info: 'error' });
     client.connect();
@@ -349,8 +388,7 @@ describe('keepalive', () => {
 describe('acting', () => {
   it('holds the intent as pending until the next view', () => {
     const { client } = setup();
-    client.connect();
-    FakeSocket.last.open();
+    seated(client);
     expect(client.act({ type: 'pass' })).toBe(true);
     expect(client.getSnapshot().pending).toEqual({ type: 'pass' });
     FakeSocket.last.receive(room(Date.now(), 'playing'));
@@ -359,8 +397,7 @@ describe('acting', () => {
 
   it('ignores a second act while one is pending', () => {
     const { client } = setup();
-    client.connect();
-    FakeSocket.last.open();
+    seated(client);
     client.act({ type: 'pass' });
     expect(client.act({ type: 'pass' })).toBe(false);
     expect(FakeSocket.last.messages.filter((m) => m.t === 'intent')).toHaveLength(1);
@@ -368,8 +405,7 @@ describe('acting', () => {
 
   it('clears pending and shows the refusal when the server says no', () => {
     const { client } = setup();
-    client.connect();
-    FakeSocket.last.open();
+    seated(client);
     client.act({ type: 'pass' });
     FakeSocket.last.receive({
       t: 'error',
@@ -381,6 +417,52 @@ describe('acting', () => {
       code: 'not_your_turn',
       message: 'It is not your turn.',
     });
+  });
+
+  it('takes no move after a reconnect until the room’s current view arrives', () => {
+    const { client } = setup();
+    seated(client);
+    FakeSocket.last.drop();
+    vi.advanceTimersByTime(1_000);
+    FakeSocket.last.open();
+    expect(client.getSnapshot().synced).toBe(false);
+    expect(client.act({ type: 'pass' })).toBe(false);
+    expect(client.send({ t: 'ready', ready: true })).toBe(false);
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot().synced).toBe(true);
+    expect(client.act({ type: 'pass' })).toBe(true);
+  });
+
+  it('sends Start and Rematch once until the room answers', () => {
+    const { client } = setup();
+    seated(client, 'lobby');
+    expect(client.send({ t: 'start' })).toBe(true);
+    expect(client.send({ t: 'start' })).toBe(false);
+    expect(client.getSnapshot().waiting).toBe('start');
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot().waiting).toBeNull();
+    expect(FakeSocket.last.messages.filter((m) => m.t === 'start')).toHaveLength(1);
+    FakeSocket.last.receive(room(Date.now(), 'finished'));
+    client.send({ t: 'rematch' });
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'not_host',
+      message: 'Only the host can do that.',
+    });
+    expect(client.getSnapshot().waiting).toBeNull();
+  });
+
+  it('lets a new view replace an old refusal', () => {
+    const { client } = setup();
+    seated(client);
+    client.act({ type: 'pass' });
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'illegal',
+      message: 'That move is not allowed.',
+    });
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot().refusal).toBeNull();
   });
 
   it('sends nothing while reconnecting', () => {

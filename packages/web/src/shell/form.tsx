@@ -15,7 +15,7 @@ export function Field({
   const id = `field-${label.toLowerCase().replace(/\W+/g, '-')}`;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold text-ink/85">
+      <label htmlFor={id} className="text-sm font-semibold text-ink-muted">
         {label}
       </label>
       {children(id)}
@@ -87,7 +87,7 @@ export function Panel({ children }: { children: ReactNode }) {
 /** A page column with room for the notch and home bar. */
 export function Page({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-6 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]">
+    <main className="mx-auto flex max-w-md flex-col gap-6 px-safe pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]">
       {children}
     </main>
   );

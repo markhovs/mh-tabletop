@@ -47,6 +47,8 @@ const IDLE: RoomSnapshot = {
   clockOffset: 0,
   outdated: false,
   disconnectedSince: null,
+  synced: false,
+  waiting: null,
 };
 const idle = () => IDLE;
 const nothing = () => () => {};

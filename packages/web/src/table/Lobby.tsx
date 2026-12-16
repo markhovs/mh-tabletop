@@ -1,9 +1,10 @@
 import type { ClientMessage, RoomView } from '@mh-tabletop/platform';
-import { Avatar, Button } from '@mh-tabletop/ui';
+import { Avatar, Button, type Refusal } from '@mh-tabletop/ui';
 
 import { gameEntry } from '../games';
 import { Page, Panel } from '../shell/form';
 import { SettingsFields, SettingsSummary } from '../shell/SettingsFields';
+import { ConnectionBanner } from './ConnectionBanner';
 import { Invite } from './Invite';
 
 type LobbyMessage = Extract<
@@ -16,10 +17,21 @@ export function Lobby({
   view,
   send,
   minPlayers,
+  connected,
+  disconnectedSince,
+  refusal,
+  waiting,
 }: {
   view: RoomView<unknown>;
   send(msg: LobbyMessage): void;
   minPlayers: number;
+  /** Whether messages can reach the room right now. */
+  connected: boolean;
+  disconnectedSince: number | null;
+  /** Why the room turned the last message down. */
+  refusal: Refusal | null;
+  /** Start was pressed and the room hasn't answered yet. */
+  waiting: boolean;
 }) {
   const entry = gameEntry(view.gameId);
   const host = view.you === view.hostSeatId;
@@ -53,10 +65,10 @@ export function Lobby({
               <span className="flex flex-1 items-baseline gap-1.5">
                 <span className="font-semibold">{seat.name}</span>
                 {seat.id === view.you ? (
-                  <span className="text-sm text-ink/60">(you)</span>
+                  <span className="text-sm text-ink-muted">(you)</span>
                 ) : null}
               </span>
-              <span className={seat.ready ? 'text-accent' : 'text-ink/55'}>
+              <span className={seat.ready ? 'text-accent' : 'text-ink-muted'}>
                 {seat.ready ? 'Ready' : 'Not ready'}
               </span>
             </li>
@@ -65,6 +77,7 @@ export function Lobby({
         {me !== undefined ? (
           <Button
             variant={me.ready ? 'quiet' : 'primary'}
+            disabled={!connected}
             onClick={() => send({ t: 'ready', ready: !me.ready })}
           >
             {me.ready ? 'Not ready yet' : 'I’m ready'}
@@ -78,6 +91,7 @@ export function Lobby({
             settings={view.settings}
             onChange={(settings) => send({ t: 'settings', settings })}
             timers={entry?.timers ?? false}
+            disabled={!connected}
           />
         ) : (
           <SettingsSummary settings={view.settings} />
@@ -86,17 +100,33 @@ export function Lobby({
       <div className="flex flex-col gap-2">
         {host ? (
           <>
-            <Button disabled={waitingFor !== null} onClick={() => send({ t: 'start' })}>
+            <Button
+              disabled={waitingFor !== null || !connected}
+              pending={waiting}
+              onClick={() => send({ t: 'start' })}
+            >
               Start
             </Button>
             {waitingFor !== null ? (
-              <p className="text-center text-sm text-ink/70">{waitingFor}</p>
+              <p className="text-center text-sm text-ink-muted">{waitingFor}</p>
             ) : null}
           </>
         ) : (
-          <p className="text-center text-ink/75">Waiting for the host</p>
+          <p className="text-center text-ink-muted">Waiting for the host</p>
         )}
-        <Button variant="quiet" onClick={() => send({ t: 'leave' })}>
+        {refusal !== null ? (
+          <p role="alert" className="text-center text-[#ffb4a2]">
+            {refusal.message}
+          </p>
+        ) : null}
+        <div className="flex justify-center">
+          <ConnectionBanner since={disconnectedSince} />
+        </div>
+        <Button
+          variant="quiet"
+          disabled={!connected}
+          onClick={() => send({ t: 'leave' })}
+        >
           Leave
         </Button>
       </div>

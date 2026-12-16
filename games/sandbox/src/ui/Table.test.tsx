@@ -49,6 +49,7 @@ function props(
     pending: null,
     refusal: null,
     layout: 'compact',
+    connected: true,
     ...over,
   };
 }
@@ -105,6 +106,14 @@ describe('the sandbox table', () => {
       )
       .toBeVisible();
     await expect.element(screen.getByText('28 left')).toBeVisible();
+  });
+});
+
+describe('the sandbox table while reconnecting', () => {
+  it('holds moves until the connection is back', async () => {
+    const screen = await render(<Table {...props({ connected: false })} />);
+    await expect.element(screen.getByRole('button', { name: '7' })).toBeDisabled();
+    await expect.element(screen.getByRole('button', { name: 'Pass' })).toBeDisabled();
   });
 });
 

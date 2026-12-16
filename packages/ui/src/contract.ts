@@ -20,6 +20,8 @@ export interface TableProps<V, I> {
   pending: I | null;
   refusal: Refusal | null;
   layout: Layout;
+  /** False while the connection is being restored: hold moves until it is back. */
+  connected: boolean;
 }
 
 /** A game's extra content inside one seat, such as a hand count or chips. */

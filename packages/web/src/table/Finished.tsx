@@ -8,10 +8,16 @@ export function Finished({
   view,
   ui,
   send,
+  waiting = false,
+  connected = true,
 }: {
   view: RoomView<unknown>;
   ui: GameUi<unknown, unknown>;
   send(msg: { t: 'rematch' } | { t: 'leave' }): void;
+  /** A rematch was asked for and the room hasn't answered yet. */
+  waiting?: boolean;
+  /** Whether messages can reach the room right now. */
+  connected?: boolean;
 }) {
   const host = view.you === view.hostSeatId;
   const winners = (view.result?.winners ?? []).map(
@@ -29,11 +35,21 @@ export function Finished({
       )}
       <div className="flex flex-wrap justify-center gap-3">
         {host ? (
-          <Button onClick={() => send({ t: 'rematch' })}>Rematch</Button>
+          <Button
+            onClick={() => send({ t: 'rematch' })}
+            pending={waiting}
+            disabled={!connected}
+          >
+            Rematch
+          </Button>
         ) : (
-          <p className="self-center text-ink/75">The host can start a rematch</p>
+          <p className="self-center text-ink-muted">The host can start a rematch</p>
         )}
-        <Button variant="quiet" onClick={() => send({ t: 'leave' })}>
+        <Button
+          variant="quiet"
+          onClick={() => send({ t: 'leave' })}
+          disabled={!connected}
+        >
           Leave
         </Button>
       </div>

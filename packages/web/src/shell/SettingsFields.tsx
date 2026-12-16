@@ -18,11 +18,13 @@ export function SettingsFields({
   settings,
   onChange,
   timers,
+  disabled = false,
 }: {
   settings: RoomSettings;
   onChange(settings: RoomSettings): void;
   /** Whether this game supports turn timers. */
   timers: boolean;
+  disabled?: boolean;
 }) {
   const set = (patch: Partial<RoomSettings>) => onChange({ ...settings, ...patch });
   return (
@@ -32,7 +34,7 @@ export function SettingsFields({
           <Select
             id={id}
             value={String(settings.turnTimerSec)}
-            disabled={!timers}
+            disabled={disabled || !timers}
             onChange={(v) =>
               set({ turnTimerSec: Number(v) as RoomSettings['turnTimerSec'] })
             }
@@ -45,6 +47,7 @@ export function SettingsFields({
           <Select
             id={id}
             value={String(settings.disconnectGraceSec)}
+            disabled={disabled}
             onChange={(v) =>
               set({ disconnectGraceSec: Number(v) as RoomSettings['disconnectGraceSec'] })
             }
@@ -57,6 +60,7 @@ export function SettingsFields({
           <Select
             id={id}
             value={settings.seatOrder}
+            disabled={disabled}
             onChange={(v) => set({ seatOrder: v === 'random' ? 'random' : 'joined' })}
             options={[
               ['joined', orderLabel('joined')],
@@ -73,7 +77,7 @@ export function SettingsFields({
 /** The room settings as plain lines, for everyone but the host. */
 export function SettingsSummary({ settings }: { settings: RoomSettings }) {
   return (
-    <ul className="flex flex-col gap-1 text-sm text-ink/80">
+    <ul className="flex flex-col gap-1 text-sm text-ink-muted">
       <li>Turn timer: {timerLabel(settings.turnTimerSec)}</li>
       <li>If someone drops out: {GRACE_LABELS[settings.disconnectGraceSec]}</li>
       <li>Seat order: {orderLabel(settings.seatOrder)}</li>

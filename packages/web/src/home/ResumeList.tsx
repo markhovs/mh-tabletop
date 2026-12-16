@@ -25,7 +25,7 @@ export function ResumeList() {
               <span className="font-semibold">
                 {gameEntry(seat.gameId)?.title ?? 'A table'}
               </span>
-              <span className="text-xs tracking-[0.2em] text-ink/60">{seat.code}</span>
+              <span className="text-xs tracking-[0.2em] text-ink-muted">{seat.code}</span>
             </Link>
             <button
               type="button"
@@ -35,7 +35,7 @@ export function ResumeList() {
                 store.forget(seat.code);
                 setSeats(store.all());
               }}
-              className="min-h-11 rounded-xl px-3 text-sm text-ink/70 hover:text-ink focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
+              className="min-h-11 rounded-xl px-3 text-sm text-ink-muted hover:text-ink focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
             >
               Forget
             </button>

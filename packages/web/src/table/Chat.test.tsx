@@ -53,6 +53,21 @@ describe('Chat', () => {
     await expect.element(screen.getByRole('button', { name: 'Chat' })).toBeVisible();
   });
 
+  it('keeps the newest message and the input on screen with a long history', async () => {
+    const chat = Array.from({ length: 60 }, (_, i) => fromBen(`message ${i}`, i + 1));
+    const { screen } = await renderWithRouter(
+      <Chat chat={chat} seats={seats} you="seat_ana" layout="compact" send={vi.fn()} />,
+    );
+    await screen.getByRole('button', { name: /^Chat/ }).click();
+    await expect
+      .element(screen.getByRole('textbox', { name: 'Message' }))
+      .toBeInViewport();
+    await expect
+      .element(screen.getByText('message 59', { exact: true }))
+      .toBeInViewport();
+    await expect.element(screen.getByRole('button', { name: 'Close' })).toBeInViewport();
+  });
+
   it('is a bottom sheet on phones and a side panel on wide screens', async () => {
     const phone = await renderWithRouter(
       <Chat chat={[]} seats={seats} you="seat_ana" layout="compact" send={vi.fn()} />,

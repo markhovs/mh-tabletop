@@ -13,13 +13,11 @@ export function JoinCard({
   info,
   onJoin,
   problem = null,
-  busy = false,
 }: {
   info: RoomInfo;
   onJoin(name: string): void;
   /** Why the server turned the last join down. */
   problem?: string | null;
-  busy?: boolean;
 }) {
   const [name, setName] = useState(() => localSeatStore(localStorage).lastName() ?? '');
   const title = gameEntry(info.gameId)?.title ?? 'game';
@@ -36,7 +34,7 @@ export function JoinCard({
       <Panel>
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-3xl font-extrabold">Join a {title} table</h1>
-          <p className="text-ink/75">
+          <p className="text-ink-muted">
             {info.seats} of {info.maxPlayers} seats taken
           </p>
         </div>
@@ -50,7 +48,7 @@ export function JoinCard({
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (parsed.success && !busy) onJoin(parsed.data);
+              if (parsed.success) onJoin(parsed.data);
             }}
           >
             <Field label="Your name">
@@ -61,7 +59,7 @@ export function JoinCard({
                 {problem}
               </p>
             ) : null}
-            <Button type="submit" disabled={!parsed.success} pending={busy}>
+            <Button type="submit" disabled={!parsed.success}>
               Join
             </Button>
           </form>

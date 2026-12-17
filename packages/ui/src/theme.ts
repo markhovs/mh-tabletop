@@ -7,6 +7,8 @@ export interface GameTheme {
   accent: Hex;
   /** Text on the felt. */
   ink: Hex;
+  /** The names of people who watch, told apart from players'. */
+  watcher?: Hex;
   cardFace: Hex;
   cardInk: Hex;
   /** A CSS font-family list for titles and numbers. */
@@ -30,6 +32,9 @@ const TEXT = 4.5;
 export const MUTED_INK = 0.9;
 const LARGE = 3;
 
+/** For themes that don't choose a colour for watchers. */
+const WATCHER: Hex = '#9fd4ff';
+
 /** Every way the theme falls short of readable contrast; empty when it is fine. */
 export function themeProblems(theme: GameTheme): string[] {
   const problems: string[] = [];
@@ -49,6 +54,10 @@ export function themeProblems(theme: GameTheme): string[] {
   if (accent < LARGE) {
     problems.push(`accent on the felt edge is ${accent.toFixed(2)}:1, needs ${LARGE}`);
   }
+  const watcher = contrastRatio(theme.watcher ?? WATCHER, theme.felt[2]);
+  if (watcher < TEXT) {
+    problems.push(`watcher on the felt edge is ${watcher.toFixed(2)}:1, needs ${TEXT}`);
+  }
   return problems;
 }
 
@@ -60,6 +69,7 @@ export function themeStyle(theme: GameTheme): Record<`--og-${string}`, string> {
     '--og-felt-3': theme.felt[2],
     '--og-accent': theme.accent,
     '--og-ink': theme.ink,
+    '--og-watcher': theme.watcher ?? WATCHER,
     '--og-card-face': theme.cardFace,
     '--og-card-ink': theme.cardInk,
     '--og-display-font': theme.displayFont,

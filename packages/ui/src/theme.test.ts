@@ -24,6 +24,11 @@ describe('themeProblems', () => {
     expect(problems.some((p) => p.includes('cardInk'))).toBe(true);
   });
 
+  it('names a colour for watchers that can’t be read in the chat', () => {
+    const problems = themeProblems({ ...gameNightTheme, watcher: '#1d4a3e' });
+    expect(problems).toEqual([expect.stringContaining('watcher')]);
+  });
+
   it('names an accent that disappears into the felt', () => {
     const problems = themeProblems({ ...gameNightTheme, accent: '#1d4a3e' });
     expect(problems.some((p) => p.includes('accent'))).toBe(true);
@@ -38,6 +43,7 @@ describe('themeStyle', () => {
       '--og-felt-3': '#0f2a24',
       '--og-accent': '#e8b04a',
       '--og-ink': '#f4ead3',
+      '--og-watcher': '#9fd4ff',
       '--og-card-face': '#f4ead3',
       '--og-card-ink': '#1d4a3e',
       '--og-display-font': gameNightTheme.displayFont,

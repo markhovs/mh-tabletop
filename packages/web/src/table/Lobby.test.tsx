@@ -24,6 +24,7 @@ const show = (view = lobbyView(), send = vi.fn(), extra: Extra = {}) =>
       disconnectedSince={null}
       refusal={null}
       waiting={false}
+      onSit={null}
       {...extra}
     />,
   );
@@ -38,6 +39,37 @@ describe('Lobby', () => {
     await expect
       .element(seats.nth(1).getByText('Not ready', { exact: true }))
       .toBeVisible();
+  });
+
+  it('lets the host remove someone', async () => {
+    const send = vi.fn();
+    const { screen } = await show(lobbyView(), send);
+    await screen.getByRole('button', { name: 'Remove Ben' }).click();
+    await screen.getByRole('button', { name: 'Remove', exact: true }).click();
+    expect(send).toHaveBeenCalledWith({ t: 'remove', id: 'seat_ben' });
+  });
+
+  it('reminds everyone that friends need the password', async () => {
+    const { screen } = await show(lobbyView({ password: true }));
+    await expect
+      .element(screen.getByText('Friends also need the table password.'))
+      .toBeVisible();
+  });
+
+  it('shows a watcher the lobby, with a way to sit down instead of Ready', async () => {
+    const onSit = vi.fn();
+    const view = lobbyView({
+      you: null,
+      watcher: 'watcher_wim',
+      watchers: [{ id: 'watcher_wim', name: 'Wim' }],
+    });
+    const { screen } = await show(view, vi.fn(), { onSit });
+    await expect.element(screen.getByText('You’re watching')).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: /ready/i }))
+      .not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Sit down' }).click();
+    expect(onSit).toHaveBeenCalled();
   });
 
   it('keeps Start shut while someone is not ready', async () => {

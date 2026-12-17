@@ -27,6 +27,12 @@ const show = (view = asked(1), over: { connected?: boolean } = {}) => {
 };
 
 describe('SeatRequests', () => {
+  it('says who wants a seat nobody sits in', async () => {
+    const claims = [{ id: 'claim_1', seatId: 'seat_ben', name: 'Dana' }];
+    const screen = await show(playingView({ claims })).rendered;
+    await expect.element(screen.getByText('Dana wants to take Ben’s seat')).toBeVisible();
+  });
+
   it('asks who may come back, and passes on the answer', async () => {
     const { onAnswer, rendered } = show();
     const screen = await rendered;

@@ -29,6 +29,8 @@ it('switches a game’s on/off option', async () => {
 
 it('reads it out to everyone else', async () => {
   const settings = { ...DEFAULT_SETTINGS, options: { jokers: false } };
-  const screen = await render(<SettingsSummary settings={settings} options={options} />);
+  const screen = await render(
+    <SettingsSummary settings={settings} options={options} password={false} />,
+  );
   await expect.element(screen.getByText('Play with jokers: Off')).toBeVisible();
 });

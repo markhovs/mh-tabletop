@@ -1,15 +1,16 @@
 import type { ClientMessage, RoomView } from '@mh-tabletop/platform';
-import { Avatar, Button, type Refusal } from '@mh-tabletop/ui';
+import { Button, type Refusal } from '@mh-tabletop/ui';
 
 import { gameEntry } from '../games';
 import { Page, Panel } from '../shell/form';
-import { SettingsFields, SettingsSummary } from '../shell/SettingsFields';
 import { ConnectionBanner } from './ConnectionBanner';
 import { Invite } from './Invite';
+import { People } from './People';
+import { TableSettings } from './TableSettings';
 
 type LobbyMessage = Extract<
   ClientMessage,
-  { t: 'ready' | 'settings' | 'start' | 'leave' }
+  { t: 'ready' | 'remove' | 'settings' | 'password' | 'start' | 'leave' }
 >;
 
 /** Before the game: who's here and ready, the invite, the settings, and Start for the host. */
@@ -21,6 +22,7 @@ export function Lobby({
   disconnectedSince,
   refusal,
   waiting,
+  onSit,
 }: {
   view: RoomView<unknown>;
   send(msg: LobbyMessage): void;
@@ -32,6 +34,8 @@ export function Lobby({
   refusal: Refusal | null;
   /** Start was pressed and the room hasn't answered yet. */
   waiting: boolean;
+  /** Takes a seat, for a watcher while there is one free. */
+  onSit: (() => void) | null;
 }) {
   const entry = gameEntry(view.gameId);
   const host = view.you === view.hostSeatId;
@@ -50,30 +54,18 @@ export function Lobby({
         {entry?.title ?? 'A table'}
       </h1>
       <Panel>
-        <Invite code={view.code} title={entry?.title ?? 'A game'} />
+        <Invite
+          code={view.code}
+          title={entry?.title ?? 'A game'}
+          password={view.password}
+        />
       </Panel>
       <Panel>
-        <ul aria-label="Players" className="flex flex-col gap-3">
-          {view.seats.map((seat) => (
-            <li key={seat.id} className="flex items-center gap-3">
-              <Avatar
-                seatId={seat.id}
-                name={seat.name}
-                host={seat.id === view.hostSeatId}
-                away={!seat.connected}
-              />
-              <span className="flex flex-1 items-baseline gap-1.5">
-                <span className="font-semibold">{seat.name}</span>
-                {seat.id === view.you ? (
-                  <span className="text-sm text-ink-muted">(you)</span>
-                ) : null}
-              </span>
-              <span className={seat.ready ? 'text-accent' : 'text-ink-muted'}>
-                {seat.ready ? 'Ready' : 'Not ready'}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <People
+          view={view}
+          connected={connected}
+          onRemove={(id) => send({ t: 'remove', id })}
+        />
         {me !== undefined ? (
           <Button
             variant={me.ready ? 'quiet' : 'primary'}
@@ -82,21 +74,23 @@ export function Lobby({
           >
             {me.ready ? 'Not ready yet' : 'I’m ready'}
           </Button>
+        ) : (
+          <p className="text-center text-ink-muted">You’re watching</p>
+        )}
+        {onSit !== null ? (
+          <Button disabled={!connected} onClick={onSit}>
+            Sit down
+          </Button>
         ) : null}
       </Panel>
       <Panel>
         <h2 className="font-display text-lg font-bold">Settings</h2>
-        {host ? (
-          <SettingsFields
-            settings={view.settings}
-            onChange={(settings) => send({ t: 'settings', settings })}
-            timers={entry?.timers ?? false}
-            options={entry?.options ?? []}
-            disabled={!connected}
-          />
-        ) : (
-          <SettingsSummary settings={view.settings} options={entry?.options ?? []} />
-        )}
+        <TableSettings
+          view={view}
+          entry={entry ?? { timers: false, options: [] }}
+          connected={connected}
+          send={send}
+        />
       </Panel>
       <div className="flex flex-col gap-2">
         {host ? (

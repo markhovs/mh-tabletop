@@ -25,6 +25,11 @@ function busy(players: number) {
     Object.fromEntries(seats.map((seat, i) => [seat.id, value(i)]));
   return playingView({
     seats,
+    // As many as may watch.
+    watchers: Array.from({ length: 8 }, (_, i) => ({
+      id: `watcher_${i}`,
+      name: `Watcher ${i}`,
+    })),
     turn: { activeSeatIds: ['seat_bartholomew'], deadline: null },
     game: {
       you: 'seat_ana',
@@ -90,6 +95,8 @@ describe('a busy sandbox table', () => {
               send: () => true,
               timeLeft: () => 0,
               readChat: () => {},
+              connect: () => {},
+              claim: () => {},
             }}
           />,
         );
@@ -121,6 +128,10 @@ describe('a busy sandbox table', () => {
           [
             'the round',
             rect(screen.getByText('8 left').element().closest('p') ?? document.body),
+          ],
+          [
+            'who watches',
+            rect(screen.getByRole('button', { name: '8 watching' }).element()),
           ],
           ['Menu', rect(screen.getByRole('button', { name: 'Menu' }).element())],
           ['Chat', rect(screen.getByRole('button', { name: 'Chat' }).element())],

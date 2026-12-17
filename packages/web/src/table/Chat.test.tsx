@@ -81,6 +81,21 @@ describe('Chat', () => {
       .toBeVisible();
   });
 
+  it('tells watchers from players, by more than a colour', async () => {
+    const chat = [
+      fromBen('hi', 1),
+      { ...fromBen('nice', 2), from: 'watcher_wim', name: 'Wim', watching: true },
+    ];
+    const { screen } = await renderWithRouter(<Reading chat={chat} />);
+    await screen.getByRole('button', { name: /^Chat/ }).click();
+    const lines = screen.getByRole('dialog').getByRole('listitem');
+    await expect.element(lines.nth(0)).not.toMatchTextContent('watching');
+    await expect.element(lines.nth(1)).toMatchTextContent(/Wim.*watching.*nice/);
+    const colour = (name: string) =>
+      getComputedStyle(screen.getByText(name, { exact: true }).element()).color;
+    expect(colour('Wim')).not.toBe(colour('Ben'));
+  });
+
   it('counts only what came since the last look', async () => {
     const chat = [fromBen('one', 1), fromBen('two', 2), fromBen('three', 3)];
     const onRead = vi.fn();

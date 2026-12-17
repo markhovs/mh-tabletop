@@ -8,7 +8,7 @@ import { buzz } from './buzz';
 const CONSIDER = 500;
 
 /**
- * Someone asks for the seat of a player who is away, and it's up to you. A
+ * Someone asks for a seat whose player is away or gone, and it's up to you. A
  * small card over everything else at the table, so the game can go on meanwhile.
  */
 export function SeatRequests({
@@ -30,7 +30,7 @@ export function SeatRequests({
       {claim !== undefined ? (
         <Request
           key={claim.id}
-          name={view.seats.find((s) => s.id === claim.seatId)?.name ?? 'a player'}
+          text={question(claim.name, view.seats.find((s) => s.id === claim.seatId)?.name)}
           connected={connected}
           onAnswer={(allow) => onAnswer(claim.id, allow)}
         />
@@ -39,16 +39,21 @@ export function SeatRequests({
   );
 }
 
+/** Someone new wants an empty seat, or its own player is back on another device. */
+const question = (newcomer: string | null, seat = 'a player') =>
+  newcomer === null
+    ? `Someone wants to continue as ${seat}`
+    : `${newcomer} wants to take ${seat}’s seat`;
+
 function Request({
-  name,
+  text,
   connected,
   onAnswer,
 }: {
-  name: string;
+  text: string;
   connected: boolean;
   onAnswer(allow: boolean): void;
 }) {
-  const text = `Someone wants to continue as ${name}`;
   const { show } = useToasts();
   const shownAt = useRef(0);
   // A layout effect, so the time starts when the card shows: others wait for the fade between screens.

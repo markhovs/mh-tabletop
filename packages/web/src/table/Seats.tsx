@@ -151,10 +151,12 @@ export function Seats({
   const seating: Seating = ui.seating ?? 'around';
   const { Seat } = ui;
   const extra = (seatId: string) =>
-    Seat !== undefined && view.game !== null ? (
+    // The game knows only those who play it, not whoever sat down since.
+    Seat !== undefined && view.game !== null && view.players.includes(seatId) ? (
       <Seat seatId={seatId} view={view.game} layout={layout} />
     ) : null;
-  const nameOf = (seat: Seat) => (seat.id === view.you ? 'You' : seat.name);
+  const nameOf = (seat: Seat) =>
+    seat.open ? 'Empty seat' : seat.id === view.you ? 'You' : seat.name;
 
   if (seating === 'rail') {
     // Across the top (in the header) on narrow or tall screens, down the left side otherwise.
@@ -226,7 +228,9 @@ export function Seats({
             style={{ left: at.x, top: at.y - avatar }}
           >
             <SeatAvatar seat={seat} view={view} timeLeft={timeLeft} />
-            <span className="max-w-full truncate text-sm font-semibold">{seat.name}</span>
+            <span className="max-w-full truncate text-sm font-semibold">
+              {nameOf(seat)}
+            </span>
             {extra(seat.id)}
           </li>
         );

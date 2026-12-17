@@ -60,6 +60,24 @@ describe('NewTable', () => {
     expect(body.settings).toEqual({ ...DEFAULT_SETTINGS, options: { rounds: 5 } });
   });
 
+  it('sets a password from the start, if wanted', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(created), { status: 201 }));
+    const { screen } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Ana');
+    const field = screen.getByRole('textbox', { name: 'Table password (optional)' });
+    const create = screen.getByRole('button', { name: 'Create table' });
+    await userEvent.fill(field, 'abc');
+    await expect.element(create).toBeDisabled();
+    await expect.element(screen.getByText('At least 4 characters')).toBeVisible();
+    await userEvent.fill(field, 'open sesame');
+    await create.click();
+    await expect.poll(() => fetch.mock.calls.length).toBe(1);
+    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
+    expect(body.password).toBe('open sesame');
+  });
+
   it('shows a failure in place and keeps what was typed', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 503 }));
     const { screen, router } = await renderWithRouter(<NewTable gameId="sandbox" />);

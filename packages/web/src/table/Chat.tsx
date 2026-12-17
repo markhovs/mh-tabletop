@@ -67,7 +67,14 @@ export function Chat({
             <ol ref={list} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
               {chat.map((m) => (
                 <li key={m.id} className="flex flex-col">
-                  <span className="text-xs font-semibold text-ink-muted">{m.name}</span>
+                  <span className="flex items-baseline gap-1.5 text-xs">
+                    <span
+                      className={`font-semibold ${m.watching ? 'text-watcher' : 'text-ink-muted'}`}
+                    >
+                      {m.name}
+                    </span>
+                    {m.watching ? <span className="text-ink-muted">watching</span> : null}
+                  </span>
                   <span className="break-words">{m.text}</span>
                 </li>
               ))}

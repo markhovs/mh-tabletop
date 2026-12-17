@@ -10,6 +10,7 @@
   --color-felt-3: var(--og-felt-3);
   --color-accent: var(--og-accent);
   --color-ink: var(--og-ink);
+  --color-watcher: var(--og-watcher);
   /* Secondary text: the ink at MUTED_INK strength (see theme.ts), never fainter. */
   --color-ink-muted: color-mix(in srgb, var(--og-ink) 90%, transparent);
   --color-card: var(--og-card-face);

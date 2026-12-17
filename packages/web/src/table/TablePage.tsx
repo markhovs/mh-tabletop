@@ -17,6 +17,7 @@ import { type Draft, JoinCard } from './JoinCard';
 import { Lobby } from './Lobby';
 import { moveText, newMoves, platformLog } from './platform-log';
 import { SeatRequests } from './SeatRequests';
+import { sitDown } from './sit-down';
 import { TableShell } from './TableShell';
 
 type InfoState = RoomInfo | null | 'loading' | 'error';
@@ -228,6 +229,7 @@ export function TablePage({
             disconnectedSince={snapshot.disconnectedSince}
             refusal={snapshot.refusal}
             waiting={snapshot.waiting === 'start'}
+            onSit={sitDown(view, entry, client)}
           />
         ) : (
           <TableShell

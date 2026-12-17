@@ -79,6 +79,12 @@ export function SettingsFields({
           />
         )}
       </Field>
+      <Toggle
+        label="Friends can watch"
+        checked={settings.watching}
+        onChange={(watching) => set({ watching })}
+        disabled={disabled}
+      />
       {options.map((option) => (
         <OptionField
           key={option.key}
@@ -144,15 +150,20 @@ const optionLabel = (option: GameOption, value: OptionValue): string =>
 export function SettingsSummary({
   settings,
   options,
+  password,
 }: {
   settings: RoomSettings;
   options: readonly GameOption[];
+  /** The table has a password. */
+  password: boolean;
 }) {
   return (
     <ul className="flex flex-col gap-1 text-sm text-ink-muted">
       <li>Turn timer: {timerLabel(settings.turnTimerSec)}</li>
       <li>If someone drops out: {GRACE_LABELS[settings.disconnectGraceSec]}</li>
       <li>Seat order: {orderLabel(settings.seatOrder)}</li>
+      <li>Watching: {settings.watching ? 'Allowed' : 'Off'}</li>
+      <li>Table password: {password ? 'On' : 'Off'}</li>
       {options.map((option) => (
         <li key={option.key}>
           {option.label}: {optionLabel(option, optionValue(option, settings.options))}

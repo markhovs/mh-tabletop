@@ -18,8 +18,8 @@ const create = (ip: string) =>
   });
 
 describe('one visitor', () => {
-  it('can open ten tables a minute, and is told to wait after that', async () => {
-    for (let i = 0; i < 10; i++) expect((await create('203.0.113.1')).status).toBe(201);
+  it('can open thirty tables a minute, and is told to wait after that', async () => {
+    for (let i = 0; i < 30; i++) expect((await create('203.0.113.1')).status).toBe(201);
     const refused = await create('203.0.113.1');
     expect(refused.status).toBe(429);
     expect(refused.headers.get('Retry-After')).toBe('60');
@@ -29,20 +29,20 @@ describe('one visitor', () => {
   it('can look tables up, but not guess codes all day', async () => {
     const { code } = await newRoom();
     const statuses = [];
-    for (let i = 0; i < 121; i++) {
+    for (let i = 0; i < 301; i++) {
       statuses.push((await from('203.0.113.3', `/rooms/${code}`)).status);
     }
-    expect(statuses.slice(0, 120).every((s) => s === 200)).toBe(true);
+    expect(statuses.slice(0, 300).every((s) => s === 200)).toBe(true);
     expect(statuses.at(-1)).toBe(429);
     // Even for codes that don't exist.
     expect((await from('203.0.113.3', '/rooms/nope')).status).toBe(429);
   });
 
-  it('can connect sixty times a minute', async () => {
+  it('can connect a hundred and twenty times a minute', async () => {
     const { code } = await newRoom();
     const connect = () =>
       from('203.0.113.4', `/rooms/${code}/ws`, { headers: { Upgrade: 'websocket' } });
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 120; i++) {
       const response = await connect();
       expect(response.status).toBe(101);
       response.webSocket?.accept();

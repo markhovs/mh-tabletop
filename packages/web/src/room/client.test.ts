@@ -71,9 +71,11 @@ function setup(
     online?: () => boolean;
     random?: () => number;
     fresh?: boolean;
+    chatSeen?: number;
   } = {},
 ) {
   const seats = memorySeats(opts.seat === false ? [] : [stored]);
+  let seen = opts.chatSeen ?? null;
   let wake: () => void = () => {};
   let offline: () => void = () => {};
   const info = vi.fn(async (): Promise<RoomInfo | null> => {
@@ -89,6 +91,12 @@ function setup(
     steady: () => performance.now(),
     random: opts.random ?? (() => 0.5),
     page: { id: 'test-page', fresh: opts.fresh ?? false },
+    chatSeen: {
+      get: () => seen,
+      set: (at) => {
+        seen = at;
+      },
+    },
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
     online: opts.online ?? (() => true),
@@ -843,6 +851,52 @@ describe('chat', () => {
       FakeSocket.last.receive(chatMessage({ text, at: 5 }));
     }
     expect(new Set(client.getSnapshot().chat.map((entry) => entry.id)).size).toBe(3);
+  });
+
+  it('shows what was said before, and nothing twice after a lost connection', () => {
+    const { client } = setup();
+    seated(client);
+    const line = ({ t: _, ...rest }: ReturnType<typeof chatMessage>) => rest;
+    const [one, two, three] = [chatMessage(), chatMessage(), chatMessage()];
+    FakeSocket.last.receive({ t: 'chat_log', lines: [line(one)] });
+    FakeSocket.last.receive(two);
+    FakeSocket.last.receive({
+      t: 'chat_log',
+      lines: [line(one), line(two), line(three)],
+    });
+    expect(client.getSnapshot().chat).toEqual([line(one), line(two), line(three)]);
+  });
+
+  const lineAt = (at: number) => {
+    const { t: _, ...line } = chatMessage({ at });
+    return line;
+  };
+
+  it('counts the talk from before this page came as read', () => {
+    const { client } = setup();
+    seated(client);
+    FakeSocket.last.receive({ t: 'chat_log', lines: [lineAt(5), lineAt(9)] });
+    expect(client.getSnapshot().chatSeenAt).toBe(9);
+    FakeSocket.last.receive(chatMessage({ at: 12 }));
+    expect(client.getSnapshot().chatSeenAt).toBe(9);
+    client.readChat();
+    expect(client.getSnapshot().chatSeenAt).toBe(12);
+  });
+
+  it('knows after a reload what this page had read', () => {
+    const { client } = setup({ chatSeen: 5 });
+    seated(client);
+    FakeSocket.last.receive({ t: 'chat_log', lines: [lineAt(5), lineAt(9)] });
+    expect(client.getSnapshot().chatSeenAt).toBe(5);
+  });
+
+  it('remembers what nobody has read yet', () => {
+    const { client } = setup();
+    seated(client);
+    FakeSocket.last.receive(chatMessage({ at: 7 }));
+    // The same page after a reload, say: it gets the line again, still unread.
+    FakeSocket.last.receive({ t: 'chat_log', lines: [lineAt(7)] });
+    expect(client.getSnapshot().chatSeenAt).toBe(0);
   });
 
   it('keeps the newest 100 messages', () => {

@@ -6,26 +6,31 @@ import { useEffect, useRef, useState } from 'react';
 export function Chat({
   chat,
   me,
+  seenAt,
+  onRead,
   layout,
   send,
 }: {
   chat: readonly ChatLine[];
   /** The seat or watcher this is, whose own messages need no notice. */
   me: string | null;
+  /** Up to when the chat has been read. */
+  seenAt: number;
+  /** The chat is open, with its newest line in view. */
+  onRead(): void;
   layout: Layout;
   send(msg: { t: 'chat'; text: string }): boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [seenAt, setSeenAt] = useState(0);
   const [text, setText] = useState('');
-  const latest = chat.at(-1)?.at ?? 0;
+  const latest = chat.at(-1)?.id;
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    if (!open) return;
-    setSeenAt(latest);
+    if (!open || latest === undefined) return;
+    onRead();
     // Newest at the bottom, in view: on opening and as messages arrive.
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [open, latest]);
+  }, [open, latest, onRead]);
 
   const unread = open ? 0 : chat.filter((m) => m.at > seenAt && m.from !== me).length;
   const parsed = zChat.safeParse(text);

@@ -190,6 +190,23 @@ describe('guessing', () => {
     expect(await answer(code, joining('open sesame'))).toBe('welcome');
   });
 
+  it('isn’t forgotten because someone tried to change the password', async () => {
+    const { code, guest, host } = await locked();
+    for (let i = 0; i < 10; i++) await answer(code, joining(`guess ${i}`));
+    const stranger = await connect(code);
+    stranger.send({ t: 'password', password: 'let me in' });
+    expect(await stranger.next()).toMatchObject({ t: 'error', code: 'bad_message' });
+    guest.send({ t: 'password', password: null });
+    for (let msg = await guest.next(); msg.t !== 'error'; ) msg = await guest.next();
+    expect(await answer(code, joining('open sesame'))).toBe('too_many_guesses');
+    // Nor by the host while a game runs, when it can't be changed.
+    for (const player of [host, guest]) player.send({ t: 'ready', ready: true });
+    host.send({ t: 'start' });
+    host.send({ t: 'password', password: 'mid-game' });
+    for (let msg = await host.next(); msg.t !== 'error'; ) msg = await host.next();
+    expect(await answer(code, joining('open sesame'))).toBe('too_many_guesses');
+  });
+
   it('starts over with a new password', async () => {
     const { code, host } = await locked();
     for (let i = 0; i < 10; i++) await answer(code, joining(`guess ${i}`));

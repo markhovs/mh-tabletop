@@ -15,6 +15,7 @@ const testDeps = (): RoomClientDeps => ({
   WebSocket: FakeSocket as unknown as typeof WebSocket,
   now: () => Date.now(),
   steady: () => performance.now(),
+  chatSeen: { get: () => null, set: () => {} },
   random: () => 0.5,
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   clearTimeout: (id) => clearTimeout(id),

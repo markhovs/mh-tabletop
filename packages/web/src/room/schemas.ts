@@ -47,6 +47,15 @@ const zRoomView = z.object({
   moves: z.array(z.object({ id: z.string(), name: z.string(), by: z.string() })),
 });
 
+const zChatLine = z.object({
+  id: z.string(),
+  from: z.string(),
+  name: z.string(),
+  watching: z.boolean(),
+  text: z.string(),
+  at: z.number(),
+});
+
 /** Every message a room sends; its type must match the protocol's `ServerMessage` exactly. */
 export const zServerMessage = z.discriminatedUnion('t', [
   z.object({
@@ -55,15 +64,8 @@ export const zServerMessage = z.discriminatedUnion('t', [
     seatSecret: z.string(),
   }),
   z.object({ t: z.literal('room'), view: zRoomView, now: z.number() }),
-  z.object({
-    t: z.literal('chat'),
-    id: z.string(),
-    from: z.string(),
-    name: z.string(),
-    watching: z.boolean(),
-    text: z.string(),
-    at: z.number(),
-  }),
+  z.extend(zChatLine, { t: z.literal('chat') }),
+  z.object({ t: z.literal('chat_log'), lines: z.array(zChatLine) }),
   z.object({
     t: z.literal('error'),
     code: z.enum([

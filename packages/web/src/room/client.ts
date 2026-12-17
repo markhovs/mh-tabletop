@@ -7,6 +7,7 @@ import {
 import type { Refusal } from '@mh-tabletop/ui';
 
 import type { AwaySeat, RoomInfo } from './api';
+import type { ChatSeen } from './chat-seen';
 import type { Page } from './page';
 import { parseServerMessage } from './schemas';
 import type { SeatStore } from './seats';
@@ -22,6 +23,8 @@ export interface RoomSnapshot {
   status: Status;
   view: RoomView<unknown> | null;
   chat: readonly ChatLine[];
+  /** Up to when the chat has been read here. */
+  chatSeenAt: number;
   refusal: Refusal | null;
   /** The intent waiting for the server's answer. */
   pending: unknown;
@@ -44,6 +47,7 @@ export interface RoomClientDeps {
   seats: SeatStore;
   /** This tab, for this table. */
   page: Page;
+  chatSeen: ChatSeen;
   /** The room's public description, `null` if it is gone; throws when the server can't be asked. */
   info(code: string): Promise<RoomInfo | null>;
   WebSocket: typeof WebSocket;
@@ -99,6 +103,7 @@ export class RoomClient {
     status: { kind: 'idle' },
     view: null,
     chat: [],
+    chatSeenAt: 0,
     refusal: null,
     pending: null,
     clockOffset: 0,
@@ -137,6 +142,7 @@ export class RoomClient {
     readonly code: string,
     private readonly deps: RoomClientDeps,
   ) {
+    this.snapshot = { ...this.snapshot, chatSeenAt: deps.chatSeen.get() ?? 0 };
     this.stopWake = deps.onWake(() => this.wake());
     this.stopOffline = deps.onOffline(() => this.drop());
   }
@@ -209,6 +215,14 @@ export class RoomClient {
       this.drop();
     }, ANSWER_DEADLINE);
   }
+
+  /** The player has the chat in front of them, up to its last line. */
+  readonly readChat = (): void => {
+    const at = this.snapshot.chat.at(-1)?.at ?? 0;
+    if (at <= this.snapshot.chatSeenAt) return;
+    this.deps.chatSeen.set(at);
+    this.update({ chatSeenAt: at });
+  };
 
   /** After the seat was opened somewhere else: take it back here. */
   takeBack(): void {
@@ -386,9 +400,16 @@ export class RoomClient {
       }
       case 'chat': {
         const { t: _, ...line } = msg;
+        // Remembered as unread, so that a reload doesn't take it for old talk.
+        if (this.deps.chatSeen.get() === null) this.deps.chatSeen.set(0);
         this.update({ chat: [...this.snapshot.chat, line].slice(-CHAT_CAP) });
         return;
       }
+      case 'chat_log':
+        this.update({ chat: msg.lines });
+        // New here: what was said before isn't news.
+        if (this.deps.chatSeen.get() === null) this.readChat();
+        return;
       case 'error':
         if (msg.code === 'bad_secret') {
           this.deps.seats.forget(this.code);

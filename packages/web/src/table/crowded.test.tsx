@@ -78,12 +78,18 @@ describe('a busy sandbox table', () => {
               pending: null,
               clockOffset: 0,
               outdated: false,
+              chatSeenAt: 0,
               disconnectedSince: null,
               synced: true,
               claiming: null,
               waiting: null,
             }}
-            client={{ act: () => true, send: () => true, timeLeft: () => 0 }}
+            client={{
+              act: () => true,
+              send: () => true,
+              timeLeft: () => 0,
+              readChat: () => {},
+            }}
           />,
         );
         await expect

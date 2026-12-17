@@ -64,6 +64,7 @@ function snapshot(over: Partial<RoomSnapshot> = {}): RoomSnapshot {
     pending: null,
     clockOffset: 0,
     outdated: false,
+    chatSeenAt: 0,
     disconnectedSince: null,
     synced: true,
     waiting: null,
@@ -83,6 +84,7 @@ function setup(
   const client = {
     act: vi.fn(() => true),
     send: vi.fn(() => true),
+    readChat: () => {},
     timeLeft: (deadline: number) => Math.max(0, deadline - Date.now()),
   };
   const snap = snapshot(over);
@@ -123,7 +125,12 @@ function Live({
         entry={shown}
         view={snap.view}
         snapshot={snap}
-        client={{ act: () => true, send: () => true, timeLeft: () => 0 }}
+        client={{
+          act: () => true,
+          send: () => true,
+          timeLeft: () => 0,
+          readChat: () => {},
+        }}
         tableLog={log}
       />
     </div>

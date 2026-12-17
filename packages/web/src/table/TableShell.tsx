@@ -25,6 +25,7 @@ export interface TableActions {
   send(
     msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' }>,
   ): boolean;
+  readChat(): void;
   timeLeft(deadline: number): number;
 }
 
@@ -262,6 +263,8 @@ function Table({
           <Chat
             chat={snapshot.chat}
             me={view.you ?? view.watcher}
+            seenAt={snapshot.chatSeenAt}
+            onRead={client.readChat}
             layout={layout}
             send={(msg) => client.send(msg)}
           />

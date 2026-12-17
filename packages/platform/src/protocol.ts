@@ -210,6 +210,8 @@ export type ServerMessage =
   /** `now` is the server's clock when the view was sent, so clients can correct their own. */
   | { t: 'room'; view: RoomView<unknown>; now: number }
   | ChatMessage
+  /** What was said before, for someone who just came in or came back. */
+  | { t: 'chat_log'; lines: ChatLine[] }
   /** `of` is the type of the message refused, or `null` when it could not be read. */
   | { t: 'error'; code: ErrorCode; message: string; of: ClientMessage['t'] | null };
 

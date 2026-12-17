@@ -1,4 +1,5 @@
 import type { ChatLine } from '@mh-tabletop/platform';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
@@ -14,11 +15,33 @@ const fromBen = (text: string, at: number): ChatLine => ({
   at,
 });
 
+/** The chat as the table keeps it: what was read stays read. */
+function Reading({ chat }: { chat: readonly ChatLine[] }) {
+  const [seenAt, setSeenAt] = useState(0);
+  return (
+    <Chat
+      chat={chat}
+      me="seat_ana"
+      layout="compact"
+      seenAt={seenAt}
+      onRead={() => setSeenAt(chat.at(-1)?.at ?? 0)}
+      send={vi.fn()}
+    />
+  );
+}
+
 describe('Chat', () => {
   it('sends what you type, tidied, and clears the box', async () => {
     const send = vi.fn(() => true);
     const { screen } = await renderWithRouter(
-      <Chat chat={[]} me="seat_ana" layout="compact" send={send} />,
+      <Chat
+        chat={[]}
+        me="seat_ana"
+        layout="compact"
+        seenAt={0}
+        onRead={() => {}}
+        send={send}
+      />,
     );
     await screen.getByRole('button', { name: 'Chat' }).click();
     const box = screen.getByRole('textbox', { name: 'Message' });
@@ -34,6 +57,8 @@ describe('Chat', () => {
         chat={[fromBen('hi all', 1)]}
         me="seat_ana"
         layout="compact"
+        seenAt={0}
+        onRead={() => {}}
         send={vi.fn()}
       />,
     );
@@ -48,19 +73,43 @@ describe('Chat', () => {
       fromBen('two', 2),
       { ...fromBen('mine', 3), from: 'seat_ana', name: 'Ana' },
     ];
-    const { screen } = await renderWithRouter(
-      <Chat chat={chat} me="seat_ana" layout="compact" send={vi.fn()} />,
-    );
-    const button = screen.getByRole('button', { name: 'Chat, 2 unread' });
-    await button.click();
+    const { screen } = await renderWithRouter(<Reading chat={chat} />);
+    await screen.getByRole('button', { name: 'Chat, 2 unread' }).click();
     await screen.getByRole('button', { name: 'Close' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Chat' })).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: 'Chat', exact: true }))
+      .toBeVisible();
+  });
+
+  it('counts only what came since the last look', async () => {
+    const chat = [fromBen('one', 1), fromBen('two', 2), fromBen('three', 3)];
+    const onRead = vi.fn();
+    const { screen } = await renderWithRouter(
+      <Chat
+        chat={chat}
+        me="seat_ana"
+        layout="compact"
+        seenAt={2}
+        onRead={onRead}
+        send={vi.fn()}
+      />,
+    );
+    await screen.getByRole('button', { name: 'Chat, 1 unread' }).click();
+    await expect.element(screen.getByText('three')).toBeVisible();
+    expect(onRead).toHaveBeenCalledOnce();
   });
 
   it('keeps the newest message and the input on screen with a long history', async () => {
     const chat = Array.from({ length: 60 }, (_, i) => fromBen(`message ${i}`, i + 1));
     const { screen } = await renderWithRouter(
-      <Chat chat={chat} me="seat_ana" layout="compact" send={vi.fn()} />,
+      <Chat
+        chat={chat}
+        me="seat_ana"
+        layout="compact"
+        seenAt={0}
+        onRead={() => {}}
+        send={vi.fn()}
+      />,
     );
     await screen.getByRole('button', { name: /^Chat/ }).click();
     await expect
@@ -74,7 +123,14 @@ describe('Chat', () => {
 
   it('is a bottom sheet on phones and a side panel on wide screens', async () => {
     const phone = await renderWithRouter(
-      <Chat chat={[]} me="seat_ana" layout="compact" send={vi.fn()} />,
+      <Chat
+        chat={[]}
+        me="seat_ana"
+        layout="compact"
+        seenAt={0}
+        onRead={() => {}}
+        send={vi.fn()}
+      />,
     );
     await phone.screen.getByRole('button', { name: 'Chat' }).click();
     await expect
@@ -84,7 +140,14 @@ describe('Chat', () => {
 
   it('opens at the side on wide screens', async () => {
     const wide = await renderWithRouter(
-      <Chat chat={[]} me="seat_ana" layout="wide" send={vi.fn()} />,
+      <Chat
+        chat={[]}
+        me="seat_ana"
+        layout="wide"
+        seenAt={0}
+        onRead={() => {}}
+        send={vi.fn()}
+      />,
     );
     await wide.screen.getByRole('button', { name: 'Chat' }).click();
     await expect

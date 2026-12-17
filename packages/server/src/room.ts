@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  type ChatLine,
   type ClientMessage,
   createRoom,
   type ErrorCode,
@@ -41,6 +42,9 @@ const TOO_SLOW = 4001;
 const JOIN_WINDOW_MS = 10_000;
 
 const ROOM_KEY = 'room';
+/** The latest talk, apart from the room, so that talking never rewrites a game. */
+const CHAT_KEY = 'chat';
+const CHAT_KEPT = 100;
 /** Wrong passwords lately, kept so that a room's sleep doesn't forget them. */
 const GUESSES_KEY = 'guesses';
 
@@ -174,9 +178,17 @@ export class Room extends DurableObject<Env> {
     const { msg } = parsed;
     if (msg.t === 'password') {
       return this.inTurn(async () => {
-        const password = msg.password === null ? null : await hashPassword(msg.password);
-        this.ctx.storage.kv.delete(GUESSES_KEY);
+        const before = this.load();
+        // Only the host's is worth the work; the room turns anyone else's down.
+        const password =
+          msg.password !== null && seatId !== null && seatId === before?.hostSeatId
+            ? await hashPassword(msg.password)
+            : null;
         this.step({ kind: 'password', conn, seatId, password }, ws, msg);
+        // Guesses at the old password say nothing about the new one.
+        if (this.load()?.password?.hash !== before?.password?.hash) {
+          this.ctx.storage.kv.delete(GUESSES_KEY);
+        }
       });
     }
     if (this.guarded(msg)) {
@@ -381,6 +393,11 @@ export class Room extends DurableObject<Env> {
     }
     // Deliver first: a refused page must read why before its socket closes.
     this.deliver(result.state, result.out);
+    this.remember(result.out);
+    const came =
+      result.bind?.conn ??
+      (msg?.t === 'watch' ? watcherOf(result.state, input) : undefined);
+    if (came !== undefined) this.recall(came);
     for (const conn of result.drop ?? []) {
       for (const ws of this.ctx.getWebSockets(conn)) {
         ws.close(REPLACED, 'This page no longer has its place.');
@@ -408,6 +425,29 @@ export class Room extends DurableObject<Env> {
     }
   }
 
+  /** Keeps what was said, for those who come later or come back. */
+  private remember(out: readonly Outgoing[]): void {
+    const said = out.flatMap(({ msg }) => {
+      if (msg.t !== 'chat') return [];
+      const { t: _, ...line } = msg;
+      return [line];
+    });
+    if (said.length === 0) return;
+    const lines = [...this.talk(), ...said].slice(-CHAT_KEPT);
+    this.ctx.storage.kv.put(CHAT_KEY, lines);
+  }
+
+  /** Tells a connection that just got its place what was said before. */
+  private recall(conn: string): void {
+    const lines = this.talk();
+    if (lines.length === 0) return;
+    for (const ws of this.ctx.getWebSockets(conn)) send(ws, { t: 'chat_log', lines });
+  }
+
+  private talk(): ChatLine[] {
+    return this.ctx.storage.kv.get<ChatLine[]>(CHAT_KEY) ?? [];
+  }
+
   private load(): RoomState | undefined {
     const saved = this.ctx.storage.kv.get<SavedRoom>(ROOM_KEY);
     return saved === undefined ? undefined : restoreRoom(saved);
@@ -417,6 +457,10 @@ export class Room extends DurableObject<Env> {
     this.ctx.storage.kv.put(ROOM_KEY, state);
   }
 }
+
+/** The input's connection, if it watches now. */
+const watcherOf = (state: RoomState, input: RoomInput) =>
+  state.watchers.find((w) => 'conn' in input && w.conn === input.conn)?.conn;
 
 function attachment(ws: WebSocket): Attachment {
   return ws.deserializeAttachment() as Attachment;

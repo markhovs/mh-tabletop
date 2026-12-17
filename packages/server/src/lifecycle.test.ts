@@ -159,6 +159,44 @@ describe('turn alarms', () => {
   });
 });
 
+describe('the host’s alarm', () => {
+  it('hands the role on in a lobby where nothing else happens', async () => {
+    const { code, players } = await table(1);
+    const [host, guest] = players as [Client, Client];
+    host.ws.close(1000);
+    await guest.next();
+    const before = await inRoom(code);
+    const due = before.room?.hostDeadline ?? 0;
+    expect(before.alarm).toBe(due);
+    await evictDurableObject(stub(code));
+    vi.useFakeTimers({ toFake: ['Date'], now: due });
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    const msg = await guest.next();
+    if (msg.t !== 'room') throw new Error(`expected a view, got ${msg.t}`);
+    expect(msg.view.hostSeatId).toBe(msg.view.you);
+    expect((await inRoom(code)).alarm).toBe(due + 14 * DAY);
+  });
+
+  it('rings before a later turn, which still gets its own time', async () => {
+    const { code, players } = await table(2, {
+      ...DEFAULT_SETTINGS,
+      turnTimerSec: 120,
+      disconnectGraceSec: 0,
+    });
+    await start(players);
+    const turn = (await inRoom(code)).room?.turn?.deadline ?? 0;
+    players[0]?.ws.close(1000);
+    await players[1]?.next();
+    const handover = (await inRoom(code)).room?.hostDeadline ?? 0;
+    expect((await inRoom(code)).alarm).toBe(handover);
+    vi.useFakeTimers({ toFake: ['Date'], now: handover });
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    const after = await inRoom(code);
+    expect(after.room?.intents).toEqual([]);
+    expect(after.alarm).toBe(turn);
+  });
+});
+
 describe('a game that throws', () => {
   it('still keeps the room’s expiry when its automatic move throws', async () => {
     const { code, players } = await table(1, { ...DEFAULT_SETTINGS, turnTimerSec: 30 });

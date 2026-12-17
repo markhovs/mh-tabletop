@@ -161,7 +161,7 @@ export class Room extends DurableObject<Env> {
     this.gone(ws);
   }
 
-  /** Moves for whoever ran out of time, or deletes the room once it has sat idle too long. */
+  /** Lets the room act on what fell due, or deletes it once it has sat idle too long. */
   override async alarm(): Promise<void> {
     const state = this.load();
     if (state === undefined) return;
@@ -170,11 +170,7 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.deleteAll();
       return;
     }
-    if (state.turn !== null) {
-      this.step({ kind: 'timer', turnKey: state.turn.key });
-    } else {
-      this.arm(state);
-    }
+    this.step({ kind: 'timer', turnKey: state.turn?.key ?? null });
   }
 
   private gone(ws: WebSocket): void {
@@ -231,7 +227,7 @@ export class Room extends DurableObject<Env> {
     return open < cap;
   }
 
-  /** One alarm serves both the next automatic move and the room's expiry. */
+  /** One alarm serves everything that falls due, and the room's expiry. */
   private arm(state: RoomState): void {
     const deadline = nextDeadline(state);
     const expiry = state.updatedAt + ROOM_TTL_MS;

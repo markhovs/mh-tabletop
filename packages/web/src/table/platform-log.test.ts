@@ -28,6 +28,13 @@ describe('the platform log', () => {
     ]);
   });
 
+  it('notices a new host', () => {
+    const before = lobbyView({ seats: [ana, ben] });
+    expect(say(before, { ...before, hostSeatId: 'seat_ben' })).toEqual([
+      'Ben is the host now',
+    ]);
+  });
+
   it('notices who gets ready', () => {
     expect(
       say(

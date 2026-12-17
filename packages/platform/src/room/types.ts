@@ -39,7 +39,12 @@ export interface RoomState<S = unknown> {
   phase: Phase;
   /** How many games have started here; also the number of the current one. */
   gameNumber: number;
+  /** Who is host now: the owner, or whoever stands in while the owner is away. */
   hostSeatId: string;
+  /** Whose table it is: they get the host role back when they return. */
+  ownerSeatId: string;
+  /** When someone starts standing in for an owner who is away, if they stay away. */
+  hostDeadline: number | null;
   seats: Seat[];
   settings: RoomSettings;
   game: S | null;
@@ -59,13 +64,14 @@ export interface RoomState<S = unknown> {
 /** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
 export type SavedRoom = Omit<RoomState, LaterFields | 'settings'> &
   Partial<Pick<RoomState, LaterFields>> & { settings: Partial<RoomSettings> };
-type LaterFields = 'gameNumber' | 'claims' | 'moves';
+type LaterFields = 'gameNumber' | 'claims' | 'moves' | 'ownerSeatId' | 'hostDeadline';
 
 export type RoomInput =
   | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }
   /** A connection closed: a seat's, ignored unless it is the current one, or one without a seat. */
   | { kind: 'disconnect'; seatId: string | null; conn: string }
-  | { kind: 'timer'; turnKey: string };
+  /** The alarm rang; `turnKey` is the turn it was set in, if a game was running. */
+  | { kind: 'timer'; turnKey: string | null };
 
 /**
  * A message to send. `{ seatId }` goes to that seat's current connection,

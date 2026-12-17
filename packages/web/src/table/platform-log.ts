@@ -23,7 +23,7 @@ export const moveText = ({ name, by }: Move) =>
 
 /**
  * What happened at the table between two views: arrivals, departures, seats on
- * another device, ready marks, starts and results.
+ * another device, ready marks, a new host, starts and results.
  */
 export function platformLog(
   prev: RoomView<unknown> | null,
@@ -51,6 +51,8 @@ export function platformLog(
   }
   // A whole sentence: the next view no longer has the seat to name it by.
   for (const seat of prev.seats) if (!after.has(seat.id)) add(`${seat.name} left`);
+
+  if (next.hostSeatId !== prev.hostSeatId) add('is the host now', next.hostSeatId);
 
   if (next.phase === 'playing' && prev.phase === 'lobby') add('Game started');
   // By its number, so a rematch isn't missed along with the end of the game before.

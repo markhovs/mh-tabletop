@@ -35,6 +35,8 @@ export function createRoom(p: {
       phase: 'lobby',
       gameNumber: 0,
       hostSeatId: hostSeat.id,
+      ownerSeatId: hostSeat.id,
+      hostDeadline: null,
       seats: [hostSeat],
       settings: p.settings,
       game: null,
@@ -59,13 +61,16 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     settings: { ...DEFAULT_SETTINGS, ...saved.settings },
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
     claims: saved.claims ?? [],
+    ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
+    hostDeadline: saved.hostDeadline ?? null,
     moves: saved.moves ?? [],
   };
 }
 
 /** When the room next needs a `timer` input, for the adapter's alarm. */
 export function nextDeadline(state: RoomState): number | null {
-  return state.turn?.deadline ?? null;
+  const times = [state.turn?.deadline, state.hostDeadline].filter((t) => t != null);
+  return times.length > 0 ? Math.min(...times) : null;
 }
 
 /**
@@ -240,9 +245,36 @@ function scheduleTurn(
   return { key, startedAt, deadline: due.length > 0 ? Math.min(...due) : null };
 }
 
-/** Applies a patch, reschedules the turn, and sends every connected seat its view. */
+/** A host who is away this long is stood in for. */
+const HOST_GRACE_MS = 60_000;
+
+/**
+ * Who is host as things stand. The owner is, whenever they are here; after a
+ * while away the player here longest stands in, until the owner is back. With
+ * nobody here there is nobody to hand the role to, so it stays where it is.
+ */
+function settleHost(
+  state: RoomState,
+  ctx: RoomCtx,
+): Pick<RoomState, 'hostSeatId' | 'hostDeadline'> {
+  const owner = state.seats.find((s) => s.id === state.ownerSeatId);
+  if (owner?.connected === true) return { hostSeatId: owner.id, hostDeadline: null };
+  if (!anyoneHere(state)) return { hostSeatId: state.hostSeatId, hostDeadline: null };
+  const due = (owner?.disconnectedAt ?? ctx.now) + HOST_GRACE_MS;
+  if (owner !== undefined && ctx.now < due) {
+    return { hostSeatId: owner.id, hostDeadline: due };
+  }
+  const standIn = state.seats.find((s) => s.id === state.hostSeatId);
+  return {
+    hostSeatId: standIn?.connected === true ? standIn.id : nextHost(state.seats),
+    hostDeadline: null,
+  };
+}
+
+/** Applies a patch, settles who is host, reschedules the turn, and sends every connected seat its view. */
 function changed(state: RoomState, ctx: RoomCtx, patch: Partial<RoomState>): RoomResult {
   const next: RoomState = { ...state, ...patch, updatedAt: ctx.now };
+  Object.assign(next, settleHost(next, ctx));
   next.turn = scheduleTurn(next, state, ctx);
   return { state: next, out: viewsForAll(next, ctx) };
 }
@@ -350,11 +382,11 @@ function join(
     return { state, out: [error(conn, 'join', 'room_full')] };
   const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn, page);
   // Everyone left before anyone else came: the newcomer runs the room.
-  const hostHere = state.seats.some((s) => s.id === state.hostSeatId);
+  const owned = state.seats.some((s) => s.id === state.ownerSeatId);
   return welcome(
     changed(state, ctx, {
       seats: [...state.seats, seat],
-      hostSeatId: hostHere ? state.hostSeatId : seat.id,
+      ownerSeatId: owned ? state.ownerSeatId : seat.id,
       // Whoever asked for another seat has this one now.
       claims: state.claims.filter((c) => c.conn !== conn),
     }),
@@ -553,8 +585,21 @@ function play(
   return changed(state, ctx, result.patch);
 }
 
+/** The alarm rang: for the turn, for a host who is still away, or for nothing any more. */
+function onTimer(state: RoomState, turnKey: string | null, ctx: RoomCtx): RoomResult {
+  const result = moveForTheLate(state, turnKey, ctx);
+  const { hostDeadline } = state;
+  return result.state === state && hostDeadline !== null && ctx.now >= hostDeadline
+    ? changed(state, ctx, {})
+    : result;
+}
+
 /** Moves for every active seat whose automatic move is due, if the alarm is for this turn. */
-function onTimer(state: RoomState, turnKey: string, ctx: RoomCtx): RoomResult {
+function moveForTheLate(
+  state: RoomState,
+  turnKey: string | null,
+  ctx: RoomCtx,
+): RoomResult {
   const turn = state.turn;
   const autoMove = ctx.game.autoMove;
   if (turn === null || turn.key !== turnKey || autoMove === undefined)
@@ -587,14 +632,19 @@ function onTimer(state: RoomState, turnKey: string, ctx: RoomCtx): RoomResult {
 
 /**
  * Mid-game a seat that leaves is kept, so the game can go on and they can come
- * back. In the lobby or after the game it is removed, and the host role passes
- * on so the room can still start or rematch.
+ * back. In the lobby or after the game it is removed. An owner who leaves gives
+ * the host role away for good, so the table doesn't wait for them.
  */
 function leave(state: RoomState, seat: Seat, ctx: RoomCtx): RoomResult {
   if (state.phase === 'playing') {
-    return changed(state, ctx, { seats: replaceSeat(state.seats, away(seat, ctx.now)) });
+    const seats = replaceSeat(state.seats, away(seat, ctx.now));
+    const heir = seat.id === state.ownerSeatId && seats.some((s) => s.connected);
+    return changed(state, ctx, {
+      seats,
+      ownerSeatId: heir ? nextHost(seats) : state.ownerSeatId,
+    });
   }
   const seats = state.seats.filter((s) => s.id !== seat.id);
-  const hostSeatId = seat.id === state.hostSeatId ? nextHost(seats) : state.hostSeatId;
-  return changed(state, ctx, { seats, hostSeatId });
+  const ownerSeatId = seat.id === state.ownerSeatId ? nextHost(seats) : state.ownerSeatId;
+  return changed(state, ctx, { seats, ownerSeatId });
 }

@@ -1,103 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import type { GameModule } from '../game';
-import {
-  type ClientMessage,
-  DEFAULT_SETTINGS,
-  PROTOCOL_VERSION,
-  type RoomView,
-} from '../protocol';
-import { createRng } from '../rng';
-import { counterGame } from '../testing/counter-game';
-import { createRoom, reduceRoom } from './core';
-import type { RoomInput, RoomResult, RoomState } from './types';
+import { PROTOCOL_VERSION } from '../protocol';
+import { errorTo, testTable, viewsIn } from '../testing/table';
+import type { RoomResult } from './types';
 
-/** A running game: Host, Ana and Ben, each on a page and connection of their own. */
-function table({ started = true } = {}) {
-  const game = counterGame as GameModule<unknown, unknown, unknown>;
-  const created = createRoom({
-    code: 'ABCD2345',
-    gameId: game.id,
-    hostName: 'Host',
-    settings: DEFAULT_SETTINGS,
-    now: 0,
-  });
-  let state = created.state;
-  const step = (input: RoomInput): RoomResult => {
-    const result = reduceRoom(state, input, { now: 1_000, game, rng: createRng('c') });
-    state = result.state;
-    return result;
-  };
-  const seat = (name: string) => {
-    const found = state.seats.find((s) => s.name === name);
-    if (found === undefined) throw new Error(`${name} has a seat`);
-    return found;
-  };
-  /** A message from a connection that has no seat. */
-  const stranger = (conn: string, msg: ClientMessage) =>
-    step({ kind: 'msg', conn, seatId: null, msg });
-  const from = (name: string, msg: ClientMessage) =>
-    step({ kind: 'msg', conn: seat(name).conn ?? '', seatId: seat(name).id, msg });
-  const rejoin = (conn: string, seatSecret: string) =>
-    stranger(conn, {
-      t: 'rejoin',
-      v: PROTOCOL_VERSION,
-      page: `page-${conn}`,
-      seatSecret,
-    });
-  const join = (name: string) =>
-    stranger(`conn-${name}`, {
-      t: 'join',
-      v: PROTOCOL_VERSION,
-      page: `page-${name}`,
-      name,
-    });
-  const away = (name: string) =>
-    step({ kind: 'disconnect', seatId: seat(name).id, conn: seat(name).conn ?? '' });
-  const claim = (conn: string, seatId: string, page = `page-${conn}`) =>
-    stranger(conn, { t: 'claim', v: PROTOCOL_VERSION, page, seatId });
-  const answer = (name: string, allow: boolean, id = state.claims[0]?.id ?? 'none') =>
-    from(name, { t: 'admit', claim: id, allow });
-
-  rejoin('conn-Host', created.hostSeat.secret);
-  join('Ana');
-  join('Ben');
-  for (const name of ['Host', 'Ana', 'Ben']) from(name, { t: 'ready', ready: true });
-  if (started) from('Host', { t: 'start' });
-  return {
-    state: (): RoomState => state,
-    seat,
-    step,
-    from,
-    rejoin,
-    join,
-    away,
-    claim,
-    answer,
-  };
-}
+const table = testTable;
 
 /** The claims each connected seat was shown in `result`, by name. */
-function shown(result: RoomResult) {
-  const claims: Record<string, RoomView<unknown>['claims']> = {};
-  for (const { msg } of result.out) {
-    if (msg.t !== 'room') continue;
-    const you = msg.view.seats.find((s) => s.id === msg.view.you);
-    claims[you?.name ?? ''] = msg.view.claims;
-  }
-  return claims;
-}
-
-const errorTo = (result: RoomResult, conn: string) => {
-  const sent = result.out.find(
-    (o) =>
-      typeof o.to === 'object' &&
-      'conn' in o.to &&
-      o.to.conn === conn &&
-      o.msg.t === 'error',
+const shown = (result: RoomResult) =>
+  Object.fromEntries(
+    Object.entries(viewsIn(result)).map(([name, view]) => [name, view.claims]),
   );
-  return sent?.msg.t === 'error' ? { code: sent.msg.code, of: sent.msg.of } : null;
-};
 
 describe('asking for a seat back', () => {
   it('asks the host, and nobody else', () => {

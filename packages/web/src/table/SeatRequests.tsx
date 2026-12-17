@@ -1,6 +1,6 @@
 import type { RoomView } from '@mh-tabletop/platform';
 import { Button, useToasts } from '@mh-tabletop/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { buzz } from './buzz';
 
@@ -50,20 +50,18 @@ function Request({
 }) {
   const text = `Someone wants to continue as ${name}`;
   const { show } = useToasts();
-  const considered = useRef(false);
+  const shownAt = useRef(0);
+  // A layout effect, so the time starts when the card shows: others wait for the fade between screens.
+  useLayoutEffect(() => {
+    shownAt.current = performance.now();
+  }, []);
   useEffect(() => {
     buzz(20);
     // An open sheet covers this card, and screen readers hear only the sheet.
     if (document.querySelector('dialog[open]') !== null) show(text);
   }, [show, text]);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      considered.current = true;
-    }, CONSIDER);
-    return () => clearTimeout(timer);
-  }, []);
   const answer = (allow: boolean) => {
-    if (considered.current) onAnswer(allow);
+    if (performance.now() - shownAt.current >= CONSIDER) onAnswer(allow);
   };
   return (
     <div className="pointer-events-auto flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-accent/40 bg-felt-3 p-4 text-center text-ink shadow-[0_20px_50px_rgb(0_0_0/0.5)]">

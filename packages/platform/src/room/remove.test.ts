@@ -82,7 +82,15 @@ describe('removing a player', () => {
     t.away('Ben');
     t.claim('conn-tablet', t.seat('Ben').id);
     const result = remove(t, 'Host', 'Ben');
-    expect(errorTo(result, 'conn-tablet')?.code).toBe('not_away');
+    expect(result.out).toContainEqual({
+      to: { conn: 'conn-tablet' },
+      msg: {
+        t: 'error',
+        code: 'not_away',
+        message: 'That player is no longer at this table.',
+        of: 'claim',
+      },
+    });
     expect(t.state().claims).toEqual([]);
   });
 });
@@ -142,6 +150,35 @@ describe('a seat nobody sits in', () => {
     t.playOutWithTimers();
     const refused = t.from('Host', { t: 'rematch' });
     expect(errorTo(refused, 'conn-Host')?.code).toBe('not_ready');
+  });
+
+  it('ends the wait for it when the next game starts without it', () => {
+    const t = testTable();
+    remove(t, 'Host', 'Ben');
+    askFor(t, 'Ben', 'Zoe');
+    t.playOutWithTimers();
+    expect(t.state().claims).toHaveLength(1);
+    const next = t.from('Host', { t: 'rematch' });
+    expect(t.state()).toMatchObject({ phase: 'playing', claims: [] });
+    expect(errorTo(next, 'conn-new')).toEqual({ code: 'not_away', of: 'claim' });
+  });
+
+  it('keeps a player’s own request across a rematch', () => {
+    const t = testTable();
+    t.playOut();
+    t.away('Ben');
+    t.claim('conn-tablet', t.seat('Ben').id);
+    t.from('Host', { t: 'rematch' });
+    t.answer('Host', true);
+    expect(t.seat('Ben').conn).toBe('conn-tablet');
+  });
+
+  it('leaves nothing behind of a newcomer who never played', () => {
+    const t = testTable();
+    t.playOut();
+    t.join('Dana');
+    remove(t, 'Host', 'Dana');
+    expect(t.state().seats.map((s) => s.name)).toEqual(['Host', 'Ana', 'Ben']);
   });
 
   it('keeps the name of someone removed after the game, for the result', () => {

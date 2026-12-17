@@ -308,6 +308,39 @@ describe('watching', () => {
   });
 });
 
+it('shows no table from before to someone whose seat is gone when they come back', async () => {
+  const { client } = setup();
+  seated(client);
+  FakeSocket.last.drop();
+  await vi.advanceTimersByTimeAsync(1_000);
+  FakeSocket.last.open();
+  const message = 'This device no longer has a seat here.';
+  FakeSocket.last.receive({ t: 'error', code: 'bad_secret', message, of: 'rejoin' });
+  expect(client.getSnapshot()).toMatchObject({
+    status: { kind: 'closed', reason: 'no_seat' },
+    view: null,
+  });
+});
+
+it('goes on watching in one tab while another has a seat', async () => {
+  const { client, seats } = setup({ seat: false, fresh: true });
+  client.watch({ name: 'Wim' });
+  FakeSocket.last.open();
+  FakeSocket.last.receive(room(Date.now(), 'playing'));
+  seats.put({
+    code: CODE,
+    gameId: 'sandbox',
+    seatId: 'seat_me',
+    seatSecret: SECRET,
+    name: 'Ana',
+    savedAt: 1,
+  });
+  FakeSocket.last.drop();
+  await vi.advanceTimersByTimeAsync(1_000);
+  FakeSocket.last.open();
+  expect(FakeSocket.last.messages).toMatchObject([{ t: 'watch', name: 'Wim' }]);
+});
+
 describe('a table with a password', () => {
   it('stands down when it isn’t right, and tries the next one', () => {
     const { client } = setup({ seat: false });

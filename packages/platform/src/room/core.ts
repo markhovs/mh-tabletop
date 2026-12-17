@@ -494,6 +494,8 @@ const MAX_MOVES = 10;
 /** Claims open at once: more than a table needs, too few to bury it. */
 const MAX_CLAIMS = 4;
 
+const SEAT_GONE = 'That seat is gone.';
+
 function claim(
   state: RoomState,
   conn: string,
@@ -502,7 +504,7 @@ function claim(
   refuse: (code: ErrorCode, message?: string) => RoomResult,
 ): RoomResult {
   const seat = state.seats.find((s) => s.id === seatId);
-  if (seat === undefined) return refuse('not_away', 'That seat is gone.');
+  if (seat === undefined) return refuse('not_away', SEAT_GONE);
   // The page that holds the seat already, so the table has answered: the answer
   // got lost with its connection. Nobody else knows a page's id.
   if (seat.holder === page) return resume(state, seat, conn, page, ctx);
@@ -522,9 +524,9 @@ function claim(
 }
 
 /**
- * The host takes a player's seat, or a watcher's place, away. Once a game has been played the seat
- * itself stays, open, so the game goes on and its result can still name
- * everyone; the next game starts without it.
+ * The host takes a player's seat, or a watcher's place, away. The seat of
+ * someone in the game stays, open, so the game goes on and its result can
+ * still name everyone; the next game starts without it.
  */
 function remove(state: RoomState, by: Seat, id: string, ctx: RoomCtx): RoomResult {
   const watcher = state.watchers.find((w) => w.id === id);
@@ -536,15 +538,14 @@ function remove(state: RoomState, by: Seat, id: string, ctx: RoomCtx): RoomResul
   if (seat === undefined || seat.open) return { state, out: [] };
   const asking = state.claims.filter((c) => c.seatId === id);
   const result = changed(state, ctx, {
-    seats:
-      state.phase === 'lobby'
-        ? state.seats.filter((s) => s.id !== id)
-        : replaceSeat(state.seats, {
-            ...away(seat, ctx.now),
-            open: true,
-            secret: newSeatSecret(),
-            holder: null,
-          }),
+    seats: state.players.includes(id)
+      ? replaceSeat(state.seats, {
+          ...away(seat, ctx.now),
+          open: true,
+          secret: newSeatSecret(),
+          holder: null,
+        })
+      : state.seats.filter((s) => s.id !== id),
     ownerSeatId: state.ownerSeatId === id ? by.id : state.ownerSeatId,
     claims: state.claims.filter((c) => c.seatId !== id),
   });
@@ -552,7 +553,9 @@ function remove(state: RoomState, by: Seat, id: string, ctx: RoomCtx): RoomResul
     ...result,
     out: [
       ...(seat.conn === null ? [] : [error(seat.conn, null, 'removed')]),
-      ...asking.map((c) => error(c.conn, 'claim', 'not_away')),
+      ...asking.map((c) =>
+        error(c.conn, 'claim', 'not_away', 'That player is no longer at this table.'),
+      ),
       ...result.out,
     ],
     ...(seat.conn === null ? {} : { drop: [seat.conn] }),
@@ -732,8 +735,11 @@ function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
   const players = seats.map((s) => s.id);
   const seed = seedFrom(rng);
   const game = ctx.game.create(players, seed, state.settings.options);
-  return changed(state, ctx, {
+  // Whoever still waits for a seat that isn't in this game waits for nothing.
+  const inVain = state.claims.filter((c) => !players.includes(c.seatId));
+  const result = changed(state, ctx, {
     seats,
+    claims: state.claims.filter((c) => players.includes(c.seatId)),
     players,
     seed,
     game,
@@ -742,6 +748,8 @@ function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
     gameNumber: state.gameNumber + 1,
     turn: null,
   });
+  const refusals = inVain.map((c) => error(c.conn, 'claim', 'not_away', SEAT_GONE));
+  return { ...result, out: [...refusals, ...result.out] };
 }
 
 /** Applies one intent; the game's own rules decide whether it is legal. */

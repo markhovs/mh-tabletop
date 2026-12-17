@@ -318,8 +318,9 @@ export class RoomClient {
     this.lastHeard = this.deps.now();
     this.lastPing = this.lastHeard;
     this.update({ status: { kind: 'open' }, disconnectedSince: null });
-    const seat = this.deps.seats.get(this.code);
     const { claiming, watching } = this.snapshot;
+    // Another tab may have a seat here: watching in this one leaves it alone.
+    const seat = watching ? null : this.deps.seats.get(this.code);
     const { entrant } = this;
     const password =
       entrant?.password === undefined ? {} : { password: entrant.password };
@@ -625,6 +626,8 @@ export class RoomClient {
     this.detach()?.close(1000);
     this.update({
       status: { kind: 'closed', reason },
+      // Without a seat the join card comes next, not the table from before.
+      ...(reason === 'no_seat' ? { view: null } : {}),
       claiming: null,
       watching: false,
       pending: null,

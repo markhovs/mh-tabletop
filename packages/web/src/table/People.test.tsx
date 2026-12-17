@@ -51,6 +51,8 @@ describe('People', () => {
     await screen.getByRole('button', { name: 'Remove Ben' }).click();
     await screen.getByRole('button', { name: 'Remove', exact: true }).click();
     expect(onRemove).toHaveBeenCalledExactlyOnceWith('seat_ben');
+    // Their button goes with them: the list keeps the focus.
+    await expect.element(screen.getByRole('region', { name: 'Everyone' })).toHaveFocus();
   });
 
   it('removes watchers too', async () => {

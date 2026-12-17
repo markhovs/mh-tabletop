@@ -14,15 +14,26 @@ export function People({
   onRemove(id: string): void;
 }) {
   const host = view.you !== null && view.you === view.hostSeatId;
+  // The focus stays with the list: the button pressed goes with the person.
+  const everyone = useRef<HTMLElement>(null);
+  const remove = (id: string) => {
+    onRemove(id);
+    everyone.current?.focus();
+  };
   return (
-    <div className="flex flex-col gap-5">
+    <section
+      ref={everyone}
+      aria-label="Everyone"
+      tabIndex={-1}
+      className="flex flex-col gap-5 outline-none"
+    >
       <ul aria-label="Players" className="flex flex-col gap-3">
         {view.seats.map((seat) => (
           <Person
             key={seat.id}
             name={seat.name}
             onRemove={
-              host && seat.id !== view.you && !seat.open ? () => onRemove(seat.id) : null
+              host && seat.id !== view.you && !seat.open ? () => remove(seat.id) : null
             }
             consequence={
               view.phase === 'playing'
@@ -64,7 +75,7 @@ export function People({
               <Person
                 key={watcher.id}
                 name={watcher.name}
-                onRemove={host ? () => onRemove(watcher.id) : null}
+                onRemove={host ? () => remove(watcher.id) : null}
                 consequence={null}
                 connected={connected}
               >
@@ -76,7 +87,7 @@ export function People({
           </ul>
         </section>
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -140,6 +151,7 @@ function Person({
             <Button
               disabled={!connected}
               onClick={() => {
+                asked.current = false;
                 setAsking(false);
                 onRemove();
               }}

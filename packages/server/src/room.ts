@@ -82,6 +82,7 @@ export class Room extends DurableObject<Env> {
     super(ctx, env);
     // Keepalive pings are answered by the runtime, without waking the room.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    this.missTheLost();
   }
 
   /** Creates the room, unless this code is already taken. */
@@ -277,6 +278,25 @@ export class Room extends DurableObject<Env> {
     if (given.success && (await passwordMatches(given.data, stored))) return true;
     this.ctx.storage.kv.put(GUESSES_KEY, { ...wrong, count: wrong.count + 1 });
     return refuse('wrong_password');
+  }
+
+  /**
+   * A restart, such as for an update, ends every connection without a word.
+   * So on waking, whoever is said to be here but has no connection is away.
+   */
+  private missTheLost(): void {
+    const state = this.load();
+    if (state === undefined) return;
+    const live = new Set(this.ctx.getWebSockets().map((ws) => attachment(ws).conn));
+    const present = [
+      ...state.seats.map(({ id, conn }) => ({ seatId: id, conn })),
+      ...[...state.watchers, ...state.claims].map(({ conn }) => ({ seatId: null, conn })),
+    ];
+    for (const { seatId, conn } of present) {
+      if (conn !== null && !live.has(conn)) {
+        this.step({ kind: 'disconnect', seatId, conn });
+      }
+    }
   }
 
   private gone(ws: WebSocket): void {

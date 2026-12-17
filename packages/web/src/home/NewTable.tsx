@@ -8,7 +8,6 @@ import { Button } from '@mh-tabletop/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { roomsUrl } from '../config';
 import { gameEntry } from '../games';
 import { createRoom } from '../room/api';
 import { localSeatStore } from '../room/seats';
@@ -42,7 +41,7 @@ export function NewTable({ gameId }: { gameId: string }) {
           setBusy(true);
           setFailed(false);
           try {
-            const room = await createRoom(roomsUrl(), {
+            const room = await createRoom({
               gameId: entry.id,
               hostName: parsedName.data,
               settings,

@@ -6,8 +6,3 @@ it('answers the health check', async () => {
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ ok: true });
 });
-
-it('answers 404 for an unknown path', async () => {
-  const response = await exports.default.fetch('https://rooms.test/nope');
-  expect(response.status).toBe(404);
-});

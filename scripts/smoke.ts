@@ -1,11 +1,11 @@
 /**
- * Plays the sandbox against a running room server (`npm run dev:server`), using
+ * Plays the sandbox against a running server (`npm run dev`), using
  * only what each player is sent: first a game and a rematch, then a table with
  * a password where someone watches, a player is removed and replaced, another
  * reconnects, and one more joins between games. Fails if any message reaches
  * someone carrying another player's hand or seat secret, or the password.
  *
- *   npm run smoke                      # against http://localhost:8787
+ *   npm run smoke                      # against http://localhost:5173
  *   SMOKE_URL=https://… npm run smoke  # against another server
  */
 
@@ -23,8 +23,7 @@ import type {
 // platform's constant, this stops type-checking the day the protocol moves on.
 const VERSION: typeof PROTOCOL_VERSION = 3;
 
-const SERVER = process.env.SMOKE_URL ?? 'http://localhost:8787';
-const ORIGIN = process.env.SMOKE_ORIGIN ?? 'http://localhost:5173';
+const SERVER = new URL(process.env.SMOKE_URL ?? 'http://localhost:5173').origin;
 const NAMES = ['Ana', 'Ben', 'Cy'];
 const PASSWORD = 'open-sesame';
 
@@ -50,7 +49,7 @@ function fail(message: string): never {
 
 async function open(name: string): Promise<Player> {
   const url = `${SERVER.replace(/^http/, 'ws')}/rooms/${code}/ws`;
-  const ws = new WebSocket(url, { headers: { Origin: ORIGIN } });
+  const ws = new WebSocket(url, { headers: { Origin: SERVER } });
   const player: Player = {
     name,
     ws,
@@ -180,9 +179,9 @@ async function createRoom(
 ): Promise<string> {
   const created = await fetch(`${SERVER}/rooms`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+    headers: { 'Content-Type': 'application/json', Origin: SERVER },
     body: JSON.stringify({ gameId: 'sandbox', hostName: NAMES[0], ...extra }),
-  }).catch(() => fail(`no server at ${SERVER}; start it with npm run dev:server`));
+  }).catch(() => fail(`no server at ${SERVER}; start it with npm run dev`));
   if (created.status !== 201) fail(`creating a room answered ${created.status}`);
   const room = (await created.json()) as { code: string; seatSecret: string };
   code = room.code;

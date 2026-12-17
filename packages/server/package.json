@@ -4,8 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "cf dev",
-    "build": "cf build",
     "types": "cf workers types",
     "type-check": "cf workers types && tsc --noEmit"
   },
@@ -15,9 +13,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.1.1",
     "@cloudflare/vitest-plugin": "1.12.1",
-    "cf": "1.1.0",
-    "vite": "8.4.4"
+    "cf": "1.1.0"
   }
 }

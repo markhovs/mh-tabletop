@@ -38,11 +38,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function createRoom(
-  base: string,
-  body: { gameId: string; hostName: string; settings?: RoomSettings; password?: string },
-): Promise<CreatedRoom> {
-  const response = await fetch(`${base}/rooms`, {
+export async function createRoom(body: {
+  gameId: string;
+  hostName: string;
+  settings?: RoomSettings;
+  password?: string;
+}): Promise<CreatedRoom> {
+  const response = await fetch('/rooms', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -52,8 +54,8 @@ export async function createRoom(
 }
 
 /** The room's public description, or `null` if there is no such room. */
-export async function roomInfo(base: string, code: string): Promise<RoomInfo | null> {
-  const response = await fetch(`${base}/rooms/${code}`);
+export async function roomInfo(code: string): Promise<RoomInfo | null> {
+  const response = await fetch(`/rooms/${code}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(response.status);
   return read(response, zRoomInfo);
@@ -66,6 +68,7 @@ async function read<T>(response: Response, schema: z.ZodMiniType<T>): Promise<T>
   return parsed.data;
 }
 
-export function socketUrl(base: string, code: string): string {
-  return `${base.replace(/^http/, 'ws')}/rooms/${code}/ws`;
+/** Sockets need a whole address: this page's, and as secure. */
+export function socketUrl(code: string, origin = location.origin): string {
+  return `${origin.replace(/^http/, 'ws')}/rooms/${code}/ws`;
 }

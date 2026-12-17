@@ -1,10 +1,10 @@
 import { defineProject, mergeConfig } from 'vitest/config';
 
 import { browserDeps, browsers, patience } from '../../vitest.browser.ts';
-import viteConfig from './vite.config.ts';
+import { app } from './vite.app.ts';
 
 export default mergeConfig(
-  viteConfig,
+  app,
   defineProject({
     optimizeDeps: { include: browserDeps },
     test: {

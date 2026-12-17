@@ -2,8 +2,9 @@ import { exports } from 'cloudflare:workers';
 import type { ClientMessage, ServerMessage } from '@mh-tabletop/platform';
 import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 
-export const ORIGIN = 'http://localhost:5173';
 export const BASE = 'https://rooms.test';
+/** The app's own pages, which come from the same address as its rooms. */
+export const ORIGIN = BASE;
 
 export async function createRoom(
   body: unknown = { gameId: 'sandbox', hostName: 'Host' },

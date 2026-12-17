@@ -15,6 +15,16 @@ const stored = (code: string) =>
     state.storage.kv.get<RoomState>('room'),
   );
 
+/** Pages that are not this app's own: other sites, and near misses of its address. */
+const STRANGERS = [
+  'https://evil.example',
+  'https://rooms.test.evil.example',
+  'https://sub.rooms.test',
+  'http://rooms.test',
+  'https://rooms.test:8443',
+  'null',
+];
+
 describe('creating a room', () => {
   it('returns a code and the host seat, and the room holds a lobby', async () => {
     const response = await createRoom();
@@ -27,11 +37,17 @@ describe('creating a room', () => {
     expect(room?.seats[0]?.secret).toBe(body.seatSecret);
   });
 
-  it('allows the configured origin', async () => {
+  it('needs no permission for other sites, and gives none', async () => {
     const response = await createRoom();
-    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(
-      'http://localhost:5173',
-    );
+    expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+    const asked = await exports.default.fetch(`${BASE}/rooms`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://evil.example',
+        'Access-Control-Request-Method': 'POST',
+      },
+    });
+    expect(asked.status).toBe(403);
   });
 
   it('refuses an invalid body', async () => {
@@ -87,9 +103,8 @@ describe('creating a room', () => {
     expect(sent).toBeLessThan(64);
   });
 
-  it('refuses another origin', async () => {
-    const response = await createRoom(undefined, 'https://evil.example');
-    expect(response.status).toBe(403);
+  it.each(STRANGERS)('refuses a page from %s', async (origin) => {
+    expect((await createRoom(undefined, origin)).status).toBe(403);
   });
 });
 
@@ -108,6 +123,15 @@ describe('asking about a room', () => {
     expect(response.status).toBe(503);
     expect((await upgrade(code)).status).toBe(503);
   });
+
+  it('answers this app’s own pages only', async () => {
+    const { code } = await newRoom();
+    const ask = (headers: Record<string, string>) =>
+      exports.default.fetch(`${BASE}/rooms/${code}`, { headers });
+    // A page's own GET says nothing about its origin.
+    expect((await ask({})).status).toBe(200);
+    expect((await ask({ Origin: 'https://evil.example' })).status).toBe(403);
+  });
 });
 
 describe('connecting', () => {
@@ -118,8 +142,20 @@ describe('connecting', () => {
 
   it('refuses a socket from another origin or with none', async () => {
     const { code } = await newRoom();
-    expect((await upgrade(code, 'https://evil.example')).status).toBe(403);
-    expect((await upgrade(code, null)).status).toBe(403);
+    for (const origin of [...STRANGERS, null]) {
+      expect((await upgrade(code, origin)).status, String(origin)).toBe(403);
+    }
+  });
+
+  it('works at whatever address it is opened', async () => {
+    const { code } = await newRoom();
+    const at = 'http://192.168.1.20:5173';
+    const response = await exports.default.fetch(`${at}/rooms/${code}/ws`, {
+      headers: { Upgrade: 'websocket', Origin: at },
+    });
+    expect(response.status).toBe(101);
+    response.webSocket?.accept();
+    response.webSocket?.close();
   });
 
   it('welcomes the host back with their secret, then sends the room', async () => {
@@ -189,7 +225,6 @@ describe('describing a room', () => {
     const { code, seatSecret } = await table(0);
     const response = await info(code);
     expect(response.status).toBe(200);
-    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
     const text = await response.text();
     expect(JSON.parse(text)).toEqual({
       gameId: 'sandbox',

@@ -1,6 +1,6 @@
 # mh-tabletop
 
-OwlGames: card and board games to play online with friends, in the browser, at [games.markhovs.com](https://games.markhovs.com).
+OwlGames: card and board games to play online with friends, in the browser.
 
 ## Development
 
@@ -13,9 +13,10 @@ npm run check                            # format, lint, types, tests
 ```
 
 ```bash
-npm run dev       # room server on :8787, web app on :5173
+npm run dev       # the app and its rooms, on http://localhost:5173
 npm run dev:lan   # the same, reachable from phones and tablets on this network
-npm run smoke     # plays a full game against a running room server
+npm run smoke     # plays full games against the running app
+npm run build     # the app and its rooms, as they are deployed
 ```
 
 ## Layout

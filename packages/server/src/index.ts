@@ -25,72 +25,70 @@ const zCreate = z.strictObject({
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
-    const { pathname } = new URL(request.url);
-    const origins = env.ALLOWED_ORIGINS.split(',');
-    const origin = request.headers.get('Origin');
-    const cors: Record<string, string> =
-      origin !== null && origins.includes(origin)
-        ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' }
-        : {};
+    const { pathname, origin } = new URL(request.url);
 
     if (pathname === '/health') return Response.json({ ok: true });
 
+    // The app's pages share this address, so any other origin is another site's
+    // page. Browsers leave the header out of a page's own plain reads.
+    const from = request.headers.get('Origin');
+    if (from !== null && from !== origin) return status(403);
+
     if (pathname === '/rooms') {
-      // Browsers always send an Origin here; only ours may create rooms.
-      if (origin !== null && !origins.includes(origin)) return status(403);
-      if (request.method === 'OPTIONS') return preflight(cors, 'POST');
-      if (request.method !== 'POST') return status(405, cors);
-      return createRoom(request, ctx, cors);
+      if (request.method !== 'POST') return status(405);
+      return createRoom(request, ctx);
     }
 
     const described = /^\/rooms\/([^/]+)$/.exec(pathname);
     if (described !== null) {
       const code = described[1] ?? '';
-      if (origin !== null && !origins.includes(origin)) return status(403);
-      if (request.method === 'OPTIONS') return preflight(cors, 'GET');
-      if (request.method !== 'GET') return status(405, cors);
-      if (!isRoomCode(code)) return status(404, cors);
+      if (request.method !== 'GET') return status(405);
+      if (!isRoomCode(code)) return status(404);
       const info = await ctx.exports.Room.getByName(code).info();
       // Browsers forget their seat on a 404, so only a room that is gone gets one.
-      if (info === null) return status(404, cors);
-      if (info === 'unavailable') return status(503, cors);
-      return Response.json(info, { headers: cors });
+      if (info === null) return status(404);
+      if (info === 'unavailable') return status(503);
+      return Response.json(info);
     }
 
     const match = /^\/rooms\/([^/]+)\/ws$/.exec(pathname);
     if (match !== null) {
       const code = match[1] ?? '';
       if (!isRoomCode(code)) return status(404);
-      // A socket from any other page could act as the player whose browser opened it.
-      if (origin === null || !origins.includes(origin)) return status(403);
+      // Browsers always say where a socket comes from. One from any other page
+      // could act as the player whose browser opened it.
+      if (from === null) return status(403);
       if (request.headers.get('Upgrade') !== 'websocket') return status(426);
       return ctx.exports.Room.getByName(code).fetch(request);
+    }
+
+    // Browsers that say they are opening a page never get here. Older ones, those
+    // on a plain http address and link previews don't say, and get the app too.
+    const page = !pathname.startsWith('/rooms/') && !/\.[^/]*$/.test(pathname);
+    if (page && (request.method === 'GET' || request.method === 'HEAD')) {
+      return env.ASSETS.fetch(request);
     }
 
     return status(404);
   },
 } satisfies ExportedHandler<Env>;
 
-async function createRoom(
-  request: Request,
-  ctx: ExecutionContext,
-  cors: Record<string, string>,
-): Promise<Response> {
+async function createRoom(request: Request, ctx: ExecutionContext): Promise<Response> {
   const text = await readText(request, MAX_CREATE_BODY);
-  if (text === null) return status(413, cors);
+  if (text === null) return status(413);
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return status(400, cors);
+    return status(400);
   }
   const parsed = zCreate.safeParse(body);
-  if (!parsed.success) return status(400, cors);
+  if (!parsed.success) return status(400);
   const { gameId, hostName, settings = DEFAULT_SETTINGS, password } = parsed.data;
   const game = gameById(gameId);
-  if (game === undefined) return status(400, cors);
-  if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400, cors);
-  if (!optionsAllowed(game.options ?? [], settings.options)) return status(400, cors);
+  if (game === undefined) return status(400);
+  if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400);
+  if (!optionsAllowed(game.options ?? [], settings.options)) return status(400);
 
   // Codes are random over 32^8; a clash is rare, so a few tries always suffice.
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -103,10 +101,10 @@ async function createRoom(
       password,
     });
     if (created !== null) {
-      return Response.json({ code, ...created }, { status: 201, headers: cors });
+      return Response.json({ code, ...created }, { status: 201 });
     }
   }
-  return status(503, cors);
+  return status(503);
 }
 
 /** Reads a body as text, giving up with `null` as soon as it passes `max` bytes. */
@@ -135,18 +133,6 @@ async function readText(request: Request, max: number): Promise<string | null> {
   return new TextDecoder().decode(bytes);
 }
 
-function preflight(cors: Record<string, string>, method: string): Response {
-  return new Response(null, {
-    status: 204,
-    headers: {
-      ...cors,
-      'Access-Control-Allow-Methods': method,
-      'Access-Control-Allow-Headers': 'Content-Type',
-      'Access-Control-Max-Age': '86400',
-    },
-  });
-}
-
-function status(code: number, headers: Record<string, string> = {}): Response {
-  return new Response(null, { status: code, headers });
+function status(code: number): Response {
+  return new Response(null, { status: code });
 }

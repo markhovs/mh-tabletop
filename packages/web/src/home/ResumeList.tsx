@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useState } from 'react';
 
-import { roomsUrl } from '../config';
 import { gameEntry } from '../games';
 import { type RoomInfo, roomInfo } from '../room/api';
 import { localSeatStore } from '../room/seats';
@@ -39,7 +38,7 @@ export function ResumeList() {
     let here = true;
     const store = localSeatStore(localStorage);
     for (const { code } of store.all()) {
-      roomInfo(roomsUrl(), code).then(
+      roomInfo(code).then(
         (room) => {
           if (!here) return;
           if (room !== null) {

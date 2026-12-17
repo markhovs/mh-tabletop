@@ -1,6 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { roomsUrl } from '../config';
 import { roomInfo, socketUrl } from './api';
 import { chatSeen } from './chat-seen';
 import { RoomClient, type RoomClientDeps, type RoomSnapshot } from './client';
@@ -24,13 +23,12 @@ function pages(): PageStore {
 
 /** The real browser: this page's storage, sockets, clock, and wake-up events. */
 export function browserDeps(code: string): RoomClientDeps {
-  const base = roomsUrl();
   return {
-    socketUrl: socketUrl(base, code),
+    socketUrl: socketUrl(code),
     seats: localSeatStore(localStorage),
     page: pages().pageFor(code),
     chatSeen: chatSeen(sessionStorage, code),
-    info: (c) => roomInfo(base, c),
+    info: roomInfo,
     WebSocket,
     now: () => Date.now(),
     steady: () => performance.now(),

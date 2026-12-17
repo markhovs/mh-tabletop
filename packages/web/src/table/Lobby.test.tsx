@@ -7,8 +7,8 @@ import { Lobby } from './Lobby';
 
 const everyoneReady = lobbyView({
   seats: [
-    { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
-    { id: 'seat_ben', name: 'Ben', connected: true, ready: true },
+    { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
+    { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
   ],
 });
 
@@ -57,7 +57,7 @@ describe('Lobby', () => {
 
   it('waits for enough players before the host can start', async () => {
     const alone = lobbyView({
-      seats: [{ id: 'seat_ana', name: 'Ana', connected: true, ready: true }],
+      seats: [{ id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false }],
     });
     const { screen } = await show(alone);
     await expect.element(screen.getByRole('button', { name: 'Start' })).toBeDisabled();

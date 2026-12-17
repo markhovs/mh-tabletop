@@ -12,7 +12,7 @@ const info = {
   maxPlayers: 8,
   away: [],
 };
-const ana = { id: 'seat_ana', name: 'Ana' };
+const ana = { id: 'seat_ana', name: 'Ana', open: false };
 const idle = {
   onJoin: () => {},
   claiming: null,

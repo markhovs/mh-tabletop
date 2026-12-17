@@ -94,6 +94,20 @@ export function testTable({
     }
   };
 
+  /** The same where some seats move by themselves: the clock runs whenever the room waits for it. */
+  const playOutWithTimers = () => {
+    for (let guard = 0; state.phase === 'playing'; guard++) {
+      if (guard > 500) throw new Error('the game did not finish');
+      const id = game.activePlayers(state.game)[0] ?? '';
+      const mover = state.seats.find((s) => s.id === id);
+      if (mover?.connected === true) {
+        from(mover.name, { t: 'intent', intent: game.legalIntents(state.game, id)[0] });
+      } else {
+        wait((nextDeadline(state) ?? now) - now);
+      }
+    }
+  };
+
   rejoin('conn-Host', created.hostSeat.secret);
   for (const name of guests) join(name);
   if (started) {
@@ -122,6 +136,7 @@ export function testTable({
     ready,
     wait,
     playOut,
+    playOutWithTimers,
   };
 }
 

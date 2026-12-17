@@ -500,6 +500,7 @@ describe('seating', () => {
         name,
         connected: true,
         ready: true,
+        open: false,
       })),
       settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
       turn: { activeSeatIds: ['seat_cleo'], deadline: Date.now() + 24_000 },

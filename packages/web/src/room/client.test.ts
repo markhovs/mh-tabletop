@@ -43,7 +43,7 @@ const view = (
     phase,
     you: 'seat_me',
     hostSeatId: 'seat_me',
-    seats: [{ id: 'seat_me', name: 'Ana', connected: true, ready: false }],
+    seats: [{ id: 'seat_me', name: 'Ana', connected: true, ready: false, open: false }],
     settings: { ...DEFAULT_SETTINGS, turnTimerSec: 30 },
     turn: deadline === null ? null : { activeSeatIds: ['seat_me'], deadline },
     game: null,
@@ -123,7 +123,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('asking for a seat back', () => {
-  const ana = { id: 'seat_me', name: 'Ana' };
+  const ana = { id: 'seat_me', name: 'Ana', open: false };
   const claim = {
     t: 'claim',
     v: PROTOCOL_VERSION,

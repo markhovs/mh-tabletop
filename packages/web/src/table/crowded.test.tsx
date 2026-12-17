@@ -19,6 +19,7 @@ function busy(players: number) {
     name,
     connected: true,
     ready: true,
+    open: false,
   }));
   const each = <T,>(value: (i: number) => T) =>
     Object.fromEntries(seats.map((seat, i) => [seat.id, value(i)]));

@@ -31,8 +31,8 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
   you: 'seat_me',
   hostSeatId: 'seat_me',
   seats: [
-    { id: 'seat_me', name: 'Ana', connected: true, ready: true },
-    { id: 'seat_ben', name: 'Ben', connected: true, ready: true },
+    { id: 'seat_me', name: 'Ana', connected: true, ready: true, open: false },
+    { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
   ],
   settings: DEFAULT_SETTINGS,
   turn: view.active === null ? null : { activeSeatIds: [view.active], deadline: null },
@@ -197,7 +197,13 @@ describe('the sandbox table', () => {
       });
       const seated = {
         ...room(view),
-        seats: ids.map((id) => ({ id, name: id.slice(5), connected: true, ready: true })),
+        seats: ids.map((id) => ({
+          id,
+          name: id.slice(5),
+          connected: true,
+          ready: true,
+          open: false,
+        })),
       };
       const p = props({
         view,

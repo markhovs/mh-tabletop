@@ -6,6 +6,8 @@ import { zCreatedRoom, zRoomInfo } from './schemas';
 export interface AwaySeat {
   id: string;
   name: string;
+  /** Nobody's any more, so a newcomer can ask for it; otherwise its player can, from another device. */
+  open: boolean;
 }
 
 /** What the server tells anyone holding a room's code. */
@@ -14,7 +16,7 @@ export interface RoomInfo {
   phase: Phase;
   seats: number;
   maxPlayers: number;
-  /** Seats whose player is away, which they can ask for from another device. */
+  /** Seats that can be asked for. */
   away: AwaySeat[];
 }
 

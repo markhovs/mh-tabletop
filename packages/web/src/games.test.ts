@@ -48,8 +48,8 @@ describe('the game registry', () => {
           you: 'seat_a',
           hostSeatId: 'seat_a',
           seats: [
-            { id: 'seat_a', name: 'Ana', connected: true, ready: true },
-            { id: 'seat_b', name: 'Ben', connected: true, ready: true },
+            { id: 'seat_a', name: 'Ana', connected: true, ready: true, open: false },
+            { id: 'seat_b', name: 'Ben', connected: true, ready: true, open: false },
           ],
           settings: DEFAULT_SETTINGS,
           turn: null,

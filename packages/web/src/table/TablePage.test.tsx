@@ -213,7 +213,7 @@ describe('the table page', () => {
         phase: 'playing',
         seats: 2,
         maxPlayers: 8,
-        away: calls++ === 0 ? [] : [{ id: 'seat_ana', name: 'Ana' }],
+        away: calls++ === 0 ? [] : [{ id: 'seat_ana', name: 'Ana', open: false }],
       }),
     });
     const { screen } = await renderWithRouter(
@@ -240,7 +240,7 @@ describe('the table page', () => {
     FakeSocket.last.open();
     FakeSocket.last.receive({
       t: 'room',
-      view: lobbyView({ claims: [{ id: 'claim_1', seatId: 'seat_ben' }] }),
+      view: lobbyView({ claims: [{ id: 'claim_1', seatId: 'seat_ben', name: null }] }),
       now: Date.now(),
     });
     const allow = screen.getByRole('button', { name: 'Allow' });
@@ -271,7 +271,7 @@ describe('the table page', () => {
         turn: null,
         game: null,
         result: { winners: ['seat_ana'] },
-        claims: [{ id: 'claim_1', seatId: 'seat_ben' }],
+        claims: [{ id: 'claim_1', seatId: 'seat_ben', name: null }],
       }),
       now: Date.now(),
     });

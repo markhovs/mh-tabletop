@@ -22,15 +22,19 @@ export interface Seat {
   joinedAt: number;
   /** The page that holds the seat, so another page can be kept from taking it by itself. */
   holder: string | null;
+  /** The host removed its player: the game moves for it until someone takes it. */
+  open: boolean;
 }
 
-/** A connection without a seat asks for the seat of a player who is away. */
+/** A connection without a seat asks for the seat of a player who is away, or for an open one. */
 export interface Claim {
   id: string;
   seatId: string;
   /** The asking connection, for the adapter only; never part of a view. */
   conn: string;
   page: string;
+  /** The newcomer's name, for an open seat. */
+  name: string | null;
 }
 
 export interface RoomState<S = unknown> {
@@ -62,8 +66,13 @@ export interface RoomState<S = unknown> {
 }
 
 /** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
-export type SavedRoom = Omit<RoomState, LaterFields | 'settings'> &
-  Partial<Pick<RoomState, LaterFields>> & { settings: Partial<RoomSettings> };
+export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
+  Partial<Omit<Pick<RoomState, LaterFields>, 'claims'>> & {
+    settings: Partial<RoomSettings>;
+    seats: Array<Later<Seat, 'open'>>;
+    claims?: Array<Later<Claim, 'name'>>;
+  };
+type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 type LaterFields = 'gameNumber' | 'claims' | 'moves' | 'ownerSeatId' | 'hostDeadline';
 
 export type RoomInput =
@@ -96,6 +105,6 @@ export interface RoomResult {
   out: Outgoing[];
   /** Bind this connection to this seat before delivering `out`. */
   bind?: { conn: string; seatId: string };
-  /** Close these connections: a seat taken over by a newer connection. */
+  /** Close these connections: their seat was taken over by a newer one, or taken away. */
   drop?: string[];
 }

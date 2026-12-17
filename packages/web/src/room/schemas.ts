@@ -18,6 +18,7 @@ const zRoomView = z.object({
       name: z.string(),
       connected: z.boolean(),
       ready: z.boolean(),
+      open: z.boolean(),
     }),
   ),
   settings: z.object({
@@ -35,7 +36,9 @@ const zRoomView = z.object({
   // Each game reads its own view.
   game: z.unknown(),
   result: z.nullable(z.object({ winners: z.array(z.string()) })),
-  claims: z.array(z.object({ id: z.string(), seatId: z.string() })),
+  claims: z.array(
+    z.object({ id: z.string(), seatId: z.string(), name: z.nullable(z.string()) }),
+  ),
   moves: z.array(z.object({ id: z.string(), name: z.string(), by: z.string() })),
 });
 
@@ -64,6 +67,7 @@ export const zServerMessage = z.discriminatedUnion('t', [
       'replaced',
       'not_away',
       'not_admitted',
+      'removed',
     ]),
     message: z.string(),
     of: z.nullable(
@@ -72,6 +76,7 @@ export const zServerMessage = z.discriminatedUnion('t', [
         'rejoin',
         'claim',
         'admit',
+        'remove',
         'ready',
         'settings',
         'start',
@@ -95,7 +100,7 @@ export const zRoomInfo = z.object({
   phase: zPhase,
   seats: z.number(),
   maxPlayers: z.number(),
-  away: z.array(z.object({ id: z.string(), name: z.string() })),
+  away: z.array(z.object({ id: z.string(), name: z.string(), open: z.boolean() })),
 }) satisfies z.ZodMiniType<RoomInfo>;
 
 export const zCreatedRoom = z.object({

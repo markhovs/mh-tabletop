@@ -61,10 +61,20 @@ export const zClientMessage = z.discriminatedUnion('t', [
   }),
   /**
    * Ask for the seat of a player who is away, from a page that can't prove it
-   * owns it: another device, or another browser. Someone at the table answers.
+   * owns it: another device, another browser, or someone new for a seat that
+   * was emptied. Someone at the table answers.
    */
-  z.strictObject({ t: z.literal('claim'), v: zVersion, page: zPage, seatId: zId }),
+  z.strictObject({
+    t: z.literal('claim'),
+    v: zVersion,
+    page: zPage,
+    seatId: zId,
+    /** Who is asking, for a seat that nobody sits in any more. */
+    name: zName.optional(),
+  }),
   z.strictObject({ t: z.literal('admit'), claim: zId, allow: z.boolean() }),
+  /** Take someone's seat away. */
+  z.strictObject({ t: z.literal('remove'), id: zId }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
   z.strictObject({ t: z.literal('start') }),
@@ -89,7 +99,8 @@ export type ErrorCode =
   | 'rate_limited'
   | 'replaced'
   | 'not_away'
-  | 'not_admitted';
+  | 'not_admitted'
+  | 'removed';
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
@@ -110,7 +121,14 @@ export interface RoomView<V> {
   /** The viewer's seat, or `null` for a spectator. */
   you: string | null;
   hostSeatId: string;
-  seats: Array<{ id: string; name: string; connected: boolean; ready: boolean }>;
+  seats: Array<{
+    id: string;
+    name: string;
+    connected: boolean;
+    ready: boolean;
+    /** Nobody sits here any more: the host removed the player, and the game moves for the seat. */
+    open: boolean;
+  }>;
   settings: RoomSettings;
   turn: { activeSeatIds: string[]; deadline: number | null } | null;
   game: V | null;
@@ -119,7 +137,12 @@ export interface RoomView<V> {
    * People asking for the seat of a player who is away, for the viewer to
    * answer with `admit`: the host, or anyone here while the host is away.
    */
-  claims: Array<{ id: string; seatId: string }>;
+  claims: Array<{
+    id: string;
+    seatId: string;
+    /** Who wants to take an open seat; `null` for its own player on another device. */
+    name: string | null;
+  }>;
   /**
    * The latest seats that moved to another device, oldest first. Everyone sees
    * them, because whoever allows a move could be the one who asked for it.

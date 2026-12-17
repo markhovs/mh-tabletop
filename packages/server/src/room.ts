@@ -28,7 +28,7 @@ interface Attachment {
 /** Sockets a room accepts beyond its largest possible table, for spectators and retries. */
 const SOCKET_SLACK = 8;
 
-/** Closes a socket whose seat moved to a newer connection. */
+/** Closes a socket whose seat moved to a newer connection, or was taken away. */
 const REPLACED = 4000;
 
 /** Closes a socket that took a place in a full room without joining. */
@@ -82,7 +82,8 @@ export class Room extends DurableObject<Env> {
 
   /**
    * What anyone with the code may know: the game, the phase, how full the
-   * table is, and whose seats wait for their player to come back.
+   * table is, and which seats can be asked for: those whose player is away, and
+   * in a running game those nobody sits in any more.
    * `'unavailable'` is a room whose game this server doesn't have, such as
    * after a rollback: it still exists, and its seats are still held.
    */
@@ -93,7 +94,7 @@ export class Room extends DurableObject<Env> {
         phase: RoomState['phase'];
         seats: number;
         maxPlayers: number;
-        away: Array<{ id: string; name: string }>;
+        away: Array<{ id: string; name: string; open: boolean }>;
       }
     | null {
     const state = this.load();
@@ -103,11 +104,11 @@ export class Room extends DurableObject<Env> {
     return {
       gameId: state.gameId,
       phase: state.phase,
-      seats: state.seats.length,
+      seats: state.seats.filter((seat) => !seat.open).length,
       maxPlayers: game.maxPlayers,
       away: state.seats
-        .filter((seat) => !seat.connected)
-        .map(({ id, name }) => ({ id, name })),
+        .filter((seat) => !seat.connected && (!seat.open || state.phase === 'playing'))
+        .map(({ id, name, open }) => ({ id, name, open })),
     };
   }
 
@@ -286,7 +287,7 @@ export class Room extends DurableObject<Env> {
     this.deliver(result.state, result.out);
     for (const conn of result.drop ?? []) {
       for (const ws of this.ctx.getWebSockets(conn)) {
-        ws.close(REPLACED, 'Opened somewhere else.');
+        ws.close(REPLACED, 'This page no longer has the seat.');
       }
     }
     const refused = result.out.some(

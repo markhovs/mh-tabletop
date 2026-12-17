@@ -22,11 +22,12 @@ export function roomViewFor(
     gameNumber: state.gameNumber,
     you: seatId,
     hostSeatId: state.hostSeatId,
-    seats: state.seats.map(({ id, name, connected, ready }) => ({
+    seats: state.seats.map(({ id, name, connected, ready, open }) => ({
       id,
       name,
       connected,
       ready,
+      open,
     })),
     settings: state.settings,
     turn:
@@ -39,7 +40,7 @@ export function roomViewFor(
     game: game === null ? null : ctx.game.viewFor(game, seatId),
     result: game === null ? null : ctx.game.result(game),
     claims: mayAdmit(state, seatId)
-      ? state.claims.map(({ id, seatId }) => ({ id, seatId }))
+      ? state.claims.map(({ id, seatId, name }) => ({ id, seatId, name }))
       : [],
     moves: state.moves,
   };

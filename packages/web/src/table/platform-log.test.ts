@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { lobbyView, playingView } from '../test/fixtures';
 import { describeEntry, platformLog } from './platform-log';
 
-const ana = { id: 'seat_ana', name: 'Ana', connected: true, ready: false };
-const ben = { id: 'seat_ben', name: 'Ben', connected: true, ready: false };
-const cy = { id: 'seat_cy', name: 'Cy', connected: true, ready: true };
+const ana = { id: 'seat_ana', name: 'Ana', connected: true, ready: false, open: false };
+const ben = { id: 'seat_ben', name: 'Ben', connected: true, ready: false, open: false };
+const cy = { id: 'seat_cy', name: 'Cy', connected: true, ready: true, open: false };
 
 const say = (
   prev: Parameters<typeof platformLog>[0],

@@ -9,8 +9,8 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     you: 'seat_ana',
     hostSeatId: 'seat_ana',
     seats: [
-      { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
-      { id: 'seat_ben', name: 'Ben', connected: true, ready: false },
+      { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
+      { id: 'seat_ben', name: 'Ben', connected: true, ready: false, open: false },
     ],
     settings: DEFAULT_SETTINGS,
     turn: null,
@@ -29,8 +29,8 @@ export function playingView(over: Partial<RoomView<unknown>> = {}): RoomView<unk
     phase: 'playing',
     gameNumber: 1,
     seats: [
-      { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
-      { id: 'seat_ben', name: 'Ben', connected: true, ready: true },
+      { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
+      { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
     ],
     turn: { activeSeatIds: ['seat_ana'], deadline: null },
     game: { n: 1 },

@@ -59,7 +59,7 @@ describe('roomInfo', () => {
       phase: 'lobby',
       seats: 3,
       maxPlayers: 8,
-      away: [{ id: 'seat_ana', name: 'Ana' }],
+      away: [{ id: 'seat_ana', name: 'Ana', open: false }],
     };
     const fetch = respond(200, info);
     expect(await roomInfo('https://rooms.test', 'ABCD2345')).toEqual(info);

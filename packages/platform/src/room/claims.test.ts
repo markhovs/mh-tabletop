@@ -19,7 +19,7 @@ describe('asking for a seat back', () => {
     const asked = t.claim('tablet', t.seat('Ana').id);
     const [claim] = t.state().claims;
     expect(shown(asked)).toEqual({
-      Host: [{ id: claim?.id, seatId: t.seat('Ana').id }],
+      Host: [{ id: claim?.id, seatId: t.seat('Ana').id, name: null }],
       Ben: [],
     });
     expect(t.seat('Ana').connected).toBe(false);

@@ -60,7 +60,8 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     ...saved,
     settings: { ...DEFAULT_SETTINGS, ...saved.settings },
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
-    claims: saved.claims ?? [],
+    seats: saved.seats.map((seat) => ({ open: false, ...seat })),
+    claims: (saved.claims ?? []).map((claim) => ({ name: null, ...claim })),
     ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
     hostDeadline: saved.hostDeadline ?? null,
     moves: saved.moves ?? [],
@@ -112,6 +113,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   replaced: 'This seat is open somewhere else.',
   not_away: 'That player is at the table.',
   not_admitted: 'The table said not now.',
+  removed: 'The host removed you from this table.',
 };
 
 /** The player-facing text for an error code. */
@@ -119,7 +121,7 @@ export const errorMessage = (code: ErrorCode): string => MESSAGES[code];
 
 const error = (
   conn: string,
-  of: ClientMessage['t'],
+  of: ClientMessage['t'] | null,
   code: ErrorCode,
   message = MESSAGES[code],
 ): Outgoing => ({
@@ -143,6 +145,7 @@ function newSeat(
     ready: false,
     joinedAt: now,
     holder,
+    open: false,
   };
 }
 
@@ -161,12 +164,15 @@ const sitDown = (seat: Seat, conn: string, page: string): Seat => ({
   holder: page,
 });
 
+/** The seats someone sits in, here or away. */
+const taken = (seats: readonly Seat[]) => seats.filter((s) => !s.open);
+
 const replaceSeat = (seats: readonly Seat[], seat: Seat) =>
   seats.map((s) => (s.id === seat.id ? seat : s));
 
-/** The earliest-joined seat, preferring one that is connected. */
+/** The earliest-joined player, preferring one who is connected. */
 function nextHost(seats: readonly Seat[]): string {
-  const byJoin = [...seats].sort((a, b) => a.joinedAt - b.joinedAt);
+  const byJoin = taken(seats).sort((a, b) => a.joinedAt - b.joinedAt);
   return (byJoin.find((s) => s.connected) ?? byJoin[0])?.id ?? '';
 }
 
@@ -197,6 +203,9 @@ function seedFrom(rng: Rng): string {
   ).join('');
 }
 
+/** How long an open seat seems to think, so the others can follow the game. */
+const OPEN_SEAT_PACE_MS = 2_000;
+
 /** When each active seat's automatic move falls due, or `null` if it never does. */
 function dueAt(
   state: RoomState,
@@ -204,6 +213,9 @@ function dueAt(
   startedAt: number,
   ctx: RoomCtx,
 ): number | null {
+  if (seat.open) {
+    return Math.max(seat.disconnectedAt ?? startedAt, startedAt) + OPEN_SEAT_PACE_MS;
+  }
   if (ctx.game.autoMove === undefined) return null;
   const { turnTimerSec, disconnectGraceSec } = state.settings;
   const times: number[] = [];
@@ -333,7 +345,7 @@ function onMessage(
     case 'start':
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'lobby') return refuse('already_started');
-      if (state.seats.length < ctx.game.minPlayers) {
+      if (taken(state.seats).length < ctx.game.minPlayers) {
         return refuse(
           'not_ready',
           `This game needs at least ${ctx.game.minPlayers} players.`,
@@ -345,7 +357,7 @@ function onMessage(
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'finished')
         return refuse('illegal', 'The game is not over yet.');
-      if (state.seats.length < ctx.game.minPlayers) {
+      if (taken(state.seats).length < ctx.game.minPlayers) {
         return refuse(
           'not_ready',
           `This game needs at least ${ctx.game.minPlayers} players.`,
@@ -361,6 +373,10 @@ function onMessage(
           { to: 'all', msg: { t: 'chat', from: seat.id, text: msg.text, at: ctx.now } },
         ],
       };
+    case 'remove':
+      if (!isHost) return refuse('not_host');
+      if (msg.id === seat.id) return refuse('illegal', 'You can leave instead.');
+      return remove(state, seat, msg.id, ctx);
     case 'admit':
       if (!mayAdmit(state, seat.id)) return refuse('not_host');
       return admit(state, seat, msg, ctx);
@@ -451,7 +467,7 @@ const MAX_CLAIMS = 4;
 function claim(
   state: RoomState,
   conn: string,
-  { seatId, page }: Extract<ClientMessage, { t: 'claim' }>,
+  { seatId, page, name }: Extract<ClientMessage, { t: 'claim' }>,
   ctx: RoomCtx,
   refuse: (code: ErrorCode, message?: string) => RoomResult,
 ): RoomResult {
@@ -461,13 +477,50 @@ function claim(
   // got lost with its connection. Nobody else knows a page's id.
   if (seat.holder === page) return resume(state, seat, conn, page, ctx);
   if (seat.connected) return refuse('not_away');
+  if (seat.open && name === undefined) return refuse('bad_message');
   const others = state.claims.filter((c) => c.conn !== conn && c.page !== page);
   if (others.length >= MAX_CLAIMS) {
     return refuse('rate_limited', 'Others are asking already. Try again in a moment.');
   }
   return changed(state, ctx, {
-    claims: [...others, { id: newId('claim'), seatId, conn, page }],
+    claims: [
+      ...others,
+      { id: newId('claim'), seatId, conn, page, name: seat.open ? (name ?? null) : null },
+    ],
   });
+}
+
+/**
+ * The host takes a player's seat away. Once a game has been played the seat
+ * itself stays, open, so the game goes on and its result can still name
+ * everyone; the next game starts without it.
+ */
+function remove(state: RoomState, by: Seat, id: string, ctx: RoomCtx): RoomResult {
+  const seat = state.seats.find((s) => s.id === id);
+  if (seat === undefined || seat.open) return { state, out: [] };
+  const asking = state.claims.filter((c) => c.seatId === id);
+  const result = changed(state, ctx, {
+    seats:
+      state.phase === 'lobby'
+        ? state.seats.filter((s) => s.id !== id)
+        : replaceSeat(state.seats, {
+            ...away(seat, ctx.now),
+            open: true,
+            secret: newSeatSecret(),
+            holder: null,
+          }),
+    ownerSeatId: state.ownerSeatId === id ? by.id : state.ownerSeatId,
+    claims: state.claims.filter((c) => c.seatId !== id),
+  });
+  return {
+    ...result,
+    out: [
+      ...(seat.conn === null ? [] : [error(seat.conn, null, 'removed')]),
+      ...asking.map((c) => error(c.conn, 'claim', 'not_away')),
+      ...result.out,
+    ],
+    ...(seat.conn === null ? {} : { drop: [seat.conn] }),
+  };
 }
 
 /** The one asking went away. */
@@ -499,6 +552,16 @@ function admit(
     ...sitDown(seat, asked.conn, asked.page),
     secret: newSeatSecret(),
   };
+  if (seat.open) {
+    const others = state.seats.filter((s) => s.id !== seat.id);
+    const newcomer = {
+      ...moved,
+      open: false,
+      name: uniqueName(asked.name ?? seat.name, others),
+      joinedAt: ctx.now,
+    };
+    return welcome(seated(state, ctx, newcomer), asked.conn, newcomer);
+  }
   const moves = [...state.moves, { id: newId('move'), name: seat.name, by: by.name }];
   const told = { ...state, moves: moves.slice(-MAX_MOVES) };
   return welcome(seated(told, ctx, moved), asked.conn, moved);
@@ -524,10 +587,9 @@ function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {
 
 function startGame(state: RoomState, ctx: RoomCtx, reorder: boolean): RoomResult {
   const rng = ctx.rng ?? createRng(newSeed());
+  const players = taken(state.seats);
   const seats =
-    reorder && state.settings.seatOrder === 'random'
-      ? rng.shuffle(state.seats)
-      : state.seats;
+    reorder && state.settings.seatOrder === 'random' ? rng.shuffle(players) : players;
   const seed = seedFrom(rng);
   const game = ctx.game.create(
     seats.map((s) => s.id),
@@ -601,9 +663,8 @@ function moveForTheLate(
   ctx: RoomCtx,
 ): RoomResult {
   const turn = state.turn;
-  const autoMove = ctx.game.autoMove;
-  if (turn === null || turn.key !== turnKey || autoMove === undefined)
-    return { state, out: [] };
+  const { autoMove } = ctx.game;
+  if (turn === null || turn.key !== turnKey) return { state, out: [] };
   if (turn.deadline === null || ctx.now < turn.deadline) return { state, out: [] };
 
   let next = state;
@@ -614,7 +675,7 @@ function moveForTheLate(
     }
     // The game's own choice first, then its first legal move.
     const candidates = [
-      autoMove(next.game, seat.id),
+      ...(autoMove === undefined ? [] : [autoMove(next.game, seat.id)]),
       ...ctx.game.legalIntents(next.game, seat.id).slice(0, 1),
     ];
     for (const intent of candidates) {

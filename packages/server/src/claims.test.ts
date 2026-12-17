@@ -57,7 +57,9 @@ describe('moving a seat to another device', () => {
     guest.ws.close(1000);
     const view = await nextView(host);
     const seat = view.seats.find((s) => !s.connected);
-    expect((await describeRoom(code)).away).toEqual([{ id: seat?.id, name: 'P0' }]);
+    expect((await describeRoom(code)).away).toEqual([
+      { id: seat?.id, name: 'P0', open: false },
+    ]);
   });
 
   it('seats the new device once the host allows it', async () => {

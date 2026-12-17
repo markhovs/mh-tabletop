@@ -27,3 +27,6 @@ export const browsers = () => ({
   headless: true,
   instances: [{ browser: 'chromium' as const }, { browser: 'webkit' as const }],
 });
+
+/** How long a test waits for something to happen, in ms. CI draws slowly, so one second is not enough. */
+export const patience = { poll: { timeout: 10_000 } };

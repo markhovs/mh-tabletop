@@ -70,14 +70,11 @@ function follow(where: () => { x: number; y: number } | null) {
     Math.min(...path.map((at) => Math.hypot(at.x - spot.x, at.y - spot.y)));
 }
 
-/** Wait for this before the landing: until its first frame, a card sits where it will land. */
-const takeOff = { timeout: 5000 };
-
 /** Waits until the hand has been dealt and nothing moves. */
 async function settled() {
   await frame();
   await frame();
-  await expect.poll(() => document.getAnimations().length, { timeout: 3000 }).toBe(0);
+  await expect.poll(() => document.getAnimations().length).toBe(0);
 }
 
 describe('a played card', () => {
@@ -99,7 +96,8 @@ describe('a played card', () => {
     if (root === undefined) throw new Error('the table is on the page');
     const rest = { x: root.left + pile.x, y: root.top + pile.y };
     const halfway = distance(start, rest) / 2;
-    await expect.poll(() => nearest(start), takeOff).toBeLessThan(halfway);
+    // Take-off first: until its first frame, a card sits where it will land.
+    await expect.poll(() => nearest(start)).toBeLessThan(halfway);
     await expect.poll(() => distance(centre(played.element()), rest)).toBeLessThan(1);
   });
 

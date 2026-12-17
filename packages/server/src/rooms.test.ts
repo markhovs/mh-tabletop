@@ -8,7 +8,16 @@ import {
 } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
-import { BASE, connect, createRoom, newRoom, ORIGIN, table, upgrade } from './testing';
+import {
+  BASE,
+  connect,
+  createRoom,
+  newRoom,
+  ORIGIN,
+  serve,
+  table,
+  upgrade,
+} from './testing';
 
 const stored = (code: string) =>
   runInDurableObject(exports.Room.getByName(code), (_room, state) =>
@@ -40,7 +49,7 @@ describe('creating a room', () => {
   it('needs no permission for other sites, and gives none', async () => {
     const response = await createRoom();
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
-    const asked = await exports.default.fetch(`${BASE}/rooms`, {
+    const asked = await serve(`${BASE}/rooms`, {
       method: 'OPTIONS',
       headers: {
         Origin: 'https://evil.example',
@@ -94,7 +103,7 @@ describe('creating a room', () => {
         else controller.close();
       },
     });
-    const response = await exports.default.fetch(`${BASE}/rooms`, {
+    const response = await serve(`${BASE}/rooms`, {
       method: 'POST',
       headers: { Origin: ORIGIN },
       body,
@@ -116,7 +125,7 @@ describe('asking about a room', () => {
       if (room !== undefined)
         state.storage.kv.put('room', { ...room, gameId: 'retired' });
     });
-    const response = await exports.default.fetch(`${BASE}/rooms/${code}`, {
+    const response = await serve(`${BASE}/rooms/${code}`, {
       headers: { Origin: ORIGIN },
     });
     // A 404 makes browsers forget their seat for good.
@@ -127,7 +136,7 @@ describe('asking about a room', () => {
   it('answers this app’s own pages only', async () => {
     const { code } = await newRoom();
     const ask = (headers: Record<string, string>) =>
-      exports.default.fetch(`${BASE}/rooms/${code}`, { headers });
+      serve(`${BASE}/rooms/${code}`, { headers });
     // A page's own GET says nothing about its origin.
     expect((await ask({})).status).toBe(200);
     expect((await ask({ Origin: 'https://evil.example' })).status).toBe(403);
@@ -150,7 +159,7 @@ describe('connecting', () => {
   it('works at whatever address it is opened', async () => {
     const { code } = await newRoom();
     const at = 'http://192.168.1.20:5173';
-    const response = await exports.default.fetch(`${at}/rooms/${code}/ws`, {
+    const response = await serve(`${at}/rooms/${code}/ws`, {
       headers: { Upgrade: 'websocket', Origin: at },
     });
     expect(response.status).toBe(101);
@@ -217,7 +226,7 @@ describe('connecting', () => {
 
 describe('describing a room', () => {
   const info = (code: string, origin: string | null = ORIGIN) =>
-    exports.default.fetch(`${BASE}/rooms/${code}`, {
+    serve(`${BASE}/rooms/${code}`, {
       headers: origin === null ? {} : { Origin: origin },
     });
 

@@ -3,6 +3,20 @@ import type { ClientMessage, ServerMessage } from '@mh-tabletop/platform';
 import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
 
 export const BASE = 'https://rooms.test';
+
+let visitors = 0;
+/**
+ * A request to the server from a visitor of its own, as from a different
+ * address each time, so the per-visitor limits stay out of tests about
+ * anything else.
+ */
+export function serve(url: string, init: RequestInit = {}): Promise<Response> {
+  visitors++;
+  const ip = `198.51.${Math.floor(visitors / 250) % 250}.${visitors % 250}`;
+  const headers = new Headers(init.headers);
+  if (!headers.has('CF-Connecting-IP')) headers.set('CF-Connecting-IP', ip);
+  return exports.default.fetch(url, { ...init, headers });
+}
 /** The app's own pages, which come from the same address as its rooms. */
 export const ORIGIN = BASE;
 
@@ -10,7 +24,7 @@ export async function createRoom(
   body: unknown = { gameId: 'sandbox', hostName: 'Host' },
   origin: string | null = ORIGIN,
 ) {
-  return exports.default.fetch(`${BASE}/rooms`, {
+  return serve(`${BASE}/rooms`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -26,7 +40,7 @@ export async function newRoom() {
 }
 
 export function upgrade(code: string, origin: string | null = ORIGIN) {
-  return exports.default.fetch(`${BASE}/rooms/${code}/ws`, {
+  return serve(`${BASE}/rooms/${code}/ws`, {
     headers: { Upgrade: 'websocket', ...(origin === null ? {} : { Origin: origin }) },
   });
 }

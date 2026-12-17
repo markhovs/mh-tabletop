@@ -3,7 +3,7 @@ import { exports } from 'cloudflare:workers';
 import { PROTOCOL_VERSION, type RoomView } from '@mh-tabletop/platform';
 import { expect, it } from 'vitest';
 
-import { BASE, type Client, connect, ORIGIN, start, table } from './testing';
+import { BASE, type Client, connect, ORIGIN, serve, start, table } from './testing';
 
 /** The next room view a client receives. */
 async function nextView(client: Client): Promise<RoomView<unknown>> {
@@ -25,7 +25,7 @@ async function watching() {
 }
 
 const canWatch = async (code: string) => {
-  const response = await exports.default.fetch(`${BASE}/rooms/${code}`, {
+  const response = await serve(`${BASE}/rooms/${code}`, {
     headers: { Origin: ORIGIN },
   });
   return ((await response.json()) as { watching: boolean }).watching;

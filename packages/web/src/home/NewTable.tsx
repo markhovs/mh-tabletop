@@ -9,7 +9,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { gameEntry } from '../games';
-import { createRoom } from '../room/api';
+import { ApiError, createRoom } from '../room/api';
 import { localSeatStore } from '../room/seats';
 import { Field, NameInput, Page, PasswordInput } from '../shell/form';
 import { NotFound } from '../shell/NotFound';
@@ -23,7 +23,8 @@ export function NewTable({ gameId }: { gameId: string }) {
   const [settings, setSettings] = useState<RoomSettings>(DEFAULT_SETTINGS);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** Why the last try failed: too many new tables, or anything else. */
+  const [failed, setFailed] = useState<'busy' | 'other' | null>(null);
   if (entry === undefined) return <NotFound />;
 
   const parsedName = zName.safeParse(name);
@@ -39,7 +40,7 @@ export function NewTable({ gameId }: { gameId: string }) {
           event.preventDefault();
           if (!parsedName.success || !passwordFits || busy) return;
           setBusy(true);
-          setFailed(false);
+          setFailed(null);
           try {
             const room = await createRoom({
               gameId: entry.id,
@@ -58,8 +59,10 @@ export function NewTable({ gameId }: { gameId: string }) {
             });
             seats.setLastName(parsedName.data);
             await navigate({ to: '/play', hash: room.code });
-          } catch {
-            setFailed(true);
+          } catch (error) {
+            setFailed(
+              error instanceof ApiError && error.status === 429 ? 'busy' : 'other',
+            );
             setBusy(false);
           }
         }}
@@ -90,9 +93,11 @@ export function NewTable({ gameId }: { gameId: string }) {
             </p>
           )}
         </div>
-        {failed ? (
+        {failed !== null ? (
           <p role="alert" className="text-[#ffb4a2]">
-            Couldn’t create the table. Check your connection and try again.
+            {failed === 'busy'
+              ? 'That’s a lot of new tables at once. Try again in a minute.'
+              : 'Couldn’t create the table. Check your connection and try again.'}
           </p>
         ) : null}
         <Button

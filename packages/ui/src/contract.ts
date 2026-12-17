@@ -107,7 +107,10 @@ export interface GameUi<V, I> {
   Table: ComponentType<TableProps<V, I>>;
   /** Defaults to `around`. */
   seating?: Seating;
-  /** What you hold and can do, shown with you at the bottom of the table: a hand, resources, actions. */
+  /**
+   * What you hold and can do, shown with you at the bottom of the table: a
+   * hand, resources, actions. Like the stage, it stays up when the game is over.
+   */
   Tray?: ComponentType<TableProps<V, I>>;
   Seat?: ComponentType<SeatProps<V>>;
   Result?: ComponentType<ResultProps<V>>;

@@ -45,7 +45,7 @@ export function Invite({ code, title }: { code: string; title: string }) {
         </div>
         <div className="flex flex-col items-end gap-1">
           <Button onClick={() => void invite()}>Invite</Button>
-          {/* Inline, not a toast: the invite often sits in a sheet, above every toast. */}
+          {/* Inline, right by the button that was pressed. */}
           <p aria-live="polite" className="min-h-4 text-xs text-ink-muted">
             {result === 'copied' ? 'Link copied' : ''}
           </p>

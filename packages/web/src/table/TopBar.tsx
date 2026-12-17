@@ -42,7 +42,8 @@ export function TopBar({
       <div className="pointer-events-auto flex min-w-0 items-center gap-2.5 rounded-full bg-black/30 px-4 py-1 backdrop-blur-md">
         <ConnectionDot status={status} />
         <h1 className="min-w-0 truncate font-display text-xl font-extrabold">{title}</h1>
-        <span className="shrink-0 text-xs tracking-[0.12em] text-ink-muted">
+        {/* On the narrowest phones the name needs the room; the menu has the code too. */}
+        <span className="shrink-0 text-xs tracking-[0.12em] text-ink-muted @max-[24rem]:hidden">
           <span className="sr-only">Table code </span>
           <span>{spacedCode(view.code)}</span>
         </span>

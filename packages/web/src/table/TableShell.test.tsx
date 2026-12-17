@@ -94,6 +94,10 @@ function setup(
   return { client, rendered };
 }
 
+function BrokenTable(): never {
+  throw new Error('this table breaks');
+}
+
 interface LiveRoom {
   snap: RoomSnapshot;
   log: readonly LogEntry[];
@@ -401,6 +405,38 @@ describe('the table shell', () => {
     await expect.element(result).toBeVisible();
     // The table it ended on stays, under the result.
     await expect.element(screen.getByTestId('metrics')).toBeInTheDocument();
+  });
+
+  it('keeps your seat as it was while the last move lands', async () => {
+    const { screen, update } = await live();
+    const tray = screen.getByText('tray content');
+    await expect.element(tray).toBeVisible();
+    update({
+      view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
+    });
+    await expect.element(tray).toBeVisible();
+  });
+
+  it('shows no result for a game that is followed by a rematch at once', async () => {
+    const { screen, update } = await live();
+    await expect.element(screen.getByTestId('metrics')).toBeVisible();
+    update({
+      view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
+    });
+    update({ view: playingView() });
+    await new Promise((done) => setTimeout(done, 1_100));
+    await expect
+      .element(screen.getByRole('heading', { name: 'Nobody won' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('still offers Rematch when the game’s table cannot show the end', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => void vi.restoreAllMocks());
+    const view = playingView({ phase: 'finished', turn: null, result: { winners: [] } });
+    const { screen } = await setup({ view }, 390, { ...probe, Table: BrokenTable })
+      .rendered;
+    await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
   });
 
   it('starts a rematch on a fresh table', async () => {

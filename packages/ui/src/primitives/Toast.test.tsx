@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { renderUi } from '../test/render';
 import { Sheet } from './Sheet';
 import { ToastProvider, useToasts } from './Toast';
@@ -25,6 +25,24 @@ describe('Toast', () => {
     await expect
       .element(screen.getByText('It is not your turn.'))
       .not.toBeInTheDocument();
+  });
+
+  it('works in a browser without popovers', async () => {
+    const { showPopover, hidePopover } = HTMLElement.prototype;
+    Object.assign(HTMLElement.prototype, {
+      showPopover: undefined,
+      hidePopover: undefined,
+    });
+    onTestFinished(
+      () => void Object.assign(HTMLElement.prototype, { showPopover, hidePopover }),
+    );
+    const screen = await renderUi(
+      <ToastProvider>
+        <Trigger />
+      </ToastProvider>,
+    );
+    await screen.getByRole('button', { name: 'Try' }).click();
+    await expect.element(screen.getByText('It is not your turn.')).toBeInTheDocument();
   });
 
   it('shows above a sheet that was open before it', async () => {

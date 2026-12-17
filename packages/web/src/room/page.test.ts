@@ -42,6 +42,16 @@ describe('pageStore', () => {
     expect(copy.fresh).toBe(true);
   });
 
+  it('gives a duplicated tab its own ids for every table, also after a reload', () => {
+    const storage = memoryStorage();
+    const original = pageStore(storage);
+    const other = original.pageFor('WXYZ6789');
+    const copy = pageStore(storage);
+    copy.pageFor('ABCD2345');
+    copy.rest();
+    expect(pageStore(storage).pageFor('WXYZ6789').id).not.toBe(other.id);
+  });
+
   it('counts as in use again after coming back from the background', () => {
     const storage = memoryStorage();
     const tab = pageStore(storage);

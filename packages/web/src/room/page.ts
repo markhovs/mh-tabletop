@@ -31,6 +31,7 @@ export interface PageStore {
 export function pageStore(storage: Storage): PageStore {
   const known = new Map<string, Page>();
   const copied = read(storage, IN_USE) !== null;
+  if (copied) forgetPages(storage);
   const use = () => write(storage, IN_USE, 'yes');
   use();
   return {
@@ -39,7 +40,7 @@ export function pageStore(storage: Storage): PageStore {
     pageFor(code) {
       const cached = known.get(code);
       if (cached !== undefined) return cached;
-      const stored = copied ? null : read(storage, KEY + code);
+      const stored = read(storage, KEY + code);
       const page =
         stored !== null && VALID.test(stored)
           ? { id: stored, fresh: false }
@@ -49,6 +50,12 @@ export function pageStore(storage: Storage): PageStore {
       return page;
     },
   };
+}
+
+/** Drops the ids a duplicated tab brought along; they are the original's. */
+function forgetPages(storage: Storage): void {
+  const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+  for (const key of keys) if (key?.startsWith(KEY)) remove(storage, key);
 }
 
 function read(storage: Storage, key: string): string | null {

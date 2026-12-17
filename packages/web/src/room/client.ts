@@ -18,6 +18,8 @@ export type Status =
   | { kind: 'closed'; reason: 'left' | 'elsewhere' | 'gone' | 'no_seat' };
 
 export interface ChatEntry {
+  /** Counts up as messages arrive on this page. */
+  id: number;
   from: string;
   text: string;
   at: number;
@@ -83,6 +85,10 @@ const ANSWER_DEADLINE = 10_000;
 const ELSEWHERE = 4000;
 const TOO_SLOW = 4001;
 
+/** True for a view of the table, readable or not. */
+const isRoomMessage = (data: unknown) =>
+  typeof data === 'object' && data !== null && 't' in data && data.t === 'room';
+
 /** `min(15 s, 500 ms × 2^(attempt − 1)) × (0.8 + 0.4 × random)`. */
 function backoff(attempt: number, random: number): number {
   return Math.min(RETRY_CAP, 500 * 2 ** (attempt - 1)) * (0.8 + 0.4 * random);
@@ -127,6 +133,7 @@ export class RoomClient {
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   /** Counts what was asked of the server, so a deadline only ends its own request. */
   private asked = 0;
+  private chatted = 0;
   private readonly stopWake: () => void;
   private readonly stopOffline: () => void;
   private disposed = false;
@@ -172,7 +179,9 @@ export class RoomClient {
 
   /**
    * Gives up on a move, or a Start, that the server never answers, such as one
-   * dropped in a flood, so the table doesn't stay locked.
+   * dropped in a flood, so the table doesn't stay locked. It may still have
+   * arrived, so the page connects again and sees the table as it is now before
+   * anything can be sent twice.
    */
   private expectAnswer(): void {
     const asked = ++this.asked;
@@ -181,10 +190,12 @@ export class RoomClient {
       if (this.disposed || this.asked !== asked) return;
       if (pending === null && waiting === null) return;
       this.update({
-        pending: null,
-        waiting: null,
-        refusal: { code: 'no_answer', message: 'No answer from the table. Try again.' },
+        refusal: {
+          code: 'no_answer',
+          message: 'No answer from the table. Connecting again…',
+        },
       });
+      this.drop();
     }, ANSWER_DEADLINE);
   }
 
@@ -299,8 +310,9 @@ export class RoomClient {
     }
     const msg = parseServerMessage(data);
     if (msg === null) {
-      // The server has moved on from this page: only a reload catches up.
-      this.update({ outdated: true, pending: null });
+      // A newer server may say things this page can do without, but not show it
+      // a table it can't read: then only a reload helps.
+      if (isRoomMessage(data)) this.update({ outdated: true, pending: null });
       return;
     }
     switch (msg.t) {
@@ -326,12 +338,13 @@ export class RoomClient {
         const sample = msg.now - now;
         const last = this.sampledAt;
         this.sampledAt = { now, steady };
-        // Smooth out late messages, but when the device's own clock was set
-        // since the last sample, the old offset means nothing any more.
+        // A message can only be late, never early, so a higher sample is a better
+        // one. Lower ones are smoothed in, unless the device's own clock was set
+        // since the last: then the old offset means nothing any more.
         const clockSet =
           last !== null && Math.abs(now - last.now - (steady - last.steady)) > CLOCK_STEP;
         const clockOffset =
-          last === null || clockSet
+          last === null || clockSet || sample > this.snapshot.clockOffset
             ? sample
             : this.snapshot.clockOffset +
               CLOCK_SMOOTHING * (sample - this.snapshot.clockOffset);
@@ -346,13 +359,14 @@ export class RoomClient {
           refusal: null,
           synced: true,
           waiting: null,
+          outdated: false,
         });
         return;
       }
       case 'chat': {
         const chat = [
           ...this.snapshot.chat,
-          { from: msg.from, text: msg.text, at: msg.at },
+          { id: this.chatted++, from: msg.from, text: msg.text, at: msg.at },
         ];
         this.update({ chat: chat.slice(-CHAT_CAP) });
         return;

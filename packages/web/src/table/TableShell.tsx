@@ -91,7 +91,7 @@ export function TableShell({
 /** The game's code failed to load, or its table broke. */
 function TableTrouble({ onRetry }: { onRetry(): void }) {
   return (
-    <div className="grid flex-1 place-items-center p-6 text-center">
+    <div className="grid h-full flex-1 place-items-center p-6 text-center">
       <div className="flex flex-col items-center gap-4">
         <p className="font-display text-2xl font-bold">This game didn’t load.</p>
         <Button onClick={onRetry}>Try again</Button>
@@ -173,7 +173,7 @@ function Table({
 
   const finished = view.phase === 'finished';
   const { resultShown, round } = useEnding(finished);
-  const playing = !finished && view.game !== null;
+  const [attempt, setAttempt] = useState(0);
   const me = view.seats.find((s) => s.id === view.you);
   const deadline = view.turn?.deadline ?? null;
   const timeLeft = (at: number) => client.timeLeft(at);
@@ -214,7 +214,16 @@ function Table({
         className="absolute inset-0 overflow-hidden"
       >
         {/* A rematch starts on a fresh table; until then the last one stays, under the result. */}
-        {tableProps !== null ? <GameTable key={round} {...tableProps} /> : null}
+        {tableProps !== null ? (
+          <CatchBoundary
+            getResetKey={() => `${round}:${attempt}`}
+            errorComponent={() => (
+              <TableTrouble onRetry={() => setAttempt(attempt + 1)} />
+            )}
+          >
+            <GameTable key={round} {...tableProps} />
+          </CatchBoundary>
+        ) : null}
       </main>
       <TurnAnnouncer yours={yours} />
       <header
@@ -289,8 +298,13 @@ function Table({
                 <TurnTimer deadline={deadline} timeLeft={timeLeft} />
               ) : null}
             </span>
-            {playing && Tray !== undefined && tableProps !== null ? (
-              <Tray {...tableProps} />
+            {Tray !== undefined && tableProps !== null ? (
+              <CatchBoundary
+                getResetKey={() => `${round}:${attempt}`}
+                errorComponent={() => null}
+              >
+                <Tray key={round} {...tableProps} />
+              </CatchBoundary>
             ) : null}
           </section>
         ) : (

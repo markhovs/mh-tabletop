@@ -30,12 +30,13 @@ export function ToastProvider({
   const [toasts, setToasts] = useState<Array<{ id: number; text: string }>>([]);
   const calm = useReducedMotionSafe();
   const region = useRef<HTMLDivElement>(null);
-  useEffect(() => region.current?.showPopover(), []);
+  // Older browsers have no popovers; there, toasts show under an open sheet.
+  useEffect(() => region.current?.showPopover?.(), []);
   const show = useCallback(
     (text: string) => {
       // Shown again, so it stacks above any sheet opened since.
-      region.current?.hidePopover();
-      region.current?.showPopover();
+      region.current?.hidePopover?.();
+      region.current?.showPopover?.();
       const id = Date.now() + Math.random();
       setToasts((list) => [...list.slice(-2), { id, text }]);
       setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), duration);
@@ -51,7 +52,7 @@ export function ToastProvider({
         popover="manual"
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-auto m-0 w-full overflow-visible border-0 bg-transparent p-0 bottom-[max(6rem,calc(env(safe-area-inset-bottom)+5rem))] flex-col items-center gap-2 px-4 open:flex"
+        className="pointer-events-none fixed inset-x-0 top-auto z-50 m-0 w-full overflow-visible border-0 bg-transparent p-0 bottom-[max(6rem,calc(env(safe-area-inset-bottom)+5rem))] flex flex-col items-center gap-2 px-4"
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (

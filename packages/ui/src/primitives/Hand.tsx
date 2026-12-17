@@ -115,7 +115,7 @@ function Dealt({
     // The fan's arc is layout, not a transform origin: Motion sets its own origin on cards it moves.
     <span
       ref={place}
-      className="relative mx-[calc(var(--og-step)*-2)] grid"
+      className="relative mx-[max(var(--og-step)*-2,(44px-var(--og-step)*16)/2)] grid"
       style={fanned(tilt)}
     >
       {children}

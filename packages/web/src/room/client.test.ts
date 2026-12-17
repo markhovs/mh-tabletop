@@ -215,18 +215,21 @@ describe('joining', () => {
 });
 
 describe('what arrives', () => {
-  for (const [what, message] of [
-    ['a view it cannot read', { t: 'room', view: 'nope', now: 1 }],
-    ['a kind of message it does not know', { t: 'surprise' }],
-  ] as const) {
-    it(`asks for a reload when the server sends ${what}`, () => {
-      const { client } = setup();
-      client.connect();
-      FakeSocket.last.open();
-      FakeSocket.last.receive(JSON.stringify(message));
-      expect(client.getSnapshot()).toMatchObject({ view: null, outdated: true });
-    });
-  }
+  it('asks for a reload while it cannot read the table, until it can again', () => {
+    const { client } = setup();
+    seated(client);
+    FakeSocket.last.receive(JSON.stringify({ t: 'room', view: 'nope', now: 1 }));
+    expect(client.getSnapshot().outdated).toBe(true);
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot().outdated).toBe(false);
+  });
+
+  it('plays on when the server adds a kind of message it does not know', () => {
+    const { client } = setup();
+    seated(client);
+    FakeSocket.last.receive(JSON.stringify({ t: 'surprise' }));
+    expect(client.getSnapshot()).toMatchObject({ outdated: false, synced: true });
+  });
 
   it('ignores noise that is not a message at all', () => {
     const { client } = setup();
@@ -252,10 +255,10 @@ describe('the server clock', () => {
     const { client } = setup();
     client.connect();
     FakeSocket.last.open();
-    FakeSocket.last.receive(room(Date.now() + 1_000));
-    expect(client.getSnapshot().clockOffset).toBe(1_000);
     FakeSocket.last.receive(room(Date.now() + 2_000));
-    expect(client.getSnapshot().clockOffset).toBeCloseTo(1_200, 5);
+    expect(client.getSnapshot().clockOffset).toBe(2_000);
+    FakeSocket.last.receive(room(Date.now() + 1_000));
+    expect(client.getSnapshot().clockOffset).toBeCloseTo(1_800, 5);
     expect(client.timeLeft(Date.now() - 60_000)).toBe(0);
   });
 
@@ -269,6 +272,20 @@ describe('the server clock', () => {
     vi.setSystemTime(Date.now() - 3_000);
     FakeSocket.last.receive(room(server + 5_000));
     expect(client.getSnapshot().clockOffset).toBe(4_000);
+  });
+
+  it('recovers with the first prompt message after one that waited while the device slept', () => {
+    const { client } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    const offset = 1_000;
+    FakeSocket.last.receive(room(Date.now() + offset));
+    const sent = Date.now() + offset;
+    // Asleep for 40 s: the clock on the wall moved on, the steady one stopped.
+    vi.setSystemTime(Date.now() + 40_000);
+    FakeSocket.last.receive(room(sent));
+    FakeSocket.last.receive(room(Date.now() + offset));
+    expect(client.getSnapshot().clockOffset).toBe(offset);
   });
 
   it('smooths a message that was only late, however late', () => {
@@ -611,7 +628,7 @@ describe('acting', () => {
     });
   });
 
-  it('gives up on a move the server never answers, so the player can try again', () => {
+  it('looks at the table again before a move without an answer can be repeated', async () => {
     const { client } = setup();
     seated(client);
     client.act({ type: 'pass' });
@@ -620,6 +637,12 @@ describe('acting', () => {
     vi.advanceTimersByTime(1);
     expect(client.getSnapshot().pending).toBeNull();
     expect(client.getSnapshot().refusal?.code).toBe('no_answer');
+    // The move may have arrived after all: nothing more goes out on a guess.
+    expect(client.act({ type: 'pass' })).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    FakeSocket.last.open();
+    expect(client.act({ type: 'pass' })).toBe(false);
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
     expect(client.act({ type: 'pass' })).toBe(true);
   });
 
@@ -640,7 +663,7 @@ describe('acting', () => {
     client.send({ t: 'start' });
     vi.advanceTimersByTime(10_000);
     expect(client.getSnapshot().waiting).toBeNull();
-    expect(client.send({ t: 'start' })).toBe(true);
+    expect(client.getSnapshot().status.kind).toBe('reconnecting');
   });
 
   it('takes no move after a reconnect until the room’s current view arrives', () => {
@@ -719,6 +742,15 @@ describe('acting', () => {
 });
 
 describe('chat', () => {
+  it('tells messages apart even when they were sent in the same millisecond', () => {
+    const { client } = setup();
+    seated(client);
+    for (const text of ['one', 'two', 'two']) {
+      FakeSocket.last.receive({ t: 'chat', from: 'seat_me', text, at: 5 });
+    }
+    expect(new Set(client.getSnapshot().chat.map((entry) => entry.id)).size).toBe(3);
+  });
+
   it('keeps the newest 100 messages', () => {
     const { client } = setup();
     client.connect();

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 
 export interface SheetProps {
   open: boolean;
@@ -37,8 +37,11 @@ function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 
   const titleId = useId();
   // Where the press began: a text selection dragged out of the sheet is no tap beside it.
   const pressed = useRef<EventTarget | null>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    // Closed, not just removed: closing is what hands focus back.
+    return () => element?.close();
   }, []);
   // New content under the same sheet: what had focus may be gone with the old.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the title names the content
@@ -52,7 +55,10 @@ function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 
       aria-labelledby={titleId}
       tabIndex={-1}
       data-side={side}
-      onClose={onClose}
+      // Closed and opened again in one go is no closing (effects run twice in development).
+      onClose={(event) => {
+        if (!event.currentTarget.open) onClose();
+      }}
       onPointerDown={(event) => {
         pressed.current = event.target;
       }}
@@ -68,7 +74,7 @@ function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 
         'pointer-events-auto fixed m-0 max-w-none flex-col border-0 p-0 text-ink outline-none open:flex',
         'bg-felt-3 shadow-[0_-10px_40px_rgb(0_0_0/0.5)] backdrop:bg-black/45',
         side === 'bottom'
-          ? 'inset-x-0 top-auto bottom-[var(--og-keyboard,0px)] max-h-[calc(85dvh-var(--og-keyboard,0px))] w-full rounded-t-3xl pb-[env(safe-area-inset-bottom)]'
+          ? 'inset-x-0 top-auto bottom-[var(--og-keyboard,0px)] max-h-[calc(85dvh-var(--og-keyboard,0px))] w-full rounded-t-3xl'
           : 'inset-y-0 right-0 left-auto h-dvh max-h-dvh w-[min(calc(var(--og-u)*26),100vw)] rounded-l-3xl',
       ].join(' ')}
     >
@@ -87,7 +93,7 @@ function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 
       </div>
       <div
         className={[
-          'flex min-h-0 flex-1 flex-col px-5 pb-5',
+          'flex min-h-0 flex-1 flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]',
           scroll ? 'overflow-y-auto' : '',
         ].join(' ')}
       >

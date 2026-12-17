@@ -75,7 +75,8 @@ export function platformLog(
     const names = (next.result?.winners ?? []).map(
       (id) => next.seats.find((s) => s.id === id)?.name ?? 'Someone',
     );
-    add(names.length === 0 ? 'Nobody won' : `${namesList(names)} won`);
+    if (next.endedByUpdate) add('The game ended with an update');
+    else add(names.length === 0 ? 'Nobody won' : `${namesList(names)} won`);
   }
   return entries;
 }

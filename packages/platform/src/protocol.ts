@@ -146,6 +146,8 @@ export interface RoomView<V> {
   phase: Phase;
   /** Which game this is at this table: 0 before the first, and one more for every rematch. */
   gameNumber: number;
+  /** The last game was ended by an update that changed its rules. */
+  endedByUpdate: boolean;
   /** The viewer's seat, or `null` for a watcher. */
   you: string | null;
   /** The viewer's place among the watchers, or `null` for a player. */

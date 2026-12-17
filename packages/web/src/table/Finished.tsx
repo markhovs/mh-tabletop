@@ -37,7 +37,11 @@ export function Finished({
   const enough = view.seats.filter((s) => !s.open).length >= minPlayers;
   return (
     <div className="flex flex-col items-center gap-6 p-6 text-center">
-      {Result !== undefined && view.game !== null ? (
+      {view.endedByUpdate ? (
+        <h2 className="font-display text-3xl font-extrabold">
+          This game ended with an update
+        </h2>
+      ) : Result !== undefined && view.game !== null ? (
         <Result view={view.game} room={view} you={played(view.you) ? view.you : null} />
       ) : (
         <h2 className="font-display text-3xl font-extrabold">

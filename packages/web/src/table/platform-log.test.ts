@@ -51,6 +51,17 @@ describe('the platform log', () => {
     expect(say(lobby, { ...lobby, settings })).toEqual([]);
   });
 
+  it('says why a game ended with nobody winning', () => {
+    const playing = playingView({ seats: [ana, ben] });
+    const ended = {
+      ...playing,
+      phase: 'finished' as const,
+      game: null,
+      endedByUpdate: true,
+    };
+    expect(say(playing, ended)).toEqual(['The game ended with an update']);
+  });
+
   it('notices a new host', () => {
     const before = lobbyView({ seats: [ana, ben] });
     expect(say(before, { ...before, hostSeatId: 'seat_ben' })).toEqual([

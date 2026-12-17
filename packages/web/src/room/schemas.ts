@@ -10,6 +10,7 @@ const zRoomView = z.object({
   gameId: z.string(),
   phase: zPhase,
   gameNumber: z.number(),
+  endedByUpdate: z.boolean(),
   you: z.nullable(z.string()),
   watcher: z.nullable(z.string()),
   hostSeatId: z.string(),

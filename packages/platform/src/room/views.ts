@@ -31,6 +31,7 @@ export function roomViewFor(
     gameId: state.gameId,
     phase: state.phase,
     gameNumber: state.gameNumber,
+    endedByUpdate: state.endedByUpdate,
     you: seatId,
     watcher,
     hostSeatId: state.hostSeatId,

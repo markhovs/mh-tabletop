@@ -20,6 +20,12 @@ export interface GameModule<S, I, V> {
   readonly title: string;
   readonly minPlayers: number;
   readonly maxPlayers: number;
+  /**
+   * The rules' version, 1 when left out. Raise it when a game saved under the
+   * old rules can't go on under the new ones: tables mid-game then end that
+   * game after an update, and start the next one under the new rules.
+   */
+  readonly version?: number;
   readonly intentSchema: ZodType<I>;
   /** What the host may choose before a game; nothing when left out. */
   readonly options?: readonly GameOption[];

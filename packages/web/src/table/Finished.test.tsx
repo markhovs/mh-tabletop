@@ -114,6 +114,18 @@ describe('Finished', () => {
       .element(screen.getByRole('button', { name: 'Change settings' }))
       .not.toBeInTheDocument();
   });
+
+  it('says when an update ended the game, and offers the next', async () => {
+    const ended = { ...done, game: null, result: null, endedByUpdate: true };
+    const { screen } = await renderWithRouter(
+      <Finished view={ended} ui={withResult} {...idle} />,
+    );
+    await expect
+      .element(screen.getByRole('heading', { name: 'This game ended with an update' }))
+      .toBeVisible();
+    await expect.element(screen.getByText(/Nobody won/)).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
+  });
 });
 
 function raise(): never {

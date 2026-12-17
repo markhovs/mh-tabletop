@@ -50,6 +50,7 @@ const view = (
     game: null,
     result: null,
     gameNumber: 1,
+    endedByUpdate: false,
     claims: [],
     moves: [],
     watcher: null,

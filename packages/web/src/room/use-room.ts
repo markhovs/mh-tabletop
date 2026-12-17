@@ -67,6 +67,7 @@ const IDLE: RoomSnapshot = {
   disconnectedSince: null,
   synced: false,
   waiting: null,
+  claiming: null,
 };
 const idle = () => IDLE;
 const nothing = () => () => {};

@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineProject } from 'vitest/config';
 import type { BrowserCommand } from 'vitest/node';
 
-import { browserDeps, browsers } from '../../vitest.browser.ts';
+import { browserDeps, browsers, patience } from '../../vitest.browser.ts';
 
 const reducedMotion: BrowserCommand<[on: boolean]> = async (context, on) => {
   if (context.provider.name !== 'playwright')
@@ -17,6 +17,7 @@ export default defineProject({
     name: 'ui',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
+    expect: patience,
     browser: { ...browsers(), commands: { reducedMotion } },
   },
 });

@@ -3,7 +3,7 @@ import { exports } from 'cloudflare:workers';
 import { isRoomCode, PROTOCOL_VERSION, type RoomState } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
-import { BASE, connect, createRoom, newRoom, ORIGIN, upgrade } from './testing';
+import { BASE, connect, createRoom, newRoom, ORIGIN, table, upgrade } from './testing';
 
 const stored = (code: string) =>
   runInDurableObject(exports.Room.getByName(code), (_room, state) =>
@@ -164,8 +164,8 @@ describe('describing a room', () => {
       headers: origin === null ? {} : { Origin: origin },
     });
 
-  it('tells a joining player what the table is, without names or secrets', async () => {
-    const { code, seatSecret } = await newRoom();
+  it('tells a joining player what the table is, without secrets or who is there', async () => {
+    const { code, seatSecret } = await table(0);
     const response = await info(code);
     expect(response.status).toBe(200);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
@@ -175,6 +175,7 @@ describe('describing a room', () => {
       phase: 'lobby',
       seats: 1,
       maxPlayers: 8,
+      away: [],
     });
     expect(text).not.toContain('Host');
     expect(text).not.toContain(seatSecret);

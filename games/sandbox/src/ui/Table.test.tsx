@@ -26,6 +26,8 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
   gameId: 'sandbox',
   phase: view.winners === null ? 'playing' : 'finished',
   gameNumber: 1,
+  claims: [],
+  moves: [],
   you: 'seat_me',
   hostSeatId: 'seat_me',
   seats: [
@@ -296,8 +298,6 @@ describe('cards on the move', () => {
     return (spot: { x: number; y: number }) =>
       Math.min(...path.map((at) => Math.hypot(at.x - spot.x, at.y - spot.y)));
   }
-  /** Wait for this before the landing: until its first frame, a card sits where it will land. */
-  const takeOff = { timeout: 5000 };
   /** Follows the next card `name` plays. */
   const followNext = (stage: Element, name: string) => {
     const already = new Set(playedBy(stage, name));
@@ -322,7 +322,7 @@ describe('cards on the move', () => {
     const hand = screen.getByRole('group', { name: 'Your hand' }).getByRole('button');
     const last = hand.elements().at(-1);
     if (last === undefined) throw new Error('you hold cards');
-    await expect.poll(() => nearest(deck), takeOff).toBeLessThan(20);
+    await expect.poll(() => nearest(deck)).toBeLessThan(20);
     await settled();
     expect(within(stage, last).y).toBeGreaterThan(deck.y + 100);
   });
@@ -349,7 +349,8 @@ describe('cards on the move', () => {
     );
     const seat = { x: 100, y: 100 };
     const halfway = Math.hypot(rest.x - seat.x, rest.y - seat.y) / 2;
-    await expect.poll(() => nearest(seat), takeOff).toBeLessThan(halfway);
+    // Take-off first: until its first frame, a card sits where it will land.
+    await expect.poll(() => nearest(seat)).toBeLessThan(halfway);
     await expect.poll(() => Math.abs(lastBy(stage, 'Ben').x - rest.x)).toBeLessThan(1);
   });
 
@@ -371,7 +372,7 @@ describe('cards on the move', () => {
         },
       }),
     );
-    await expect.poll(() => nearest(inHand), takeOff).toBeLessThan(60);
+    await expect.poll(() => nearest(inHand)).toBeLessThan(60);
     await expect.poll(() => lastBy(stage, 'you').y).toBeLessThan(inHand.y - 60);
   });
 });

@@ -66,6 +66,7 @@ function snapshot(over: Partial<RoomSnapshot> = {}): RoomSnapshot {
     disconnectedSince: null,
     synced: true,
     waiting: null,
+    claiming: null,
     ...over,
   };
 }

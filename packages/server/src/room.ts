@@ -81,9 +81,10 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * What a player about to join may know: the game, the phase, and how full
-   * the table is. `'unavailable'` is a room whose game this server doesn't have,
-   * such as after a rollback: it still exists, and its seats are still held.
+   * What anyone with the code may know: the game, the phase, how full the
+   * table is, and whose seats wait for their player to come back.
+   * `'unavailable'` is a room whose game this server doesn't have, such as
+   * after a rollback: it still exists, and its seats are still held.
    */
   info():
     | 'unavailable'
@@ -92,6 +93,7 @@ export class Room extends DurableObject<Env> {
         phase: RoomState['phase'];
         seats: number;
         maxPlayers: number;
+        away: Array<{ id: string; name: string }>;
       }
     | null {
     const state = this.load();
@@ -103,6 +105,9 @@ export class Room extends DurableObject<Env> {
       phase: state.phase,
       seats: state.seats.length,
       maxPlayers: game.maxPlayers,
+      away: state.seats
+        .filter((seat) => !seat.connected)
+        .map(({ id, name }) => ({ id, name })),
     };
   }
 
@@ -138,6 +143,7 @@ export class Room extends DurableObject<Env> {
       reply(ws, parsed.code, parsed.of);
       return;
     }
+    if (parsed.msg.t === 'admit') this.checkAsker(parsed.msg.claim);
     this.step({ kind: 'msg', conn, seatId, msg: parsed.msg }, ws, parsed.msg);
   }
 
@@ -174,7 +180,15 @@ export class Room extends DurableObject<Env> {
   private gone(ws: WebSocket): void {
     const { conn, seatId } = attachment(ws);
     this.rates.delete(conn);
-    if (seatId !== null) this.step({ kind: 'disconnect', seatId, conn });
+    this.step({ kind: 'disconnect', seatId, conn });
+  }
+
+  /** A seat must not move to a device that vanished while the table was deciding. */
+  private checkAsker(id: string): void {
+    const conn = this.load()?.claims.find((c) => c.id === id)?.conn;
+    if (conn !== undefined && this.ctx.getWebSockets(conn).length === 0) {
+      this.step({ kind: 'disconnect', seatId: null, conn });
+    }
   }
 
   /** Counts a message against its connection; tells the sender once when it is over. */

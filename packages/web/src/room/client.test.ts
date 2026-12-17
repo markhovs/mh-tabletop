@@ -49,6 +49,8 @@ const view = (
     game: null,
     result: null,
     gameNumber: 1,
+    claims: [],
+    moves: [],
   }) satisfies RoomView<unknown>;
 
 const room = (
@@ -72,7 +74,7 @@ function setup(
   const info = vi.fn(async (): Promise<RoomInfo | null> => {
     if (opts.info === 'error') throw new Error('offline');
     return opts.info === undefined
-      ? { gameId: 'sandbox', phase: 'lobby', seats: 1, maxPlayers: 8 }
+      ? { gameId: 'sandbox', phase: 'lobby', seats: 1, maxPlayers: 8, away: [] }
       : opts.info;
   });
   const deps: RoomClientDeps = {
@@ -119,6 +121,94 @@ beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000 });
 });
 afterEach(() => vi.useRealTimers());
+
+describe('asking for a seat back', () => {
+  const ana = { id: 'seat_me', name: 'Ana' };
+  const claim = {
+    t: 'claim',
+    v: PROTOCOL_VERSION,
+    page: 'test-page',
+    seatId: 'seat_me',
+  };
+
+  it('asks, waits, and keeps the seat once it is let in', () => {
+    const { client, seats } = setup({ seat: false });
+    client.claim(ana);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([claim]);
+    expect(client.getSnapshot().claiming).toEqual(ana);
+    // Someone may take their time to answer: the connection stays up meanwhile.
+    vi.advanceTimersByTime(40_000);
+    expect(FakeSocket.last.sent).toContain('ping');
+
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_me', seatSecret: SECRET });
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot()).toMatchObject({ claiming: null, synced: true });
+    expect(seats.get(CODE)).toMatchObject({ seatSecret: SECRET, name: 'Ana' });
+  });
+
+  it('says so when the table says no, and can ask again', () => {
+    const { client } = setup({ seat: false });
+    client.claim(ana);
+    FakeSocket.last.open();
+    const first = FakeSocket.last;
+    first.receive({
+      t: 'error',
+      code: 'not_admitted',
+      message: 'The table said not now.',
+      of: 'claim',
+    });
+    expect(client.getSnapshot()).toMatchObject({
+      status: { kind: 'idle' },
+      claiming: null,
+      refusal: { code: 'not_admitted', message: 'The table said not now.' },
+    });
+    expect(first.readyState).toBe(FakeSocket.CLOSED);
+    client.claim(ana);
+    expect(client.getSnapshot().refusal).toBeNull();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([claim]);
+  });
+
+  it('asks again by itself after a lost connection', async () => {
+    const { client } = setup({ seat: false });
+    client.claim(ana);
+    FakeSocket.last.open();
+    FakeSocket.last.drop();
+    expect(client.getSnapshot().claiming).toEqual(ana);
+    await vi.advanceTimersByTimeAsync(1_000);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([claim]);
+  });
+
+  it('can be called off', async () => {
+    const { client } = setup({ seat: false });
+    client.claim(ana);
+    FakeSocket.last.open();
+    const sockets = FakeSocket.instances.length;
+    client.cancelClaim();
+    expect(FakeSocket.last.readyState).toBe(FakeSocket.CLOSED);
+    expect(client.getSnapshot()).toMatchObject({
+      status: { kind: 'idle' },
+      claiming: null,
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances).toHaveLength(sockets);
+  });
+});
+
+it('says why a seat can’t be resumed, such as after it moved to another device', () => {
+  const { client, seats } = setup();
+  client.connect();
+  FakeSocket.last.open();
+  const message = 'This seat is no longer on this device.';
+  FakeSocket.last.receive({ t: 'error', code: 'bad_secret', message, of: 'rejoin' });
+  expect(client.getSnapshot()).toMatchObject({
+    status: { kind: 'closed', reason: 'no_seat' },
+    refusal: { code: 'bad_secret', message },
+  });
+  expect(seats.get(CODE)).toBeNull();
+});
 
 describe('joining', () => {
   it('rejoins with the stored secret', () => {

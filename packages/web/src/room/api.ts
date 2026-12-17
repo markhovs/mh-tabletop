@@ -3,12 +3,19 @@ import type * as z from 'zod/mini';
 
 import { zCreatedRoom, zRoomInfo } from './schemas';
 
+export interface AwaySeat {
+  id: string;
+  name: string;
+}
+
 /** What the server tells anyone holding a room's code. */
 export interface RoomInfo {
   gameId: string;
   phase: Phase;
   seats: number;
   maxPlayers: number;
+  /** Seats whose player is away, which they can ask for from another device. */
+  away: AwaySeat[];
 }
 
 export interface CreatedRoom {

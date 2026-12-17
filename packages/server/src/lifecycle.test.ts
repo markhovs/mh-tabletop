@@ -65,12 +65,15 @@ describe('keepalive', () => {
   });
 });
 
-describe('a room saved before games had a number', () => {
+describe('a room saved by an older version', () => {
   const age = (code: string) =>
     runInDurableObject(stub(code), (_room, state) => {
-      const { gameNumber: _, ...older } = state.storage.kv.get<RoomState>(
-        'room',
-      ) as RoomState;
+      const {
+        gameNumber: _,
+        claims: __,
+        moves: ___,
+        ...older
+      } = state.storage.kv.get<RoomState>('room') as RoomState;
       state.storage.kv.put('room', older);
     });
 

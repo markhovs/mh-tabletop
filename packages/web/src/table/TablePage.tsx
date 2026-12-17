@@ -1,6 +1,6 @@
 import type { RoomView } from '@mh-tabletop/platform';
 import type { LogEntry } from '@mh-tabletop/ui';
-import { Button } from '@mh-tabletop/ui';
+import { Button, useToasts } from '@mh-tabletop/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useDeferredValue, useEffect, useRef, useState, ViewTransition } from 'react';
 
@@ -14,7 +14,8 @@ import { ClosedCard } from './ClosedCard';
 import { forgetUi, loadUi } from './game-ui';
 import { JoinCard } from './JoinCard';
 import { Lobby } from './Lobby';
-import { platformLog } from './platform-log';
+import { moveText, newMoves, platformLog } from './platform-log';
+import { SeatRequests } from './SeatRequests';
 import { TableShell } from './TableShell';
 
 type InfoState = RoomInfo | null | 'loading' | 'error';
@@ -32,12 +33,29 @@ function track(request: Promise<RoomInfo | null>, set: (info: InfoState) => void
   };
 }
 
-/** The room's public description, fetched while `wanted`; `retry` asks again. */
+const ASK_AGAIN = 5_000;
+
+/** The room's public description, kept up to date while `wanted`; `retry` starts over. */
 function useRoomInfo(client: RoomClient | null, wanted: boolean) {
   const [info, setInfo] = useState<InfoState>('loading');
   useEffect(() => {
     if (client === null || !wanted) return;
-    return track(client.describe(), setInfo);
+    const stop = track(client.describe(), setInfo);
+    // A seat can be asked for once its player is away: notice when that happens.
+    const again = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      client.describe().then(
+        (next) => here && setInfo(next),
+        // Out of reach for a moment: what is known still stands.
+        () => {},
+      );
+    }, ASK_AGAIN);
+    let here = true;
+    return () => {
+      here = false;
+      clearInterval(again);
+      stop();
+    };
   }, [client, wanted]);
   const retry = () => {
     if (client !== null) track(client.describe(), setInfo);
@@ -64,6 +82,19 @@ function useTableLog(view: RoomView<unknown> | null): LogEntry[] {
   return log;
 }
 
+/** Tells the player when a seat moves to another device while they are here. */
+function useMoveNews(view: RoomView<unknown> | null) {
+  const { show } = useToasts();
+  const previous = useRef<RoomView<unknown> | null>(null);
+  useEffect(() => {
+    if (view === null) return;
+    if (previous.current !== null) {
+      for (const move of newMoves(previous.current, view)) show(moveText(move));
+    }
+    previous.current = view;
+  }, [view, show]);
+}
+
 const reload = (
   <Button key="reload" onClick={() => location.reload()}>
     Reload
@@ -81,9 +112,12 @@ export function TablePage({
   const { client, snapshot } = useRoom(code, makeDeps);
   const { status, view } = snapshot;
   const seatless =
-    status.kind === 'idle' || (status.kind === 'closed' && status.reason === 'no_seat');
+    snapshot.claiming !== null ||
+    status.kind === 'idle' ||
+    (status.kind === 'closed' && status.reason === 'no_seat');
   const { info, retry } = useRoomInfo(client, seatless);
   const tableLog = useTableLog(view);
+  useMoveNews(view);
   // Deferred, so moving between the lobby and the table runs as a view transition.
   const stage = useDeferredValue(
     view === null ? null : view.phase === 'lobby' ? 'lobby' : 'table',
@@ -146,6 +180,10 @@ export function TablePage({
         info={info}
         problem={snapshot.refusal?.message ?? null}
         onJoin={(name) => client.connect({ name })}
+        claiming={snapshot.claiming}
+        reached={status.kind === 'open'}
+        onClaim={(seat) => client.claim(seat)}
+        onCancel={() => client.cancelClaim()}
       />
     );
   }
@@ -166,26 +204,33 @@ export function TablePage({
     );
   }
   return (
-    <ViewTransition key={stage}>
-      {stage === 'lobby' ? (
-        <Lobby
-          view={view}
-          send={(msg) => client.send(msg)}
-          minPlayers={entry.minPlayers}
-          connected={snapshot.synced}
-          disconnectedSince={snapshot.disconnectedSince}
-          refusal={snapshot.refusal}
-          waiting={snapshot.waiting === 'start'}
-        />
-      ) : (
-        <TableShell
-          entry={entry}
-          view={view}
-          snapshot={snapshot}
-          client={client}
-          tableLog={tableLog}
-        />
-      )}
-    </ViewTransition>
+    <>
+      <SeatRequests
+        view={view}
+        connected={snapshot.synced}
+        onAnswer={(claim, allow) => client.send({ t: 'admit', claim, allow })}
+      />
+      <ViewTransition key={stage}>
+        {stage === 'lobby' ? (
+          <Lobby
+            view={view}
+            send={(msg) => client.send(msg)}
+            minPlayers={entry.minPlayers}
+            connected={snapshot.synced}
+            disconnectedSince={snapshot.disconnectedSince}
+            refusal={snapshot.refusal}
+            waiting={snapshot.waiting === 'start'}
+          />
+        ) : (
+          <TableShell
+            entry={entry}
+            view={view}
+            snapshot={snapshot}
+            client={client}
+            tableLog={tableLog}
+          />
+        )}
+      </ViewTransition>
+    </>
   );
 }

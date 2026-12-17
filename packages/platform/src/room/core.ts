@@ -11,7 +11,7 @@ import type {
   SavedRoom,
   Seat,
 } from './types';
-import { viewsForAll } from './views';
+import { mayAdmit, viewsForAll } from './views';
 
 export function createRoom(p: {
   code: string;
@@ -35,6 +35,8 @@ export function createRoom(p: {
       seed: null,
       intents: [],
       turn: null,
+      claims: [],
+      moves: [],
       createdAt: p.now,
       updatedAt: p.now,
     },
@@ -46,7 +48,12 @@ export function createRoom(p: {
  * that are running. Whatever `RoomState` gains later gets its default here.
  */
 export function restoreRoom(saved: SavedRoom): RoomState {
-  return { ...saved, gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1) };
+  return {
+    ...saved,
+    gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
+    claims: saved.claims ?? [],
+    moves: saved.moves ?? [],
+  };
 }
 
 /** When the room next needs a `timer` input, for the adapter's alarm. */
@@ -62,6 +69,7 @@ export function nextDeadline(state: RoomState): number | null {
 export function reduceRoom(state: RoomState, input: RoomInput, ctx: RoomCtx): RoomResult {
   switch (input.kind) {
     case 'disconnect': {
+      if (input.seatId === null) return withdraw(state, input.conn, ctx);
       const seat = state.seats.find((s) => s.id === input.seatId);
       // A connection replaced by a newer one may close late; the seat is still here.
       if (seat === undefined || !seat.connected || seat.conn !== input.conn) {
@@ -83,13 +91,15 @@ const MESSAGES: Record<ErrorCode, string> = {
   version: 'Please reload: the game has been updated.',
   room_full: 'This room is full.',
   already_started: 'The game has already started.',
-  bad_secret: 'That seat could not be resumed.',
+  bad_secret: 'This device no longer has a seat here.',
   not_host: 'Only the host can do that.',
   not_ready: 'Not everyone is ready yet.',
   not_your_turn: 'It is not your turn.',
   illegal: 'That move is not allowed.',
   rate_limited: 'Slow down a little.',
   replaced: 'This seat is open somewhere else.',
+  not_away: 'That player is at the table.',
+  not_admitted: 'The table said not now.',
 };
 
 /** The player-facing text for an error code. */
@@ -129,6 +139,14 @@ const away = (seat: Seat, now: number): Seat => ({
   connected: false,
   conn: null,
   disconnectedAt: now,
+});
+
+const sitDown = (seat: Seat, conn: string, page: string): Seat => ({
+  ...seat,
+  connected: true,
+  conn,
+  disconnectedAt: null,
+  holder: page,
 });
 
 const replaceSeat = (seats: readonly Seat[], seat: Seat) =>
@@ -241,6 +259,11 @@ function onMessage(
       : rejoin(state, conn, msg, ctx);
   }
 
+  if (msg.t === 'claim') {
+    if (seatId !== null) return refuse('bad_message');
+    return claim(state, conn, msg, ctx, refuse);
+  }
+
   // Only the seat's current connection speaks for it; a replaced one is out.
   const seat = state.seats.find((s) => s.id === seatId && s.conn === conn);
   if (seat === undefined) return refuse('bad_message', 'Join the room first.');
@@ -296,6 +319,9 @@ function onMessage(
           { to: 'all', msg: { t: 'chat', from: seat.id, text: msg.text, at: ctx.now } },
         ],
       };
+    case 'admit':
+      if (!mayAdmit(state, seat.id)) return refuse('not_host');
+      return admit(state, seat, msg, ctx);
     case 'leave':
       return leave(state, seat, ctx);
   }
@@ -319,6 +345,8 @@ function join(
     changed(state, ctx, {
       seats: [...state.seats, seat],
       hostSeatId: hostHere ? state.hostSeatId : seat.id,
+      // Whoever asked for another seat has this one now.
+      claims: state.claims.filter((c) => c.conn !== conn),
     }),
     conn,
     seat,
@@ -341,20 +369,97 @@ function rejoin(
   if (takeover !== true && seat.connected && seat.holder !== page) {
     return { state, out: [error(conn, 'rejoin', 'replaced')], drop: [conn] };
   }
-  const taken: Seat = {
-    ...seat,
-    connected: true,
-    conn,
-    disconnectedAt: null,
-    holder: page,
-  };
-  const result = changed(state, ctx, { seats: replaceSeat(state.seats, taken) });
-  const previous =
-    seat.connected && seat.conn !== null && seat.conn !== conn ? seat.conn : null;
+  return resume(state, seat, conn, page, ctx);
+}
+
+/** Moves a seat to the connection its player came back on, closing the one before. */
+function resume(
+  state: RoomState,
+  seat: Seat,
+  conn: string,
+  page: string,
+  ctx: RoomCtx,
+): RoomResult {
+  const taken = sitDown(seat, conn, page);
+  const result = welcome(seated(state, ctx, taken), conn, taken);
+  return seat.connected && seat.conn !== null && seat.conn !== conn
+    ? { ...result, drop: [seat.conn] }
+    : result;
+}
+
+/** A player is back in their seat: whoever else asked for it is told so. */
+function seated(state: RoomState, ctx: RoomCtx, seat: Seat): RoomResult {
+  const late = state.claims.filter((c) => c.seatId === seat.id && c.conn !== seat.conn);
+  const result = changed(state, ctx, {
+    seats: replaceSeat(state.seats, seat),
+    claims: state.claims.filter((c) => c.seatId !== seat.id && c.conn !== seat.conn),
+  });
   return {
-    ...welcome(result, conn, taken),
-    ...(previous === null ? {} : { drop: [previous] }),
+    ...result,
+    out: [...result.out, ...late.map((c) => error(c.conn, 'claim', 'not_away'))],
   };
+}
+
+/** Moves a room remembers, for those who were offline when they happened. */
+const MAX_MOVES = 10;
+
+/** Claims open at once: more than a table needs, too few to bury it. */
+const MAX_CLAIMS = 4;
+
+function claim(
+  state: RoomState,
+  conn: string,
+  { seatId, page }: Extract<ClientMessage, { t: 'claim' }>,
+  ctx: RoomCtx,
+  refuse: (code: ErrorCode, message?: string) => RoomResult,
+): RoomResult {
+  const seat = state.seats.find((s) => s.id === seatId);
+  if (seat === undefined) return refuse('not_away', 'That seat is gone.');
+  // The page that holds the seat already, so the table has answered: the answer
+  // got lost with its connection. Nobody else knows a page's id.
+  if (seat.holder === page) return resume(state, seat, conn, page, ctx);
+  if (seat.connected) return refuse('not_away');
+  const others = state.claims.filter((c) => c.conn !== conn && c.page !== page);
+  if (others.length >= MAX_CLAIMS) {
+    return refuse('rate_limited', 'Others are asking already. Try again in a moment.');
+  }
+  return changed(state, ctx, {
+    claims: [...others, { id: newId('claim'), seatId, conn, page }],
+  });
+}
+
+/** The one asking went away. */
+function withdraw(state: RoomState, conn: string, ctx: RoomCtx): RoomResult {
+  const claims = state.claims.filter((c) => c.conn !== conn);
+  if (claims.length === state.claims.length) return { state, out: [] };
+  return changed(state, ctx, { claims });
+}
+
+/** The table's answer to a claim. One that has ended in the meantime needs none. */
+function admit(
+  state: RoomState,
+  by: Seat,
+  msg: Extract<ClientMessage, { t: 'admit' }>,
+  ctx: RoomCtx,
+): RoomResult {
+  const asked = state.claims.find((c) => c.id === msg.claim);
+  const seat = state.seats.find((s) => s.id === asked?.seatId);
+  if (asked === undefined || seat === undefined) return { state, out: [] };
+  if (!msg.allow) {
+    const result = withdraw(state, asked.conn, ctx);
+    return {
+      ...result,
+      out: [...result.out, error(asked.conn, 'claim', 'not_admitted')],
+    };
+  }
+  // A new secret: the device the seat was on before can't take it back.
+  const moved = {
+    ...sitDown(seat, asked.conn, asked.page),
+    secret: newSeatSecret(),
+  };
+  const moves = [...state.moves, { id: newId('move'), name: seat.name, by: by.name }];
+  const told = { ...state, moves: moves.slice(-MAX_MOVES) };
+  return welcome(seated(told, ctx, moved), asked.conn, moved);
 }
 
 function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {

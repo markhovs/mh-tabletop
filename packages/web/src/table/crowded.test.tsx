@@ -42,7 +42,7 @@ function busy(players: number) {
 
 const settled = async () => {
   await new Promise((done) => requestAnimationFrame(done));
-  await expect.poll(() => document.getAnimations().length, { timeout: 3_000 }).toBe(0);
+  await expect.poll(() => document.getAnimations().length).toBe(0);
 };
 
 const overlap = (a: DOMRect, b: DOMRect) => {
@@ -79,6 +79,7 @@ describe('a busy sandbox table', () => {
               outdated: false,
               disconnectedSince: null,
               synced: true,
+              claiming: null,
               waiting: null,
             }}
             client={{ act: () => true, send: () => true, timeLeft: () => 0 }}

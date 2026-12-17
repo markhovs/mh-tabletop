@@ -34,6 +34,8 @@ const zRoomView = z.object({
   // Each game reads its own view.
   game: z.unknown(),
   result: z.nullable(z.object({ winners: z.array(z.string()) })),
+  claims: z.array(z.object({ id: z.string(), seatId: z.string() })),
+  moves: z.array(z.object({ id: z.string(), name: z.string(), by: z.string() })),
 });
 
 /** Every message a room sends; its type must match the protocol's `ServerMessage` exactly. */
@@ -59,12 +61,16 @@ export const zServerMessage = z.discriminatedUnion('t', [
       'illegal',
       'rate_limited',
       'replaced',
+      'not_away',
+      'not_admitted',
     ]),
     message: z.string(),
     of: z.nullable(
       z.enum([
         'join',
         'rejoin',
+        'claim',
+        'admit',
         'ready',
         'settings',
         'start',
@@ -88,6 +94,7 @@ export const zRoomInfo = z.object({
   phase: zPhase,
   seats: z.number(),
   maxPlayers: z.number(),
+  away: z.array(z.object({ id: z.string(), name: z.string() })),
 }) satisfies z.ZodMiniType<RoomInfo>;
 
 export const zCreatedRoom = z.object({

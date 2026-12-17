@@ -15,6 +15,7 @@ export function roomViewFor(
   ctx: RoomCtx,
 ): RoomView<unknown> {
   const game = state.game;
+  const inGame = seatId !== null && state.players.includes(seatId);
   return {
     code: state.code,
     gameId: state.gameId,
@@ -29,6 +30,7 @@ export function roomViewFor(
       ready,
       open,
     })),
+    players: state.players,
     settings: state.settings,
     turn:
       state.phase === 'playing' && game !== null && state.turn !== null
@@ -37,7 +39,8 @@ export function roomViewFor(
             deadline: state.turn.deadline,
           }
         : null,
-    game: game === null ? null : ctx.game.viewFor(game, seatId),
+    // The game only knows its own players; anyone else looks on.
+    game: game === null ? null : ctx.game.viewFor(game, inGame ? seatId : null),
     result: game === null ? null : ctx.game.result(game),
     claims: mayAdmit(state, seatId)
       ? state.claims.map(({ id, seatId, name }) => ({ id, seatId, name }))

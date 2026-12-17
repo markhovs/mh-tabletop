@@ -28,6 +28,7 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
   gameNumber: 1,
   claims: [],
   moves: [],
+  players: ['seat_me', 'seat_ben'],
   you: 'seat_me',
   hostSeatId: 'seat_me',
   seats: [

@@ -51,6 +51,7 @@ const view = (
     gameNumber: 1,
     claims: [],
     moves: [],
+    players: [],
   }) satisfies RoomView<unknown>;
 
 const room = (

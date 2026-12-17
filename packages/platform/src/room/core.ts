@@ -38,6 +38,7 @@ export function createRoom(p: {
       ownerSeatId: hostSeat.id,
       hostDeadline: null,
       seats: [hostSeat],
+      players: [],
       settings: p.settings,
       game: null,
       seed: null,
@@ -60,6 +61,7 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     ...saved,
     settings: { ...DEFAULT_SETTINGS, ...saved.settings },
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
+    players: saved.players ?? (saved.game === null ? [] : saved.seats.map((s) => s.id)),
     seats: saved.seats.map((seat) => ({ open: false, ...seat })),
     claims: (saved.claims ?? []).map((claim) => ({ name: null, ...claim })),
     ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
@@ -330,17 +332,20 @@ function onMessage(
       });
     case 'settings':
       if (!isHost) return refuse('not_host');
-      if (state.phase !== 'lobby') return refuse('already_started');
+      if (state.phase === 'playing') return refuse('already_started');
       if (msg.settings.turnTimerSec > 0 && ctx.game.autoMove === undefined) {
         return refuse('illegal', 'This game has no turn timer.');
       }
       if (!optionsAllowed(ctx.game.options ?? [], msg.settings.options)) {
         return refuse('illegal', 'This game doesn’t have that option.');
       }
-      // Everyone agreed to the old settings, not these.
       return changed(state, ctx, {
         settings: msg.settings,
-        seats: state.seats.map((s) => ({ ...s, ready: false })),
+        // In the lobby everyone agreed to the old settings, not these.
+        seats:
+          state.phase === 'lobby'
+            ? state.seats.map((s) => ({ ...s, ready: false }))
+            : state.seats,
       });
     case 'start':
       if (!isHost) return refuse('not_host');
@@ -352,7 +357,7 @@ function onMessage(
         );
       }
       if (state.seats.some((s) => !s.ready)) return refuse('not_ready');
-      return startGame(state, ctx, true);
+      return startGame(state, ctx);
     case 'rematch':
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'finished')
@@ -363,7 +368,7 @@ function onMessage(
           `This game needs at least ${ctx.game.minPlayers} players.`,
         );
       }
-      return startGame(state, ctx, false);
+      return startGame(state, ctx);
     case 'intent':
       return play(state, seat.id, msg.intent, ctx, refuse);
     case 'chat':
@@ -392,9 +397,9 @@ function join(
   name: string,
   ctx: RoomCtx,
 ): RoomResult {
-  if (state.phase !== 'lobby')
+  if (state.phase === 'playing')
     return { state, out: [error(conn, 'join', 'already_started')] };
-  if (state.seats.length >= ctx.game.maxPlayers)
+  if (taken(state.seats).length >= ctx.game.maxPlayers)
     return { state, out: [error(conn, 'join', 'room_full')] };
   const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn, page);
   // Everyone left before anyone else came: the newcomer runs the room.
@@ -585,19 +590,17 @@ function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {
   };
 }
 
-function startGame(state: RoomState, ctx: RoomCtx, reorder: boolean): RoomResult {
+/** Starts a game, the first or the next, with everyone who has a seat now. */
+function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
   const rng = ctx.rng ?? createRng(newSeed());
-  const players = taken(state.seats);
-  const seats =
-    reorder && state.settings.seatOrder === 'random' ? rng.shuffle(players) : players;
+  const here = taken(state.seats);
+  const seats = state.settings.seatOrder === 'random' ? rng.shuffle(here) : here;
+  const players = seats.map((s) => s.id);
   const seed = seedFrom(rng);
-  const game = ctx.game.create(
-    seats.map((s) => s.id),
-    seed,
-    state.settings.options,
-  );
+  const game = ctx.game.create(players, seed, state.settings.options);
   return changed(state, ctx, {
     seats,
+    players,
     seed,
     game,
     intents: [],

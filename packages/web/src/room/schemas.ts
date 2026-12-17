@@ -21,6 +21,7 @@ const zRoomView = z.object({
       open: z.boolean(),
     }),
   ),
+  players: z.array(z.string()),
   settings: z.object({
     turnTimerSec: z.literal(TURN_TIMERS),
     disconnectGraceSec: z.literal(DISCONNECT_GRACE),

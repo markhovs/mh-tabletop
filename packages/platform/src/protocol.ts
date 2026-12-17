@@ -129,6 +129,11 @@ export interface RoomView<V> {
     /** Nobody sits here any more: the host removed the player, and the game moves for the seat. */
     open: boolean;
   }>;
+  /**
+   * The seats the current game is played with, empty before the first. Someone
+   * who sat down after a game has a seat but no part in it.
+   */
+  players: string[];
   settings: RoomSettings;
   turn: { activeSeatIds: string[]; deadline: number | null } | null;
   game: V | null;

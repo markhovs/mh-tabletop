@@ -50,6 +50,11 @@ export interface RoomState<S = unknown> {
   /** When someone starts standing in for an owner who is away, if they stay away. */
   hostDeadline: number | null;
   seats: Seat[];
+  /**
+   * The seats the current game is played with. Whoever sat down since is not
+   * among them, and the game has never heard of them.
+   */
+  players: string[];
   settings: RoomSettings;
   game: S | null;
   seed: string | null;
@@ -73,7 +78,8 @@ export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
     claims?: Array<Later<Claim, 'name'>>;
   };
 type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-type LaterFields = 'gameNumber' | 'claims' | 'moves' | 'ownerSeatId' | 'hostDeadline';
+type LaterFields =
+  'gameNumber' | 'claims' | 'moves' | 'ownerSeatId' | 'hostDeadline' | 'players';
 
 export type RoomInput =
   | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }

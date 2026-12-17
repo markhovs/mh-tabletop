@@ -13,7 +13,13 @@ const CODE = 'ABCD2345';
 const SECRET = 'a'.repeat(43);
 
 function deps(
-  info: RoomInfo | null = { gameId: 'sandbox', phase: 'lobby', seats: 1, maxPlayers: 8 },
+  info: RoomInfo | null = {
+    gameId: 'sandbox',
+    phase: 'lobby',
+    seats: 1,
+    maxPlayers: 8,
+    away: [],
+  },
 ) {
   return (): RoomClientDeps => ({
     socketUrl: `wss://rooms.test/rooms/${CODE}/ws`,
@@ -144,7 +150,7 @@ describe('the table page', () => {
       info: async (): Promise<RoomInfo | null> => {
         calls++;
         if (calls === 1) throw new Error('offline');
-        return { gameId: 'sandbox', phase: 'lobby', seats: 1, maxPlayers: 8 };
+        return { gameId: 'sandbox', phase: 'lobby', seats: 1, maxPlayers: 8, away: [] };
       },
     });
     const { screen } = await renderWithRouter(<TablePage code={CODE} makeDeps={flaky} />);
@@ -196,6 +202,53 @@ describe('the table page', () => {
     await expect
       .element(screen.getByRole('link', { name: 'Back to OwlGames' }))
       .toBeVisible();
+  });
+
+  it('lets a player back in on another device, once the table says yes', async () => {
+    let calls = 0;
+    const closing = () => ({
+      ...deps()(),
+      info: async (): Promise<RoomInfo> => ({
+        gameId: 'sandbox',
+        phase: 'playing',
+        seats: 2,
+        maxPlayers: 8,
+        away: calls++ === 0 ? [] : [{ id: 'seat_ana', name: 'Ana' }],
+      }),
+    });
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={closing} />,
+    );
+    await expect
+      .element(screen.getByText('This game has already started.'))
+      .toBeVisible();
+    // The other device is closed in the meantime: the seat shows up by itself.
+    await screen.getByRole('button', { name: 'Ana, offline' }).click({ timeout: 8_000 });
+    await expect.element(screen.getByText(/let you in as Ana/)).toBeVisible();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ana', seatSecret: SECRET });
+    FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
+    await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
+    expect(localSeatStore(localStorage).get(CODE)?.name).toBe('Ana');
+  });
+
+  it('asks the host about someone who wants their seat back', async () => {
+    holdSeat();
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={deps()} />,
+    );
+    FakeSocket.last.open();
+    FakeSocket.last.receive({
+      t: 'room',
+      view: lobbyView({ claims: [{ id: 'claim_1', seatId: 'seat_ben' }] }),
+      now: Date.now(),
+    });
+    await screen.getByRole('button', { name: 'Allow' }).click();
+    expect(FakeSocket.last.messages.at(-1)).toEqual({
+      t: 'admit',
+      claim: 'claim_1',
+      allow: true,
+    });
   });
 
   it('goes home after leaving', async () => {

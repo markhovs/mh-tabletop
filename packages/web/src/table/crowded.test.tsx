@@ -79,6 +79,7 @@ describe('a busy sandbox table', () => {
               outdated: false,
               disconnectedSince: null,
               synced: true,
+              claiming: null,
               waiting: null,
             }}
             client={{ act: () => true, send: () => true, timeLeft: () => 0 }}

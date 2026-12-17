@@ -29,6 +29,7 @@ const info = (phase: string, seats = 3) => ({
   phase,
   seats,
   maxPlayers: 8,
+  away: [],
 });
 
 beforeEach(() => {
@@ -55,6 +56,27 @@ describe('ResumeList', () => {
     const { screen } = await renderWithRouter(<ResumeList />);
     await screen.getByRole('button', { name: 'Forget table AAAA2345' }).click();
     await expect.element(screen.getByRole('link')).not.toBeInTheDocument();
+    expect(localSeatStore(localStorage).all()).toEqual([]);
+  });
+
+  it('asks first before forgetting a game that is still going', async () => {
+    rooms({ AAAA2345: info('playing') });
+    put('AAAA2345', 1);
+    const { screen } = await renderWithRouter(<ResumeList />);
+    await expect.element(screen.getByText('Playing')).toBeVisible();
+    await screen.getByRole('button', { name: 'Forget table AAAA2345' }).click();
+    await expect
+      .element(screen.getByText(/This game is still going/))
+      .toMatchTextContent('someone at the table has to let you back in');
+    expect(localSeatStore(localStorage).all()).toHaveLength(1);
+    await expect.element(screen.getByRole('button', { name: 'Keep' })).toHaveFocus();
+
+    await screen.getByRole('button', { name: 'Keep' }).click();
+    const forget = screen.getByRole('button', { name: 'Forget table AAAA2345' });
+    await expect.element(forget).toHaveFocus();
+    await forget.click();
+    await screen.getByRole('button', { name: 'Forget it' }).click();
+    await expect.element(screen.getByRole('listitem')).not.toBeInTheDocument();
     expect(localSeatStore(localStorage).all()).toEqual([]);
   });
 

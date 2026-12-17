@@ -18,6 +18,15 @@ export interface Seat {
   holder: string | null;
 }
 
+/** A connection without a seat asks for the seat of a player who is away. */
+export interface Claim {
+  id: string;
+  seatId: string;
+  /** The asking connection, for the adapter only; never part of a view. */
+  conn: string;
+  page: string;
+}
+
 export interface RoomState<S = unknown> {
   code: string;
   gameId: string;
@@ -33,18 +42,21 @@ export interface RoomState<S = unknown> {
   intents: Array<{ seatId: string; intent: unknown }>;
   /** `deadline` is when the earliest automatic move falls due, if any. */
   turn: { key: string; startedAt: number; deadline: number | null } | null;
+  /** Open requests for a seat, oldest first. */
+  claims: Claim[];
   createdAt: number;
   updatedAt: number;
 }
 
 /** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
-export type SavedRoom = Omit<RoomState, 'gameNumber'> &
-  Partial<Pick<RoomState, 'gameNumber'>>;
+export type SavedRoom = Omit<RoomState, LaterFields> &
+  Partial<Pick<RoomState, LaterFields>>;
+type LaterFields = 'gameNumber' | 'claims';
 
 export type RoomInput =
   | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }
-  /** A connection closed; ignored unless it is the seat's current one. */
-  | { kind: 'disconnect'; seatId: string; conn: string }
+  /** A connection closed: a seat's, ignored unless it is the current one, or one without a seat. */
+  | { kind: 'disconnect'; seatId: string | null; conn: string }
   | { kind: 'timer'; turnKey: string };
 
 /**

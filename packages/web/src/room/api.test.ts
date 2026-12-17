@@ -54,7 +54,13 @@ describe('createRoom answers', () => {
 
 describe('roomInfo', () => {
   it('returns what the server says about the room', async () => {
-    const info = { gameId: 'sandbox', phase: 'lobby', seats: 3, maxPlayers: 8 };
+    const info = {
+      gameId: 'sandbox',
+      phase: 'lobby',
+      seats: 3,
+      maxPlayers: 8,
+      away: [{ id: 'seat_ana', name: 'Ana' }],
+    };
     const fetch = respond(200, info);
     expect(await roomInfo('https://rooms.test', 'ABCD2345')).toEqual(info);
     expect(fetch.mock.calls[0]?.[0]).toBe('https://rooms.test/rooms/ABCD2345');

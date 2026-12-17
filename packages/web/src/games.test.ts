@@ -51,6 +51,7 @@ describe('the game registry', () => {
           game: view,
           result: null,
           gameNumber: 1,
+          claims: [],
         },
         you: 'seat_a',
         send: () => {},

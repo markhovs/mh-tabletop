@@ -1,6 +1,13 @@
 import type { RoomView } from '../protocol';
 import type { Outgoing, RoomCtx, RoomState } from './types';
 
+/** Who answers claims: the host, or anyone with a seat while the host is away. */
+export function mayAdmit(state: RoomState, seatId: string | null): boolean {
+  if (seatId === null) return false;
+  const host = state.seats.find((s) => s.id === state.hostSeatId);
+  return host?.connected === true ? seatId === host.id : true;
+}
+
 /** What `seatId` (or a spectator, `null`) may see of the room. */
 export function roomViewFor(
   state: RoomState,
@@ -31,6 +38,9 @@ export function roomViewFor(
         : null,
     game: game === null ? null : ctx.game.viewFor(game, seatId),
     result: game === null ? null : ctx.game.result(game),
+    claims: mayAdmit(state, seatId)
+      ? state.claims.map(({ id, seatId }) => ({ id, seatId }))
+      : [],
   };
 }
 

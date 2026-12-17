@@ -17,6 +17,7 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     game: null,
     result: null,
     gameNumber: 0,
+    claims: [],
     ...over,
   };
 }

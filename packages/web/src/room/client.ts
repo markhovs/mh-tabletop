@@ -5,7 +5,7 @@ import {
 } from '@mh-tabletop/platform';
 import type { Refusal } from '@mh-tabletop/ui';
 
-import type { RoomInfo } from './api';
+import type { AwaySeat, RoomInfo } from './api';
 import type { Page } from './page';
 import { parseServerMessage } from './schemas';
 import type { SeatStore } from './seats';
@@ -42,6 +42,8 @@ export interface RoomSnapshot {
   synced: boolean;
   /** A Start or Rematch waiting for the room's answer. */
   waiting: 'start' | 'rematch' | null;
+  /** The seat this page asked for, until the table answers. */
+  claiming: AwaySeat | null;
 }
 
 export interface RoomClientDeps {
@@ -111,6 +113,7 @@ export class RoomClient {
     disconnectedSince: null,
     synced: false,
     waiting: null,
+    claiming: null,
   };
   private readonly listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
@@ -155,6 +158,20 @@ export class RoomClient {
     this.openSocket();
   }
 
+  /**
+   * Asks the table for the seat of a player who is away: this player, on
+   * another device. Keeps asking through lost connections until it is answered.
+   */
+  claim(seat: AwaySeat): void {
+    this.joinName = null;
+    this.update({ claiming: seat, refusal: null });
+    this.openSocket();
+  }
+
+  cancelClaim(): void {
+    if (this.snapshot.claiming !== null) this.standDown(null);
+  }
+
   /** Sends a game move. False if not connected or a move is already waiting. */
   act(intent: unknown): boolean {
     if (!this.snapshot.synced || this.snapshot.pending !== null) return false;
@@ -165,7 +182,9 @@ export class RoomClient {
   }
 
   /** Sends a room message such as ready, chat, start or leave. False if not connected. */
-  send(msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'intent' }>): boolean {
+  send(
+    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'intent' }>,
+  ): boolean {
     if (!this.snapshot.synced) return false;
     if (msg.t === 'start' || msg.t === 'rematch') {
       if (this.snapshot.waiting !== null || !this.transmit(msg)) return false;
@@ -272,6 +291,7 @@ export class RoomClient {
     this.lastPing = this.lastHeard;
     this.update({ status: { kind: 'open' }, disconnectedSince: null });
     const seat = this.deps.seats.get(this.code);
+    const { claiming } = this.snapshot;
     if (seat !== null) {
       this.transmit({
         t: 'rejoin',
@@ -283,6 +303,13 @@ export class RoomClient {
         ...(this.takingOver || (this.deps.page.fresh && !this.welcomed)
           ? { takeover: true as const }
           : {}),
+      });
+    } else if (claiming !== null) {
+      this.transmit({
+        t: 'claim',
+        v: PROTOCOL_VERSION,
+        page: this.deps.page.id,
+        seatId: claiming.id,
       });
     } else if (this.joinName !== null) {
       this.transmit({
@@ -318,16 +345,18 @@ export class RoomClient {
     switch (msg.t) {
       case 'welcome': {
         const known = this.deps.seats.get(this.code);
+        const name = this.joinName ?? this.snapshot.claiming?.name ?? null;
         this.deps.seats.put({
           code: this.code,
           gameId: this.snapshot.view?.gameId ?? known?.gameId ?? '',
           seatId: msg.seatId,
           seatSecret: msg.seatSecret,
-          name: this.joinName ?? known?.name ?? '',
+          name: name ?? known?.name ?? '',
           savedAt: this.deps.now(),
         });
-        if (this.joinName !== null) this.deps.seats.setLastName(this.joinName);
+        if (name !== null) this.deps.seats.setLastName(name);
         this.joinName = null;
+        this.update({ claiming: null });
         this.welcomed = true;
         this.takingOver = false;
         return;
@@ -379,16 +408,10 @@ export class RoomClient {
           this.finish('elsewhere');
         } else if (msg.code === 'version') {
           this.update({ outdated: true, pending: null });
-        } else if (msg.of === 'join') {
-          // The room turned the join down (full, or already playing): stop here,
-          // or its join deadline would close the socket and the join would repeat.
-          this.joinName = null;
-          this.clearTimers();
-          this.detach()?.close(1000);
-          this.update({
-            status: { kind: 'idle' },
-            refusal: { code: msg.code, message: msg.message },
-          });
+        } else if (msg.of === 'join' || msg.of === 'claim') {
+          // The room turned the join down (full, or already playing), or the
+          // table the claim: stop here, or the page would ask again by itself.
+          this.standDown({ code: msg.code, message: msg.message });
         } else {
           // Show every refusal, but release only what this one answers: a
           // refused chat says nothing about the move still on its way.
@@ -530,11 +553,25 @@ export class RoomClient {
     return true;
   }
 
+  /** Back to a page without a seat, which may ask for one. */
+  private standDown(refusal: Refusal | null): void {
+    this.joinName = null;
+    this.clearTimers();
+    this.detach()?.close(1000);
+    this.update({
+      status: { kind: 'idle' },
+      claiming: null,
+      disconnectedSince: null,
+      refusal,
+    });
+  }
+
   private finish(reason: Extract<Status, { kind: 'closed' }>['reason']): void {
     this.clearTimers();
     this.detach()?.close(1000);
     this.update({
       status: { kind: 'closed', reason },
+      claiming: null,
       pending: null,
       synced: false,
       waiting: null,

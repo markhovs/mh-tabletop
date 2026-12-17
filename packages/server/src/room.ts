@@ -81,8 +81,8 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * What a player about to join may know: the game, the phase, and how full
-   * the table is. `'unavailable'` is a room whose game this server doesn't have,
+   * What anyone with the code may know: the game, the phase, how full the
+   * table is, and whose seats wait for their player to come back. `'unavailable'` is a room whose game this server doesn't have,
    * such as after a rollback: it still exists, and its seats are still held.
    */
   info():
@@ -92,6 +92,7 @@ export class Room extends DurableObject<Env> {
         phase: RoomState['phase'];
         seats: number;
         maxPlayers: number;
+        away: Array<{ id: string; name: string }>;
       }
     | null {
     const state = this.load();
@@ -103,6 +104,9 @@ export class Room extends DurableObject<Env> {
       phase: state.phase,
       seats: state.seats.length,
       maxPlayers: game.maxPlayers,
+      away: state.seats
+        .filter((seat) => !seat.connected)
+        .map(({ id, name }) => ({ id, name })),
     };
   }
 
@@ -174,7 +178,7 @@ export class Room extends DurableObject<Env> {
   private gone(ws: WebSocket): void {
     const { conn, seatId } = attachment(ws);
     this.rates.delete(conn);
-    if (seatId !== null) this.step({ kind: 'disconnect', seatId, conn });
+    this.step({ kind: 'disconnect', seatId, conn });
   }
 
   /** Counts a message against its connection; tells the sender once when it is over. */
@@ -283,6 +287,13 @@ export class Room extends DurableObject<Env> {
       (o) => typeof o.to === 'object' && 'conn' in o.to && o.msg.t === 'error',
     );
     if (from !== undefined && msg?.t === 'leave' && !refused) from.close(1000, 'Left.');
+    // A device that vanished while the table was still deciding about it.
+    if (
+      result.bind !== undefined &&
+      this.ctx.getWebSockets(result.bind.conn).length === 0
+    ) {
+      this.step({ kind: 'disconnect', ...result.bind });
+    }
   }
 
   private deliver(state: RoomState, out: readonly Outgoing[]): void {

@@ -35,6 +35,9 @@ const zSeatSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 /** Names one page (one browser tab) for the life of the tab, across reloads. */
 const zPage = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 
+/** A public id, such as a seat's. */
+const zId = z.string().max(64);
+
 export const zClientMessage = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('join'), v: zVersion, page: zPage, name: zName }),
   z.strictObject({
@@ -49,6 +52,12 @@ export const zClientMessage = z.discriminatedUnion('t', [
      */
     takeover: z.literal(true).optional(),
   }),
+  /**
+   * Ask for the seat of a player who is away, from a page that can't prove it
+   * owns it: another device, or another browser. Someone at the table answers.
+   */
+  z.strictObject({ t: z.literal('claim'), v: zVersion, page: zPage, seatId: zId }),
+  z.strictObject({ t: z.literal('admit'), claim: zId, allow: z.boolean() }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
   z.strictObject({ t: z.literal('start') }),
@@ -71,7 +80,9 @@ export type ErrorCode =
   | 'not_your_turn'
   | 'illegal'
   | 'rate_limited'
-  | 'replaced';
+  | 'replaced'
+  | 'not_away'
+  | 'not_admitted';
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
@@ -90,6 +101,11 @@ export interface RoomView<V> {
   turn: { activeSeatIds: string[]; deadline: number | null } | null;
   game: V | null;
   result: { winners: string[] } | null;
+  /**
+   * People asking for the seat of a player who is away, for the viewer to
+   * answer with `admit`: the host, or anyone here while the host is away.
+   */
+  claims: Array<{ id: string; seatId: string }>;
 }
 
 export type ServerMessage =

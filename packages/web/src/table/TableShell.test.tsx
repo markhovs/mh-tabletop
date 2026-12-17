@@ -2,7 +2,7 @@ import type { GameUi, LogEntry } from '@mh-tabletop/ui';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page, server, userEvent } from 'vitest/browser';
 
 import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
@@ -447,10 +447,19 @@ describe('the table shell', () => {
       .element(screen.getByRole('heading', { name: 'Nobody won' }))
       .toBeVisible();
     const before = screen.getByTestId('metrics').element();
-    update({ view: playingView() });
+    update({ view: playingView({ gameNumber: 2 }) });
     await expect
       .element(screen.getByRole('heading', { name: 'Nobody won' }))
       .not.toBeInTheDocument();
+    expect(before.isConnected).toBe(false);
+  });
+
+  it('starts a rematch on a fresh table, also for a player who missed the end', async () => {
+    const { screen, update } = await live();
+    await expect.element(screen.getByTestId('metrics')).toBeVisible();
+    const before = screen.getByTestId('metrics').element();
+    // Offline for the last move, the result and the rematch.
+    update({ view: playingView({ gameNumber: 2 }) });
     expect(before.isConnected).toBe(false);
   });
 
@@ -617,22 +626,28 @@ describe('seating', () => {
   });
 });
 
+// Only Chromium lets a test drag a real finger.
+const fingers = server.browser === 'chromium';
+
 describe('touch', () => {
   for (const [direction, dx, dy] of [
     ['up', 0, -60],
     ['sideways', 60, 0],
   ] as const) {
-    it(`keeps the page still when a finger drags ${direction} on the table or your seat`, async () => {
-      const { screen } = await setup().rendered;
-      const tray = screen.getByText('tray content');
-      await expect.element(tray).toBeVisible();
-      const stage = screen.getByRole('main', { name: 'Table' });
-      expect(await browserPans(stage.element(), dx, dy), 'the stage').toBe(false);
-      expect(await browserPans(tray.element(), dx, dy), 'your seat').toBe(false);
-    });
+    it.runIf(fingers)(
+      `keeps the page still when a finger drags ${direction} on the table or your seat`,
+      async () => {
+        const { screen } = await setup().rendered;
+        const tray = screen.getByText('tray content');
+        await expect.element(tray).toBeVisible();
+        const stage = screen.getByRole('main', { name: 'Table' });
+        expect(await browserPans(stage.element(), dx, dy), 'the stage').toBe(false);
+        expect(await browserPans(tray.element(), dx, dy), 'your seat').toBe(false);
+      },
+    );
   }
 
-  it('still lets a game scroll a part of its own', async () => {
+  it.runIf(fingers)('still lets a game scroll a part of its own', async () => {
     const { screen } = await setup({}, 390, {
       ...probe,
       Table: ScrollingTable,
@@ -643,9 +658,12 @@ describe('touch', () => {
     await expect.poll(() => scroller.element().scrollTop).toBeGreaterThan(0);
   });
 
-  it('turns off bounce and pull-to-refresh for the page while a table is open', async () => {
-    const { screen } = await setup().rendered;
-    await expect.element(screen.getByText('tray content')).toBeVisible();
-    expect(getComputedStyle(document.documentElement).overscrollBehaviorY).toBe('none');
-  });
+  it.runIf(CSS.supports('overscroll-behavior', 'none'))(
+    'turns off bounce and pull-to-refresh for the page while a table is open',
+    async () => {
+      const { screen } = await setup().rendered;
+      await expect.element(screen.getByText('tray content')).toBeVisible();
+      expect(getComputedStyle(document.documentElement).overscrollBehaviorY).toBe('none');
+    },
+  );
 });

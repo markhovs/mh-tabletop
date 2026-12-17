@@ -107,7 +107,15 @@ export function TablePage({
   if (client === null || closed === 'left') return null;
   if (snapshot.outdated) {
     return (
-      <Notice title="OwlGames has been updated" actions={reload}>
+      <Notice
+        title="OwlGames has been updated"
+        actions={
+          <>
+            {reload}
+            <HomeLink />
+          </>
+        }
+      >
         Reload to keep playing; your seat is kept.
       </Notice>
     );

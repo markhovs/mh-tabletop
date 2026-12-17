@@ -1,6 +1,6 @@
 import { StrictMode, useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { type Locator, userEvent } from 'vitest/browser';
 import { renderUi } from '../test/render';
 import { Sheet } from './Sheet';
 
@@ -21,11 +21,17 @@ function Harness() {
   );
 }
 
+/** Safari doesn't give a clicked button focus, so there is only focus to return to keyboard users. */
+async function openByKeyboard(opener: Locator) {
+  (opener.element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+}
+
 describe('Sheet', () => {
   it('opens as a labelled dialog, closes on Escape, and returns focus to its opener', async () => {
     const screen = await renderUi(<Harness />);
     const opener = screen.getByRole('button', { name: 'Open chat' });
-    await opener.click();
+    await openByKeyboard(opener);
     const dialog = screen.getByRole('dialog', { name: 'Chat' });
     await expect.element(dialog).toBeVisible();
     await expect.element(screen.getByRole('textbox', { name: 'Message' })).toBeVisible();
@@ -67,7 +73,7 @@ describe('Sheet', () => {
   it('returns focus to its opener when something inside it closes it', async () => {
     const screen = await renderUi(<Harness />);
     const opener = screen.getByRole('button', { name: 'Open chat' });
-    await opener.click();
+    await openByKeyboard(opener);
     await screen.getByRole('button', { name: 'Stay' }).click();
     await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(opener).toHaveFocus();

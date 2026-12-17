@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { commands } from 'vitest/browser';
 import { cleanup } from 'vitest-browser-react';
 
@@ -49,6 +49,30 @@ function Table({ hand, played }: { hand: readonly string[]; played: string | nul
   );
 }
 
+/**
+ * Follows something frame by frame from now on, and says how near it came to a
+ * spot. Looking only once after a render would miss the start on a slow machine.
+ */
+function follow(where: () => { x: number; y: number } | null) {
+  const path: Array<{ x: number; y: number }> = [];
+  const look = () => {
+    const spot = where();
+    if (spot !== null) path.push(spot);
+  };
+  const step = () => {
+    // Once everything that starts in this frame is in place.
+    setTimeout(look);
+    next = requestAnimationFrame(step);
+  };
+  let next = requestAnimationFrame(step);
+  onTestFinished(() => cancelAnimationFrame(next));
+  return (spot: { x: number; y: number }) =>
+    Math.min(...path.map((at) => Math.hypot(at.x - spot.x, at.y - spot.y)));
+}
+
+/** Wait for this before the landing: until its first frame, a card sits where it will land. */
+const takeOff = { timeout: 5000 };
+
 /** Waits until the hand has been dealt and nothing moves. */
 async function settled() {
   await frame();
@@ -64,15 +88,18 @@ describe('a played card', () => {
     await settled();
     const start = centre(card.element());
 
-    await screen.rerender(<Table hand={['b']} played="a" />);
     const played = screen.getByRole('img', { name: 'Played a' });
-    await frame();
-    const early = centre(played.element());
+    const nearest = follow(() => {
+      const element = played.query();
+      return element === null ? null : centre(element);
+    });
+    await screen.rerender(<Table hand={['b']} played="a" />);
     const pile = { x: 150 + 22, y: 20 + 32 };
     const root = screen.container.firstElementChild?.getBoundingClientRect();
     if (root === undefined) throw new Error('the table is on the page');
     const rest = { x: root.left + pile.x, y: root.top + pile.y };
-    expect(distance(early, start)).toBeLessThan(distance(early, rest));
+    const halfway = distance(start, rest) / 2;
+    await expect.poll(() => nearest(start), takeOff).toBeLessThan(halfway);
     await expect.poll(() => distance(centre(played.element()), rest)).toBeLessThan(1);
   });
 
@@ -89,18 +116,19 @@ describe('a played card', () => {
   });
 
   it('arrives from where it was played when it was never in this hand', async () => {
+    const nearest = follow(() => {
+      const card = document.querySelector('[aria-label="Played z"]');
+      return card === null ? null : centre(card);
+    });
     const screen = await renderUi(
       <PlayedCard id="z" label="Played z" face="z" from={{ x: -200, y: -80 }} />,
     );
     const played = screen.getByRole('img', { name: 'Played z' }).element();
-    await frame();
-    const early = centre(played);
     await expect
       .poll(() => new DOMMatrixReadOnly(getComputedStyle(played).transform).isIdentity)
       .toBe(true);
     const rest = centre(played);
-    expect(rest.x - early.x).toBeGreaterThan(100);
-    expect(rest.y - early.y).toBeGreaterThan(40);
+    expect(nearest({ x: rest.x - 200, y: rest.y - 80 })).toBeLessThan(100);
   });
 
   it('can be shown a second time, close up, without losing the first', async () => {

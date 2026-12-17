@@ -8,8 +8,8 @@ Requires Node 26 and npm 12 (see `devEngines` in `package.json`).
 
 ```bash
 npm install
-npx playwright install chromium   # once, for the browser tests
-npm run check                     # format, lint, types, tests
+npx playwright install chromium webkit   # once, for the browser tests
+npm run check                            # format, lint, types, tests
 ```
 
 ```bash

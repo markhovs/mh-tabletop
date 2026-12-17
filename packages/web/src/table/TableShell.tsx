@@ -111,24 +111,23 @@ function LoadedTable({
 /** Long enough for the last move to land and be seen. */
 const LAST_LOOK = 900;
 
-/** When a game ends: the moment its result is shown, and which game this is at this table. */
-function useEnding(finished: boolean): { resultShown: boolean; round: number } {
-  const [was, setWas] = useState(finished);
-  const [resultShown, setResultShown] = useState(finished);
-  const [round, setRound] = useState(0);
-  if (finished !== was) {
-    setWas(finished);
-    if (!finished) {
-      setResultShown(false);
-      setRound(round + 1);
-    }
+/**
+ * Whether to show the game's result: a beat after it ends, or at once for a
+ * game that was already over when it came on screen.
+ */
+function useResultShown(finished: boolean, gameNumber: number): boolean {
+  const [game, setGame] = useState(gameNumber);
+  const [shown, setShown] = useState(finished);
+  if (game !== gameNumber) {
+    setGame(gameNumber);
+    setShown(finished);
   }
   useEffect(() => {
-    if (!finished || resultShown) return;
-    const timer = setTimeout(() => setResultShown(true), LAST_LOOK);
+    if (!finished || shown) return;
+    const timer = setTimeout(() => setShown(true), LAST_LOOK);
     return () => clearTimeout(timer);
-  }, [finished, resultShown]);
-  return { resultShown, round };
+  }, [finished, shown]);
+  return finished && shown;
 }
 
 function Table({
@@ -172,7 +171,7 @@ function Table({
   }));
 
   const finished = view.phase === 'finished';
-  const { resultShown, round } = useEnding(finished);
+  const resultShown = useResultShown(finished, view.gameNumber);
   const [attempt, setAttempt] = useState(0);
   const me = view.seats.find((s) => s.id === view.you);
   const deadline = view.turn?.deadline ?? null;
@@ -216,12 +215,12 @@ function Table({
         {/* A rematch starts on a fresh table; until then the last one stays, under the result. */}
         {tableProps !== null ? (
           <CatchBoundary
-            getResetKey={() => `${round}:${attempt}`}
+            getResetKey={() => `${view.gameNumber}:${attempt}`}
             errorComponent={() => (
               <TableTrouble onRetry={() => setAttempt(attempt + 1)} />
             )}
           >
-            <GameTable key={round} {...tableProps} />
+            <GameTable key={view.gameNumber} {...tableProps} />
           </CatchBoundary>
         ) : null}
       </main>
@@ -300,10 +299,10 @@ function Table({
             </span>
             {Tray !== undefined && tableProps !== null ? (
               <CatchBoundary
-                getResetKey={() => `${round}:${attempt}`}
+                getResetKey={() => `${view.gameNumber}:${attempt}`}
                 errorComponent={() => null}
               >
-                <Tray key={round} {...tableProps} />
+                <Tray key={view.gameNumber} {...tableProps} />
               </CatchBoundary>
             ) : null}
           </section>

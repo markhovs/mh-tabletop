@@ -210,6 +210,8 @@ describe('after the game', () => {
     expect(again.seats.map((s) => s.id)).toEqual(state.seats.map((s) => s.id));
     expect((again.game as CounterState).total).toBe(0);
     expect(again.intents).toEqual([]);
+    // Everyone can tell one game from the next, also after missing the change.
+    expect([state.gameNumber, again.gameNumber]).toEqual([1, 2]);
   });
 
   it('keeps every seat while everyone is away, so the game resumes', () => {

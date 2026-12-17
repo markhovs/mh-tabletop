@@ -1,4 +1,6 @@
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, use, useEffect, useId, useLayoutEffect, useRef } from 'react';
+
+import { ToastMessages } from './toasts';
 
 export interface SheetProps {
   open: boolean;
@@ -35,6 +37,7 @@ export function Sheet({
 function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 'open'>) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const toasts = use(ToastMessages);
   // Where the press began: a text selection dragged out of the sheet is no tap beside it.
   const pressed = useRef<EventTarget | null>(null);
   useLayoutEffect(() => {
@@ -98,6 +101,13 @@ function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 
         ].join(' ')}
       >
         {children}
+      </div>
+      {/* Toasts show above the sheet but live outside it, where screen readers
+          hear nothing while it is open: say them in here as well. */}
+      <div role="status" className="sr-only">
+        {toasts.map((toast) => (
+          <p key={toast.id}>{toast.text}</p>
+        ))}
       </div>
     </dialog>
   );

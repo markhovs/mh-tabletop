@@ -48,6 +48,7 @@ const view = (
     turn: deadline === null ? null : { activeSeatIds: ['seat_me'], deadline },
     game: null,
     result: null,
+    gameNumber: 1,
   }) satisfies RoomView<unknown>;
 
 const room = (

@@ -192,6 +192,10 @@ describe('the table page', () => {
       .element(screen.getByRole('heading', { name: 'OwlGames has been updated' }))
       .toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
+    // In case reloading doesn't help.
+    await expect
+      .element(screen.getByRole('link', { name: 'Back to OwlGames' }))
+      .toBeVisible();
   });
 
   it('goes home after leaving', async () => {

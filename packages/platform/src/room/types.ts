@@ -22,6 +22,8 @@ export interface RoomState<S = unknown> {
   code: string;
   gameId: string;
   phase: Phase;
+  /** How many games have started here; also the number of the current one. */
+  gameNumber: number;
   hostSeatId: string;
   seats: Seat[];
   settings: RoomSettings;
@@ -34,6 +36,10 @@ export interface RoomState<S = unknown> {
   createdAt: number;
   updatedAt: number;
 }
+
+/** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
+export type SavedRoom = Omit<RoomState, 'gameNumber'> &
+  Partial<Pick<RoomState, 'gameNumber'>>;
 
 export type RoomInput =
   | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }

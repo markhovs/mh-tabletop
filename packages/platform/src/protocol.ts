@@ -80,6 +80,8 @@ export interface RoomView<V> {
   code: string;
   gameId: string;
   phase: Phase;
+  /** Which game this is at this table: 0 before the first, and one more for every rematch. */
+  gameNumber: number;
   /** The viewer's seat, or `null` for a spectator. */
   you: string | null;
   hostSeatId: string;

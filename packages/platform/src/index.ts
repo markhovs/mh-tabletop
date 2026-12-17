@@ -18,13 +18,20 @@ export {
   zRoomSettings,
 } from './protocol';
 export { createRng, newSeed, type Rng } from './rng';
-export { createRoom, errorMessage, nextDeadline, reduceRoom } from './room/core';
+export {
+  createRoom,
+  errorMessage,
+  nextDeadline,
+  reduceRoom,
+  restoreRoom,
+} from './room/core';
 export type {
   Outgoing,
   RoomCtx,
   RoomInput,
   RoomResult,
   RoomState,
+  SavedRoom,
   Seat,
 } from './room/types';
 export { roomViewFor, viewsForAll } from './room/views';

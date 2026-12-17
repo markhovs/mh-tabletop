@@ -12,6 +12,7 @@ import {
 } from 'react';
 
 import { FADE, SPRING, useReducedMotionSafe } from './motion';
+import { type ToastMessage, ToastMessages } from './toasts';
 
 interface ToastApi {
   show(text: string): void;
@@ -27,7 +28,7 @@ export function ToastProvider({
   children: ReactNode;
   duration?: number;
 }) {
-  const [toasts, setToasts] = useState<Array<{ id: number; text: string }>>([]);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const calm = useReducedMotionSafe();
   const region = useRef<HTMLDivElement>(null);
   // Older browsers have no popovers; there, toasts show under an open sheet.
@@ -46,7 +47,7 @@ export function ToastProvider({
   const api = useMemo(() => ({ show }), [show]);
   return (
     <ToastContext value={api}>
-      {children}
+      <ToastMessages value={toasts}>{children}</ToastMessages>
       <div
         ref={region}
         popover="manual"

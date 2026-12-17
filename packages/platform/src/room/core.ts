@@ -2,7 +2,15 @@ import { newId, newSeatSecret } from '../ids';
 import type { ClientMessage, ErrorCode, RoomSettings } from '../protocol';
 import { createRng, newSeed, type Rng } from '../rng';
 import { LIMITS } from '../text';
-import type { Outgoing, RoomCtx, RoomInput, RoomResult, RoomState, Seat } from './types';
+import type {
+  Outgoing,
+  RoomCtx,
+  RoomInput,
+  RoomResult,
+  RoomState,
+  SavedRoom,
+  Seat,
+} from './types';
 import { viewsForAll } from './views';
 
 export function createRoom(p: {
@@ -31,6 +39,14 @@ export function createRoom(p: {
       updatedAt: p.now,
     },
   };
+}
+
+/**
+ * A saved room as this version needs it, so an update never ends the games
+ * that are running. Whatever `RoomState` gains later gets its default here.
+ */
+export function restoreRoom(saved: SavedRoom): RoomState {
+  return { ...saved, gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1) };
 }
 
 /** When the room next needs a `timer` input, for the adapter's alarm. */

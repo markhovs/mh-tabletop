@@ -65,6 +65,34 @@ describe('keepalive', () => {
   });
 });
 
+describe('a room saved before games had a number', () => {
+  const age = (code: string) =>
+    runInDurableObject(stub(code), (_room, state) => {
+      const { gameNumber: _, ...older } = state.storage.kv.get<RoomState>(
+        'room',
+      ) as RoomState;
+      state.storage.kv.put('room', older);
+    });
+
+  it('counts its running game as the first', async () => {
+    const { code, players } = await table(1);
+    const [host] = players as [Client, Client];
+    await start(players);
+    await age(code);
+    host.send({ t: 'leave' });
+    await host.closed;
+    expect((await inRoom(code)).room?.gameNumber).toBe(1);
+  });
+
+  it('counts from the start when it is still in the lobby', async () => {
+    const { code, players } = await table(1);
+    const [host] = players as [Client, Client];
+    await age(code);
+    host.send({ t: 'ready', ready: true });
+    expect(await host.next()).toMatchObject({ t: 'room', view: { gameNumber: 0 } });
+  });
+});
+
 describe('storage writes', () => {
   it('leaves the alarm alone for messages that change nothing', async () => {
     const { code, players } = await table(1);

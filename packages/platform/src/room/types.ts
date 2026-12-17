@@ -37,6 +37,10 @@ export interface RoomState<S = unknown> {
   updatedAt: number;
 }
 
+/** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
+export type SavedRoom = Omit<RoomState, 'gameNumber'> &
+  Partial<Pick<RoomState, 'gameNumber'>>;
+
 export type RoomInput =
   | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }
   /** A connection closed; ignored unless it is the seat's current one. */

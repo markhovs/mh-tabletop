@@ -11,6 +11,8 @@ import {
   type RoomSettings,
   type RoomState,
   reduceRoom,
+  restoreRoom,
+  type SavedRoom,
   type ServerMessage,
 } from '@mh-tabletop/platform';
 
@@ -300,7 +302,8 @@ export class Room extends DurableObject<Env> {
   }
 
   private load(): RoomState | undefined {
-    return this.ctx.storage.kv.get<RoomState>(ROOM_KEY);
+    const saved = this.ctx.storage.kv.get<SavedRoom>(ROOM_KEY);
+    return saved === undefined ? undefined : restoreRoom(saved);
   }
 
   private save(state: RoomState): void {

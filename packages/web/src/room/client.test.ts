@@ -50,6 +50,7 @@ const view = (
     result: null,
     gameNumber: 1,
     claims: [],
+    moves: [],
   }) satisfies RoomView<unknown>;
 
 const room = (

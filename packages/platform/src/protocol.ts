@@ -86,6 +86,13 @@ export type ErrorCode =
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
+/** A seat that moved to another device: whose it is, and who allowed it. */
+export interface Move {
+  id: string;
+  name: string;
+  by: string;
+}
+
 /** What one seat sees of a room. It never carries any seat's secret. */
 export interface RoomView<V> {
   code: string;
@@ -106,6 +113,11 @@ export interface RoomView<V> {
    * answer with `admit`: the host, or anyone here while the host is away.
    */
   claims: Array<{ id: string; seatId: string }>;
+  /**
+   * The latest seats that moved to another device, oldest first. Everyone sees
+   * them, because whoever allows a move could be the one who asked for it.
+   */
+  moves: Move[];
 }
 
 export type ServerMessage =

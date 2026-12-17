@@ -6,6 +6,7 @@ export {
   DISCONNECT_GRACE,
   type ErrorCode,
   MAX_MESSAGE_LENGTH,
+  type Move,
   type ParseResult,
   type Phase,
   PROTOCOL_VERSION,

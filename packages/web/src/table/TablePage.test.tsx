@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
+import { PROTOCOL_VERSION, type RoomView } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { RoomInfo } from '../room/api';
@@ -285,6 +285,34 @@ describe('the table page', () => {
       // Once the fade from the screen before is over; nothing can be hit until then.
       await expect.poll(() => button.contains(hit()), { message: name }).toBe(true);
     }
+  });
+
+  it('tells everyone when a seat moved to another device, and lists it in the log', async () => {
+    holdSeat();
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={deps()} />,
+    );
+    const receive = (moves: RoomView<unknown>['moves']) =>
+      FakeSocket.last.receive({
+        t: 'room',
+        view: playingView({ game: null, moves }),
+        now: Date.now(),
+      });
+    const earlier = { id: 'move_1', name: 'Cleo', by: 'Ana' };
+    FakeSocket.last.open();
+    receive([earlier]);
+    await expect.element(screen.getByRole('list', { name: 'Seats' })).toBeVisible();
+    // News only: what happened before this page was here is in the log.
+    await expect.element(screen.getByText(/Cleo is now/)).not.toBeInTheDocument();
+    receive([earlier, { id: 'move_2', name: 'Ben', by: 'Ana' }]);
+    const news = 'Ben is now on another device, allowed by Ana';
+    await expect.element(screen.getByText(news).first()).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Log' }).click();
+    const log = screen.getByRole('dialog').getByRole('listitem');
+    await expect
+      .poll(() => log.elements().map((line) => line.textContent))
+      .toEqual(['Cleo is now on another device, allowed by Ana', news]);
   });
 
   it('goes home after leaving', async () => {

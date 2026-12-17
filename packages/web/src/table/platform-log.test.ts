@@ -78,4 +78,12 @@ describe('the platform log', () => {
       ),
     ).toEqual(['Rematch started', 'Ben won']);
   });
+
+  it('notices a seat that moved to another device, also before this page was here', () => {
+    const moves = [{ id: 'move_1', name: 'Ana', by: 'Ben' }];
+    const line = 'Ana is now on another device, allowed by Ben';
+    expect(say(playingView(), playingView({ moves }))).toEqual([line]);
+    expect(say(null, playingView({ moves }))).toEqual([line]);
+    expect(say(playingView({ moves }), playingView({ moves }))).toEqual([]);
+  });
 });

@@ -36,6 +36,7 @@ export function createRoom(p: {
       intents: [],
       turn: null,
       claims: [],
+      moves: [],
       createdAt: p.now,
       updatedAt: p.now,
     },
@@ -51,6 +52,7 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     ...saved,
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
     claims: saved.claims ?? [],
+    moves: saved.moves ?? [],
   };
 }
 
@@ -319,7 +321,7 @@ function onMessage(
       };
     case 'admit':
       if (!mayAdmit(state, seat.id)) return refuse('not_host');
-      return admit(state, msg, ctx);
+      return admit(state, seat, msg, ctx);
     case 'leave':
       return leave(state, seat, ctx);
   }
@@ -398,6 +400,9 @@ function seated(state: RoomState, ctx: RoomCtx, seat: Seat): RoomResult {
   };
 }
 
+/** Moves a room remembers, for those who were offline when they happened. */
+const MAX_MOVES = 10;
+
 /** Claims open at once: more than a table needs, too few to bury it. */
 const MAX_CLAIMS = 4;
 
@@ -433,6 +438,7 @@ function withdraw(state: RoomState, conn: string, ctx: RoomCtx): RoomResult {
 /** The table's answer to a claim. One that has ended in the meantime needs none. */
 function admit(
   state: RoomState,
+  by: Seat,
   msg: Extract<ClientMessage, { t: 'admit' }>,
   ctx: RoomCtx,
 ): RoomResult {
@@ -451,7 +457,9 @@ function admit(
     ...sitDown(seat, asked.conn, asked.page),
     secret: newSeatSecret(),
   };
-  return welcome(seated(state, ctx, moved), asked.conn, moved);
+  const moves = [...state.moves, { id: newId('move'), name: seat.name, by: by.name }];
+  const told = { ...state, moves: moves.slice(-MAX_MOVES) };
+  return welcome(seated(told, ctx, moved), asked.conn, moved);
 }
 
 function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {

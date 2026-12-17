@@ -1,5 +1,11 @@
 import type { GameModule } from '../game';
-import type { ClientMessage, Phase, RoomSettings, ServerMessage } from '../protocol';
+import type {
+  ClientMessage,
+  Move,
+  Phase,
+  RoomSettings,
+  ServerMessage,
+} from '../protocol';
 import type { Rng } from '../rng';
 
 export interface Seat {
@@ -44,6 +50,8 @@ export interface RoomState<S = unknown> {
   turn: { key: string; startedAt: number; deadline: number | null } | null;
   /** Open requests for a seat, oldest first. */
   claims: Claim[];
+  /** The latest seats that moved to another device, oldest first. */
+  moves: Move[];
   createdAt: number;
   updatedAt: number;
 }
@@ -51,7 +59,7 @@ export interface RoomState<S = unknown> {
 /** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
 export type SavedRoom = Omit<RoomState, LaterFields> &
   Partial<Pick<RoomState, LaterFields>>;
-type LaterFields = 'gameNumber' | 'claims';
+type LaterFields = 'gameNumber' | 'claims' | 'moves';
 
 export type RoomInput =
   | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }

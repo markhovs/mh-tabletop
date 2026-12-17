@@ -1,6 +1,6 @@
 import type { RoomView } from '@mh-tabletop/platform';
 import type { LogEntry } from '@mh-tabletop/ui';
-import { Button } from '@mh-tabletop/ui';
+import { Button, useToasts } from '@mh-tabletop/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useDeferredValue, useEffect, useRef, useState, ViewTransition } from 'react';
 
@@ -14,7 +14,7 @@ import { ClosedCard } from './ClosedCard';
 import { forgetUi, loadUi } from './game-ui';
 import { JoinCard } from './JoinCard';
 import { Lobby } from './Lobby';
-import { platformLog } from './platform-log';
+import { moveText, newMoves, platformLog } from './platform-log';
 import { SeatRequests } from './SeatRequests';
 import { TableShell } from './TableShell';
 
@@ -82,6 +82,19 @@ function useTableLog(view: RoomView<unknown> | null): LogEntry[] {
   return log;
 }
 
+/** Tells the player when a seat moves to another device while they are here. */
+function useMoveNews(view: RoomView<unknown> | null) {
+  const { show } = useToasts();
+  const previous = useRef<RoomView<unknown> | null>(null);
+  useEffect(() => {
+    if (view === null) return;
+    if (previous.current !== null) {
+      for (const move of newMoves(previous.current, view)) show(moveText(move));
+    }
+    previous.current = view;
+  }, [view, show]);
+}
+
 const reload = (
   <Button key="reload" onClick={() => location.reload()}>
     Reload
@@ -104,6 +117,7 @@ export function TablePage({
     (status.kind === 'closed' && status.reason === 'no_seat');
   const { info, retry } = useRoomInfo(client, seatless);
   const tableLog = useTableLog(view);
+  useMoveNews(view);
   // Deferred, so moving between the lobby and the table runs as a view transition.
   const stage = useDeferredValue(
     view === null ? null : view.phase === 'lobby' ? 'lobby' : 'table',

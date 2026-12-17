@@ -71,6 +71,7 @@ describe('a room saved by an older version', () => {
       const {
         gameNumber: _,
         claims: __,
+        moves: ___,
         ...older
       } = state.storage.kv.get<RoomState>('room') as RoomState;
       state.storage.kv.put('room', older);

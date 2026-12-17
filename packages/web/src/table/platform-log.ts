@@ -1,4 +1,4 @@
-import type { RoomView } from '@mh-tabletop/platform';
+import type { Move, RoomView } from '@mh-tabletop/platform';
 import type { LogEntry } from '@mh-tabletop/ui';
 
 type Seat = RoomView<unknown>['seats'][number];
@@ -9,15 +9,34 @@ export function namesList(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/** What happened at the table between two views: arrivals, departures, ready marks, starts and results. */
+/** Seats that moved to another device since `prev`, or all the room remembers. */
+export function newMoves(
+  prev: RoomView<unknown> | null,
+  next: RoomView<unknown>,
+): readonly Move[] {
+  const known = new Set(prev?.moves.map((move) => move.id));
+  return next.moves.filter((move) => !known.has(move.id));
+}
+
+export const moveText = ({ name, by }: Move) =>
+  `${name} is now on another device, allowed by ${by}`;
+
+/**
+ * What happened at the table between two views: arrivals, departures, seats on
+ * another device, ready marks, starts and results.
+ */
 export function platformLog(
   prev: RoomView<unknown> | null,
   next: RoomView<unknown>,
 ): LogEntry[] {
-  if (prev === null) return [];
+  const moves = newMoves(prev, next).map((move) => ({
+    id: move.id,
+    text: moveText(move),
+  }));
+  if (prev === null) return moves;
   const before = new Map(prev.seats.map((s) => [s.id, s]));
   const after = new Set(next.seats.map((s) => s.id));
-  const entries: LogEntry[] = [];
+  const entries: LogEntry[] = [...moves];
   const add = (text: string, seatId?: string) =>
     entries.push(
       seatId === undefined

@@ -35,6 +35,7 @@ const zRoomView = z.object({
   game: z.unknown(),
   result: z.nullable(z.object({ winners: z.array(z.string()) })),
   claims: z.array(z.object({ id: z.string(), seatId: z.string() })),
+  moves: z.array(z.object({ id: z.string(), name: z.string(), by: z.string() })),
 });
 
 /** Every message a room sends; its type must match the protocol's `ServerMessage` exactly. */

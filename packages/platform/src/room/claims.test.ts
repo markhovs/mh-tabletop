@@ -293,6 +293,46 @@ describe('answering', () => {
   });
 });
 
+describe('what everyone learns', () => {
+  const movesSeenBy = (result: RoomResult) =>
+    result.out.flatMap(({ msg }) =>
+      msg.t === 'room' ? [msg.view.moves.map(({ name, by }) => ({ name, by }))] : [],
+    );
+
+  it('tells the whole table that a seat moved, and who allowed it', () => {
+    const t = table();
+    t.away('Ana');
+    t.claim('tablet', t.seat('Ana').id);
+    const move = { name: 'Ana', by: 'Host' };
+    expect(movesSeenBy(t.answer('Host', true))).toEqual([[move], [move], [move]]);
+    // Still there for someone who was offline, or looks again later.
+    const { secret } = t.seat('Ben');
+    t.away('Ben');
+    expect(movesSeenBy(t.rejoin('back', secret))[0]).toEqual([move]);
+  });
+
+  it('counts only moves: not a no, nor a player coming back by themselves', () => {
+    const t = table();
+    t.away('Ana');
+    t.claim('tablet', t.seat('Ana').id);
+    t.answer('Host', false);
+    t.rejoin('phone', t.seat('Ana').secret);
+    expect(t.state().moves).toEqual([]);
+  });
+
+  it('tells each move apart, and keeps the last ten', () => {
+    const t = table();
+    for (let n = 0; n < 12; n++) {
+      t.away('Ana');
+      t.claim(`device-${n}`, t.seat('Ana').id);
+      t.answer('Host', true);
+    }
+    const ids = t.state().moves.map((m) => m.id);
+    expect(ids).toHaveLength(10);
+    expect(new Set(ids).size).toBe(10);
+  });
+});
+
 it('never shows a request’s page or connection, or any secret', () => {
   const t = table();
   t.away('Ana');

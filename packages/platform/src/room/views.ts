@@ -41,6 +41,7 @@ export function roomViewFor(
     claims: mayAdmit(state, seatId)
       ? state.claims.map(({ id, seatId }) => ({ id, seatId }))
       : [],
+    moves: state.moves,
   };
 }
 

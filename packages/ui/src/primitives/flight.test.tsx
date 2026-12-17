@@ -55,9 +55,13 @@ function Table({ hand, played }: { hand: readonly string[]; played: string | nul
  */
 function follow(where: () => { x: number; y: number } | null) {
   const path: Array<{ x: number; y: number }> = [];
-  const step = () => {
+  const look = () => {
     const spot = where();
     if (spot !== null) path.push(spot);
+  };
+  const step = () => {
+    // Once everything that starts in this frame is in place.
+    setTimeout(look);
     next = requestAnimationFrame(step);
   };
   let next = requestAnimationFrame(step);
@@ -65,6 +69,9 @@ function follow(where: () => { x: number; y: number } | null) {
   return (spot: { x: number; y: number }) =>
     Math.min(...path.map((at) => Math.hypot(at.x - spot.x, at.y - spot.y)));
 }
+
+/** Wait for this before the landing: until its first frame, a card sits where it will land. */
+const takeOff = { timeout: 5000 };
 
 /** Waits until the hand has been dealt and nothing moves. */
 async function settled() {
@@ -91,8 +98,9 @@ describe('a played card', () => {
     const root = screen.container.firstElementChild?.getBoundingClientRect();
     if (root === undefined) throw new Error('the table is on the page');
     const rest = { x: root.left + pile.x, y: root.top + pile.y };
+    const halfway = distance(start, rest) / 2;
+    await expect.poll(() => nearest(start), takeOff).toBeLessThan(halfway);
     await expect.poll(() => distance(centre(played.element()), rest)).toBeLessThan(1);
-    expect(nearest(start)).toBeLessThan(distance(start, rest) / 2);
   });
 
   it('is in the pile at once with reduced motion', async () => {

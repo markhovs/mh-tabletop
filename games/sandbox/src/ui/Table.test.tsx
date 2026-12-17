@@ -282,9 +282,13 @@ describe('cards on the move', () => {
    */
   function follow(where: () => { x: number; y: number } | null) {
     const path: Array<{ x: number; y: number }> = [];
-    const step = () => {
+    const look = () => {
       const spot = where();
       if (spot !== null) path.push(spot);
+    };
+    const step = () => {
+      // Once everything that starts in this frame is in place.
+      setTimeout(look);
       next = requestAnimationFrame(step);
     };
     let next = requestAnimationFrame(step);
@@ -292,6 +296,8 @@ describe('cards on the move', () => {
     return (spot: { x: number; y: number }) =>
       Math.min(...path.map((at) => Math.hypot(at.x - spot.x, at.y - spot.y)));
   }
+  /** Wait for this before the landing: until its first frame, a card sits where it will land. */
+  const takeOff = { timeout: 5000 };
   /** Follows the next card `name` plays. */
   const followNext = (stage: Element, name: string) => {
     const already = new Set(playedBy(stage, name));
@@ -316,8 +322,8 @@ describe('cards on the move', () => {
     const hand = screen.getByRole('group', { name: 'Your hand' }).getByRole('button');
     const last = hand.elements().at(-1);
     if (last === undefined) throw new Error('you hold cards');
+    await expect.poll(() => nearest(deck), takeOff).toBeLessThan(20);
     await settled();
-    expect(nearest(deck)).toBeLessThan(20);
     expect(within(stage, last).y).toBeGreaterThan(deck.y + 100);
   });
 
@@ -341,9 +347,10 @@ describe('cards on the move', () => {
         },
       }),
     );
-    await expect.poll(() => Math.abs(lastBy(stage, 'Ben').x - rest.x)).toBeLessThan(1);
     const seat = { x: 100, y: 100 };
-    expect(nearest(seat)).toBeLessThan(Math.hypot(rest.x - seat.x, rest.y - seat.y) / 2);
+    const halfway = Math.hypot(rest.x - seat.x, rest.y - seat.y) / 2;
+    await expect.poll(() => nearest(seat), takeOff).toBeLessThan(halfway);
+    await expect.poll(() => Math.abs(lastBy(stage, 'Ben').x - rest.x)).toBeLessThan(1);
   });
 
   it('flies the card you play from your hand to the table', async () => {
@@ -364,8 +371,8 @@ describe('cards on the move', () => {
         },
       }),
     );
+    await expect.poll(() => nearest(inHand), takeOff).toBeLessThan(60);
     await expect.poll(() => lastBy(stage, 'you').y).toBeLessThan(inHand.y - 60);
-    expect(nearest(inHand)).toBeLessThan(60);
   });
 });
 

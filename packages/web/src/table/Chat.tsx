@@ -1,37 +1,38 @@
-import { type RoomView, zChat } from '@mh-tabletop/platform';
+import { type ChatLine, zChat } from '@mh-tabletop/platform';
 import { Button, type Layout, Sheet } from '@mh-tabletop/ui';
 import { useEffect, useRef, useState } from 'react';
-
-import type { ChatEntry } from '../room/client';
 
 /** Table talk: a button with an unread count, and a sheet to read and write in. */
 export function Chat({
   chat,
-  seats,
-  you,
+  me,
+  seenAt,
+  onRead,
   layout,
   send,
 }: {
-  chat: readonly ChatEntry[];
-  seats: RoomView<unknown>['seats'];
-  you: string | null;
+  chat: readonly ChatLine[];
+  /** The seat or watcher this is, whose own messages need no notice. */
+  me: string | null;
+  /** Up to when the chat has been read. */
+  seenAt: number;
+  /** The chat is open, with its newest line in view. */
+  onRead(): void;
   layout: Layout;
   send(msg: { t: 'chat'; text: string }): boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [seenAt, setSeenAt] = useState(0);
   const [text, setText] = useState('');
-  const latest = chat.at(-1)?.at ?? 0;
+  const latest = chat.at(-1)?.id;
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    if (!open) return;
-    setSeenAt(latest);
+    if (!open || latest === undefined) return;
+    onRead();
     // Newest at the bottom, in view: on opening and as messages arrive.
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [open, latest]);
+  }, [open, latest, onRead]);
 
-  const unread = open ? 0 : chat.filter((m) => m.at > seenAt && m.from !== you).length;
-  const nameOf = (id: string) => seats.find((s) => s.id === id)?.name ?? 'Someone';
+  const unread = open ? 0 : chat.filter((m) => m.at > seenAt && m.from !== me).length;
   const parsed = zChat.safeParse(text);
 
   return (
@@ -66,8 +67,13 @@ export function Chat({
             <ol ref={list} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
               {chat.map((m) => (
                 <li key={m.id} className="flex flex-col">
-                  <span className="text-xs font-semibold text-ink-muted">
-                    {nameOf(m.from)}
+                  <span className="flex items-baseline gap-1.5 text-xs">
+                    <span
+                      className={`font-semibold ${m.watching ? 'text-watcher' : 'text-ink-muted'}`}
+                    >
+                      {m.name}
+                    </span>
+                    {m.watching ? <span className="text-ink-muted">watching</span> : null}
                   </span>
                   <span className="break-words">{m.text}</span>
                 </li>

@@ -1,79 +1,146 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
-import { localSeatStore } from '../room/seats';
+import type { RoomInfo } from '../room/api';
+import { roomInfo } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { JoinCard } from './JoinCard';
 
-const info = {
-  gameId: 'sandbox',
-  phase: 'lobby' as const,
-  seats: 3,
-  maxPlayers: 8,
-  away: [],
-};
-const ana = { id: 'seat_ana', name: 'Ana' };
-const idle = {
-  onJoin: () => {},
-  claiming: null,
-  reached: true,
-  onClaim: () => {},
-  onCancel: () => {},
-};
+const ana = { id: 'seat_ana', name: 'Ana', open: false };
+const ben = { id: 'seat_ben', name: 'Ben', open: true };
 
-beforeEach(() => localStorage.clear());
-afterEach(() => localStorage.clear());
+type Props = Parameters<typeof JoinCard>[0];
+
+/** The card with the state its page keeps for it. */
+function Card({
+  name = '',
+  ...props
+}: Partial<Props> & { info: RoomInfo; name?: string }) {
+  const [draft, setDraft] = useState({ name, password: '' });
+  return (
+    <JoinCard
+      draft={draft}
+      onDraft={setDraft}
+      onJoin={() => {}}
+      onWatch={() => {}}
+      onClaim={() => {}}
+      onCancel={() => {}}
+      claiming={null}
+      reached
+      problem={null}
+      {...props}
+    />
+  );
+}
+
+const show = async (
+  over: Partial<RoomInfo>,
+  props: Partial<Props> & { name?: string } = {},
+) =>
+  (await renderWithRouter(<Card info={roomInfo({ seats: 3, ...over })} {...props} />))
+    .screen;
+
+const playing = { phase: 'playing' as const };
+const full = { seats: 8 };
 
 describe('JoinCard', () => {
   it('previews the table: the game and how many seats are taken', async () => {
-    const { screen } = await renderWithRouter(<JoinCard info={info} {...idle} />);
+    const screen = await show({});
     await expect
       .element(screen.getByRole('heading', { name: 'Join a Sandbox table' }))
       .toBeVisible();
     await expect.element(screen.getByText('3 of 8 seats taken')).toBeVisible();
   });
 
-  it('joins under a visible name, offering the one used last time', async () => {
-    localSeatStore(localStorage).setLastName('Ana');
+  it('joins under a visible name', async () => {
     const onJoin = vi.fn();
-    const { screen } = await renderWithRouter(
-      <JoinCard info={info} {...idle} onJoin={onJoin} />,
-    );
+    const screen = await show({}, { onJoin, name: 'Ana' });
     const name = screen.getByRole('textbox', { name: 'Your name' });
     await expect.element(name).toHaveValue('Ana');
     await userEvent.fill(name, '   ');
     await expect.element(screen.getByRole('button', { name: 'Join' })).toBeDisabled();
+    await expect
+      .element(screen.getByRole('button', { name: 'Just watch' }))
+      .toBeDisabled();
     await userEvent.fill(name, ' Cleo ');
     await screen.getByRole('button', { name: 'Join' }).click();
-    expect(onJoin).toHaveBeenCalledWith('Cleo');
+    expect(onJoin).toHaveBeenCalledWith({ name: 'Cleo' });
   });
 
-  it('says so when the table is full, instead of offering a seat', async () => {
-    const { screen } = await renderWithRouter(
-      <JoinCard info={{ ...info, seats: 8 }} {...idle} />,
-    );
+  it.each(['lobby', 'finished'] as const)(
+    'offers a seat first and watching second (%s)',
+    async (phase) => {
+      const onWatch = vi.fn();
+      const screen = await show({ phase }, { onWatch, name: 'Wim' });
+      await expect.element(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+      await screen.getByRole('button', { name: 'Just watch' }).click();
+      expect(onWatch).toHaveBeenCalledWith({ name: 'Wim' });
+    },
+  );
+
+  it('offers no watching where the host doesn’t want it', async () => {
+    const screen = await show({ watching: false });
+    await expect.element(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: /watch/i }))
+      .not.toBeInTheDocument();
+  });
+
+  it('offers to watch when the table is full', async () => {
+    const onWatch = vi.fn();
+    const screen = await show(full, { onWatch, name: 'Wim' });
     await expect.element(screen.getByText('This table is full.')).toBeVisible();
     await expect
       .element(screen.getByRole('button', { name: 'Join' }))
       .not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Watch', exact: true }).click();
+    expect(onWatch).toHaveBeenCalledWith({ name: 'Wim' });
   });
 
-  it('says so when the game is already under way', async () => {
-    const { screen } = await renderWithRouter(
-      <JoinCard info={{ ...info, phase: 'playing' }} {...idle} />,
-    );
+  it('only says so when the table is full and can’t be watched', async () => {
+    const screen = await show({ ...full, watching: false });
+    await expect.element(screen.getByText('This table is full.')).toBeVisible();
+    await expect.element(screen.getByRole('textbox')).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('link', { name: 'Back to OwlGames' }))
+      .toBeVisible();
+  });
+
+  it('offers to watch a game under way, and says when there is a seat', async () => {
+    const onWatch = vi.fn();
+    const screen = await show(playing, { onWatch, name: 'Wim' });
+    await expect
+      .element(screen.getByText(/You can sit down when this game ends\./))
+      .toBeVisible();
+    // Enter does what the main button does.
+    await userEvent.click(screen.getByRole('textbox', { name: 'Your name' }));
+    await userEvent.keyboard('{Enter}');
+    expect(onWatch).toHaveBeenCalledWith({ name: 'Wim' });
+  });
+
+  it('says the game has started when there is nothing else to do', async () => {
+    const screen = await show({ ...playing, watching: false });
     await expect
       .element(screen.getByText('This game has already started.'))
       .toBeVisible();
-    await expect
-      .element(screen.getByRole('button', { name: 'Join' }))
-      .not.toBeInTheDocument();
+    await expect.element(screen.getByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('offers a seat nobody sits in, under one’s own name', async () => {
+    const onClaim = vi.fn();
+    const screen = await show(
+      { ...playing, watching: false, away: [ben] },
+      { onClaim, name: 'Dana' },
+    );
+    await screen.getByRole('button', { name: 'Take Ben’s seat' }).click();
+    expect(onClaim).toHaveBeenCalledWith(ben, { name: 'Dana' });
+    await expect.element(screen.getByText('Pick your seat.')).not.toBeInTheDocument();
   });
 
   it('shows why the server turned a join down', async () => {
-    const { screen } = await renderWithRouter(
-      <JoinCard info={info} {...idle} problem="This room is full." />,
-    );
+    const problem = { code: 'room_full', message: 'This room is full.' } as const;
+    const screen = await show({}, { problem });
     await expect
       .element(screen.getByRole('alert'))
       .toHaveTextContent('This room is full.');
@@ -81,33 +148,24 @@ describe('JoinCard', () => {
 
   it('offers the seats of players who are away to someone who was playing', async () => {
     const onClaim = vi.fn();
-    const { screen } = await renderWithRouter(
-      <JoinCard
-        info={{ ...info, phase: 'playing', away: [ana] }}
-        {...idle}
-        onClaim={onClaim}
-      />,
-    );
+    const screen = await show({ ...playing, away: [ana] }, { onClaim });
     await expect
       .element(screen.getByText('Were you playing? Pick your seat.'))
       .toBeVisible();
+    // No name needed: the seat has one.
     await screen.getByRole('button', { name: 'Ana, offline' }).click();
-    expect(onClaim).toHaveBeenCalledWith(ana);
+    expect(onClaim).toHaveBeenCalledWith(ana, {});
   });
 
   it('says how to free a seat that is still open on another device', async () => {
-    const { screen } = await renderWithRouter(
-      <JoinCard info={{ ...info, phase: 'playing' }} {...idle} />,
-    );
+    const screen = await show(playing);
     await expect
       .element(screen.getByText(/Were you playing on another device\?/))
       .toBeVisible();
   });
 
   it('keeps joining first in the lobby, with the seats of those who are away below', async () => {
-    const { screen } = await renderWithRouter(
-      <JoinCard info={{ ...info, away: [ana] }} {...idle} />,
-    );
+    const screen = await show({ away: [ana] });
     await expect.element(screen.getByRole('button', { name: 'Join' })).toBeVisible();
     await expect
       .element(screen.getByRole('button', { name: 'Ana, offline' }))
@@ -116,14 +174,7 @@ describe('JoinCard', () => {
 
   it('waits for the table’s answer, and can be called off', async () => {
     const onCancel = vi.fn();
-    const { screen } = await renderWithRouter(
-      <JoinCard
-        info={{ ...info, phase: 'playing', away: [ana] }}
-        {...idle}
-        claiming={ana}
-        onCancel={onCancel}
-      />,
-    );
+    const screen = await show({ ...playing, away: [ana] }, { claiming: ana, onCancel });
     await expect
       .element(screen.getByText('Waiting for someone at the table to let you in as Ana…'))
       .toHaveAttribute('role', 'status');
@@ -134,11 +185,83 @@ describe('JoinCard', () => {
     expect(onCancel).toHaveBeenCalled();
   });
 
+  it('waits for the host over a seat nobody sits in', async () => {
+    const screen = await show({ ...playing, away: [ben] }, { claiming: ben });
+    await expect
+      .element(screen.getByText('Waiting for the host to give you Ben’s seat…'))
+      .toBeVisible();
+  });
+
   it('doesn’t promise an answer while it can’t reach the table', async () => {
-    const { screen } = await renderWithRouter(
-      <JoinCard info={info} {...idle} claiming={ana} reached={false} />,
-    );
+    const screen = await show({}, { claiming: ana, reached: false });
     await expect.element(screen.getByText('Connecting to the table…')).toBeVisible();
     await expect.element(screen.getByText(/Waiting for someone/)).not.toBeInTheDocument();
+  });
+});
+
+describe('the table password', () => {
+  const password = (screen: Awaited<ReturnType<typeof show>>) =>
+    screen.getByRole('textbox', { name: 'Table password' });
+
+  it('isn’t mentioned at a table without one', async () => {
+    const screen = await show({});
+    await expect.element(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+    await expect.element(screen.getByText(/password/i)).not.toBeInTheDocument();
+  });
+
+  it('goes along with everything that needs it', async () => {
+    const onJoin = vi.fn();
+    const onWatch = vi.fn();
+    const onClaim = vi.fn();
+    const screen = await show(
+      { password: true, away: [ana] },
+      { onJoin, onWatch, onClaim, name: 'Dana' },
+    );
+    const buttons = ['Join', 'Just watch', 'Ana, offline'].map((name) =>
+      screen.getByRole('button', { name }),
+    );
+    for (const button of buttons) await expect.element(button).toBeDisabled();
+    await userEvent.fill(password(screen), 'abc');
+    for (const button of buttons) await expect.element(button).toBeDisabled();
+    await userEvent.fill(password(screen), ' open sesame ');
+    for (const button of buttons) await button.click();
+    const as = { name: 'Dana', password: 'open sesame' };
+    expect(onJoin).toHaveBeenCalledWith(as);
+    expect(onWatch).toHaveBeenCalledWith(as);
+    expect(onClaim).toHaveBeenCalledWith(ana, { password: 'open sesame' });
+  });
+
+  it('is asked for even when an old seat is all there is to pick', async () => {
+    const screen = await show({
+      ...playing,
+      watching: false,
+      password: true,
+      away: [ana],
+    });
+    await expect.element(password(screen)).toBeVisible();
+    await expect
+      .element(screen.getByRole('textbox', { name: 'Your name' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('shows what was wrong at the field, ready to try again', async () => {
+    const message = 'That isn’t the table’s password.';
+    const screen = await show(
+      { password: true },
+      { problem: { code: 'wrong_password', message } },
+    );
+    await expect.element(password(screen)).toHaveFocus();
+    await expect.element(password(screen)).toHaveAccessibleDescription(message);
+    await expect.element(screen.getByRole('alert')).toHaveTextContent(message);
+  });
+
+  it('is forgotten, complaint and all, once the host turns it off', async () => {
+    const message = 'This table has a password.';
+    const screen = await show(
+      { password: false },
+      { problem: { code: 'needs_password', message } },
+    );
+    await expect.element(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+    await expect.element(screen.getByText(/password/i)).not.toBeInTheDocument();
   });
 });

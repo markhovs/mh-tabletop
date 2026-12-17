@@ -1,4 +1,4 @@
-import type { RoomView } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, type RoomView } from '@mh-tabletop/platform';
 import { MotionProvider, type TableProps } from '@mh-tabletop/ui';
 import type { ReactNode } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -28,13 +28,17 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
   gameNumber: 1,
   claims: [],
   moves: [],
+  watcher: null,
+  watchers: [],
+  password: false,
+  players: ['seat_me', 'seat_ben'],
   you: 'seat_me',
   hostSeatId: 'seat_me',
   seats: [
-    { id: 'seat_me', name: 'Ana', connected: true, ready: true },
-    { id: 'seat_ben', name: 'Ben', connected: true, ready: true },
+    { id: 'seat_me', name: 'Ana', connected: true, ready: true, open: false },
+    { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
   ],
-  settings: { turnTimerSec: 0, disconnectGraceSec: 60, seatOrder: 'joined' },
+  settings: DEFAULT_SETTINGS,
   turn: view.active === null ? null : { activeSeatIds: [view.active], deadline: null },
   game: view,
   result: view.winners === null ? null : { winners: view.winners },
@@ -197,7 +201,13 @@ describe('the sandbox table', () => {
       });
       const seated = {
         ...room(view),
-        seats: ids.map((id) => ({ id, name: id.slice(5), connected: true, ready: true })),
+        seats: ids.map((id) => ({
+          id,
+          name: id.slice(5),
+          connected: true,
+          ready: true,
+          open: false,
+        })),
       };
       const p = props({
         view,

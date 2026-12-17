@@ -1,4 +1,5 @@
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
+import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import { themeProblems } from '@mh-tabletop/ui';
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +19,10 @@ describe('the game registry', () => {
     expect(sandbox?.timers).toBe(true);
   });
 
+  it('offers exactly the options each game’s rules know', () => {
+    expect(gameEntry('sandbox')?.options).toBe(sandboxGame.options);
+  });
+
   it('keeps the sandbox off the shelf outside development', () => {
     expect(shelf(false).map((g) => g.id)).not.toContain('sandbox');
     expect(shelf(true).map((g) => g.id)).toContain('sandbox');
@@ -31,7 +36,7 @@ describe('the game registry', () => {
   it('styles every game’s table with the app’s stylesheet', async () => {
     const ui = await gameEntry('sandbox')?.load();
     if (ui === undefined) throw new Error('the sandbox loads');
-    const state = sandboxGame.create(['seat_a', 'seat_b'], 'styles');
+    const state = sandboxGame.create(['seat_a', 'seat_b'], 'styles', {});
     const view = sandboxGame.viewFor(state, 'seat_a');
     const screen = await render(
       createElement(ui.default.Table, {
@@ -41,18 +46,22 @@ describe('the game registry', () => {
           gameId: 'sandbox',
           phase: 'playing',
           you: 'seat_a',
+          watcher: null,
+          watchers: [],
+          password: false,
           hostSeatId: 'seat_a',
           seats: [
-            { id: 'seat_a', name: 'Ana', connected: true, ready: true },
-            { id: 'seat_b', name: 'Ben', connected: true, ready: true },
+            { id: 'seat_a', name: 'Ana', connected: true, ready: true, open: false },
+            { id: 'seat_b', name: 'Ben', connected: true, ready: true, open: false },
           ],
-          settings: { turnTimerSec: 0, disconnectGraceSec: 60, seatOrder: 'joined' },
+          settings: DEFAULT_SETTINGS,
           turn: null,
           game: view,
           result: null,
           gameNumber: 1,
           claims: [],
           moves: [],
+          players: ['seat_a', 'seat_b'],
         },
         you: 'seat_a',
         send: () => {},

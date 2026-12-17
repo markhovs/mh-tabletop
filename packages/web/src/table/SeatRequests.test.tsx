@@ -6,8 +6,8 @@ import { playingView } from '../test/fixtures';
 import { SeatRequests } from './SeatRequests';
 
 const claims = [
-  { id: 'claim_1', seatId: 'seat_ben' },
-  { id: 'claim_2', seatId: 'seat_ana' },
+  { id: 'claim_1', seatId: 'seat_ben', name: null },
+  { id: 'claim_2', seatId: 'seat_ana', name: null },
 ];
 const asked = (n: number) => playingView({ claims: claims.slice(0, n) });
 /** Longer than a card ignores taps that were meant for the table. */
@@ -27,6 +27,12 @@ const show = (view = asked(1), over: { connected?: boolean } = {}) => {
 };
 
 describe('SeatRequests', () => {
+  it('says who wants a seat nobody sits in', async () => {
+    const claims = [{ id: 'claim_1', seatId: 'seat_ben', name: 'Dana' }];
+    const screen = await show(playingView({ claims })).rendered;
+    await expect.element(screen.getByText('Dana wants to take Ben’s seat')).toBeVisible();
+  });
+
   it('asks who may come back, and passes on the answer', async () => {
     const { onAnswer, rendered } = show();
     const screen = await rendered;

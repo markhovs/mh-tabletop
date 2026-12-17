@@ -1,11 +1,12 @@
+import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
 import { lobbyView, playingView } from '../test/fixtures';
 import { describeEntry, platformLog } from './platform-log';
 
-const ana = { id: 'seat_ana', name: 'Ana', connected: true, ready: false };
-const ben = { id: 'seat_ben', name: 'Ben', connected: true, ready: false };
-const cy = { id: 'seat_cy', name: 'Cy', connected: true, ready: true };
+const ana = { id: 'seat_ana', name: 'Ana', connected: true, ready: false, open: false };
+const ben = { id: 'seat_ben', name: 'Ben', connected: true, ready: false, open: false };
+const cy = { id: 'seat_cy', name: 'Cy', connected: true, ready: true, open: false };
 
 const say = (
   prev: Parameters<typeof platformLog>[0],
@@ -25,6 +26,35 @@ describe('the platform log', () => {
     ]);
     expect(say(lobbyView({ seats: [ana, ben] }), lobbyView({ seats: [ana] }))).toEqual([
       'Ben left',
+    ]);
+  });
+
+  it('notices a player being removed and someone taking the seat', () => {
+    const before = playingView({ seats: [ana, ben] });
+    const empty = { ...before, seats: [ana, { ...ben, open: true, connected: false }] };
+    const dana = { ...ben, name: 'Dana' };
+    expect(say(before, empty)).toEqual(['Ben was removed']);
+    expect(say(empty, { ...before, seats: [ana, dana] })).toEqual([
+      'Dana took Ben’s seat',
+    ]);
+    // Left out of the next game, which is no news any more.
+    const next = playingView({ seats: [ana], gameNumber: 2 });
+    expect(say({ ...empty, phase: 'finished' }, next)).toEqual(['Rematch started']);
+  });
+
+  it('notices settings that change between games, but not the fiddling before the first', () => {
+    const settings = { ...DEFAULT_SETTINGS, turnTimerSec: 60 as const };
+    const done = playingView({ phase: 'finished', seats: [ana, ben] });
+    expect(say(done, { ...done, settings })).toEqual(['Ana changed the settings']);
+    expect(say(done, { ...done, password: true })).toEqual(['Ana changed the settings']);
+    const lobby = lobbyView({ seats: [ana, ben] });
+    expect(say(lobby, { ...lobby, settings })).toEqual([]);
+  });
+
+  it('notices a new host', () => {
+    const before = lobbyView({ seats: [ana, ben] });
+    expect(say(before, { ...before, hostSeatId: 'seat_ben' })).toEqual([
+      'Ben is the host now',
     ]);
   });
 

@@ -1,6 +1,13 @@
-import { DISCONNECT_GRACE, type RoomSettings, TURN_TIMERS } from '@mh-tabletop/platform';
+import {
+  DISCONNECT_GRACE,
+  type GameOption,
+  type OptionValue,
+  optionValue,
+  type RoomSettings,
+  TURN_TIMERS,
+} from '@mh-tabletop/platform';
 
-import { Field, Select } from './form';
+import { Field, Select, Toggle } from './form';
 
 const GRACE_LABELS: Record<(typeof DISCONNECT_GRACE)[number], string> = {
   0: 'Wait for them',
@@ -18,12 +25,15 @@ export function SettingsFields({
   settings,
   onChange,
   timers,
+  options,
   disabled = false,
 }: {
   settings: RoomSettings;
   onChange(settings: RoomSettings): void;
   /** Whether this game supports turn timers. */
   timers: boolean;
+  /** What this game lets the host choose. */
+  options: readonly GameOption[];
   disabled?: boolean;
 }) {
   const set = (patch: Partial<RoomSettings>) => onChange({ ...settings, ...patch });
@@ -69,18 +79,96 @@ export function SettingsFields({
           />
         )}
       </Field>
-      {/* Game options go here once a game has any. */}
+      <Toggle
+        label="Friends can watch"
+        checked={settings.watching}
+        onChange={(watching) => set({ watching })}
+        disabled={disabled}
+      />
+      {options.map((option) => (
+        <OptionField
+          key={option.key}
+          option={option}
+          value={optionValue(option, settings.options)}
+          disabled={disabled}
+          onChange={(value) =>
+            set({ options: { ...settings.options, [option.key]: value } })
+          }
+        />
+      ))}
     </>
   );
 }
 
+function OptionField({
+  option,
+  value,
+  onChange,
+  disabled,
+}: {
+  option: GameOption;
+  value: OptionValue;
+  onChange(value: OptionValue): void;
+  disabled: boolean;
+}) {
+  if (option.kind === 'toggle') {
+    return (
+      <Toggle
+        label={option.label}
+        checked={value === true}
+        onChange={onChange}
+        disabled={disabled}
+      />
+    );
+  }
+  return (
+    <Field label={option.label}>
+      {(id) => (
+        <Select
+          id={id}
+          value={String(value)}
+          disabled={disabled}
+          onChange={(chosen) => {
+            const choice = option.choices.find((c) => String(c.value) === chosen);
+            if (choice !== undefined) onChange(choice.value);
+          }}
+          options={option.choices.map((c) => [String(c.value), c.label])}
+        />
+      )}
+    </Field>
+  );
+}
+
+const optionLabel = (option: GameOption, value: OptionValue): string =>
+  option.kind === 'toggle'
+    ? value === true
+      ? 'On'
+      : 'Off'
+    : (option.choices.find((c) => c.value === value)?.label ?? String(value));
+
 /** The room settings as plain lines, for everyone but the host. */
-export function SettingsSummary({ settings }: { settings: RoomSettings }) {
+export function SettingsSummary({
+  settings,
+  options,
+  password,
+}: {
+  settings: RoomSettings;
+  options: readonly GameOption[];
+  /** The table has a password. */
+  password: boolean;
+}) {
   return (
     <ul className="flex flex-col gap-1 text-sm text-ink-muted">
       <li>Turn timer: {timerLabel(settings.turnTimerSec)}</li>
       <li>If someone drops out: {GRACE_LABELS[settings.disconnectGraceSec]}</li>
       <li>Seat order: {orderLabel(settings.seatOrder)}</li>
+      <li>Watching: {settings.watching ? 'Allowed' : 'Off'}</li>
+      <li>Table password: {password ? 'On' : 'Off'}</li>
+      {options.map((option) => (
+        <li key={option.key}>
+          {option.label}: {optionLabel(option, optionValue(option, settings.options))}
+        </li>
+      ))}
     </ul>
   );
 }

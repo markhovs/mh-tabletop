@@ -1,4 +1,36 @@
-import type { RoomView } from '@mh-tabletop/platform';
+import { type ChatMessage, DEFAULT_SETTINGS, type RoomView } from '@mh-tabletop/platform';
+
+import type { RoomInfo } from '../room/api';
+
+/** What the server says about a sandbox table with room for more. */
+export function roomInfo(over: Partial<RoomInfo> = {}): RoomInfo {
+  return {
+    gameId: 'sandbox',
+    phase: 'lobby',
+    seats: 1,
+    maxPlayers: 8,
+    away: [],
+    watching: true,
+    password: false,
+    ...over,
+  };
+}
+
+let said = 0;
+
+/** Something Ben said, unless told otherwise. */
+export function chatMessage(over: Partial<ChatMessage> = {}): ChatMessage {
+  return {
+    t: 'chat',
+    id: `chat_${++said}`,
+    from: 'seat_ben',
+    name: 'Ben',
+    watching: false,
+    text: 'hi',
+    at: said,
+    ...over,
+  };
+}
 
 /** A sandbox lobby seen from `you`, with Ana hosting. */
 export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unknown> {
@@ -7,18 +39,22 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     gameId: 'sandbox',
     phase: 'lobby',
     you: 'seat_ana',
+    watcher: null,
+    watchers: [],
     hostSeatId: 'seat_ana',
     seats: [
-      { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
-      { id: 'seat_ben', name: 'Ben', connected: true, ready: false },
+      { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
+      { id: 'seat_ben', name: 'Ben', connected: true, ready: false, open: false },
     ],
-    settings: { turnTimerSec: 0, disconnectGraceSec: 60, seatOrder: 'joined' },
+    settings: DEFAULT_SETTINGS,
+    password: false,
     turn: null,
     game: null,
     result: null,
     gameNumber: 0,
     claims: [],
     moves: [],
+    players: [],
     ...over,
   };
 }
@@ -28,9 +64,10 @@ export function playingView(over: Partial<RoomView<unknown>> = {}): RoomView<unk
   return lobbyView({
     phase: 'playing',
     gameNumber: 1,
+    players: ['seat_ana', 'seat_ben'],
     seats: [
-      { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
-      { id: 'seat_ben', name: 'Ben', connected: true, ready: true },
+      { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
+      { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
     ],
     turn: { activeSeatIds: ['seat_ana'], deadline: null },
     game: { n: 1 },

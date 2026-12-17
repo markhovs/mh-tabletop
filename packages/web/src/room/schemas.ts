@@ -11,6 +11,7 @@ const zRoomView = z.object({
   phase: zPhase,
   gameNumber: z.number(),
   you: z.nullable(z.string()),
+  watcher: z.nullable(z.string()),
   hostSeatId: z.string(),
   seats: z.array(
     z.object({
@@ -18,13 +19,19 @@ const zRoomView = z.object({
       name: z.string(),
       connected: z.boolean(),
       ready: z.boolean(),
+      open: z.boolean(),
     }),
   ),
+  watchers: z.array(z.object({ id: z.string(), name: z.string() })),
+  players: z.array(z.string()),
   settings: z.object({
     turnTimerSec: z.literal(TURN_TIMERS),
     disconnectGraceSec: z.literal(DISCONNECT_GRACE),
     seatOrder: z.enum(['joined', 'random']),
+    watching: z.boolean(),
+    options: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   }),
+  password: z.boolean(),
   turn: z.nullable(
     z.object({
       activeSeatIds: z.array(z.string()),
@@ -34,8 +41,19 @@ const zRoomView = z.object({
   // Each game reads its own view.
   game: z.unknown(),
   result: z.nullable(z.object({ winners: z.array(z.string()) })),
-  claims: z.array(z.object({ id: z.string(), seatId: z.string() })),
+  claims: z.array(
+    z.object({ id: z.string(), seatId: z.string(), name: z.nullable(z.string()) }),
+  ),
   moves: z.array(z.object({ id: z.string(), name: z.string(), by: z.string() })),
+});
+
+const zChatLine = z.object({
+  id: z.string(),
+  from: z.string(),
+  name: z.string(),
+  watching: z.boolean(),
+  text: z.string(),
+  at: z.number(),
 });
 
 /** Every message a room sends; its type must match the protocol's `ServerMessage` exactly. */
@@ -46,7 +64,8 @@ export const zServerMessage = z.discriminatedUnion('t', [
     seatSecret: z.string(),
   }),
   z.object({ t: z.literal('room'), view: zRoomView, now: z.number() }),
-  z.object({ t: z.literal('chat'), from: z.string(), text: z.string(), at: z.number() }),
+  z.extend(zChatLine, { t: z.literal('chat') }),
+  z.object({ t: z.literal('chat_log'), lines: z.array(zChatLine) }),
   z.object({
     t: z.literal('error'),
     code: z.enum([
@@ -63,6 +82,12 @@ export const zServerMessage = z.discriminatedUnion('t', [
       'replaced',
       'not_away',
       'not_admitted',
+      'removed',
+      'no_watching',
+      'watchers_full',
+      'needs_password',
+      'wrong_password',
+      'too_many_guesses',
     ]),
     message: z.string(),
     of: z.nullable(
@@ -70,9 +95,12 @@ export const zServerMessage = z.discriminatedUnion('t', [
         'join',
         'rejoin',
         'claim',
+        'watch',
         'admit',
+        'remove',
         'ready',
         'settings',
+        'password',
         'start',
         'intent',
         'chat',
@@ -94,7 +122,9 @@ export const zRoomInfo = z.object({
   phase: zPhase,
   seats: z.number(),
   maxPlayers: z.number(),
-  away: z.array(z.object({ id: z.string(), name: z.string() })),
+  away: z.array(z.object({ id: z.string(), name: z.string(), open: z.boolean() })),
+  watching: z.boolean(),
+  password: z.boolean(),
 }) satisfies z.ZodMiniType<RoomInfo>;
 
 export const zCreatedRoom = z.object({

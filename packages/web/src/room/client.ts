@@ -1,4 +1,5 @@
 import {
+  type ChatLine,
   type ClientMessage,
   PROTOCOL_VERSION,
   type RoomView,
@@ -6,6 +7,7 @@ import {
 import type { Refusal } from '@mh-tabletop/ui';
 
 import type { AwaySeat, RoomInfo } from './api';
+import type { ChatSeen } from './chat-seen';
 import type { Page } from './page';
 import { parseServerMessage } from './schemas';
 import type { SeatStore } from './seats';
@@ -15,20 +17,14 @@ export type Status =
   | { kind: 'connecting' }
   | { kind: 'open' }
   | { kind: 'reconnecting'; attempt: number }
-  | { kind: 'closed'; reason: 'left' | 'elsewhere' | 'gone' | 'no_seat' };
-
-export interface ChatEntry {
-  /** Counts up as messages arrive on this page. */
-  id: number;
-  from: string;
-  text: string;
-  at: number;
-}
+  | { kind: 'closed'; reason: 'left' | 'elsewhere' | 'gone' | 'no_seat' | 'removed' };
 
 export interface RoomSnapshot {
   status: Status;
   view: RoomView<unknown> | null;
-  chat: readonly ChatEntry[];
+  chat: readonly ChatLine[];
+  /** Up to when the chat has been read here. */
+  chatSeenAt: number;
   refusal: Refusal | null;
   /** The intent waiting for the server's answer. */
   pending: unknown;
@@ -44,6 +40,14 @@ export interface RoomSnapshot {
   waiting: 'start' | 'rematch' | null;
   /** The seat this page asked for, until the table answers. */
   claiming: AwaySeat | null;
+  /** This page watches, or is asking to, rather than playing. */
+  watching: boolean;
+}
+
+/** Who comes in, and the table's password if it has one. */
+export interface Entrant {
+  name: string;
+  password?: string;
 }
 
 export interface RoomClientDeps {
@@ -51,6 +55,7 @@ export interface RoomClientDeps {
   seats: SeatStore;
   /** This tab, for this table. */
   page: Page;
+  chatSeen: ChatSeen;
   /** The room's public description, `null` if it is gone; throws when the server can't be asked. */
   info(code: string): Promise<RoomInfo | null>;
   WebSocket: typeof WebSocket;
@@ -106,6 +111,7 @@ export class RoomClient {
     status: { kind: 'idle' },
     view: null,
     chat: [],
+    chatSeenAt: 0,
     refusal: null,
     pending: null,
     clockOffset: 0,
@@ -114,12 +120,17 @@ export class RoomClient {
     synced: false,
     waiting: null,
     claiming: null,
+    watching: false,
   };
   private readonly listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private opened = false;
   private attempt = 0;
-  private joinName: string | null = null;
+  /**
+   * What to come in with, until there is a seat. Someone watching has none, so
+   * it is kept for as long as they watch. Never stored: it may hold a password.
+   */
+  private entrant: Entrant | null = null;
   /** The room has welcomed this client into its seat at least once. */
   private welcomed = false;
   /** Take the seat even from another connected page: "Use it here". */
@@ -136,7 +147,6 @@ export class RoomClient {
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   /** Counts what was asked of the server, so a deadline only ends its own request. */
   private asked = 0;
-  private chatted = 0;
   private readonly stopWake: () => void;
   private readonly stopOffline: () => void;
   private disposed = false;
@@ -145,26 +155,36 @@ export class RoomClient {
     readonly code: string,
     private readonly deps: RoomClientDeps,
   ) {
+    this.snapshot = { ...this.snapshot, chatSeenAt: deps.chatSeen.get() ?? 0 };
     this.stopWake = deps.onWake(() => this.wake());
     this.stopOffline = deps.onOffline(() => this.drop());
   }
 
   /** Starts the connection; pass a name to take a new seat when this browser has none. */
-  connect(join?: { name: string }): void {
+  connect(join?: Entrant): void {
     if (join !== undefined) {
-      this.joinName = join.name;
-      this.update({ refusal: null });
+      // Someone who watches already gave the password.
+      this.entrant = { ...this.entrant, ...join };
+      this.update({ refusal: null, watching: false });
     }
+    this.openSocket();
+  }
+
+  /** Follows the table without a seat, and keeps doing so through lost connections. */
+  watch(as: Entrant): void {
+    this.entrant = as;
+    this.update({ watching: true, claiming: null, refusal: null });
     this.openSocket();
   }
 
   /**
    * Asks the table for the seat of a player who is away: this player, on
-   * another device. Keeps asking through lost connections until it is answered.
+   * another device. Or for one that nobody sits in any more, under a name of
+   * one's own. Keeps asking through lost connections until it is answered.
    */
-  claim(seat: AwaySeat): void {
-    this.joinName = null;
-    this.update({ claiming: seat, refusal: null });
+  claim(seat: AwaySeat, as: Partial<Entrant> = {}): void {
+    this.entrant = { ...this.entrant, name: seat.name, ...as };
+    this.update({ claiming: seat, watching: false, refusal: null });
     this.openSocket();
   }
 
@@ -183,7 +203,7 @@ export class RoomClient {
 
   /** Sends a room message such as ready, chat, start or leave. False if not connected. */
   send(
-    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'intent' }>,
+    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' }>,
   ): boolean {
     if (!this.snapshot.synced) return false;
     if (msg.t === 'start' || msg.t === 'rematch') {
@@ -217,6 +237,14 @@ export class RoomClient {
       this.drop();
     }, ANSWER_DEADLINE);
   }
+
+  /** The player has the chat in front of them, up to its last line. */
+  readonly readChat = (): void => {
+    const at = this.snapshot.chat.at(-1)?.at ?? 0;
+    if (at <= this.snapshot.chatSeenAt) return;
+    this.deps.chatSeen.set(at);
+    this.update({ chatSeenAt: at });
+  };
 
   /** After the seat was opened somewhere else: take it back here. */
   takeBack(): void {
@@ -290,8 +318,12 @@ export class RoomClient {
     this.lastHeard = this.deps.now();
     this.lastPing = this.lastHeard;
     this.update({ status: { kind: 'open' }, disconnectedSince: null });
-    const seat = this.deps.seats.get(this.code);
-    const { claiming } = this.snapshot;
+    const { claiming, watching } = this.snapshot;
+    // Another tab may have a seat here: watching in this one leaves it alone.
+    const seat = watching ? null : this.deps.seats.get(this.code);
+    const { entrant } = this;
+    const password =
+      entrant?.password === undefined ? {} : { password: entrant.password };
     if (seat !== null) {
       this.transmit({
         t: 'rejoin',
@@ -310,13 +342,16 @@ export class RoomClient {
         v: PROTOCOL_VERSION,
         page: this.deps.page.id,
         seatId: claiming.id,
+        ...(claiming.open && entrant !== null ? { name: entrant.name } : {}),
+        ...password,
       });
-    } else if (this.joinName !== null) {
+    } else if (entrant !== null) {
       this.transmit({
-        t: 'join',
+        t: watching ? 'watch' : 'join',
         v: PROTOCOL_VERSION,
         page: this.deps.page.id,
-        name: this.joinName,
+        name: entrant.name,
+        ...password,
       });
     } else {
       // The seat was forgotten (in another tab, say) and there is no name to join with.
@@ -345,7 +380,7 @@ export class RoomClient {
     switch (msg.t) {
       case 'welcome': {
         const known = this.deps.seats.get(this.code);
-        const name = this.joinName ?? this.snapshot.claiming?.name ?? null;
+        const name = this.entrant?.name ?? null;
         this.deps.seats.put({
           code: this.code,
           gameId: this.snapshot.view?.gameId ?? known?.gameId ?? '',
@@ -355,8 +390,8 @@ export class RoomClient {
           savedAt: this.deps.now(),
         });
         if (name !== null) this.deps.seats.setLastName(name);
-        this.joinName = null;
-        this.update({ claiming: null });
+        this.entrant = null;
+        this.update({ claiming: null, watching: false });
         this.welcomed = true;
         this.takingOver = false;
         return;
@@ -377,6 +412,9 @@ export class RoomClient {
             ? sample
             : this.snapshot.clockOffset +
               CLOCK_SMOOTHING * (sample - this.snapshot.clockOffset);
+        if (this.snapshot.watching && !this.snapshot.synced && this.entrant !== null) {
+          this.deps.seats.setLastName(this.entrant.name);
+        }
         const seat = this.deps.seats.get(this.code);
         if (seat !== null && seat.gameId !== msg.view.gameId) {
           this.deps.seats.put({ ...seat, gameId: msg.view.gameId });
@@ -393,25 +431,38 @@ export class RoomClient {
         return;
       }
       case 'chat': {
-        const chat = [
-          ...this.snapshot.chat,
-          { id: this.chatted++, from: msg.from, text: msg.text, at: msg.at },
-        ];
-        this.update({ chat: chat.slice(-CHAT_CAP) });
+        const { t: _, ...line } = msg;
+        // Remembered as unread, so that a reload doesn't take it for old talk.
+        if (this.deps.chatSeen.get() === null) this.deps.chatSeen.set(0);
+        this.update({ chat: [...this.snapshot.chat, line].slice(-CHAT_CAP) });
         return;
       }
+      case 'chat_log':
+        this.update({ chat: msg.lines });
+        // New here: what was said before isn't news.
+        if (this.deps.chatSeen.get() === null) this.readChat();
+        return;
       case 'error':
         if (msg.code === 'bad_secret') {
           this.deps.seats.forget(this.code);
           this.finish('no_seat');
           this.update({ refusal: { code: msg.code, message: msg.message } });
+        } else if (msg.code === 'removed') {
+          this.deps.seats.forget(this.code);
+          this.finish('removed');
         } else if (msg.code === 'replaced') {
           this.finish('elsewhere');
         } else if (msg.code === 'version') {
           this.update({ outdated: true, pending: null });
-        } else if (msg.of === 'join' || msg.of === 'claim') {
-          // The room turned the join down (full, or already playing), or the
-          // table the claim: stop here, or the page would ask again by itself.
+        } else if (
+          msg.of === 'join' ||
+          msg.of === 'claim' ||
+          msg.of === 'watch' ||
+          msg.code === 'no_watching'
+        ) {
+          // The room didn't let this page in (full, already playing, the wrong
+          // password), the table didn't, or the host ended the watching: stop
+          // here, or the page would ask again by itself.
           this.standDown({ code: msg.code, message: msg.message });
         } else {
           // Show every refusal, but release only what this one answers: a
@@ -556,12 +607,15 @@ export class RoomClient {
 
   /** Back to a page without a seat, which may ask for one. */
   private standDown(refusal: Refusal | null): void {
-    this.joinName = null;
+    this.entrant = null;
     this.clearTimers();
     this.detach()?.close(1000);
     this.update({
       status: { kind: 'idle' },
+      view: null,
       claiming: null,
+      watching: false,
+      synced: false,
       disconnectedSince: null,
       refusal,
     });
@@ -572,7 +626,10 @@ export class RoomClient {
     this.detach()?.close(1000);
     this.update({
       status: { kind: 'closed', reason },
+      // Without a seat the join card comes next, not the table from before.
+      ...(reason === 'no_seat' ? { view: null } : {}),
       claiming: null,
+      watching: false,
       pending: null,
       synced: false,
       waiting: null,

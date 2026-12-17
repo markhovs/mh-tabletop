@@ -1,12 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ClientMessage, ServerMessage } from '../protocol';
+import type { GameOptions } from '../options';
+import type { ServerMessage } from '../protocol';
 import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '../protocol';
 import { createRng } from '../rng';
 import { counterGame } from '../testing/counter-game';
 import { assertNoLeaks } from '../testing/leaks';
 import { createRoom, reduceRoom } from './core';
-import type { Outgoing, RoomCtx, RoomState } from './types';
+import type { Outgoing, RoomCtx, RoomMessage, RoomState } from './types';
+
+/** The counter game with something to choose. */
+const withRounds = {
+  ...counterGame,
+  options: [
+    {
+      key: 'rounds',
+      label: 'Rounds',
+      kind: 'choice',
+      choices: [
+        { value: 1, label: '1' },
+        { value: 3, label: '3' },
+      ],
+      default: 3,
+    },
+  ],
+} as const;
 
 const ctx = (now = 1_000): RoomCtx => ({
   now,
@@ -21,7 +39,7 @@ function send(
   state: RoomState,
   conn: string,
   seatId: string | null,
-  msg: ClientMessage,
+  msg: RoomMessage,
   now = 1_000,
 ) {
   const result = reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(now));
@@ -187,7 +205,7 @@ describe('refusals', () => {
   it('every refusal names the message it refused', () => {
     const { state, seatIds } = room(1);
     const guest = seatIds[1] ?? '';
-    const cases: Array<[string | null, ClientMessage]> = [
+    const cases: Array<[string | null, RoomMessage]> = [
       [
         null,
         {
@@ -212,7 +230,7 @@ describe('refusals', () => {
 });
 
 describe('seat holders', () => {
-  const rejoin = (secret: string, page: string, takeover?: true): ClientMessage => ({
+  const rejoin = (secret: string, page: string, takeover?: true): RoomMessage => ({
     t: 'rejoin',
     v: PROTOCOL_VERSION,
     page,
@@ -393,6 +411,43 @@ describe('host controls', () => {
     expect(
       send(state, 'c0', seatIds[0] ?? '', { t: 'settings', settings }).state.settings,
     ).toEqual(settings);
+  });
+
+  it('starts the game with the options the host chose', () => {
+    const asked: unknown[] = [];
+    const game = {
+      ...withRounds,
+      create: (players: readonly string[], _seed: string, options: GameOptions) => {
+        asked.push(options);
+        return counterGame.create(players, '', {});
+      },
+    };
+    const { state, seatIds } = room(1);
+    const settings = { ...DEFAULT_SETTINGS, options: { rounds: 1 } };
+    const set = reduceRoom(
+      state,
+      {
+        kind: 'msg',
+        conn: 'c0',
+        seatId: seatIds[0] ?? '',
+        msg: { t: 'settings', settings },
+      },
+      { ...ctx(), game },
+    ).state;
+    reduceRoom(
+      readyAll(set, seatIds),
+      { kind: 'msg', conn: 'c0', seatId: seatIds[0] ?? '', msg: { t: 'start' } },
+      { ...ctx(), game },
+    );
+    expect(asked).toEqual([{ rounds: 1 }]);
+  });
+
+  it('refuses options the game doesn’t have', () => {
+    const { state, seatIds } = room(1);
+    const settings = { ...DEFAULT_SETTINGS, options: { rounds: 1 } };
+    const refused = send(state, 'c0', seatIds[0] ?? '', { t: 'settings', settings });
+    expect(errorOf(refused.out)).toBe('illegal');
+    expect(refused.state).toBe(state);
   });
 
   it('asks everyone to ready again when the settings change', () => {

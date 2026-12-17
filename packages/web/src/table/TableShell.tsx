@@ -5,7 +5,8 @@ import { CatchBoundary } from '@tanstack/react-router';
 import { Suspense, use, useEffect, useRef, useState } from 'react';
 
 import type { GameEntry } from '../games';
-import type { RoomSnapshot } from '../room/client';
+import type { AwaySeat } from '../room/api';
+import type { Entrant, RoomSnapshot } from '../room/client';
 import { buzz } from './buzz';
 import { Chat } from './Chat';
 import { ConnectionBanner } from './ConnectionBanner';
@@ -15,16 +16,22 @@ import { useHistory } from './history';
 import { Log } from './Log';
 import { describeEntry } from './platform-log';
 import { railAcross, SeatAvatar, Seats } from './Seats';
+import { sitDown, watcherName } from './sit-down';
 import { useStageMetrics } from './stage';
-import { TopBar } from './TopBar';
+import { type Panel, TopBar } from './TopBar';
 import { TurnAnnouncer, TurnTimer } from './TurnTimer';
 
 /** What the shell needs from the room connection. */
 export interface TableActions {
   act(intent: unknown): boolean;
   send(
-    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'intent' }>,
+    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' }>,
   ): boolean;
+  readChat(): void;
+  /** Sits down, for someone who watches. */
+  connect(as: Entrant): void;
+  /** Asks for a seat nobody sits in. */
+  claim(seat: AwaySeat, as: Partial<Entrant>): void;
   timeLeft(deadline: number): number;
 }
 
@@ -100,11 +107,8 @@ function TableTrouble({ onRetry }: { onRetry(): void }) {
 }
 
 /** Waits for the game's table view, then shows it. */
-function LoadedTable({
-  entry,
-  ...rest
-}: Omit<Parameters<typeof Table>[0], 'ui' | 'title'> & { entry: GameEntry }) {
-  return <Table ui={use(loadUi(entry))} title={entry.title} {...rest} />;
+function LoadedTable({ entry, ...rest }: Omit<Parameters<typeof Table>[0], 'ui'>) {
+  return <Table ui={use(loadUi(entry))} entry={entry} {...rest} />;
 }
 
 /** Long enough for the last move to land and be seen. */
@@ -129,16 +133,50 @@ function useResultShown(finished: boolean, gameNumber: number): boolean {
   return finished && shown;
 }
 
+/** Where a player has their seat: that you're watching, and the seats there are to take. */
+function Watching({
+  view,
+  connected,
+  onClaim,
+}: {
+  view: RoomView<unknown>;
+  connected: boolean;
+  onClaim(seat: AwaySeat, as: Partial<Entrant>): void;
+}) {
+  const name = watcherName(view);
+  const empty = view.phase === 'playing' ? view.seats.filter((s) => s.open) : [];
+  return (
+    <div className="pointer-events-auto flex min-w-0 flex-col items-center gap-2 pb-1">
+      {name === undefined
+        ? null
+        : empty.map((seat) => (
+            <Button
+              key={seat.id}
+              disabled={!connected}
+              onClick={() =>
+                onClaim({ id: seat.id, name: seat.name, open: true }, { name })
+              }
+            >
+              Take {seat.name}’s seat
+            </Button>
+          ))}
+      <p className="rounded-full bg-black/30 px-4 py-1.5 text-sm font-semibold backdrop-blur-md">
+        You’re watching
+      </p>
+    </div>
+  );
+}
+
 function Table({
   ui,
-  title,
+  entry,
   view,
   snapshot,
   client,
   tableLog,
 }: {
   ui: GameUi<unknown, unknown>;
-  title: string;
+  entry: GameEntry;
   view: RoomView<unknown>;
   snapshot: RoomSnapshot;
   client: TableActions;
@@ -152,6 +190,7 @@ function Table({
   const yours =
     view.you !== null && (view.turn?.activeSeatIds.includes(view.you) ?? false);
   const [logOpen, setLogOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
 
   useEffect(() => {
     if (refusal === null) return;
@@ -173,6 +212,8 @@ function Table({
   const resultShown = useResultShown(finished, view.gameNumber);
   const [attempt, setAttempt] = useState(0);
   const me = view.seats.find((s) => s.id === view.you);
+  // Whoever sat down after the game has a seat but no part in it, like a watcher.
+  const player = me !== undefined && view.players.includes(me.id) ? me.id : null;
   const deadline = view.turn?.deadline ?? null;
   const timeLeft = (at: number) => client.timeLeft(at);
   const across = railAcross(ui, layout, stage);
@@ -192,7 +233,7 @@ function Table({
       : {
           view: view.game,
           room: view,
-          you: view.you,
+          you: player,
           send: (intent: unknown) => client.act(intent),
           pending: snapshot.pending,
           refusal,
@@ -229,13 +270,15 @@ function Table({
         className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-safe pt-[max(0.5rem,env(safe-area-inset-top))]"
       >
         <TopBar
-          title={title}
+          entry={entry}
           view={view}
           ui={ui}
           layout={layout}
           status={snapshot.status}
           connected={snapshot.synced}
-          onLeave={() => client.send({ t: 'leave' })}
+          panel={panel}
+          onPanel={setPanel}
+          send={(msg) => client.send(msg)}
         />
         {across ? seatsHere : null}
       </header>
@@ -248,6 +291,9 @@ function Table({
               view={view}
               ui={ui}
               send={(msg) => client.send(msg)}
+              minPlayers={entry.minPlayers}
+              onSettings={() => setPanel('settings')}
+              onSit={sitDown(view, entry, client)}
               waiting={snapshot.waiting === 'rematch'}
               connected={snapshot.synced}
             />
@@ -261,8 +307,9 @@ function Table({
         <div className="pointer-events-auto">
           <Chat
             chat={snapshot.chat}
-            seats={view.seats}
-            you={view.you}
+            me={view.you ?? view.watcher}
+            seenAt={snapshot.chatSeenAt}
+            onRead={client.readChat}
             layout={layout}
             send={(msg) => client.send(msg)}
           />
@@ -296,7 +343,7 @@ function Table({
                 <TurnTimer deadline={deadline} timeLeft={timeLeft} />
               ) : null}
             </span>
-            {Tray !== undefined && tableProps !== null ? (
+            {Tray !== undefined && tableProps !== null && player !== null ? (
               <CatchBoundary
                 getResetKey={() => `${view.gameNumber}:${attempt}`}
                 errorComponent={() => null}
@@ -306,7 +353,11 @@ function Table({
             ) : null}
           </section>
         ) : (
-          <span />
+          <Watching
+            view={view}
+            connected={snapshot.synced}
+            onClaim={(seat, as) => client.claim(seat, as)}
+          />
         )}
         <div className="pointer-events-auto flex items-center gap-3">
           <ConnectionBanner since={snapshot.disconnectedSince} />

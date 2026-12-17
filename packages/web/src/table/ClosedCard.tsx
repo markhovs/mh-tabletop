@@ -8,7 +8,7 @@ export function ClosedCard({
   reason,
   onTakeBack,
 }: {
-  reason: 'gone' | 'elsewhere';
+  reason: 'gone' | 'elsewhere' | 'removed';
   onTakeBack(): void;
 }) {
   switch (reason) {
@@ -24,6 +24,12 @@ export function ClosedCard({
           }
         >
           Your seat moved to another tab or device. Bring it back here to keep playing.
+        </Notice>
+      );
+    case 'removed':
+      return (
+        <Notice title="You’re no longer at this table" actions={<HomeLink />}>
+          The host removed you.
         </Notice>
       );
     case 'gone':

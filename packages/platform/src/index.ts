@@ -1,6 +1,17 @@
 export type { ApplyResult, GameModule, PlayerId } from './game';
 export { isRoomCode, newId, newRoomCode, newSeatSecret } from './ids';
 export {
+  type GameOption,
+  type GameOptions,
+  type OptionsOf,
+  type OptionValue,
+  optionsAllowed,
+  optionValue,
+  readOptions,
+} from './options';
+export {
+  type ChatLine,
+  type ChatMessage,
   type ClientMessage,
   DEFAULT_SETTINGS,
   DISCONNECT_GRACE,
@@ -22,6 +33,7 @@ export { createRng, newSeed, type Rng } from './rng';
 export {
   createRoom,
   errorMessage,
+  MAX_WATCHERS,
   nextDeadline,
   reduceRoom,
   restoreRoom,
@@ -30,10 +42,12 @@ export type {
   Outgoing,
   RoomCtx,
   RoomInput,
+  RoomMessage,
   RoomResult,
   RoomState,
   SavedRoom,
   Seat,
+  Watcher,
 } from './room/types';
 export { roomViewFor, viewsForAll } from './room/views';
-export { cleanText, LIMITS, zChat, zName } from './text';
+export { cleanText, LIMITS, zChat, zName, zPassword } from './text';

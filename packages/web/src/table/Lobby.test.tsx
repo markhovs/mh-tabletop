@@ -1,12 +1,14 @@
+import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import { describe, expect, it, vi } from 'vitest';
+
 import { lobbyView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { Lobby } from './Lobby';
 
 const everyoneReady = lobbyView({
   seats: [
-    { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
-    { id: 'seat_ben', name: 'Ben', connected: true, ready: true },
+    { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
+    { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
   ],
 });
 
@@ -22,6 +24,7 @@ const show = (view = lobbyView(), send = vi.fn(), extra: Extra = {}) =>
       disconnectedSince={null}
       refusal={null}
       waiting={false}
+      onSit={null}
       {...extra}
     />,
   );
@@ -36,6 +39,37 @@ describe('Lobby', () => {
     await expect
       .element(seats.nth(1).getByText('Not ready', { exact: true }))
       .toBeVisible();
+  });
+
+  it('lets the host remove someone', async () => {
+    const send = vi.fn();
+    const { screen } = await show(lobbyView(), send);
+    await screen.getByRole('button', { name: 'Remove Ben' }).click();
+    await screen.getByRole('button', { name: 'Remove', exact: true }).click();
+    expect(send).toHaveBeenCalledWith({ t: 'remove', id: 'seat_ben' });
+  });
+
+  it('reminds everyone that friends need the password', async () => {
+    const { screen } = await show(lobbyView({ password: true }));
+    await expect
+      .element(screen.getByText('Friends also need the table password.'))
+      .toBeVisible();
+  });
+
+  it('shows a watcher the lobby, with a way to sit down instead of Ready', async () => {
+    const onSit = vi.fn();
+    const view = lobbyView({
+      you: null,
+      watcher: 'watcher_wim',
+      watchers: [{ id: 'watcher_wim', name: 'Wim' }],
+    });
+    const { screen } = await show(view, vi.fn(), { onSit });
+    await expect.element(screen.getByText('You’re watching')).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: /ready/i }))
+      .not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Sit down' }).click();
+    expect(onSit).toHaveBeenCalled();
   });
 
   it('keeps Start shut while someone is not ready', async () => {
@@ -55,7 +89,7 @@ describe('Lobby', () => {
 
   it('waits for enough players before the host can start', async () => {
     const alone = lobbyView({
-      seats: [{ id: 'seat_ana', name: 'Ana', connected: true, ready: true }],
+      seats: [{ id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false }],
     });
     const { screen } = await show(alone);
     await expect.element(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
@@ -68,8 +102,24 @@ describe('Lobby', () => {
     await screen.getByRole('combobox', { name: 'Turn timer' }).selectOptions('60');
     expect(send).toHaveBeenCalledWith({
       t: 'settings',
-      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
     });
+  });
+
+  it('shows the host the game’s options, and everyone else what was chosen', async () => {
+    const send = vi.fn();
+    const settings = { ...DEFAULT_SETTINGS, options: { rounds: 1 } };
+    const hosting = await show(lobbyView({ settings }), send);
+    const rounds = hosting.screen.getByRole('combobox', { name: 'Rounds' });
+    await expect.element(rounds).toHaveValue('1');
+    await rounds.selectOptions('5');
+    expect(send).toHaveBeenCalledWith({
+      t: 'settings',
+      settings: { ...DEFAULT_SETTINGS, options: { rounds: 5 } },
+    });
+    await hosting.screen.unmount();
+    const { screen } = await show(lobbyView({ you: 'seat_ben', settings }));
+    await expect.element(screen.getByText('Rounds: 1')).toBeVisible();
   });
 
   it('tells everyone else they are waiting for the host, with the settings read-only', async () => {

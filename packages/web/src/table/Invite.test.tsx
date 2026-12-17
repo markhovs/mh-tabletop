@@ -38,6 +38,15 @@ describe('Invite', () => {
     await expect.element(field).toHaveFocus();
   });
 
+  it('reminds of the password, which the link doesn’t hold', async () => {
+    const { screen } = await renderWithRouter(
+      <Invite code="ABCD2345" title="Sandbox" password />,
+    );
+    await expect
+      .element(screen.getByText('Friends also need the table password.'))
+      .toBeVisible();
+  });
+
   it('shows the code for reading out loud', async () => {
     const { screen } = await renderWithRouter(<Invite code="ABCD2345" title="Sandbox" />);
     await expect.element(screen.getByText('ABCD 2345')).toBeVisible();

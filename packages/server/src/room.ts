@@ -1,9 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  type ChatLine,
   type ClientMessage,
   createRoom,
   type ErrorCode,
   errorMessage,
+  MAX_WATCHERS,
   nextDeadline,
   type Outgoing,
   parseClientMessage,
@@ -14,9 +16,11 @@ import {
   restoreRoom,
   type SavedRoom,
   type ServerMessage,
+  zPassword,
 } from '@mh-tabletop/platform';
 
 import { gameById } from './games';
+import { hashPassword, passwordMatches } from './password';
 
 /** What a socket remembers about itself across hibernation. */
 interface Attachment {
@@ -25,10 +29,10 @@ interface Attachment {
   openedAt: number;
 }
 
-/** Sockets a room accepts beyond its largest possible table, for spectators and retries. */
+/** Sockets a room accepts beyond everyone who may play or watch, for retries. */
 const SOCKET_SLACK = 8;
 
-/** Closes a socket whose seat moved to a newer connection. */
+/** Closes a socket whose place moved to a newer connection, or was taken away. */
 const REPLACED = 4000;
 
 /** Closes a socket that took a place in a full room without joining. */
@@ -38,12 +42,23 @@ const TOO_SLOW = 4001;
 const JOIN_WINDOW_MS = 10_000;
 
 const ROOM_KEY = 'room';
+/** The latest talk, apart from the room, so that talking never rewrites a game. */
+const CHAT_KEY = 'chat';
+const CHAT_KEPT = 100;
+/** Wrong passwords lately, kept so that a room's sleep doesn't forget them. */
+const GUESSES_KEY = 'guesses';
 
 const PING = 'ping';
 const PONG = 'pong';
 
 /** A room nobody has touched for this long is deleted. */
 export const ROOM_TTL_MS = 14 * 86_400_000;
+
+/** Wrong passwords a table takes, from everyone together, before it stops listening for a while. */
+const GUESSES = { tries: 10, windowMs: 10 * 60_000 };
+
+/** What newcomers come in with, which may need the table's password. */
+type Entry = Extract<ClientMessage, { t: 'join' | 'watch' | 'claim' }>;
 
 /** Each connection may send this many messages per window; the rest are dropped. */
 const RATE = { messages: 20, windowMs: 10_000 };
@@ -60,21 +75,30 @@ export class Room extends DurableObject<Env> {
    */
   private readonly rates = new Map<string, { start: number; count: number }>();
 
+  /** The end of the line of work that waits for passwords. */
+  private turns: Promise<void> = Promise.resolve();
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Keepalive pings are answered by the runtime, without waking the room.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    this.missTheLost();
   }
 
   /** Creates the room, unless this code is already taken. */
-  create(p: {
+  async create({
+    password,
+    ...p
+  }: {
     code: string;
     gameId: string;
     hostName: string;
     settings: RoomSettings;
-  }): { seatId: string; seatSecret: string } | null {
+    password?: string | undefined;
+  }): Promise<{ seatId: string; seatSecret: string } | null> {
+    const hash = password === undefined ? null : await hashPassword(password);
     if (this.load() !== undefined) return null;
-    const { state, hostSeat } = createRoom({ ...p, now: Date.now() });
+    const { state, hostSeat } = createRoom({ ...p, password: hash, now: Date.now() });
     this.save(state);
     this.arm(state);
     return { seatId: hostSeat.id, seatSecret: hostSeat.secret };
@@ -82,7 +106,9 @@ export class Room extends DurableObject<Env> {
 
   /**
    * What anyone with the code may know: the game, the phase, how full the
-   * table is, and whose seats wait for their player to come back.
+   * table is, and which seats can be asked for: those whose player is away, and
+   * in a running game those nobody sits in any more. `watching` says whether there
+   * is a place to watch from.
    * `'unavailable'` is a room whose game this server doesn't have, such as
    * after a rollback: it still exists, and its seats are still held.
    */
@@ -93,7 +119,9 @@ export class Room extends DurableObject<Env> {
         phase: RoomState['phase'];
         seats: number;
         maxPlayers: number;
-        away: Array<{ id: string; name: string }>;
+        away: Array<{ id: string; name: string; open: boolean }>;
+        watching: boolean;
+        password: boolean;
       }
     | null {
     const state = this.load();
@@ -103,11 +131,13 @@ export class Room extends DurableObject<Env> {
     return {
       gameId: state.gameId,
       phase: state.phase,
-      seats: state.seats.length,
+      seats: state.seats.filter((seat) => !seat.open).length,
       maxPlayers: game.maxPlayers,
       away: state.seats
-        .filter((seat) => !seat.connected)
-        .map(({ id, name }) => ({ id, name })),
+        .filter((seat) => !seat.connected && (!seat.open || state.phase === 'playing'))
+        .map(({ id, name, open }) => ({ id, name, open })),
+      watching: state.settings.watching && state.watchers.length < MAX_WATCHERS,
+      password: state.password !== null,
     };
   }
 
@@ -116,7 +146,7 @@ export class Room extends DurableObject<Env> {
     if (state === undefined) return new Response('Not found', { status: 404 });
     const game = gameById(state.gameId);
     if (game === undefined) return new Response('Unavailable', { status: 503 });
-    if (!this.makeRoom(game.maxPlayers + SOCKET_SLACK)) {
+    if (!this.makeRoom(game.maxPlayers + MAX_WATCHERS + SOCKET_SLACK, state)) {
       return new Response('Room is busy', { status: 429 });
     }
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
@@ -130,7 +160,10 @@ export class Room extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+  override webSocketMessage(
+    ws: WebSocket,
+    message: string | ArrayBuffer,
+  ): void | Promise<void> {
     // Pings normally never get here; one that does is still not a message.
     if (message === PING) return;
     const { conn, seatId } = attachment(ws);
@@ -143,8 +176,32 @@ export class Room extends DurableObject<Env> {
       reply(ws, parsed.code, parsed.of);
       return;
     }
-    if (parsed.msg.t === 'admit') this.checkAsker(parsed.msg.claim);
-    this.step({ kind: 'msg', conn, seatId, msg: parsed.msg }, ws, parsed.msg);
+    const { msg } = parsed;
+    if (msg.t === 'password') {
+      return this.inTurn(async () => {
+        const before = this.load();
+        // Only the host's is worth the work; the room turns anyone else's down.
+        const password =
+          msg.password !== null && seatId !== null && seatId === before?.hostSeatId
+            ? await hashPassword(msg.password)
+            : null;
+        this.step({ kind: 'password', conn, seatId, password }, ws, msg);
+        // Guesses at the old password say nothing about the new one.
+        if (this.load()?.password?.hash !== before?.password?.hash) {
+          this.ctx.storage.kv.delete(GUESSES_KEY);
+        }
+      });
+    }
+    if (this.guarded(msg)) {
+      return this.inTurn(async () => {
+        if (!(await this.knowsPassword(ws, msg))) return;
+        // Nobody to seat if they went away meanwhile.
+        if (this.ctx.getWebSockets(conn).length === 0) return;
+        this.step({ kind: 'msg', conn, seatId: attachment(ws).seatId, msg }, ws, msg);
+      });
+    }
+    if (msg.t === 'admit') this.checkAsker(msg.claim);
+    this.step({ kind: 'msg', conn, seatId, msg }, ws, msg);
   }
 
   override webSocketClose(ws: WebSocket, code: number, reason: string): void {
@@ -161,7 +218,7 @@ export class Room extends DurableObject<Env> {
     this.gone(ws);
   }
 
-  /** Moves for whoever ran out of time, or deletes the room once it has sat idle too long. */
+  /** Lets the room act on what fell due, or deletes it once it has sat idle too long. */
   override async alarm(): Promise<void> {
     const state = this.load();
     if (state === undefined) return;
@@ -170,10 +227,75 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.deleteAll();
       return;
     }
-    if (state.turn !== null) {
-      this.step({ kind: 'timer', turnKey: state.turn.key });
-    } else {
-      this.arm(state);
+    this.step({ kind: 'timer', turnKey: state.turn?.key ?? null });
+  }
+
+  /**
+   * Runs what has to wait for a password to be hashed, one after the other, so
+   * a later word is never overtaken by an earlier one.
+   */
+  private inTurn(task: () => Promise<void>): Promise<void> {
+    this.turns = this.turns.then(task).catch((error) => {
+      console.error(
+        JSON.stringify({
+          event: 'password_failed',
+          error: error instanceof Error ? error.name : 'unknown',
+        }),
+      );
+    });
+    return this.turns;
+  }
+
+  /** True for a newcomer's message at a table with a password. */
+  private guarded(msg: ClientMessage): msg is Entry {
+    if (msg.t !== 'join' && msg.t !== 'watch' && msg.t !== 'claim') return false;
+    const state = this.load();
+    if (state === undefined || state.password === null) return false;
+    // A page that was let in already, and only missed the answer.
+    return !(
+      msg.t === 'claim' &&
+      state.seats.some((s) => s.id === msg.seatId && s.holder === msg.page)
+    );
+  }
+
+  /** Checks a newcomer's password, and tells them when it isn't right. */
+  private async knowsPassword(ws: WebSocket, msg: Entry): Promise<boolean> {
+    const stored = this.load()?.password ?? null;
+    if (stored === null) return true;
+    const refuse = (code: ErrorCode) => {
+      reply(ws, code, msg.t);
+      return false;
+    };
+    if (msg.password === undefined) return refuse('needs_password');
+    const now = Date.now();
+    const saved = this.ctx.storage.kv.get<{ since: number; count: number }>(GUESSES_KEY);
+    const wrong =
+      saved !== undefined && now - saved.since < GUESSES.windowMs
+        ? saved
+        : { since: now, count: 0 };
+    if (wrong.count >= GUESSES.tries) return refuse('too_many_guesses');
+    const given = zPassword.safeParse(msg.password);
+    if (given.success && (await passwordMatches(given.data, stored))) return true;
+    this.ctx.storage.kv.put(GUESSES_KEY, { ...wrong, count: wrong.count + 1 });
+    return refuse('wrong_password');
+  }
+
+  /**
+   * A restart, such as for an update, ends every connection without a word.
+   * So on waking, whoever is said to be here but has no connection is away.
+   */
+  private missTheLost(): void {
+    const state = this.load();
+    if (state === undefined) return;
+    const live = new Set(this.ctx.getWebSockets().map((ws) => attachment(ws).conn));
+    const present = [
+      ...state.seats.map(({ id, conn }) => ({ seatId: id, conn })),
+      ...[...state.watchers, ...state.claims].map(({ conn }) => ({ seatId: null, conn })),
+    ];
+    for (const { seatId, conn } of present) {
+      if (conn !== null && !live.has(conn)) {
+        this.step({ kind: 'disconnect', seatId, conn });
+      }
     }
   }
 
@@ -212,16 +334,19 @@ export class Room extends DurableObject<Env> {
   /**
    * True when a new socket fits under `cap`. A full room first closes sockets
    * that never joined within the join window, oldest first, so idle sockets
-   * cannot keep players out.
+   * cannot keep players out. Watchers have no seat either, but are here.
    */
-  private makeRoom(cap: number): boolean {
+  private makeRoom(cap: number, state: RoomState): boolean {
     const sockets = this.ctx.getWebSockets();
     let open = sockets.length;
     if (open < cap) return true;
     const cutoff = Date.now() - JOIN_WINDOW_MS;
+    const watching = new Set(state.watchers.map((w) => w.conn));
     const stale = sockets
       .map((ws) => ({ ws, at: attachment(ws) }))
-      .filter(({ at }) => at.seatId === null && at.openedAt <= cutoff)
+      .filter(
+        ({ at }) => at.seatId === null && !watching.has(at.conn) && at.openedAt <= cutoff,
+      )
       .sort((a, b) => a.at.openedAt - b.at.openedAt);
     for (const { ws } of stale) {
       if (open < cap) break;
@@ -231,7 +356,7 @@ export class Room extends DurableObject<Env> {
     return open < cap;
   }
 
-  /** One alarm serves both the next automatic move and the room's expiry. */
+  /** One alarm serves everything that falls due, and the room's expiry. */
   private arm(state: RoomState): void {
     const deadline = nextDeadline(state);
     const expiry = state.updatedAt + ROOM_TTL_MS;
@@ -288,9 +413,14 @@ export class Room extends DurableObject<Env> {
     }
     // Deliver first: a refused page must read why before its socket closes.
     this.deliver(result.state, result.out);
+    this.remember(result.out);
+    const came =
+      result.bind?.conn ??
+      (msg?.t === 'watch' ? watcherOf(result.state, input) : undefined);
+    if (came !== undefined) this.recall(came);
     for (const conn of result.drop ?? []) {
       for (const ws of this.ctx.getWebSockets(conn)) {
-        ws.close(REPLACED, 'Opened somewhere else.');
+        ws.close(REPLACED, 'This page no longer has its place.');
       }
     }
     const refused = result.out.some(
@@ -304,7 +434,7 @@ export class Room extends DurableObject<Env> {
     for (const { to, msg } of out) {
       const conns =
         to === 'all'
-          ? state.seats.map((s) => s.conn)
+          ? [...state.seats, ...state.watchers].map((p) => p.conn)
           : 'conn' in to
             ? [to.conn]
             : [connOf(to.seatId)];
@@ -313,6 +443,29 @@ export class Room extends DurableObject<Env> {
         for (const ws of this.ctx.getWebSockets(conn)) send(ws, msg);
       }
     }
+  }
+
+  /** Keeps what was said, for those who come later or come back. */
+  private remember(out: readonly Outgoing[]): void {
+    const said = out.flatMap(({ msg }) => {
+      if (msg.t !== 'chat') return [];
+      const { t: _, ...line } = msg;
+      return [line];
+    });
+    if (said.length === 0) return;
+    const lines = [...this.talk(), ...said].slice(-CHAT_KEPT);
+    this.ctx.storage.kv.put(CHAT_KEY, lines);
+  }
+
+  /** Tells a connection that just got its place what was said before. */
+  private recall(conn: string): void {
+    const lines = this.talk();
+    if (lines.length === 0) return;
+    for (const ws of this.ctx.getWebSockets(conn)) send(ws, { t: 'chat_log', lines });
+  }
+
+  private talk(): ChatLine[] {
+    return this.ctx.storage.kv.get<ChatLine[]>(CHAT_KEY) ?? [];
   }
 
   private load(): RoomState | undefined {
@@ -324,6 +477,10 @@ export class Room extends DurableObject<Env> {
     this.ctx.storage.kv.put(ROOM_KEY, state);
   }
 }
+
+/** The input's connection, if it watches now. */
+const watcherOf = (state: RoomState, input: RoomInput) =>
+  state.watchers.find((w) => 'conn' in input && w.conn === input.conn)?.conn;
 
 function attachment(ws: WebSocket): Attachment {
   return ws.deserializeAttachment() as Attachment;

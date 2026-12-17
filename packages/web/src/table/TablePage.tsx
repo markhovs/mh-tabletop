@@ -7,15 +7,17 @@ import { useDeferredValue, useEffect, useRef, useState, ViewTransition } from 'r
 import { gameEntry } from '../games';
 import type { RoomInfo } from '../room/api';
 import type { RoomClient, RoomClientDeps } from '../room/client';
+import { localSeatStore } from '../room/seats';
 import { browserDeps, useRoom } from '../room/use-room';
 import { HomeLink } from '../shell/HomeLink';
 import { Notice } from '../shell/Notice';
 import { ClosedCard } from './ClosedCard';
 import { forgetUi, loadUi } from './game-ui';
-import { JoinCard } from './JoinCard';
+import { type Draft, JoinCard } from './JoinCard';
 import { Lobby } from './Lobby';
 import { moveText, newMoves, platformLog } from './platform-log';
 import { SeatRequests } from './SeatRequests';
+import { sitDown } from './sit-down';
 import { TableShell } from './TableShell';
 
 type InfoState = RoomInfo | null | 'loading' | 'error';
@@ -116,6 +118,10 @@ export function TablePage({
     status.kind === 'idle' ||
     (status.kind === 'closed' && status.reason === 'no_seat');
   const { info, retry } = useRoomInfo(client, seatless);
+  const [draft, setDraft] = useState<Draft>(() => ({
+    name: localSeatStore(localStorage).lastName() ?? '',
+    password: '',
+  }));
   const tableLog = useTableLog(view);
   useMoveNews(view);
   // Deferred, so moving between the lobby and the table runs as a view transition.
@@ -154,7 +160,7 @@ export function TablePage({
       </Notice>
     );
   }
-  if (closed === 'elsewhere' || closed === 'gone') {
+  if (closed === 'elsewhere' || closed === 'gone' || closed === 'removed') {
     return <ClosedCard reason={closed} onTakeBack={() => client.takeBack()} />;
   }
   if (seatless) {
@@ -178,11 +184,14 @@ export function TablePage({
     return (
       <JoinCard
         info={info}
-        problem={snapshot.refusal?.message ?? null}
-        onJoin={(name) => client.connect({ name })}
+        draft={draft}
+        onDraft={setDraft}
+        problem={snapshot.refusal}
+        onJoin={(as) => client.connect(as)}
+        onWatch={(as) => client.watch(as)}
         claiming={snapshot.claiming}
         reached={status.kind === 'open'}
-        onClaim={(seat) => client.claim(seat)}
+        onClaim={(seat, as) => client.claim(seat, as)}
         onCancel={() => client.cancelClaim()}
       />
     );
@@ -220,6 +229,7 @@ export function TablePage({
             disconnectedSince={snapshot.disconnectedSince}
             refusal={snapshot.refusal}
             waiting={snapshot.waiting === 'start'}
+            onSit={sitDown(view, entry, client)}
           />
         ) : (
           <TableShell

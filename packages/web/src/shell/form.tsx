@@ -1,5 +1,5 @@
 import { LIMITS } from '@mh-tabletop/platform';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 const control =
   'min-h-11 rounded-xl border border-ink/20 px-3 text-ink focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none disabled:opacity-50';
@@ -45,6 +45,40 @@ export function NameInput({
   );
 }
 
+/** A table's password. Shown as typed: it is read out to friends, not kept from them. */
+export function PasswordInput({
+  id,
+  value,
+  onChange,
+  disabled = false,
+  describedBy,
+  ref,
+}: {
+  id: string;
+  value: string;
+  onChange(value: string): void;
+  disabled?: boolean;
+  /** What says what is wrong with it. */
+  describedBy?: string | undefined;
+  ref?: Ref<HTMLInputElement> | undefined;
+}) {
+  return (
+    <input
+      ref={ref}
+      id={id}
+      value={value}
+      disabled={disabled}
+      aria-describedby={describedBy}
+      onChange={(event) => onChange(event.target.value)}
+      maxLength={LIMITS.passwordMax}
+      autoComplete="off"
+      autoCapitalize="none"
+      spellCheck={false}
+      className={`${control} bg-black/25`}
+    />
+  );
+}
+
 export function Select({
   id,
   value,
@@ -72,6 +106,32 @@ export function Select({
         </option>
       ))}
     </select>
+  );
+}
+
+/** An on/off choice; the whole line is the target. */
+export function Toggle({
+  label,
+  checked,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  checked: boolean;
+  onChange(checked: boolean): void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="flex min-h-11 items-center justify-between gap-4 text-sm font-semibold text-ink-muted has-disabled:opacity-50">
+      {label}
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-6 accent-accent focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
+      />
+    </label>
   );
 }
 

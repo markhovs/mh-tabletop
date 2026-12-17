@@ -1,6 +1,11 @@
 import { runInDurableObject } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
-import { isRoomCode, PROTOCOL_VERSION, type RoomState } from '@mh-tabletop/platform';
+import {
+  DEFAULT_SETTINGS,
+  isRoomCode,
+  PROTOCOL_VERSION,
+  type RoomState,
+} from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
 import { BASE, connect, createRoom, newRoom, ORIGIN, table, upgrade } from './testing';
@@ -39,6 +44,22 @@ describe('creating a room', () => {
       'not json',
     ]) {
       expect((await createRoom(body)).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('takes the game’s own options, and only those', async () => {
+    const create = (options: unknown) =>
+      createRoom({
+        gameId: 'sandbox',
+        hostName: 'Host',
+        settings: { ...DEFAULT_SETTINGS, options },
+      });
+    const response = await create({ rounds: 5 });
+    expect(response.status).toBe(201);
+    const { code } = (await response.json()) as { code: string };
+    expect((await stored(code))?.settings.options).toEqual({ rounds: 5 });
+    for (const options of [{ rounds: 4 }, { rounds: '5' }, { speed: 1 }]) {
+      expect((await create(options)).status, JSON.stringify(options)).toBe(400);
     }
   });
 
@@ -176,6 +197,8 @@ describe('describing a room', () => {
       seats: 1,
       maxPlayers: 8,
       away: [],
+      watching: true,
+      password: false,
     });
     expect(text).not.toContain('Host');
     expect(text).not.toContain(seatSecret);

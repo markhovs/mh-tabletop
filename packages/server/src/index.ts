@@ -2,7 +2,9 @@ import {
   DEFAULT_SETTINGS,
   isRoomCode,
   newRoomCode,
+  optionsAllowed,
   zName,
+  zPassword,
   zRoomSettings,
 } from '@mh-tabletop/platform';
 import { z } from 'zod';
@@ -18,6 +20,7 @@ const zCreate = z.strictObject({
   gameId: z.string().max(40),
   hostName: zName,
   settings: zRoomSettings.optional(),
+  password: zPassword.optional(),
 });
 
 export default {
@@ -83,10 +86,11 @@ async function createRoom(
   }
   const parsed = zCreate.safeParse(body);
   if (!parsed.success) return status(400, cors);
-  const { gameId, hostName, settings = DEFAULT_SETTINGS } = parsed.data;
+  const { gameId, hostName, settings = DEFAULT_SETTINGS, password } = parsed.data;
   const game = gameById(gameId);
   if (game === undefined) return status(400, cors);
   if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400, cors);
+  if (!optionsAllowed(game.options ?? [], settings.options)) return status(400, cors);
 
   // Codes are random over 32^8; a clash is rare, so a few tries always suffice.
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -96,6 +100,7 @@ async function createRoom(
       gameId,
       hostName,
       settings,
+      password,
     });
     if (created !== null) {
       return Response.json({ code, ...created }, { status: 201, headers: cors });

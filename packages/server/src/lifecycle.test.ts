@@ -6,7 +6,7 @@ import {
 import { exports } from 'cloudflare:workers';
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import type { RoomState } from '@mh-tabletop/platform';
-import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Client, connect, start, table, take, upgrade } from './testing';
 
@@ -72,9 +72,10 @@ describe('a room saved by an older version', () => {
         gameNumber: _,
         claims: __,
         moves: ___,
+        settings: { options: ____, ...settings },
         ...older
       } = state.storage.kv.get<RoomState>('room') as RoomState;
-      state.storage.kv.put('room', older);
+      state.storage.kv.put('room', { ...older, settings });
     });
 
   it('counts its running game as the first', async () => {
@@ -85,6 +86,17 @@ describe('a room saved by an older version', () => {
     host.send({ t: 'leave' });
     await host.closed;
     expect((await inRoom(code)).room?.gameNumber).toBe(1);
+  });
+
+  it('starts with the options its game has by default', async () => {
+    const { code, players } = await table(1);
+    const [host] = players as [Client, Client];
+    await age(code);
+    await start(players);
+    expect(host.received.at(-1)).toMatchObject({
+      t: 'room',
+      view: { phase: 'playing', settings: { options: {} } },
+    });
   });
 
   it('counts from the start when it is still in the lobby', async () => {
@@ -118,11 +130,7 @@ describe('storage writes', () => {
 
 describe('turn alarms', () => {
   it('auto-moves when the turn timer runs out, then arms the next turn', async () => {
-    const { code, players } = await table(1, {
-      turnTimerSec: 30,
-      disconnectGraceSec: 60,
-      seatOrder: 'joined',
-    });
+    const { code, players } = await table(1, { ...DEFAULT_SETTINGS, turnTimerSec: 30 });
     await start(players);
     const before = await inRoom(code);
     const deadline = before.room?.turn?.deadline ?? 0;
@@ -138,11 +146,7 @@ describe('turn alarms', () => {
   });
 
   it('does nothing for an alarm that rings before the deadline, and re-arms it', async () => {
-    const { code, players } = await table(1, {
-      turnTimerSec: 30,
-      disconnectGraceSec: 60,
-      seatOrder: 'joined',
-    });
+    const { code, players } = await table(1, { ...DEFAULT_SETTINGS, turnTimerSec: 30 });
     await start(players);
     const before = await inRoom(code);
     await runInDurableObject(stub(code), (_room, state) =>
@@ -155,13 +159,47 @@ describe('turn alarms', () => {
   });
 });
 
+describe('the host’s alarm', () => {
+  it('hands the role on in a lobby where nothing else happens', async () => {
+    const { code, players } = await table(1);
+    const [host, guest] = players as [Client, Client];
+    host.ws.close(1000);
+    await guest.next();
+    const before = await inRoom(code);
+    const due = before.room?.hostDeadline ?? 0;
+    expect(before.alarm).toBe(due);
+    await evictDurableObject(stub(code));
+    vi.useFakeTimers({ toFake: ['Date'], now: due });
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    const msg = await guest.next();
+    if (msg.t !== 'room') throw new Error(`expected a view, got ${msg.t}`);
+    expect(msg.view.hostSeatId).toBe(msg.view.you);
+    expect((await inRoom(code)).alarm).toBe(due + 14 * DAY);
+  });
+
+  it('rings before a later turn, which still gets its own time', async () => {
+    const { code, players } = await table(2, {
+      ...DEFAULT_SETTINGS,
+      turnTimerSec: 120,
+      disconnectGraceSec: 0,
+    });
+    await start(players);
+    const turn = (await inRoom(code)).room?.turn?.deadline ?? 0;
+    players[0]?.ws.close(1000);
+    await players[1]?.next();
+    const handover = (await inRoom(code)).room?.hostDeadline ?? 0;
+    expect((await inRoom(code)).alarm).toBe(handover);
+    vi.useFakeTimers({ toFake: ['Date'], now: handover });
+    expect(await runDurableObjectAlarm(stub(code))).toBe(true);
+    const after = await inRoom(code);
+    expect(after.room?.intents).toEqual([]);
+    expect(after.alarm).toBe(turn);
+  });
+});
+
 describe('a game that throws', () => {
   it('still keeps the room’s expiry when its automatic move throws', async () => {
-    const { code, players } = await table(1, {
-      turnTimerSec: 30,
-      disconnectGraceSec: 60,
-      seatOrder: 'joined',
-    });
+    const { code, players } = await table(1, { ...DEFAULT_SETTINGS, turnTimerSec: 30 });
     await start(players);
     const before = await inRoom(code);
     const spy = vi.spyOn(sandboxGame, 'autoMove').mockImplementation(() => {
@@ -306,8 +344,8 @@ describe('connections', () => {
   it('lets a newcomer in by closing a socket that never joined in time', async () => {
     const { code } = await table(0);
     const idle: Client[] = [];
-    // The host holds one socket; the sandbox seats 8, plus 8 spare.
-    for (let i = 0; i < 15; i++) idle.push(await connect(code));
+    // The host holds one socket; the sandbox seats 8, with 8 watching and 8 spare.
+    for (let i = 0; i < 23; i++) idle.push(await connect(code));
     expect((await upgrade(code)).status).toBe(429);
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10_000 });
     const late = await upgrade(code);

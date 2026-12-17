@@ -1,24 +1,47 @@
+import type { ChatLine } from '@mh-tabletop/platform';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
-import type { ChatEntry } from '../room/client';
-import { lobbyView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { Chat } from './Chat';
 
-const seats = lobbyView().seats;
-const fromBen = (text: string, at: number): ChatEntry => ({
-  id: at,
+const fromBen = (text: string, at: number): ChatLine => ({
+  id: `chat_${at}`,
   from: 'seat_ben',
+  name: 'Ben',
+  watching: false,
   text,
   at,
 });
+
+/** The chat as the table keeps it: what was read stays read. */
+function Reading({ chat }: { chat: readonly ChatLine[] }) {
+  const [seenAt, setSeenAt] = useState(0);
+  return (
+    <Chat
+      chat={chat}
+      me="seat_ana"
+      layout="compact"
+      seenAt={seenAt}
+      onRead={() => setSeenAt(chat.at(-1)?.at ?? 0)}
+      send={vi.fn()}
+    />
+  );
+}
 
 describe('Chat', () => {
   it('sends what you type, tidied, and clears the box', async () => {
     const send = vi.fn(() => true);
     const { screen } = await renderWithRouter(
-      <Chat chat={[]} seats={seats} you="seat_ana" layout="compact" send={send} />,
+      <Chat
+        chat={[]}
+        me="seat_ana"
+        layout="compact"
+        seenAt={0}
+        onRead={() => {}}
+        send={send}
+      />,
     );
     await screen.getByRole('button', { name: 'Chat' }).click();
     const box = screen.getByRole('textbox', { name: 'Message' });
@@ -32,9 +55,10 @@ describe('Chat', () => {
     const { screen } = await renderWithRouter(
       <Chat
         chat={[fromBen('hi all', 1)]}
-        seats={seats}
-        you="seat_ana"
+        me="seat_ana"
         layout="compact"
+        seenAt={0}
+        onRead={() => {}}
         send={vi.fn()}
       />,
     );
@@ -47,21 +71,60 @@ describe('Chat', () => {
     const chat = [
       fromBen('one', 1),
       fromBen('two', 2),
-      { id: 3, from: 'seat_ana', text: 'mine', at: 3 },
+      { ...fromBen('mine', 3), from: 'seat_ana', name: 'Ana' },
     ];
-    const { screen } = await renderWithRouter(
-      <Chat chat={chat} seats={seats} you="seat_ana" layout="compact" send={vi.fn()} />,
-    );
-    const button = screen.getByRole('button', { name: 'Chat, 2 unread' });
-    await button.click();
+    const { screen } = await renderWithRouter(<Reading chat={chat} />);
+    await screen.getByRole('button', { name: 'Chat, 2 unread' }).click();
     await screen.getByRole('button', { name: 'Close' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Chat' })).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: 'Chat', exact: true }))
+      .toBeVisible();
+  });
+
+  it('tells watchers from players, by more than a colour', async () => {
+    const chat = [
+      fromBen('hi', 1),
+      { ...fromBen('nice', 2), from: 'watcher_wim', name: 'Wim', watching: true },
+    ];
+    const { screen } = await renderWithRouter(<Reading chat={chat} />);
+    await screen.getByRole('button', { name: /^Chat/ }).click();
+    const lines = screen.getByRole('dialog').getByRole('listitem');
+    await expect.element(lines.nth(0)).not.toMatchTextContent('watching');
+    await expect.element(lines.nth(1)).toMatchTextContent(/Wim.*watching.*nice/);
+    const colour = (name: string) =>
+      getComputedStyle(screen.getByText(name, { exact: true }).element()).color;
+    expect(colour('Wim')).not.toBe(colour('Ben'));
+  });
+
+  it('counts only what came since the last look', async () => {
+    const chat = [fromBen('one', 1), fromBen('two', 2), fromBen('three', 3)];
+    const onRead = vi.fn();
+    const { screen } = await renderWithRouter(
+      <Chat
+        chat={chat}
+        me="seat_ana"
+        layout="compact"
+        seenAt={2}
+        onRead={onRead}
+        send={vi.fn()}
+      />,
+    );
+    await screen.getByRole('button', { name: 'Chat, 1 unread' }).click();
+    await expect.element(screen.getByText('three')).toBeVisible();
+    expect(onRead).toHaveBeenCalledOnce();
   });
 
   it('keeps the newest message and the input on screen with a long history', async () => {
     const chat = Array.from({ length: 60 }, (_, i) => fromBen(`message ${i}`, i + 1));
     const { screen } = await renderWithRouter(
-      <Chat chat={chat} seats={seats} you="seat_ana" layout="compact" send={vi.fn()} />,
+      <Chat
+        chat={chat}
+        me="seat_ana"
+        layout="compact"
+        seenAt={0}
+        onRead={() => {}}
+        send={vi.fn()}
+      />,
     );
     await screen.getByRole('button', { name: /^Chat/ }).click();
     await expect
@@ -75,7 +138,14 @@ describe('Chat', () => {
 
   it('is a bottom sheet on phones and a side panel on wide screens', async () => {
     const phone = await renderWithRouter(
-      <Chat chat={[]} seats={seats} you="seat_ana" layout="compact" send={vi.fn()} />,
+      <Chat
+        chat={[]}
+        me="seat_ana"
+        layout="compact"
+        seenAt={0}
+        onRead={() => {}}
+        send={vi.fn()}
+      />,
     );
     await phone.screen.getByRole('button', { name: 'Chat' }).click();
     await expect
@@ -85,7 +155,14 @@ describe('Chat', () => {
 
   it('opens at the side on wide screens', async () => {
     const wide = await renderWithRouter(
-      <Chat chat={[]} seats={seats} you="seat_ana" layout="wide" send={vi.fn()} />,
+      <Chat
+        chat={[]}
+        me="seat_ana"
+        layout="wide"
+        seenAt={0}
+        onRead={() => {}}
+        send={vi.fn()}
+      />,
     );
     await wide.screen.getByRole('button', { name: 'Chat' }).click();
     await expect

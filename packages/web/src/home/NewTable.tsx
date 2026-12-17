@@ -1,4 +1,9 @@
-import { DEFAULT_SETTINGS, type RoomSettings, zName } from '@mh-tabletop/platform';
+import {
+  DEFAULT_SETTINGS,
+  type RoomSettings,
+  zName,
+  zPassword,
+} from '@mh-tabletop/platform';
 import { Button } from '@mh-tabletop/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -7,7 +12,7 @@ import { roomsUrl } from '../config';
 import { gameEntry } from '../games';
 import { createRoom } from '../room/api';
 import { localSeatStore } from '../room/seats';
-import { Field, NameInput, Page } from '../shell/form';
+import { Field, NameInput, Page, PasswordInput } from '../shell/form';
 import { NotFound } from '../shell/NotFound';
 import { SettingsFields } from '../shell/SettingsFields';
 
@@ -17,11 +22,14 @@ export function NewTable({ gameId }: { gameId: string }) {
   const navigate = useNavigate();
   const [name, setName] = useState(() => localSeatStore(localStorage).lastName() ?? '');
   const [settings, setSettings] = useState<RoomSettings>(DEFAULT_SETTINGS);
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   if (entry === undefined) return <NotFound />;
 
   const parsedName = zName.safeParse(name);
+  const parsedPassword = zPassword.safeParse(password);
+  const passwordFits = password.trim() === '' || parsedPassword.success;
 
   return (
     <Page>
@@ -30,7 +38,7 @@ export function NewTable({ gameId }: { gameId: string }) {
         className="flex flex-col gap-5"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!parsedName.success || busy) return;
+          if (!parsedName.success || !passwordFits || busy) return;
           setBusy(true);
           setFailed(false);
           try {
@@ -38,6 +46,7 @@ export function NewTable({ gameId }: { gameId: string }) {
               gameId: entry.id,
               hostName: parsedName.data,
               settings,
+              ...(parsedPassword.success ? { password: parsedPassword.data } : {}),
             });
             const seats = localSeatStore(localStorage);
             seats.put({
@@ -63,13 +72,35 @@ export function NewTable({ gameId }: { gameId: string }) {
           settings={settings}
           onChange={setSettings}
           timers={entry.timers}
+          options={entry.options}
         />
+        <div className="flex flex-col gap-1.5">
+          <Field label="Table password (optional)">
+            {(id) => (
+              <PasswordInput
+                id={id}
+                value={password}
+                onChange={setPassword}
+                describedBy={passwordFits ? undefined : 'password-rule'}
+              />
+            )}
+          </Field>
+          {passwordFits ? null : (
+            <p id="password-rule" className="text-sm text-ink-muted">
+              At least 4 characters
+            </p>
+          )}
+        </div>
         {failed ? (
           <p role="alert" className="text-[#ffb4a2]">
             Couldn’t create the table. Check your connection and try again.
           </p>
         ) : null}
-        <Button type="submit" disabled={!parsedName.success} pending={busy}>
+        <Button
+          type="submit"
+          disabled={!parsedName.success || !passwordFits}
+          pending={busy}
+        >
           Create table
         </Button>
       </form>

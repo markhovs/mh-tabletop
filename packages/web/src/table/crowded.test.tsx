@@ -19,11 +19,17 @@ function busy(players: number) {
     name,
     connected: true,
     ready: true,
+    open: false,
   }));
   const each = <T,>(value: (i: number) => T) =>
     Object.fromEntries(seats.map((seat, i) => [seat.id, value(i)]));
   return playingView({
     seats,
+    // As many as may watch.
+    watchers: Array.from({ length: 8 }, (_, i) => ({
+      id: `watcher_${i}`,
+      name: `Watcher ${i}`,
+    })),
     turn: { activeSeatIds: ['seat_bartholomew'], deadline: null },
     game: {
       you: 'seat_ana',
@@ -77,12 +83,21 @@ describe('a busy sandbox table', () => {
               pending: null,
               clockOffset: 0,
               outdated: false,
+              chatSeenAt: 0,
               disconnectedSince: null,
               synced: true,
               claiming: null,
+              watching: false,
               waiting: null,
             }}
-            client={{ act: () => true, send: () => true, timeLeft: () => 0 }}
+            client={{
+              act: () => true,
+              send: () => true,
+              timeLeft: () => 0,
+              readChat: () => {},
+              connect: () => {},
+              claim: () => {},
+            }}
           />,
         );
         await expect
@@ -113,6 +128,10 @@ describe('a busy sandbox table', () => {
           [
             'the round',
             rect(screen.getByText('8 left').element().closest('p') ?? document.body),
+          ],
+          [
+            'who watches',
+            rect(screen.getByRole('button', { name: '8 watching' }).element()),
           ],
           ['Menu', rect(screen.getByRole('button', { name: 'Menu' }).element())],
           ['Chat', rect(screen.getByRole('button', { name: 'Chat' }).element())],

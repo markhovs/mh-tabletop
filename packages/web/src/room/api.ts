@@ -6,6 +6,8 @@ import { zCreatedRoom, zRoomInfo } from './schemas';
 export interface AwaySeat {
   id: string;
   name: string;
+  /** Nobody's any more, so a newcomer can ask for it; otherwise its player can, from another device. */
+  open: boolean;
 }
 
 /** What the server tells anyone holding a room's code. */
@@ -14,8 +16,12 @@ export interface RoomInfo {
   phase: Phase;
   seats: number;
   maxPlayers: number;
-  /** Seats whose player is away, which they can ask for from another device. */
+  /** Seats that can be asked for. */
   away: AwaySeat[];
+  /** There is a place to watch from. */
+  watching: boolean;
+  /** Newcomers need the table's password. */
+  password: boolean;
 }
 
 export interface CreatedRoom {
@@ -34,7 +40,7 @@ export class ApiError extends Error {
 
 export async function createRoom(
   base: string,
-  body: { gameId: string; hostName: string; settings?: RoomSettings },
+  body: { gameId: string; hostName: string; settings?: RoomSettings; password?: string },
 ): Promise<CreatedRoom> {
   const response = await fetch(`${base}/rooms`, {
     method: 'POST',

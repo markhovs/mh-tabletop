@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import type { GameUi, LogEntry } from '@mh-tabletop/ui';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -63,10 +64,12 @@ function snapshot(over: Partial<RoomSnapshot> = {}): RoomSnapshot {
     pending: null,
     clockOffset: 0,
     outdated: false,
+    chatSeenAt: 0,
     disconnectedSince: null,
     synced: true,
     waiting: null,
     claiming: null,
+    watching: false,
     ...over,
   };
 }
@@ -82,6 +85,9 @@ function setup(
   const client = {
     act: vi.fn(() => true),
     send: vi.fn(() => true),
+    readChat: () => {},
+    connect: vi.fn(),
+    claim: vi.fn(),
     timeLeft: (deadline: number) => Math.max(0, deadline - Date.now()),
   };
   const snap = snapshot(over);
@@ -122,7 +128,14 @@ function Live({
         entry={shown}
         view={snap.view}
         snapshot={snap}
-        client={{ act: () => true, send: () => true, timeLeft: () => 0 }}
+        client={{
+          act: () => true,
+          send: () => true,
+          timeLeft: () => 0,
+          readChat: () => {},
+          connect: () => {},
+          claim: () => {},
+        }}
         tableLog={log}
       />
     </div>
@@ -145,6 +158,20 @@ async function live(over: Partial<RoomSnapshot> = {}, ui = probe) {
   };
   return { screen, update };
 }
+
+/** A game that, like the real ones, knows nobody but its own players. */
+const known = (id: string | null) => {
+  if (id !== null && !['seat_ana', 'seat_ben'].includes(id)) {
+    throw new Error(`${id} isn’t in this game`);
+  }
+  return id ?? 'an onlooker';
+};
+const strict: typeof probe = {
+  ...probe,
+  Table: ({ you }) => <p>table for {known(you)}</p>,
+  Tray: ({ you }) => <p>tray for {known(you)}</p>,
+  Seat: ({ seatId }) => <span>extra for {known(seatId)}</span>,
+};
 
 describe('the table shell', () => {
   for (const [width, layout] of [
@@ -333,6 +360,16 @@ describe('the table shell', () => {
     await expect.element(screen.getByText('ABCD 2345')).toBeVisible();
   });
 
+  it('keeps the game’s name whole on a phone while someone watches', async () => {
+    const view = playingView({ watchers: [{ id: 'watcher_wim', name: 'Wim' }] });
+    const { screen } = await setup({ view }, 390).rendered;
+    await expect
+      .element(screen.getByRole('button', { name: '1 watching' }))
+      .toBeVisible();
+    const title = screen.getByRole('heading', { level: 1 }).element();
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+  });
+
   it('always shows how the connection is doing', async () => {
     const { screen } = await setup().rendered;
     await expect.element(screen.getByRole('img', { name: 'Connected' })).toBeVisible();
@@ -499,8 +536,9 @@ describe('seating', () => {
         name,
         connected: true,
         ready: true,
+        open: false,
       })),
-      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
       turn: { activeSeatIds: ['seat_cleo'], deadline: Date.now() + 24_000 },
     });
 
@@ -605,6 +643,118 @@ describe('seating', () => {
     }
   });
 
+  const wim = { id: 'watcher_wim', name: 'Wim' };
+  const [ana, ben] = playingView().seats;
+  if (ana === undefined || ben === undefined) throw new Error('two players');
+  const empty = { ...ben, open: true, connected: false };
+
+  it('gives a watcher the table without a tray or a seat', async () => {
+    const view = playingView({ you: null, watcher: wim.id, watchers: [wim] });
+    const { screen } = await setup({ view }, 390).rendered;
+    await expect.element(screen.getByText('You’re watching')).toBeVisible();
+    await expect.element(screen.getByText('tray content')).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('region', { name: 'Your seat' }))
+      .not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Menu' }).click();
+    await screen.getByRole('button', { name: 'Leave the table' }).click();
+    await expect.element(screen.getByText(/from Resume/)).not.toBeInTheDocument();
+  });
+
+  it('lets a watcher ask for a seat nobody sits in', async () => {
+    const view = playingView({
+      you: null,
+      watcher: wim.id,
+      watchers: [wim],
+      seats: [ana, empty],
+    });
+    const { client, rendered } = setup({ view }, 390);
+    const { screen } = await rendered;
+    await screen.getByRole('button', { name: 'Take Ben’s seat' }).click();
+    expect(client.claim).toHaveBeenCalledWith(
+      { id: 'seat_ben', name: 'Ben', open: true },
+      { name: 'Wim' },
+    );
+    // The client's own method, not torn off it.
+    expect(client.claim.mock.contexts).toEqual([client]);
+  });
+
+  it('lets a watcher sit down after the game', async () => {
+    const view = playingView({
+      phase: 'finished',
+      turn: null,
+      result: { winners: ['seat_ana'] },
+      you: null,
+      watcher: wim.id,
+      watchers: [wim],
+    });
+    const { client, rendered } = setup({ view }, 390);
+    const { screen } = await rendered;
+    await screen.getByRole('button', { name: 'Sit down' }).click();
+    expect(client.connect).toHaveBeenCalledWith({ name: 'Wim' });
+  });
+
+  it('says how many are watching, and who', async () => {
+    const view = playingView({ watchers: [wim, { id: 'watcher_x', name: 'Xan' }] });
+    const { client, rendered } = setup({ view }, 1280);
+    const { screen } = await rendered;
+    await screen.getByRole('button', { name: '2 watching' }).click();
+    await expect
+      .element(screen.getByRole('dialog', { name: 'People' }).getByText('Xan'))
+      .toBeVisible();
+    await screen.getByRole('button', { name: 'Remove Xan' }).click();
+    await screen.getByRole('button', { name: 'Remove', exact: true }).click();
+    expect(client.send).toHaveBeenCalledWith({ t: 'remove', id: 'watcher_x' });
+  });
+
+  it('keeps people and settings in the menu', async () => {
+    const { screen } = await setup({}, 390).rendered;
+    await screen.getByRole('button', { name: 'Menu' }).click();
+    await screen.getByRole('button', { name: 'People' }).click();
+    await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
+    await screen.getByRole('button', { name: 'Close' }).click();
+    await screen.getByRole('button', { name: 'Menu' }).click();
+    await screen.getByRole('button', { name: 'Settings' }).click();
+    await expect.element(screen.getByText('Turn timer: Off')).toBeVisible();
+  });
+
+  it('opens the settings from the result, to change them', async () => {
+    const view = playingView({
+      phase: 'finished',
+      turn: null,
+      result: { winners: ['seat_ana'] },
+    });
+    const { client, rendered } = setup({ view }, 390);
+    const { screen } = await rendered;
+    await screen.getByRole('button', { name: 'Change settings' }).click();
+    await screen.getByRole('checkbox', { name: 'Friends can watch' }).click();
+    expect(client.send).toHaveBeenCalledWith({
+      t: 'settings',
+      settings: { ...DEFAULT_SETTINGS, watching: false },
+    });
+  });
+
+  it('marks a seat nobody sits in', async () => {
+    const { screen } = await setup({ view: playingView({ seats: [ana, empty] }) }, 1280)
+      .rendered;
+    await expect.element(screen.getByText('Empty seat')).toBeVisible();
+  });
+
+  it('keeps a newcomer out of the last game’s hands', async () => {
+    const dana = { ...ana, id: 'seat_dana', name: 'Dana' };
+    const view = playingView({
+      phase: 'finished',
+      turn: null,
+      result: { winners: ['seat_ana'] },
+      seats: [ana, ben, dana],
+      you: 'seat_dana',
+    });
+    const { screen } = await setup({ view }, 1280, strict).rendered;
+    await expect.element(screen.getByText('table for an onlooker')).toBeVisible();
+    await expect.element(screen.getByText(/tray for/)).not.toBeInTheDocument();
+    await expect.element(screen.getByText('You’re in the next game.')).toBeVisible();
+  });
+
   it('drains a ring around the player whose turn it is', async () => {
     const { screen } = await setup({ view: five() }).rendered;
     const ring = screen.getByRole('timer', { name: /Cleo/ });
@@ -618,7 +768,7 @@ describe('seating', () => {
 
   it('shows your seconds in your seat on your turn', async () => {
     const view = playingView({
-      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
       turn: { activeSeatIds: ['seat_ana'], deadline: Date.now() + 24_000 },
     });
     const { screen } = await setup({ view }).rendered;

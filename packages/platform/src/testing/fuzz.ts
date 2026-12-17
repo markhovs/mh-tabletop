@@ -1,4 +1,5 @@
 import type { GameModule } from '../game';
+import type { GameOptions } from '../options';
 import { createRng } from '../rng';
 
 const MAX_MOVES = 10_000;
@@ -10,7 +11,7 @@ const MAX_MOVES = 10_000;
  */
 export function fuzzGame<S, I, V>(
   game: GameModule<S, I, V>,
-  options: { games: number; players: number; seed: string },
+  options: { games: number; players: number; seed: string; options?: GameOptions },
 ): void {
   const players = Array.from({ length: options.players }, (_, i) => `p${i + 1}`);
 
@@ -18,7 +19,7 @@ export function fuzzGame<S, I, V>(
     const rng = createRng(`${options.seed}:${g}`);
     const gameSeed = `${options.seed}-${g}`;
     const log: Array<{ player: string; intent: I }> = [];
-    let state = game.create(players, gameSeed);
+    let state = game.create(players, gameSeed, options.options ?? {});
 
     while (game.result(state) === null) {
       if (log.length >= MAX_MOVES) {
@@ -43,7 +44,7 @@ export function fuzzGame<S, I, V>(
       log.push({ player, intent });
     }
 
-    let replayed = game.create(players, gameSeed);
+    let replayed = game.create(players, gameSeed, options.options ?? {});
     for (const { player, intent } of log) {
       const applied = game.apply(replayed, player, intent);
       if (!applied.ok)

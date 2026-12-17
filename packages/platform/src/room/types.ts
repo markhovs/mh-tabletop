@@ -22,14 +22,28 @@ export interface Seat {
   joinedAt: number;
   /** The page that holds the seat, so another page can be kept from taking it by itself. */
   holder: string | null;
+  /** The host removed its player: the game moves for it until someone takes it. */
+  open: boolean;
 }
 
-/** A connection without a seat asks for the seat of a player who is away. */
+/** A connection without a seat asks for the seat of a player who is away, or for an open one. */
 export interface Claim {
   id: string;
   seatId: string;
   /** The asking connection, for the adapter only; never part of a view. */
   conn: string;
+  page: string;
+  /** The newcomer's name, for an open seat. */
+  name: string | null;
+}
+
+/** Someone following the table without a seat, for as long as they are connected. */
+export interface Watcher {
+  id: string;
+  name: string;
+  /** Their connection, for the adapter only; never part of a view. */
+  conn: string;
+  /** So a page that reconnects keeps one place. */
   page: string;
 }
 
@@ -39,15 +53,28 @@ export interface RoomState<S = unknown> {
   phase: Phase;
   /** How many games have started here; also the number of the current one. */
   gameNumber: number;
+  /** Who is host now: the owner, or whoever stands in while the owner is away. */
   hostSeatId: string;
+  /** Whose table it is: they get the host role back when they return. */
+  ownerSeatId: string;
+  /** When someone starts standing in for an owner who is away, if they stay away. */
+  hostDeadline: number | null;
   seats: Seat[];
+  /**
+   * The seats the current game is played with. Whoever sat down since is not
+   * among them, and the game has never heard of them.
+   */
+  players: string[];
   settings: RoomSettings;
+  /** What the table's password hashes to, or `null` without one; never part of a view. */
+  password: { salt: string; hash: string } | null;
   game: S | null;
   seed: string | null;
   /** Every accepted intent since the game started, so the game can be replayed. */
   intents: Array<{ seatId: string; intent: unknown }>;
   /** `deadline` is when the earliest automatic move falls due, if any. */
   turn: { key: string; startedAt: number; deadline: number | null } | null;
+  watchers: Watcher[];
   /** Open requests for a seat, oldest first. */
   claims: Claim[];
   /** The latest seats that moved to another device, oldest first. */
@@ -57,21 +84,44 @@ export interface RoomState<S = unknown> {
 }
 
 /** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
-export type SavedRoom = Omit<RoomState, LaterFields> &
-  Partial<Pick<RoomState, LaterFields>>;
-type LaterFields = 'gameNumber' | 'claims' | 'moves';
+export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
+  Partial<Omit<Pick<RoomState, LaterFields>, 'claims'>> & {
+    settings: Partial<RoomSettings>;
+    seats: Array<Later<Seat, 'open'>>;
+    claims?: Array<Later<Claim, 'name'>>;
+  };
+type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
+type LaterFields =
+  | 'password'
+  | 'gameNumber'
+  | 'watchers'
+  | 'claims'
+  | 'moves'
+  | 'ownerSeatId'
+  | 'hostDeadline'
+  | 'players';
+
+/** What the room decides on. A password is hashed first, so it comes as an input of its own. */
+export type RoomMessage = Exclude<ClientMessage, { t: 'password' }>;
 
 export type RoomInput =
-  | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }
+  | { kind: 'msg'; conn: string; seatId: string | null; msg: RoomMessage }
+  | {
+      kind: 'password';
+      conn: string;
+      seatId: string | null;
+      password: RoomState['password'];
+    }
   /** A connection closed: a seat's, ignored unless it is the current one, or one without a seat. */
   | { kind: 'disconnect'; seatId: string | null; conn: string }
-  | { kind: 'timer'; turnKey: string };
+  /** The alarm rang; `turnKey` is the turn it was set in, if a game was running. */
+  | { kind: 'timer'; turnKey: string | null };
 
 /**
  * A message to send. `{ seatId }` goes to that seat's current connection,
- * `{ conn }` to one specific connection (a welcome, or an error back to the
- * sender), and `'all'` to every connected seat; `'all'` only ever carries a
- * payload identical for everyone.
+ * `{ conn }` to one specific connection (a welcome, an error back to the
+ * sender, or a watcher's view), and `'all'` to every connected seat and watcher;
+ * `'all'` only ever carries a payload identical for everyone.
  */
 export interface Outgoing {
   to: { seatId: string } | { conn: string } | 'all';
@@ -90,6 +140,6 @@ export interface RoomResult {
   out: Outgoing[];
   /** Bind this connection to this seat before delivering `out`. */
   bind?: { conn: string; seatId: string };
-  /** Close these connections: a seat taken over by a newer connection. */
+  /** Close these connections: their place was taken over by a newer one, or taken away. */
   drop?: string[];
 }

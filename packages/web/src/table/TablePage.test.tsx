@@ -5,22 +5,14 @@ import type { RoomInfo } from '../room/api';
 import type { RoomClientDeps } from '../room/client';
 import { localSeatStore } from '../room/seats';
 import { FakeSocket } from '../test/fake-socket';
-import { lobbyView, playingView } from '../test/fixtures';
+import { lobbyView, playingView, roomInfo } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { TablePage } from './TablePage';
 
 const CODE = 'ABCD2345';
 const SECRET = 'a'.repeat(43);
 
-function deps(
-  info: RoomInfo | null = {
-    gameId: 'sandbox',
-    phase: 'lobby',
-    seats: 1,
-    maxPlayers: 8,
-    away: [],
-  },
-) {
+function deps(info: RoomInfo | null = roomInfo()) {
   return (): RoomClientDeps => ({
     socketUrl: `wss://rooms.test/rooms/${CODE}/ws`,
     seats: localSeatStore(localStorage),
@@ -29,6 +21,7 @@ function deps(
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
     steady: () => performance.now(),
+    chatSeen: { get: () => null, set: () => {} },
     random: () => 0.5,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
@@ -134,6 +127,47 @@ describe('the table page', () => {
     expect(flashed).toBe(false);
   });
 
+  it('follows a password being turned on and off, keeping what was typed', async () => {
+    localSeatStore(localStorage).setLastName('Ana');
+    let password = false;
+    const changing = () => ({ ...deps()(), info: async () => roomInfo({ password }) });
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={changing} />,
+    );
+    const name = screen.getByRole('textbox', { name: 'Your name' });
+    const field = screen.getByRole('textbox', { name: 'Table password' });
+    await expect.element(name).toHaveValue('Ana');
+    await userEvent.fill(name, 'Anouk');
+    password = true;
+    await expect.element(field).toBeVisible();
+    await expect.element(name).toHaveValue('Anouk');
+    password = false;
+    await expect.element(field).not.toBeInTheDocument();
+    await expect.element(name).toHaveValue('Anouk');
+  });
+
+  it('keeps what was typed when the table turns a join down', async () => {
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={deps(roomInfo({ password: true }))} />,
+    );
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Dana');
+    const field = screen.getByRole('textbox', { name: 'Table password' });
+    await userEvent.fill(field, 'open says me');
+    await screen.getByRole('button', { name: 'Join' }).click();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages[0]).toMatchObject({
+      t: 'join',
+      password: 'open says me',
+    });
+    const message = 'That isn’t the table’s password.';
+    FakeSocket.last.receive({ t: 'error', code: 'wrong_password', message, of: 'join' });
+    await expect.element(screen.getByRole('alert')).toHaveTextContent(message);
+    await expect.element(field).toHaveValue('open says me');
+    await expect
+      .element(screen.getByRole('textbox', { name: 'Your name' }))
+      .toHaveValue('Dana');
+  });
+
   it('says a table has closed when the invite is stale', async () => {
     const { screen } = await renderWithRouter(
       <TablePage code={CODE} makeDeps={deps(null)} />,
@@ -150,7 +184,7 @@ describe('the table page', () => {
       info: async (): Promise<RoomInfo | null> => {
         calls++;
         if (calls === 1) throw new Error('offline');
-        return { gameId: 'sandbox', phase: 'lobby', seats: 1, maxPlayers: 8, away: [] };
+        return roomInfo();
       },
     });
     const { screen } = await renderWithRouter(<TablePage code={CODE} makeDeps={flaky} />);
@@ -208,19 +242,18 @@ describe('the table page', () => {
     let calls = 0;
     const closing = () => ({
       ...deps()(),
-      info: async (): Promise<RoomInfo> => ({
-        gameId: 'sandbox',
-        phase: 'playing',
-        seats: 2,
-        maxPlayers: 8,
-        away: calls++ === 0 ? [] : [{ id: 'seat_ana', name: 'Ana' }],
-      }),
+      info: async () =>
+        roomInfo({
+          phase: 'playing',
+          seats: 2,
+          away: calls++ === 0 ? [] : [{ id: 'seat_ana', name: 'Ana', open: false }],
+        }),
     });
     const { screen } = await renderWithRouter(
       <TablePage code={CODE} makeDeps={closing} />,
     );
     await expect
-      .element(screen.getByText('This game has already started.'))
+      .element(screen.getByText(/This game has already started\./))
       .toBeVisible();
     // The other device is closed in the meantime: the seat shows up by itself.
     await screen.getByRole('button', { name: 'Ana, offline' }).click({ timeout: 8_000 });
@@ -240,7 +273,7 @@ describe('the table page', () => {
     FakeSocket.last.open();
     FakeSocket.last.receive({
       t: 'room',
-      view: lobbyView({ claims: [{ id: 'claim_1', seatId: 'seat_ben' }] }),
+      view: lobbyView({ claims: [{ id: 'claim_1', seatId: 'seat_ben', name: null }] }),
       now: Date.now(),
     });
     const allow = screen.getByRole('button', { name: 'Allow' });
@@ -271,7 +304,7 @@ describe('the table page', () => {
         turn: null,
         game: null,
         result: { winners: ['seat_ana'] },
-        claims: [{ id: 'claim_1', seatId: 'seat_ben' }],
+        claims: [{ id: 'claim_1', seatId: 'seat_ben', name: null }],
       }),
       now: Date.now(),
     });

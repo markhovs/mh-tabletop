@@ -1,4 +1,6 @@
+import { options as sandboxOptions } from '@mh-tabletop/game-sandbox/options';
 import { theme as sandboxTheme } from '@mh-tabletop/game-sandbox/theme';
+import type { GameOption } from '@mh-tabletop/platform';
 import type { GameUi } from '@mh-tabletop/ui';
 import type { GameTheme } from '@mh-tabletop/ui/theme';
 
@@ -18,6 +20,8 @@ export interface GameEntry {
   theme: GameTheme;
   /** Whether the rules can move for a player whose time runs out. */
   timers: boolean;
+  /** What the host can choose: the rules' own list. */
+  options: readonly GameOption[];
   /** Shown on the shelf only in development builds. */
   devOnly: boolean;
   load(): Promise<{ default: GameUi<unknown, unknown> }>;
@@ -43,6 +47,7 @@ export const GAMES: readonly GameEntry[] = [
     minutes: '5 min',
     theme: sandboxTheme,
     timers: true,
+    options: sandboxOptions,
     devOnly: true,
     load: () => import('@mh-tabletop/game-sandbox/ui'),
   }),

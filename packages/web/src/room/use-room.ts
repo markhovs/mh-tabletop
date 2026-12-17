@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { roomsUrl } from '../config';
 import { roomInfo, socketUrl } from './api';
+import { chatSeen } from './chat-seen';
 import { RoomClient, type RoomClientDeps, type RoomSnapshot } from './client';
 import { type PageStore, pageStore } from './page';
 import { localSeatStore } from './seats';
@@ -28,6 +29,7 @@ export function browserDeps(code: string): RoomClientDeps {
     socketUrl: socketUrl(base, code),
     seats: localSeatStore(localStorage),
     page: pages().pageFor(code),
+    chatSeen: chatSeen(sessionStorage, code),
     info: (c) => roomInfo(base, c),
     WebSocket,
     now: () => Date.now(),
@@ -60,6 +62,7 @@ const IDLE: RoomSnapshot = {
   status: { kind: 'idle' },
   view: null,
   chat: [],
+  chatSeenAt: 0,
   refusal: null,
   pending: null,
   clockOffset: 0,
@@ -68,6 +71,7 @@ const IDLE: RoomSnapshot = {
   synced: false,
   waiting: null,
   claiming: null,
+  watching: false,
 };
 const idle = () => IDLE;
 const nothing = () => () => {};

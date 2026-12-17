@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { zChat, zName } from './text';
+import { zChat, zName, zPassword } from './text';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** The longest raw message a room will read; anything larger is refused unparsed. */
 export const MAX_MESSAGE_LENGTH = 16_384;
@@ -15,12 +15,20 @@ const oneOf = <const T extends readonly [number, ...number[]]>(values: T) =>
     values.map((value) => z.literal(value)) as unknown as [z.ZodLiteral<T[number]>],
   );
 
+/** The game's own options; the room checks them against what the game offers. */
+const zOptions = z
+  .record(z.string().max(40), z.union([z.string().max(40), z.number(), z.boolean()]))
+  .refine((options) => Object.keys(options).length <= 20);
+
 export const zRoomSettings = z.strictObject({
   /** Seconds per turn; 0 turns the timer off. */
   turnTimerSec: oneOf(TURN_TIMERS),
   /** Seconds a disconnected player's turn waits before it is auto-played; 0 waits forever. */
   disconnectGraceSec: oneOf(DISCONNECT_GRACE),
   seatOrder: z.enum(['joined', 'random']),
+  /** Whether people without a seat may watch. */
+  watching: z.boolean(),
+  options: zOptions,
 });
 export type RoomSettings = z.infer<typeof zRoomSettings>;
 
@@ -28,6 +36,8 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   turnTimerSec: 0,
   disconnectGraceSec: 60,
   seatOrder: 'joined',
+  watching: true,
+  options: {},
 };
 
 const zVersion = z.number().int().positive();
@@ -38,8 +48,17 @@ const zPage = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 /** A public id, such as a seat's. */
 const zId = z.string().max(64);
 
+/** As typed: one that doesn't fit the rules is simply not the table's password. */
+const zGiven = z.string().max(256).optional();
+
 export const zClientMessage = z.discriminatedUnion('t', [
-  z.strictObject({ t: z.literal('join'), v: zVersion, page: zPage, name: zName }),
+  z.strictObject({
+    t: z.literal('join'),
+    v: zVersion,
+    page: zPage,
+    name: zName,
+    password: zGiven,
+  }),
   z.strictObject({
     t: z.literal('rejoin'),
     v: zVersion,
@@ -54,12 +73,33 @@ export const zClientMessage = z.discriminatedUnion('t', [
   }),
   /**
    * Ask for the seat of a player who is away, from a page that can't prove it
-   * owns it: another device, or another browser. Someone at the table answers.
+   * owns it: another device, another browser, or someone new for a seat that
+   * was emptied. Someone at the table answers.
    */
-  z.strictObject({ t: z.literal('claim'), v: zVersion, page: zPage, seatId: zId }),
+  z.strictObject({
+    t: z.literal('claim'),
+    v: zVersion,
+    page: zPage,
+    seatId: zId,
+    /** Who is asking, for a seat that nobody sits in any more. */
+    name: zName.optional(),
+    password: zGiven,
+  }),
   z.strictObject({ t: z.literal('admit'), claim: zId, allow: z.boolean() }),
+  /** Follow the table without a seat. */
+  z.strictObject({
+    t: z.literal('watch'),
+    v: zVersion,
+    page: zPage,
+    name: zName,
+    password: zGiven,
+  }),
+  /** Take someone's seat, or a watcher's place, away. */
+  z.strictObject({ t: z.literal('remove'), id: zId }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
+  /** Ask newcomers for a password from now on, or with `null`, for none. */
+  z.strictObject({ t: z.literal('password'), password: zPassword.nullable() }),
   z.strictObject({ t: z.literal('start') }),
   // Checked against the game's own schema by the room.
   z.strictObject({ t: z.literal('intent'), intent: z.unknown() }),
@@ -82,7 +122,13 @@ export type ErrorCode =
   | 'rate_limited'
   | 'replaced'
   | 'not_away'
-  | 'not_admitted';
+  | 'not_admitted'
+  | 'removed'
+  | 'no_watching'
+  | 'watchers_full'
+  | 'needs_password'
+  | 'wrong_password'
+  | 'too_many_guesses';
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
@@ -100,11 +146,29 @@ export interface RoomView<V> {
   phase: Phase;
   /** Which game this is at this table: 0 before the first, and one more for every rematch. */
   gameNumber: number;
-  /** The viewer's seat, or `null` for a spectator. */
+  /** The viewer's seat, or `null` for a watcher. */
   you: string | null;
+  /** The viewer's place among the watchers, or `null` for a player. */
+  watcher: string | null;
   hostSeatId: string;
-  seats: Array<{ id: string; name: string; connected: boolean; ready: boolean }>;
+  seats: Array<{
+    id: string;
+    name: string;
+    connected: boolean;
+    ready: boolean;
+    /** Nobody sits here any more: the host removed the player, and the game moves for the seat. */
+    open: boolean;
+  }>;
+  /** People following the table without a seat. */
+  watchers: Array<{ id: string; name: string }>;
+  /**
+   * The seats the current game is played with, empty before the first. Someone
+   * who sat down after a game has a seat but no part in it.
+   */
+  players: string[];
   settings: RoomSettings;
+  /** Newcomers need the table's password. */
+  password: boolean;
   turn: { activeSeatIds: string[]; deadline: number | null } | null;
   game: V | null;
   result: { winners: string[] } | null;
@@ -112,7 +176,12 @@ export interface RoomView<V> {
    * People asking for the seat of a player who is away, for the viewer to
    * answer with `admit`: the host, or anyone here while the host is away.
    */
-  claims: Array<{ id: string; seatId: string }>;
+  claims: Array<{
+    id: string;
+    seatId: string;
+    /** Who wants to take an open seat; `null` for its own player on another device. */
+    name: string | null;
+  }>;
   /**
    * The latest seats that moved to another device, oldest first. Everyone sees
    * them, because whoever allows a move could be the one who asked for it.
@@ -120,11 +189,29 @@ export interface RoomView<V> {
   moves: Move[];
 }
 
+/** Something said at the table. It names its author, who may be gone by the time it is read. */
+export interface ChatLine {
+  id: string;
+  /** The seat or watcher that said it. */
+  from: string;
+  name: string;
+  /** Said by a watcher, not a player. */
+  watching: boolean;
+  text: string;
+  at: number;
+}
+
+export interface ChatMessage extends ChatLine {
+  t: 'chat';
+}
+
 export type ServerMessage =
   | { t: 'welcome'; seatId: string; seatSecret: string }
   /** `now` is the server's clock when the view was sent, so clients can correct their own. */
   | { t: 'room'; view: RoomView<unknown>; now: number }
-  | { t: 'chat'; from: string; text: string; at: number }
+  | ChatMessage
+  /** What was said before, for someone who just came in or came back. */
+  | { t: 'chat_log'; lines: ChatLine[] }
   /** `of` is the type of the message refused, or `null` when it could not be read. */
   | { t: 'error'; code: ErrorCode; message: string; of: ClientMessage['t'] | null };
 

@@ -14,8 +14,10 @@ export interface SandboxState {
   hands: Record<string, CardId[]>;
   played: Record<string, CardId[]>;
   deck: CardId[];
-  /** 1-based; the game is over once it passes `ROUNDS`. */
+  /** 1-based; the game is over once it passes `rounds`. */
   round: number;
+  /** How many rounds this game has. */
+  rounds?: number;
   /** Index into `players` of whoever moves now. */
   seat: number;
   moves: number;

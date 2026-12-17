@@ -1,15 +1,23 @@
 import { newId, newSeatSecret } from '../ids';
-import type { ClientMessage, ErrorCode, RoomSettings } from '../protocol';
+import { optionsAllowed } from '../options';
+import {
+  type ClientMessage,
+  DEFAULT_SETTINGS,
+  type ErrorCode,
+  type RoomSettings,
+} from '../protocol';
 import { createRng, newSeed, type Rng } from '../rng';
 import { LIMITS } from '../text';
 import type {
   Outgoing,
   RoomCtx,
   RoomInput,
+  RoomMessage,
   RoomResult,
   RoomState,
   SavedRoom,
   Seat,
+  Watcher,
 } from './types';
 import { mayAdmit, viewsForAll } from './views';
 
@@ -18,6 +26,7 @@ export function createRoom(p: {
   gameId: string;
   hostName: string;
   settings: RoomSettings;
+  password?: RoomState['password'];
   now: number;
 }): { state: RoomState; hostSeat: Seat } {
   const hostSeat = newSeat(p.hostName, p.now, null, null);
@@ -29,8 +38,13 @@ export function createRoom(p: {
       phase: 'lobby',
       gameNumber: 0,
       hostSeatId: hostSeat.id,
+      ownerSeatId: hostSeat.id,
+      hostDeadline: null,
       seats: [hostSeat],
+      players: [],
+      watchers: [],
       settings: p.settings,
+      password: p.password ?? null,
       game: null,
       seed: null,
       intents: [],
@@ -50,15 +64,23 @@ export function createRoom(p: {
 export function restoreRoom(saved: SavedRoom): RoomState {
   return {
     ...saved,
+    settings: { ...DEFAULT_SETTINGS, ...saved.settings },
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
-    claims: saved.claims ?? [],
+    password: saved.password ?? null,
+    players: saved.players ?? (saved.game === null ? [] : saved.seats.map((s) => s.id)),
+    seats: saved.seats.map((seat) => ({ open: false, ...seat })),
+    watchers: saved.watchers ?? [],
+    claims: (saved.claims ?? []).map((claim) => ({ name: null, ...claim })),
+    ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
+    hostDeadline: saved.hostDeadline ?? null,
     moves: saved.moves ?? [],
   };
 }
 
 /** When the room next needs a `timer` input, for the adapter's alarm. */
 export function nextDeadline(state: RoomState): number | null {
-  return state.turn?.deadline ?? null;
+  const times = [state.turn?.deadline, state.hostDeadline].filter((t) => t != null);
+  return times.length > 0 ? Math.min(...times) : null;
 }
 
 /**
@@ -81,6 +103,8 @@ export function reduceRoom(state: RoomState, input: RoomInput, ctx: RoomCtx): Ro
     }
     case 'timer':
       return onTimer(state, input.turnKey, ctx);
+    case 'password':
+      return setPassword(state, input, ctx);
     case 'msg':
       return onMessage(state, input.conn, input.seatId, input.msg, ctx);
   }
@@ -100,6 +124,12 @@ const MESSAGES: Record<ErrorCode, string> = {
   replaced: 'This seat is open somewhere else.',
   not_away: 'That player is at the table.',
   not_admitted: 'The table said not now.',
+  removed: 'The host removed you from this table.',
+  no_watching: 'This table isn’t open for watching.',
+  watchers_full: 'Too many people are watching already.',
+  needs_password: 'This table has a password.',
+  wrong_password: 'That isn’t the table’s password.',
+  too_many_guesses: 'Too many wrong passwords. Try again in ten minutes.',
 };
 
 /** The player-facing text for an error code. */
@@ -107,7 +137,7 @@ export const errorMessage = (code: ErrorCode): string => MESSAGES[code];
 
 const error = (
   conn: string,
-  of: ClientMessage['t'],
+  of: ClientMessage['t'] | null,
   code: ErrorCode,
   message = MESSAGES[code],
 ): Outgoing => ({
@@ -131,6 +161,7 @@ function newSeat(
     ready: false,
     joinedAt: now,
     holder,
+    open: false,
   };
 }
 
@@ -149,12 +180,15 @@ const sitDown = (seat: Seat, conn: string, page: string): Seat => ({
   holder: page,
 });
 
+/** The seats someone sits in, here or away. */
+const taken = (seats: readonly Seat[]) => seats.filter((s) => !s.open);
+
 const replaceSeat = (seats: readonly Seat[], seat: Seat) =>
   seats.map((s) => (s.id === seat.id ? seat : s));
 
-/** The earliest-joined seat, preferring one that is connected. */
+/** The earliest-joined player, preferring one who is connected. */
 function nextHost(seats: readonly Seat[]): string {
-  const byJoin = [...seats].sort((a, b) => a.joinedAt - b.joinedAt);
+  const byJoin = taken(seats).sort((a, b) => a.joinedAt - b.joinedAt);
   return (byJoin.find((s) => s.connected) ?? byJoin[0])?.id ?? '';
 }
 
@@ -166,8 +200,8 @@ function sameSecret(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function uniqueName(name: string, seats: readonly Seat[]): string {
-  const taken = new Set(seats.map((s) => s.name));
+function uniqueName(name: string, others: ReadonlyArray<{ name: string }>): string {
+  const taken = new Set(others.map((o) => o.name));
   if (!taken.has(name)) return name;
   for (let n = 2; ; n++) {
     const suffix = ` ${n}`;
@@ -185,6 +219,9 @@ function seedFrom(rng: Rng): string {
   ).join('');
 }
 
+/** How long an open seat seems to think, so the others can follow the game. */
+const OPEN_SEAT_PACE_MS = 2_000;
+
 /** When each active seat's automatic move falls due, or `null` if it never does. */
 function dueAt(
   state: RoomState,
@@ -192,6 +229,9 @@ function dueAt(
   startedAt: number,
   ctx: RoomCtx,
 ): number | null {
+  if (seat.open) {
+    return Math.max(seat.disconnectedAt ?? startedAt, startedAt) + OPEN_SEAT_PACE_MS;
+  }
   if (ctx.game.autoMove === undefined) return null;
   const { turnTimerSec, disconnectGraceSec } = state.settings;
   const times: number[] = [];
@@ -233,9 +273,36 @@ function scheduleTurn(
   return { key, startedAt, deadline: due.length > 0 ? Math.min(...due) : null };
 }
 
-/** Applies a patch, reschedules the turn, and sends every connected seat its view. */
+/** A host who is away this long is stood in for. */
+const HOST_GRACE_MS = 60_000;
+
+/**
+ * Who is host as things stand. The owner is, whenever they are here; after a
+ * while away the player here longest stands in, until the owner is back. With
+ * nobody here there is nobody to hand the role to, so it stays where it is.
+ */
+function settleHost(
+  state: RoomState,
+  ctx: RoomCtx,
+): Pick<RoomState, 'hostSeatId' | 'hostDeadline'> {
+  const owner = state.seats.find((s) => s.id === state.ownerSeatId);
+  if (owner?.connected === true) return { hostSeatId: owner.id, hostDeadline: null };
+  if (!anyoneHere(state)) return { hostSeatId: state.hostSeatId, hostDeadline: null };
+  const due = (owner?.disconnectedAt ?? ctx.now) + HOST_GRACE_MS;
+  if (owner !== undefined && ctx.now < due) {
+    return { hostSeatId: owner.id, hostDeadline: due };
+  }
+  const standIn = state.seats.find((s) => s.id === state.hostSeatId);
+  return {
+    hostSeatId: standIn?.connected === true ? standIn.id : nextHost(state.seats),
+    hostDeadline: null,
+  };
+}
+
+/** Applies a patch, settles who is host, reschedules the turn, and sends every connected seat its view. */
 function changed(state: RoomState, ctx: RoomCtx, patch: Partial<RoomState>): RoomResult {
   const next: RoomState = { ...state, ...patch, updatedAt: ctx.now };
+  Object.assign(next, settleHost(next, ctx));
   next.turn = scheduleTurn(next, state, ctx);
   return { state: next, out: viewsForAll(next, ctx) };
 }
@@ -244,7 +311,7 @@ function onMessage(
   state: RoomState,
   conn: string,
   seatId: string | null,
-  msg: ClientMessage,
+  msg: RoomMessage,
   ctx: RoomCtx,
 ): RoomResult {
   const refuse = (code: ErrorCode, message?: string): RoomResult => ({
@@ -264,6 +331,20 @@ function onMessage(
     return claim(state, conn, msg, ctx, refuse);
   }
 
+  if (msg.t === 'watch') {
+    if (seatId !== null) return refuse('bad_message');
+    return watch(state, conn, msg, ctx, refuse);
+  }
+
+  const watcher =
+    seatId === null ? state.watchers.find((w) => w.conn === conn) : undefined;
+  if (watcher !== undefined) {
+    if (msg.t === 'chat') {
+      return say(state, { ...watcher, watching: true }, msg.text, ctx);
+    }
+    if (msg.t === 'leave') return withdraw(state, conn, ctx);
+  }
+
   // Only the seat's current connection speaks for it; a replaced one is out.
   const seat = state.seats.find((s) => s.id === seatId && s.conn === conn);
   if (seat === undefined) return refuse('bad_message', 'Join the room first.');
@@ -279,49 +360,46 @@ function onMessage(
       });
     case 'settings':
       if (!isHost) return refuse('not_host');
-      if (state.phase !== 'lobby') return refuse('already_started');
+      if (state.phase === 'playing') return refuse('already_started');
       if (msg.settings.turnTimerSec > 0 && ctx.game.autoMove === undefined) {
         return refuse('illegal', 'This game has no turn timer.');
       }
-      // Everyone agreed to the old settings, not these.
-      return changed(state, ctx, {
-        settings: msg.settings,
-        seats: state.seats.map((s) => ({ ...s, ready: false })),
-      });
+      if (!optionsAllowed(ctx.game.options ?? [], msg.settings.options)) {
+        return refuse('illegal', 'This game doesn’t have that option.');
+      }
+      return applySettings(state, msg.settings, ctx);
     case 'start':
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'lobby') return refuse('already_started');
-      if (state.seats.length < ctx.game.minPlayers) {
+      if (taken(state.seats).length < ctx.game.minPlayers) {
         return refuse(
           'not_ready',
           `This game needs at least ${ctx.game.minPlayers} players.`,
         );
       }
       if (state.seats.some((s) => !s.ready)) return refuse('not_ready');
-      return startGame(state, ctx, true);
+      return startGame(state, ctx);
     case 'rematch':
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'finished')
         return refuse('illegal', 'The game is not over yet.');
-      if (state.seats.length < ctx.game.minPlayers) {
+      if (taken(state.seats).length < ctx.game.minPlayers) {
         return refuse(
           'not_ready',
           `This game needs at least ${ctx.game.minPlayers} players.`,
         );
       }
-      return startGame(state, ctx, false);
+      return startGame(state, ctx);
     case 'intent':
       return play(state, seat.id, msg.intent, ctx, refuse);
     case 'chat':
-      return {
-        state,
-        out: [
-          { to: 'all', msg: { t: 'chat', from: seat.id, text: msg.text, at: ctx.now } },
-        ],
-      };
+      return say(state, { ...seat, watching: false }, msg.text, ctx);
+    case 'remove':
+      if (!isHost) return refuse('not_host');
+      if (msg.id === seat.id) return refuse('illegal', 'You can leave instead.');
+      return remove(state, seat, msg.id, ctx);
     case 'admit':
-      if (!mayAdmit(state, seat.id)) return refuse('not_host');
-      return admit(state, seat, msg, ctx);
+      return admit(state, seat, msg, ctx, refuse);
     case 'leave':
       return leave(state, seat, ctx);
   }
@@ -334,19 +412,26 @@ function join(
   name: string,
   ctx: RoomCtx,
 ): RoomResult {
-  if (state.phase !== 'lobby')
+  if (state.phase === 'playing')
     return { state, out: [error(conn, 'join', 'already_started')] };
-  if (state.seats.length >= ctx.game.maxPlayers)
+  if (taken(state.seats).length >= ctx.game.maxPlayers)
     return { state, out: [error(conn, 'join', 'room_full')] };
-  const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn, page);
+  // Whoever asked for another seat, or watched, has this one now.
+  const watchers = state.watchers.filter((w) => w.conn !== conn && w.page !== page);
+  const seat = newSeat(
+    uniqueName(name, [...state.seats, ...watchers]),
+    ctx.now,
+    conn,
+    page,
+  );
   // Everyone left before anyone else came: the newcomer runs the room.
-  const hostHere = state.seats.some((s) => s.id === state.hostSeatId);
+  const owned = state.seats.some((s) => s.id === state.ownerSeatId);
   return welcome(
     changed(state, ctx, {
       seats: [...state.seats, seat],
-      hostSeatId: hostHere ? state.hostSeatId : seat.id,
-      // Whoever asked for another seat has this one now.
+      ownerSeatId: owned ? state.ownerSeatId : seat.id,
       claims: state.claims.filter((c) => c.conn !== conn),
+      watchers,
     }),
     conn,
     seat,
@@ -393,6 +478,9 @@ function seated(state: RoomState, ctx: RoomCtx, seat: Seat): RoomResult {
   const result = changed(state, ctx, {
     seats: replaceSeat(state.seats, seat),
     claims: state.claims.filter((c) => c.seatId !== seat.id && c.conn !== seat.conn),
+    watchers: state.watchers.filter(
+      (w) => w.conn !== seat.conn && w.page !== seat.holder,
+    ),
   });
   return {
     ...result,
@@ -406,33 +494,175 @@ const MAX_MOVES = 10;
 /** Claims open at once: more than a table needs, too few to bury it. */
 const MAX_CLAIMS = 4;
 
+const SEAT_GONE = 'That seat is gone.';
+
 function claim(
   state: RoomState,
   conn: string,
-  { seatId, page }: Extract<ClientMessage, { t: 'claim' }>,
+  { seatId, page, name }: Extract<ClientMessage, { t: 'claim' }>,
   ctx: RoomCtx,
   refuse: (code: ErrorCode, message?: string) => RoomResult,
 ): RoomResult {
   const seat = state.seats.find((s) => s.id === seatId);
-  if (seat === undefined) return refuse('not_away', 'That seat is gone.');
+  if (seat === undefined) return refuse('not_away', SEAT_GONE);
   // The page that holds the seat already, so the table has answered: the answer
   // got lost with its connection. Nobody else knows a page's id.
   if (seat.holder === page) return resume(state, seat, conn, page, ctx);
   if (seat.connected) return refuse('not_away');
+  if (seat.open && name === undefined) return refuse('bad_message');
   const others = state.claims.filter((c) => c.conn !== conn && c.page !== page);
   if (others.length >= MAX_CLAIMS) {
     return refuse('rate_limited', 'Others are asking already. Try again in a moment.');
   }
   return changed(state, ctx, {
-    claims: [...others, { id: newId('claim'), seatId, conn, page }],
+    watchers: state.watchers.filter((w) => w.conn !== conn),
+    claims: [
+      ...others,
+      { id: newId('claim'), seatId, conn, page, name: seat.open ? (name ?? null) : null },
+    ],
   });
 }
 
-/** The one asking went away. */
+/**
+ * The host takes a player's seat, or a watcher's place, away. The seat of
+ * someone in the game stays, open, so the game goes on and its result can
+ * still name everyone; the next game starts without it.
+ */
+function remove(state: RoomState, by: Seat, id: string, ctx: RoomCtx): RoomResult {
+  const watcher = state.watchers.find((w) => w.id === id);
+  if (watcher !== undefined) {
+    const watchers = state.watchers.filter((w) => w !== watcher);
+    return dismiss(changed(state, ctx, { watchers }), [watcher], 'removed');
+  }
+  const seat = state.seats.find((s) => s.id === id);
+  if (seat === undefined || seat.open) return { state, out: [] };
+  const asking = state.claims.filter((c) => c.seatId === id);
+  const result = changed(state, ctx, {
+    seats: state.players.includes(id)
+      ? replaceSeat(state.seats, {
+          ...away(seat, ctx.now),
+          open: true,
+          secret: newSeatSecret(),
+          holder: null,
+        })
+      : state.seats.filter((s) => s.id !== id),
+    ownerSeatId: state.ownerSeatId === id ? by.id : state.ownerSeatId,
+    claims: state.claims.filter((c) => c.seatId !== id),
+  });
+  return {
+    ...result,
+    out: [
+      ...(seat.conn === null ? [] : [error(seat.conn, null, 'removed')]),
+      ...asking.map((c) =>
+        error(c.conn, 'claim', 'not_away', 'That player is no longer at this table.'),
+      ),
+      ...result.out,
+    ],
+    ...(seat.conn === null ? {} : { drop: [seat.conn] }),
+  };
+}
+
+/** Someone without a seat went away: whatever they asked for, or watched, ends. */
 function withdraw(state: RoomState, conn: string, ctx: RoomCtx): RoomResult {
   const claims = state.claims.filter((c) => c.conn !== conn);
-  if (claims.length === state.claims.length) return { state, out: [] };
-  return changed(state, ctx, { claims });
+  const watchers = state.watchers.filter((w) => w.conn !== conn);
+  if (
+    claims.length === state.claims.length &&
+    watchers.length === state.watchers.length
+  ) {
+    return { state, out: [] };
+  }
+  return changed(state, ctx, { claims, watchers });
+}
+
+/** People who can watch one table at a time. */
+export const MAX_WATCHERS = 8;
+
+/** Gives a connection without a seat a place among the watchers, one per page. */
+function watch(
+  state: RoomState,
+  conn: string,
+  { page, name }: Extract<ClientMessage, { t: 'watch' }>,
+  ctx: RoomCtx,
+  refuse: (code: ErrorCode, message?: string) => RoomResult,
+): RoomResult {
+  if (!state.settings.watching) return refuse('no_watching');
+  const mine = (w: Watcher) => w.conn === conn || w.page === page;
+  const others = state.watchers.filter((w) => !mine(w));
+  if (others.length >= MAX_WATCHERS) return refuse('watchers_full');
+  const watcher = {
+    id: newId('watcher'),
+    name: uniqueName(name, [...state.seats, ...others]),
+    conn,
+    page,
+  };
+  const stale = state.watchers.filter((w) => mine(w) && w.conn !== conn);
+  return {
+    ...changed(state, ctx, {
+      watchers: [...others, watcher],
+      claims: state.claims.filter((c) => c.conn !== conn),
+    }),
+    ...(stale.length > 0 ? { drop: stale.map((w) => w.conn) } : {}),
+  };
+}
+
+/** Sends watchers away, telling each why. */
+function dismiss(
+  result: RoomResult,
+  watchers: readonly Watcher[],
+  why: ErrorCode,
+): RoomResult {
+  return {
+    ...result,
+    out: [...watchers.map((w) => error(w.conn, null, why)), ...result.out],
+    drop: watchers.map((w) => w.conn),
+  };
+}
+
+/** The host's new settings, which apply from the next game on. */
+function applySettings(
+  state: RoomState,
+  settings: RoomSettings,
+  ctx: RoomCtx,
+): RoomResult {
+  const result = changed(state, ctx, {
+    settings,
+    // In the lobby everyone agreed to the old settings, not these.
+    seats:
+      state.phase === 'lobby'
+        ? state.seats.map((s) => ({ ...s, ready: false }))
+        : state.seats,
+    watchers: settings.watching ? state.watchers : [],
+  });
+  return settings.watching || state.watchers.length === 0
+    ? result
+    : dismiss(result, state.watchers, 'no_watching');
+}
+
+/** Sets, changes or removes the table's password, for whoever comes in from now on. */
+function setPassword(
+  state: RoomState,
+  { conn, seatId, password }: Extract<RoomInput, { kind: 'password' }>,
+  ctx: RoomCtx,
+): RoomResult {
+  const refuse = (code: ErrorCode) => ({ state, out: [error(conn, 'password', code)] });
+  const seat = state.seats.find((s) => s.id === seatId && s.conn === conn);
+  if (seat === undefined) return refuse('bad_message');
+  if (seat.id !== state.hostSeatId) return refuse('not_host');
+  if (state.phase === 'playing') return refuse('already_started');
+  return changed(state, ctx, { password });
+}
+
+/** Passes on something said, by a player or a watcher, to everyone. */
+function say(
+  state: RoomState,
+  by: { id: string; name: string; watching: boolean },
+  text: string,
+  ctx: RoomCtx,
+): RoomResult {
+  const { id: from, name, watching } = by;
+  const line = { id: newId('chat'), from, name, watching, text, at: ctx.now };
+  return { state, out: [{ to: 'all', msg: { t: 'chat', ...line } }] };
 }
 
 /** The table's answer to a claim. One that has ended in the meantime needs none. */
@@ -441,22 +671,39 @@ function admit(
   by: Seat,
   msg: Extract<ClientMessage, { t: 'admit' }>,
   ctx: RoomCtx,
+  refuse: (code: ErrorCode, message?: string) => RoomResult,
 ): RoomResult {
   const asked = state.claims.find((c) => c.id === msg.claim);
   const seat = state.seats.find((s) => s.id === asked?.seatId);
   if (asked === undefined || seat === undefined) return { state, out: [] };
-  if (!msg.allow) {
+  if (!mayAdmit(state, by.id, asked)) return refuse('not_host');
+  const turnDown = (code: ErrorCode): RoomResult => {
     const result = withdraw(state, asked.conn, ctx);
-    return {
-      ...result,
-      out: [...result.out, error(asked.conn, 'claim', 'not_admitted')],
-    };
+    return { ...result, out: [...result.out, error(asked.conn, 'claim', code)] };
+  };
+  if (!msg.allow) return turnDown('not_admitted');
+  // Others may have sat down since the seat was emptied.
+  if (seat.open && taken(state.seats).length >= ctx.game.maxPlayers) {
+    return turnDown('room_full');
   }
   // A new secret: the device the seat was on before can't take it back.
   const moved = {
     ...sitDown(seat, asked.conn, asked.page),
     secret: newSeatSecret(),
   };
+  if (seat.open) {
+    const others = [
+      ...state.seats.filter((s) => s.id !== seat.id),
+      ...state.watchers.filter((w) => w.page !== asked.page),
+    ];
+    const newcomer = {
+      ...moved,
+      open: false,
+      name: uniqueName(asked.name ?? seat.name, others),
+      joinedAt: ctx.now,
+    };
+    return welcome(seated(state, ctx, newcomer), asked.conn, newcomer);
+  }
   const moves = [...state.moves, { id: newId('move'), name: seat.name, by: by.name }];
   const told = { ...state, moves: moves.slice(-MAX_MOVES) };
   return welcome(seated(told, ctx, moved), asked.conn, moved);
@@ -480,19 +727,20 @@ function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {
   };
 }
 
-function startGame(state: RoomState, ctx: RoomCtx, reorder: boolean): RoomResult {
+/** Starts a game, the first or the next, with everyone who has a seat now. */
+function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
   const rng = ctx.rng ?? createRng(newSeed());
-  const seats =
-    reorder && state.settings.seatOrder === 'random'
-      ? rng.shuffle(state.seats)
-      : state.seats;
+  const here = taken(state.seats);
+  const seats = state.settings.seatOrder === 'random' ? rng.shuffle(here) : here;
+  const players = seats.map((s) => s.id);
   const seed = seedFrom(rng);
-  const game = ctx.game.create(
-    seats.map((s) => s.id),
-    seed,
-  );
-  return changed(state, ctx, {
+  const game = ctx.game.create(players, seed, state.settings.options);
+  // Whoever still waits for a seat that isn't in this game waits for nothing.
+  const inVain = state.claims.filter((c) => !players.includes(c.seatId));
+  const result = changed(state, ctx, {
     seats,
+    claims: state.claims.filter((c) => players.includes(c.seatId)),
+    players,
     seed,
     game,
     intents: [],
@@ -500,6 +748,8 @@ function startGame(state: RoomState, ctx: RoomCtx, reorder: boolean): RoomResult
     gameNumber: state.gameNumber + 1,
     turn: null,
   });
+  const refusals = inVain.map((c) => error(c.conn, 'claim', 'not_away', SEAT_GONE));
+  return { ...result, out: [...refusals, ...result.out] };
 }
 
 /** Applies one intent; the game's own rules decide whether it is legal. */
@@ -542,12 +792,24 @@ function play(
   return changed(state, ctx, result.patch);
 }
 
+/** The alarm rang: for the turn, for a host who is still away, or for nothing any more. */
+function onTimer(state: RoomState, turnKey: string | null, ctx: RoomCtx): RoomResult {
+  const result = moveForTheLate(state, turnKey, ctx);
+  const { hostDeadline } = state;
+  return result.state === state && hostDeadline !== null && ctx.now >= hostDeadline
+    ? changed(state, ctx, {})
+    : result;
+}
+
 /** Moves for every active seat whose automatic move is due, if the alarm is for this turn. */
-function onTimer(state: RoomState, turnKey: string, ctx: RoomCtx): RoomResult {
+function moveForTheLate(
+  state: RoomState,
+  turnKey: string | null,
+  ctx: RoomCtx,
+): RoomResult {
   const turn = state.turn;
-  const autoMove = ctx.game.autoMove;
-  if (turn === null || turn.key !== turnKey || autoMove === undefined)
-    return { state, out: [] };
+  const { autoMove } = ctx.game;
+  if (turn === null || turn.key !== turnKey) return { state, out: [] };
   if (turn.deadline === null || ctx.now < turn.deadline) return { state, out: [] };
 
   let next = state;
@@ -558,7 +820,7 @@ function onTimer(state: RoomState, turnKey: string, ctx: RoomCtx): RoomResult {
     }
     // The game's own choice first, then its first legal move.
     const candidates = [
-      autoMove(next.game, seat.id),
+      ...(autoMove === undefined ? [] : [autoMove(next.game, seat.id)]),
       ...ctx.game.legalIntents(next.game, seat.id).slice(0, 1),
     ];
     for (const intent of candidates) {
@@ -576,14 +838,19 @@ function onTimer(state: RoomState, turnKey: string, ctx: RoomCtx): RoomResult {
 
 /**
  * Mid-game a seat that leaves is kept, so the game can go on and they can come
- * back. In the lobby or after the game it is removed, and the host role passes
- * on so the room can still start or rematch.
+ * back. In the lobby or after the game it is removed. An owner who leaves gives
+ * the host role away for good, so the table doesn't wait for them.
  */
 function leave(state: RoomState, seat: Seat, ctx: RoomCtx): RoomResult {
   if (state.phase === 'playing') {
-    return changed(state, ctx, { seats: replaceSeat(state.seats, away(seat, ctx.now)) });
+    const seats = replaceSeat(state.seats, away(seat, ctx.now));
+    const heir = seat.id === state.ownerSeatId && seats.some((s) => s.connected);
+    return changed(state, ctx, {
+      seats,
+      ownerSeatId: heir ? nextHost(seats) : state.ownerSeatId,
+    });
   }
   const seats = state.seats.filter((s) => s.id !== seat.id);
-  const hostSeatId = seat.id === state.hostSeatId ? nextHost(seats) : state.hostSeatId;
-  return changed(state, ctx, { seats, hostSeatId });
+  const ownerSeatId = seat.id === state.ownerSeatId ? nextHost(seats) : state.ownerSeatId;
+  return changed(state, ctx, { seats, ownerSeatId });
 }

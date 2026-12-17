@@ -65,7 +65,7 @@ export function Chat({
           ) : (
             <ol ref={list} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
               {chat.map((m) => (
-                <li key={`${m.at}:${m.from}`} className="flex flex-col">
+                <li key={m.id} className="flex flex-col">
                   <span className="text-xs font-semibold text-ink-muted">
                     {nameOf(m.from)}
                   </span>

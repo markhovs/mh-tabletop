@@ -1,6 +1,7 @@
 import type { RoomView } from '@mh-tabletop/platform';
 import type { LogEntry } from '@mh-tabletop/ui';
 import { Button } from '@mh-tabletop/ui';
+import { useNavigate } from '@tanstack/react-router';
 import { useDeferredValue, useEffect, useRef, useState, ViewTransition } from 'react';
 
 import { gameEntry } from '../games';
@@ -95,7 +96,15 @@ export function TablePage({
       void loadUi(entry).catch(() => forgetUi(entry));
   }, [entry, stage]);
 
-  if (client === null) return null;
+  // Leaving leads home; Back shouldn't bring a player to a table they left.
+  const closed = status.kind === 'closed' ? status.reason : null;
+  const left = closed === 'left';
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (left) void navigate({ to: '/', replace: true });
+  }, [left, navigate]);
+
+  if (client === null || closed === 'left') return null;
   if (snapshot.outdated) {
     return (
       <Notice title="OwlGames has been updated" actions={reload}>
@@ -103,8 +112,8 @@ export function TablePage({
       </Notice>
     );
   }
-  if (status.kind === 'closed' && status.reason !== 'no_seat') {
-    return <ClosedCard reason={status.reason} onTakeBack={() => client.takeBack()} />;
+  if (closed === 'elsewhere' || closed === 'gone') {
+    return <ClosedCard reason={closed} onTakeBack={() => client.takeBack()} />;
   }
   if (seatless) {
     if (info === 'loading') return <Notice title="Finding the table…" actions={null} />;

@@ -1,6 +1,8 @@
-import type { GameUi } from '@mh-tabletop/ui';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import type { GameUi, LogEntry } from '@mh-tabletop/ui';
+import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
 import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
@@ -90,6 +92,57 @@ function setup(
     </div>,
   );
   return { client, rendered };
+}
+
+function BrokenTable(): never {
+  throw new Error('this table breaks');
+}
+
+interface LiveRoom {
+  snap: RoomSnapshot;
+  log: readonly LogEntry[];
+}
+
+function Live({
+  shown,
+  initial,
+  onReady,
+}: {
+  shown: ReturnType<typeof entry>;
+  initial: LiveRoom;
+  onReady(set: (next: LiveRoom) => void): void;
+}) {
+  const [{ snap, log }, set] = useState(initial);
+  useEffect(() => onReady(set), [onReady]);
+  if (snap.view === null) return null;
+  return (
+    <div style={{ width: 390, height: 700 }}>
+      <TableShell
+        entry={shown}
+        view={snap.view}
+        snapshot={snap}
+        client={{ act: () => true, send: () => true, timeLeft: () => 0 }}
+        tableLog={log}
+      />
+    </div>
+  );
+}
+
+/** A table whose room can change while it is on screen. */
+async function live(over: Partial<RoomSnapshot> = {}, ui = probe) {
+  let now: LiveRoom = { snap: snapshot(over), log: [] };
+  let set = (_next: LiveRoom) => {};
+  const onReady = (change: typeof set) => {
+    set = change;
+  };
+  const { screen } = await renderWithRouter(
+    <Live shown={entry(ui)} initial={now} onReady={onReady} />,
+  );
+  const update = (change: Partial<RoomSnapshot>, log = now.log) => {
+    now = { snap: { ...now.snap, ...change }, log };
+    flushSync(() => set(now));
+  };
+  return { screen, update };
 }
 
 describe('the table shell', () => {
@@ -268,6 +321,32 @@ describe('the table shell', () => {
     await screen.getByRole('button', { name: 'Menu' }).click();
     await screen.getByRole('button', { name: 'How to play' }).click();
     await expect.element(screen.getByText('How the probe is played')).toBeVisible();
+    // Closing them leads back to where the menu was opened.
+    await userEvent.keyboard('{Escape}');
+    await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', { name: 'Menu' })).toHaveFocus();
+  });
+
+  it('shows the table code beside the game’s name', async () => {
+    const { screen } = await setup().rendered;
+    await expect.element(screen.getByText('ABCD 2345')).toBeVisible();
+  });
+
+  it('always shows how the connection is doing', async () => {
+    const { screen } = await setup().rendered;
+    await expect.element(screen.getByRole('img', { name: 'Connected' })).toBeVisible();
+    await screen.unmount();
+    const down = await setup({
+      status: { kind: 'reconnecting', attempt: 1 },
+      synced: false,
+    }).rendered;
+    await expect
+      .element(down.screen.getByRole('img', { name: 'Reconnecting' }))
+      .toBeVisible();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    onTestFinished(() => void vi.restoreAllMocks());
+    window.dispatchEvent(new Event('offline'));
+    await expect.element(down.screen.getByRole('img', { name: 'Offline' })).toBeVisible();
   });
 
   it('leaves out the rules when the game has none', async () => {
@@ -308,6 +387,92 @@ describe('the table shell', () => {
     });
     const { screen } = await setup({ view }).rendered;
     await expect.element(screen.getByRole('heading', { name: 'Ana won' })).toBeVisible();
+  });
+
+  it('lets the last move land before the result covers the table', async () => {
+    const { screen, update } = await live();
+    await expect.element(screen.getByTestId('metrics')).toBeVisible();
+    update({
+      view: playingView({
+        phase: 'finished',
+        turn: null,
+        result: { winners: ['seat_ana'] },
+      }),
+    });
+    const result = screen.getByRole('heading', { name: 'Ana won' });
+    await new Promise((done) => setTimeout(done, 300));
+    await expect.element(result).not.toBeInTheDocument();
+    await expect.element(result).toBeVisible();
+    // The table it ended on stays, under the result.
+    await expect.element(screen.getByTestId('metrics')).toBeInTheDocument();
+  });
+
+  it('keeps your seat as it was while the last move lands', async () => {
+    const { screen, update } = await live();
+    const tray = screen.getByText('tray content');
+    await expect.element(tray).toBeVisible();
+    update({
+      view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
+    });
+    await expect.element(tray).toBeVisible();
+  });
+
+  it('shows no result for a game that is followed by a rematch at once', async () => {
+    const { screen, update } = await live();
+    await expect.element(screen.getByTestId('metrics')).toBeVisible();
+    update({
+      view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
+    });
+    update({ view: playingView() });
+    await new Promise((done) => setTimeout(done, 1_100));
+    await expect
+      .element(screen.getByRole('heading', { name: 'Nobody won' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('still offers Rematch when the game’s table cannot show the end', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => void vi.restoreAllMocks());
+    const view = playingView({ phase: 'finished', turn: null, result: { winners: [] } });
+    const { screen } = await setup({ view }, 390, { ...probe, Table: BrokenTable })
+      .rendered;
+    await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
+  });
+
+  it('starts a rematch on a fresh table', async () => {
+    const { screen, update } = await live({
+      view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
+    });
+    await expect
+      .element(screen.getByRole('heading', { name: 'Nobody won' }))
+      .toBeVisible();
+    const before = screen.getByTestId('metrics').element();
+    update({ view: playingView() });
+    await expect
+      .element(screen.getByRole('heading', { name: 'Nobody won' }))
+      .not.toBeInTheDocument();
+    expect(before.isConnected).toBe(false);
+  });
+
+  it('lists what happened in order, the platform’s lines among the game’s', async () => {
+    const ui = {
+      ...probe,
+      log: (game: ProbeView) =>
+        Array.from({ length: game.n }, (_, i) => ({ id: `m${i}`, text: `move ${i}` })),
+    };
+    const { screen, update } = await live({ view: playingView({ game: { n: 1 } }) }, ui);
+    await expect.element(screen.getByTestId('metrics')).toBeVisible();
+    update({}, [{ id: 'table-0', text: 'Ben left' }]);
+    update({ view: playingView({ game: { n: 3 } }) });
+    update({}, [
+      { id: 'table-0', text: 'Ben left' },
+      { id: 'table-1', text: 'Ana won' },
+    ]);
+    await screen.getByRole('button', { name: 'Log' }).click();
+    const lines = screen.getByRole('dialog').getByRole('listitem');
+    await expect
+      .poll(() => lines.elements().map((line) => line.textContent))
+      .toEqual(['move 0', 'Ben left', 'move 1', 'move 2', 'Ana won']);
   });
 });
 

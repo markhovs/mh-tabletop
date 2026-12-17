@@ -18,6 +18,8 @@ export type Status =
   | { kind: 'closed'; reason: 'left' | 'elsewhere' | 'gone' | 'no_seat' };
 
 export interface ChatEntry {
+  /** Counts up as messages arrive on this page. */
+  id: number;
   from: string;
   text: string;
   at: number;
@@ -32,7 +34,7 @@ export interface RoomSnapshot {
   pending: unknown;
   /** Server clock minus this device's clock, in ms. */
   clockOffset: number;
-  /** The server speaks a newer protocol: the page must reload. */
+  /** The server speaks a newer protocol, or said something this page can't read: it must reload. */
   outdated: boolean;
   /** When the connection was lost, or `null` while connected. */
   disconnectedSince: number | null;
@@ -51,6 +53,8 @@ export interface RoomClientDeps {
   info(code: string): Promise<RoomInfo | null>;
   WebSocket: typeof WebSocket;
   now(): number;
+  /** Milliseconds on a clock nobody can set, such as `performance.now()`. */
+  steady(): number;
   random(): number;
   setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout>;
   clearTimeout(id: ReturnType<typeof setTimeout>): void;
@@ -73,11 +77,17 @@ const CONNECT_DEADLINE = 10_000;
 /** The longest wait between attempts; also the pace while the device says it is offline. */
 const RETRY_CAP = 15_000;
 const CLOCK_SMOOTHING = 0.2;
-/** A clock sample this far from the current offset replaces it outright. */
-const CLOCK_JUMP = 2_000;
+/** The device's clock moved this much more or less than time did: someone set it. */
+const CLOCK_STEP = 500;
+/** A move, or a Start, without an answer after this long is given up on. */
+const ANSWER_DEADLINE = 10_000;
 
 const ELSEWHERE = 4000;
 const TOO_SLOW = 4001;
+
+/** True for a view of the table, readable or not. */
+const isRoomMessage = (data: unknown) =>
+  typeof data === 'object' && data !== null && 't' in data && data.t === 'room';
 
 /** `min(15 s, 500 ms × 2^(attempt − 1)) × (0.8 + 0.4 × random)`. */
 function backoff(attempt: number, random: number): number {
@@ -112,7 +122,8 @@ export class RoomClient {
   /** Take the seat even from another connected page: "Use it here". */
   private takingOver = false;
   private leaving = false;
-  private clockSampled = false;
+  /** Both clocks at the last clock sample. */
+  private sampledAt: { now: number; steady: number } | null = null;
   private lastHeard = 0;
   private lastPing = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -120,6 +131,9 @@ export class RoomClient {
   private probeTimer: ReturnType<typeof setTimeout> | null = null;
   private connectStartedAt = 0;
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Counts what was asked of the server, so a deadline only ends its own request. */
+  private asked = 0;
+  private chatted = 0;
   private readonly stopWake: () => void;
   private readonly stopOffline: () => void;
   private disposed = false;
@@ -146,6 +160,7 @@ export class RoomClient {
     if (!this.snapshot.synced || this.snapshot.pending !== null) return false;
     if (!this.transmit({ t: 'intent', intent })) return false;
     this.update({ pending: intent, refusal: null });
+    this.expectAnswer();
     return true;
   }
 
@@ -155,10 +170,33 @@ export class RoomClient {
     if (msg.t === 'start' || msg.t === 'rematch') {
       if (this.snapshot.waiting !== null || !this.transmit(msg)) return false;
       this.update({ waiting: msg.t });
+      this.expectAnswer();
       return true;
     }
     if (msg.t === 'leave') this.leaving = true;
     return this.transmit(msg);
+  }
+
+  /**
+   * Gives up on a move, or a Start, that the server never answers, such as one
+   * dropped in a flood, so the table doesn't stay locked. It may still have
+   * arrived, so the page connects again and sees the table as it is now before
+   * anything can be sent twice.
+   */
+  private expectAnswer(): void {
+    const asked = ++this.asked;
+    this.deps.setTimeout(() => {
+      const { pending, waiting } = this.snapshot;
+      if (this.disposed || this.asked !== asked) return;
+      if (pending === null && waiting === null) return;
+      this.update({
+        refusal: {
+          code: 'no_answer',
+          message: 'No answer from the table. Connecting again…',
+        },
+      });
+      this.drop();
+    }, ANSWER_DEADLINE);
   }
 
   /** After the seat was opened somewhere else: take it back here. */
@@ -270,9 +308,13 @@ export class RoomClient {
     } catch {
       return;
     }
-    // Anything that is not a message this page understands is ignored.
     const msg = parseServerMessage(data);
-    if (msg === null) return;
+    if (msg === null) {
+      // A newer server may say things this page can do without, but not show it
+      // a table it can't read: then only a reload helps.
+      if (isRoomMessage(data)) this.update({ outdated: true, pending: null });
+      return;
+    }
     switch (msg.t) {
       case 'welcome': {
         const known = this.deps.seats.get(this.code);
@@ -291,15 +333,21 @@ export class RoomClient {
         return;
       }
       case 'room': {
-        const sample = msg.now - this.deps.now();
-        const drift = sample - this.snapshot.clockOffset;
-        // Smooth out network jitter, but take a real clock change (the device's
-        // clock being corrected) at once.
+        const now = this.deps.now();
+        const steady = this.deps.steady();
+        const sample = msg.now - now;
+        const last = this.sampledAt;
+        this.sampledAt = { now, steady };
+        // A message can only be late, never early, so a higher sample is a better
+        // one. Lower ones are smoothed in, unless the device's own clock was set
+        // since the last: then the old offset means nothing any more.
+        const clockSet =
+          last !== null && Math.abs(now - last.now - (steady - last.steady)) > CLOCK_STEP;
         const clockOffset =
-          this.clockSampled && Math.abs(drift) <= CLOCK_JUMP
-            ? this.snapshot.clockOffset + CLOCK_SMOOTHING * drift
-            : sample;
-        this.clockSampled = true;
+          last === null || clockSet || sample > this.snapshot.clockOffset
+            ? sample
+            : this.snapshot.clockOffset +
+              CLOCK_SMOOTHING * (sample - this.snapshot.clockOffset);
         const seat = this.deps.seats.get(this.code);
         if (seat !== null && seat.gameId !== msg.view.gameId) {
           this.deps.seats.put({ ...seat, gameId: msg.view.gameId });
@@ -311,13 +359,14 @@ export class RoomClient {
           refusal: null,
           synced: true,
           waiting: null,
+          outdated: false,
         });
         return;
       }
       case 'chat': {
         const chat = [
           ...this.snapshot.chat,
-          { from: msg.from, text: msg.text, at: msg.at },
+          { id: this.chatted++, from: msg.from, text: msg.text, at: msg.at },
         ];
         this.update({ chat: chat.slice(-CHAT_CAP) });
         return;

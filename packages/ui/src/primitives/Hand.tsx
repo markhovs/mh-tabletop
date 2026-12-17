@@ -13,7 +13,7 @@ import { useReducedMotionSafe } from './motion';
 export interface HandCard {
   /**
    * Give a `PlayedCard` the same id, and the card flies from the hand to it.
-   * One card, one place: an id may be on screen only once at a time.
+   * Only one card with an id may fly at a time; see `flies`.
    */
   id: string;
   /** What a screen reader says for this card. */
@@ -33,6 +33,8 @@ export interface HandProps {
    * of the window. Without it they rise from below the hand.
    */
   dealFrom?(): { x: number; y: number } | null;
+  /** False for a second look at cards that are also somewhere else, such as a close-up of the hand. */
+  flies?: boolean;
 }
 
 /** How far a card must be dragged up to be played, in px. */
@@ -40,7 +42,7 @@ const PLAY_DISTANCE = 60;
 /** Degrees between neighbouring cards in the fan. */
 const FAN = 6;
 /**
- * How far below its own middle a card in the fan turns, in spacing steps: a
+ * How far below its own middle a card in the fan turns, in piece steps: a
  * card is 24 steps tall, and turns a little below its bottom edge.
  */
 const PIVOT = 24 * 0.7;
@@ -48,7 +50,7 @@ const PIVOT = 24 * 0.7;
 /** Where turning `degrees` around the fan's pivot moves a card's middle. */
 function fanned(degrees: number) {
   const angle = (degrees * Math.PI) / 180;
-  const steps = (n: number) => `calc(var(--spacing) * ${n.toFixed(3)})`;
+  const steps = (n: number) => `calc(var(--og-step) * ${n.toFixed(3)})`;
   return {
     left: steps(Math.sin(angle) * PIVOT),
     top: steps((1 - Math.cos(angle)) * PIVOT),
@@ -111,7 +113,11 @@ function Dealt({
   }, [arrival]);
   return (
     // The fan's arc is layout, not a transform origin: Motion sets its own origin on cards it moves.
-    <span ref={place} className="relative -mx-2 grid" style={fanned(tilt)}>
+    <span
+      ref={place}
+      className="relative mx-[max(var(--og-step)*-2,(44px-var(--og-step)*16)/2)] grid"
+      style={fanned(tilt)}
+    >
       {children}
     </span>
   );
@@ -122,7 +128,14 @@ function Dealt({
  * up) to play it. With a keyboard, the arrow keys move between cards and
  * Enter or Space plays the one in focus.
  */
-export function Hand({ label, cards, onPlay, disabled = false, dealFrom }: HandProps) {
+export function Hand({
+  label,
+  cards,
+  onPlay,
+  disabled = false,
+  dealFrom,
+  flies = true,
+}: HandProps) {
   // The cards as of the last change, to tell which are new and number them.
   const [held, setHeld] = useState<{ ids: readonly string[]; fresh: readonly string[] }>({
     ids: [],
@@ -206,7 +219,8 @@ export function Hand({ label, cards, onPlay, disabled = false, dealFrom }: HandP
           from={dealFrom}
         >
           <Card
-            layoutId={card.id}
+            // Measured again only when the cards change, not on every update of the table.
+            {...(flies ? { layoutId: card.id, layoutDependency: held } : {})}
             ref={(element) => {
               if (element === null) buttons.current.delete(card.id);
               else buttons.current.set(card.id, element);

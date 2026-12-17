@@ -7,7 +7,12 @@ import { renderWithRouter } from '../test/router';
 import { Chat } from './Chat';
 
 const seats = lobbyView().seats;
-const fromBen = (text: string, at: number): ChatEntry => ({ from: 'seat_ben', text, at });
+const fromBen = (text: string, at: number): ChatEntry => ({
+  id: at,
+  from: 'seat_ben',
+  text,
+  at,
+});
 
 describe('Chat', () => {
   it('sends what you type, tidied, and clears the box', async () => {
@@ -42,7 +47,7 @@ describe('Chat', () => {
     const chat = [
       fromBen('one', 1),
       fromBen('two', 2),
-      { from: 'seat_ana', text: 'mine', at: 3 },
+      { id: 3, from: 'seat_ana', text: 'mine', at: 3 },
     ];
     const { screen } = await renderWithRouter(
       <Chat chat={chat} seats={seats} you="seat_ana" layout="compact" send={vi.fn()} />,

@@ -2,6 +2,8 @@ export type CardId = string;
 
 /** One move, as everyone saw it: a card played, or `null` for a pass. */
 export interface LogEntry {
+  /** Which move of the game it was, from 0. */
+  move: number;
   seatId: string;
   card: CardId | null;
 }

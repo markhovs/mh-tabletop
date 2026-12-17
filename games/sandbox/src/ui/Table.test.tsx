@@ -17,7 +17,7 @@ const game = (over: Partial<SandboxView> = {}): SandboxView => ({
   round: 2,
   active: 'seat_me',
   winners: null,
-  log: [{ seatId: 'seat_ben', card: 'c20' }],
+  log: [{ move: 0, seatId: 'seat_ben', card: 'c20' }],
   ...over,
 });
 
@@ -37,6 +37,13 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
   result: view.winners === null ? null : { winners: view.winners },
 });
 
+/** A seat whose avatar is centred at `x`, `y`, as large as the frame draws one. */
+const place = (x: number, y: number) => ({
+  x,
+  y,
+  area: { x: x - 56, y: y - 22, width: 112, height: 84 },
+});
+
 function props(
   over: Partial<TableProps<SandboxView, SandboxIntent>> & { view?: SandboxView } = {},
 ): TableProps<SandboxView, SandboxIntent> {
@@ -50,7 +57,7 @@ function props(
     refusal: null,
     layout: 'compact',
     connected: true,
-    stage: { width: 390, height: 700, unit: 16 },
+    stage: { width: 390, height: 700, unit: 16, piece: 1 },
     insets: { top: 0, right: 0, bottom: 0, left: 0 },
     seats: {},
     ...over,
@@ -63,9 +70,9 @@ if (Tray === undefined) throw new Error('the sandbox has a tray');
 /** An 800×600 stage with the frame's header and tray over it, Ben seated top left and you at the bottom. */
 const onStage = (over: Partial<TableProps<SandboxView, SandboxIntent>> = {}) =>
   props({
-    stage: { width: 800, height: 600, unit: 16 },
+    stage: { width: 800, height: 600, unit: 16, piece: 1 },
     insets: { top: 120, right: 0, bottom: 150, left: 0 },
-    seats: { seat_ben: { x: 100, y: 100 }, seat_me: { x: 400, y: 560 } },
+    seats: { seat_ben: place(100, 100), seat_me: place(400, 560) },
     ...over,
   });
 
@@ -168,12 +175,12 @@ describe('the sandbox table', () => {
 
   // Seat places as the frame lays them out on an 844×390 landscape phone.
   const landscape = {
-    3: { seat_eve: { x: 211, y: 160 }, seat_cleo: { x: 632, y: 160 } },
+    3: { seat_eve: place(211, 160), seat_cleo: place(632, 160) },
     5: {
-      seat_eve: { x: 211, y: 160 },
-      seat_ana: { x: 333, y: 90 },
-      seat_ben: { x: 510, y: 90 },
-      seat_cleo: { x: 632, y: 160 },
+      seat_eve: place(211, 160),
+      seat_ana: place(333, 90),
+      seat_ben: place(510, 90),
+      seat_cleo: place(632, 160),
     },
   } as const;
   for (const players of [3, 5] as const) {
@@ -192,9 +199,9 @@ describe('the sandbox table', () => {
       const p = props({
         view,
         room: seated,
-        stage: { width: 844, height: 390, unit: 16 },
+        stage: { width: 844, height: 390, unit: 16, piece: 1 },
         insets: { top: 50, right: 0, bottom: 118, left: 0 },
-        seats: { ...others, seat_me: { x: 288, y: 324 } },
+        seats: { ...others, seat_me: place(288, 324) },
       });
       const screen = await render(
         <div
@@ -366,14 +373,14 @@ describe('the sandbox log', () => {
       log?.(
         game({
           log: [
-            { seatId: 'seat_ben', card: 'c20' },
-            { seatId: 'seat_me', card: null },
+            { move: 4, seatId: 'seat_ben', card: 'c20' },
+            { move: 5, seatId: 'seat_me', card: null },
           ],
         }),
       ),
     ).toEqual([
-      { id: '0', seatId: 'seat_ben', text: 'played a 10' },
-      { id: '1', seatId: 'seat_me', text: 'passed' },
+      { id: '4', seatId: 'seat_ben', text: 'played a 10' },
+      { id: '5', seatId: 'seat_me', text: 'passed' },
     ]);
   });
 });

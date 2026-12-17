@@ -44,7 +44,7 @@ export function Avatar({
         aria-label={description}
         style={{ backgroundColor: `hsl(${avatarHue(seatId)} 55% 74%)` }}
         className={[
-          'relative grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold text-[#1b1b1f]',
+          'relative grid size-[calc(var(--og-step)*11)] shrink-0 place-items-center rounded-full text-[calc(var(--og-step)*3.5)] font-bold text-[#1b1b1f]',
           'shadow-[0_4px_10px_rgb(0_0_0/0.4)] transition-[box-shadow,opacity]',
           active ? 'ring-[3px] ring-accent shadow-[0_0_18px_var(--og-accent)]' : '',
           away ? 'opacity-45 grayscale' : '',

@@ -5,6 +5,7 @@ import { renderUi } from '../test/render';
 import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { Card } from './Card';
+import { Hand } from './Hand';
 
 /** A table frame of a given size: everything inside sizes from its one unit. */
 function Frame({
@@ -59,6 +60,29 @@ describe('the fluid scale', () => {
     const phone = await measure({ width: 390, height: 844 });
     expect(phone.avatar).toBeGreaterThanOrEqual(44);
     expect(phone.button).toBeGreaterThanOrEqual(44);
+  });
+
+  it('draws smaller pieces on a short table, but never smaller controls', async () => {
+    const tall = await measure({ width: 390, height: 844 });
+    const short = await measure({ width: 844, height: 390 });
+    expect(short.card / tall.card).toBeCloseTo(0.75, 2);
+    expect(short.avatar / tall.avatar).toBeCloseTo(0.75, 2);
+    expect(short.card).toBeGreaterThanOrEqual(44);
+    expect(short.button).toBeGreaterThanOrEqual(44);
+  });
+
+  it('leaves a finger’s width of every card in the hand showing, also on a short table', async () => {
+    const cards = ['a', 'b', 'c'].map((id) => ({ id, label: id, face: id }));
+    const screen = await renderUi(
+      <Frame width={844} height={390}>
+        <Hand label="Your hand" cards={cards} onPlay={() => {}} />
+      </Frame>,
+    );
+    const places = screen
+      .getByRole('button')
+      .elements()
+      .map((card) => (card.parentElement ?? card).getBoundingClientRect().left);
+    expect((places[1] ?? 0) - (places[0] ?? 0)).toBeGreaterThanOrEqual(44);
   });
 
   it('leaves pieces outside a frame at their usual size', async () => {

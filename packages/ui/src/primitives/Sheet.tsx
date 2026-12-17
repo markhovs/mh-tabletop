@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 
 export interface SheetProps {
   open: boolean;
@@ -12,8 +12,9 @@ export interface SheetProps {
 }
 
 /**
- * A modal panel built on the native dialog: it traps focus, closes on Escape,
- * and hands focus back to whatever opened it.
+ * A modal panel built on the native dialog: it traps focus, closes on Escape or
+ * a tap beside it, and hands focus back to whatever opened it. To move from one
+ * panel to the next, keep one sheet open and change its title and content.
  */
 export function Sheet({
   open,
@@ -34,22 +35,47 @@ export function Sheet({
 function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 'open'>) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    dialog.current?.showModal();
+  // Where the press began: a text selection dragged out of the sheet is no tap beside it.
+  const pressed = useRef<EventTarget | null>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    // Closed, not just removed: closing is what hands focus back.
+    return () => element?.close();
   }, []);
+  // New content under the same sheet: what had focus may be gone with the old.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the title names the content
+  useEffect(() => {
+    if (!dialog.current?.contains(document.activeElement)) dialog.current?.focus();
+  }, [title]);
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the browser closes a dialog on Escape itself
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
+      tabIndex={-1}
       data-side={side}
-      onClose={onClose}
+      // Closed and opened again in one go is no closing (effects run twice in development).
+      onClose={(event) => {
+        if (!event.currentTarget.open) onClose();
+      }}
+      onPointerDown={(event) => {
+        pressed.current = event.target;
+      }}
+      // The dialog's own box is covered by its content, so a press on it is on the backdrop.
+      onClick={(event) => {
+        const { currentTarget } = event;
+        if (event.target === currentTarget && pressed.current === currentTarget) {
+          currentTarget.close();
+        }
+      }}
       className={[
         // Sheets often open from the table's click-through frame: always take input.
-        'pointer-events-auto fixed m-0 max-w-none flex-col border-0 p-0 text-ink open:flex',
-        'bg-felt-3/95 shadow-[0_-10px_40px_rgb(0_0_0/0.5)] backdrop:bg-black/45',
+        'pointer-events-auto fixed m-0 max-w-none flex-col border-0 p-0 text-ink outline-none open:flex',
+        'bg-felt-3 shadow-[0_-10px_40px_rgb(0_0_0/0.5)] backdrop:bg-black/45',
         side === 'bottom'
-          ? 'inset-x-0 top-auto bottom-[var(--og-keyboard,0px)] max-h-[calc(85dvh-var(--og-keyboard,0px))] w-full rounded-t-3xl pb-[env(safe-area-inset-bottom)]'
-          : 'inset-y-0 right-0 left-auto h-dvh max-h-dvh w-[min(26rem,100vw)] rounded-l-3xl',
+          ? 'inset-x-0 top-auto bottom-[var(--og-keyboard,0px)] max-h-[calc(85dvh-var(--og-keyboard,0px))] w-full rounded-t-3xl'
+          : 'inset-y-0 right-0 left-auto h-dvh max-h-dvh w-[min(calc(var(--og-u)*26),100vw)] rounded-l-3xl',
       ].join(' ')}
     >
       <div className="flex shrink-0 items-center justify-between gap-2 px-5 pt-4 pb-2">
@@ -67,7 +93,7 @@ function OpenSheet({ onClose, title, side, scroll, children }: Omit<SheetProps, 
       </div>
       <div
         className={[
-          'flex min-h-0 flex-1 flex-col px-5 pb-5',
+          'flex min-h-0 flex-1 flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]',
           scroll ? 'overflow-y-auto' : '',
         ].join(' ')}
       >

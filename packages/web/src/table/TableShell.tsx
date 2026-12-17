@@ -10,6 +10,7 @@ import { Chat } from './Chat';
 import { ConnectionBanner } from './ConnectionBanner';
 import { Finished } from './Finished';
 import { forgetUi, loadUi } from './game-ui';
+import { useHistory } from './history';
 import { Log } from './Log';
 import { describeEntry } from './platform-log';
 import { railAcross, SeatAvatar, Seats } from './Seats';
@@ -90,7 +91,7 @@ export function TableShell({
 /** The game's code failed to load, or its table broke. */
 function TableTrouble({ onRetry }: { onRetry(): void }) {
   return (
-    <div className="grid flex-1 place-items-center p-6 text-center">
+    <div className="grid h-full flex-1 place-items-center p-6 text-center">
       <div className="flex flex-col items-center gap-4">
         <p className="font-display text-2xl font-bold">This game didn’t load.</p>
         <Button onClick={onRetry}>Try again</Button>
@@ -105,6 +106,29 @@ function LoadedTable({
   ...rest
 }: Omit<Parameters<typeof Table>[0], 'ui' | 'title'> & { entry: GameEntry }) {
   return <Table ui={use(loadUi(entry))} title={entry.title} {...rest} />;
+}
+
+/** Long enough for the last move to land and be seen. */
+const LAST_LOOK = 900;
+
+/** When a game ends: the moment its result is shown, and which game this is at this table. */
+function useEnding(finished: boolean): { resultShown: boolean; round: number } {
+  const [was, setWas] = useState(finished);
+  const [resultShown, setResultShown] = useState(finished);
+  const [round, setRound] = useState(0);
+  if (finished !== was) {
+    setWas(finished);
+    if (!finished) {
+      setResultShown(false);
+      setRound(round + 1);
+    }
+  }
+  useEffect(() => {
+    if (!finished || resultShown) return;
+    const timer = setTimeout(() => setResultShown(true), LAST_LOOK);
+    return () => clearTimeout(timer);
+  }, [finished, resultShown]);
+  return { resultShown, round };
 }
 
 function Table({
@@ -142,12 +166,14 @@ function Table({
 
   const { Table: GameTable, Tray } = ui;
   const gameLog = view.game !== null && ui.log !== undefined ? ui.log(view.game) : [];
-  const history = [...tableLog, ...gameLog].map((e) => ({
+  const history = useHistory(tableLog, gameLog).map((e) => ({
     id: e.id,
     text: describeEntry(e, view.seats),
   }));
 
-  const playing = view.phase !== 'finished' && view.game !== null;
+  const finished = view.phase === 'finished';
+  const { resultShown, round } = useEnding(finished);
+  const [attempt, setAttempt] = useState(0);
   const me = view.seats.find((s) => s.id === view.you);
   const deadline = view.turn?.deadline ?? null;
   const timeLeft = (at: number) => client.timeLeft(at);
@@ -187,8 +213,16 @@ function Table({
         aria-label="Table"
         className="absolute inset-0 overflow-hidden"
       >
-        {view.phase !== 'finished' && tableProps !== null ? (
-          <GameTable {...tableProps} />
+        {/* A rematch starts on a fresh table; until then the last one stays, under the result. */}
+        {tableProps !== null ? (
+          <CatchBoundary
+            getResetKey={() => `${round}:${attempt}`}
+            errorComponent={() => (
+              <TableTrouble onRetry={() => setAttempt(attempt + 1)} />
+            )}
+          >
+            <GameTable key={round} {...tableProps} />
+          </CatchBoundary>
         ) : null}
       </main>
       <TurnAnnouncer yours={yours} />
@@ -201,13 +235,14 @@ function Table({
           view={view}
           ui={ui}
           layout={layout}
+          status={snapshot.status}
           connected={snapshot.synced}
           onLeave={() => client.send({ t: 'leave' })}
         />
         {across ? seatsHere : null}
       </header>
       {across ? null : seatsHere}
-      {view.phase === 'finished' ? (
+      {resultShown ? (
         // The result sits over the table, above the seats, in reach of every player.
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
           <div className="pointer-events-auto max-h-full max-w-full overflow-y-auto rounded-3xl border border-ink/10 bg-felt-3/85 shadow-2xl backdrop-blur-md">
@@ -237,6 +272,7 @@ function Table({
         {me !== undefined ? (
           <section
             aria-label="Your seat"
+            data-seat={me.id}
             className={[
               'pointer-events-auto flex min-w-0',
               // On a phone you sit above your tray, leaving the corners to Chat and Log.
@@ -262,8 +298,13 @@ function Table({
                 <TurnTimer deadline={deadline} timeLeft={timeLeft} />
               ) : null}
             </span>
-            {playing && Tray !== undefined && tableProps !== null ? (
-              <Tray {...tableProps} />
+            {Tray !== undefined && tableProps !== null ? (
+              <CatchBoundary
+                getResetKey={() => `${round}:${attempt}`}
+                errorComponent={() => null}
+              >
+                <Tray key={round} {...tableProps} />
+              </CatchBoundary>
             ) : null}
           </section>
         ) : (

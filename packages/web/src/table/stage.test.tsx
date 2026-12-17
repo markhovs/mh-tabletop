@@ -44,7 +44,7 @@ describe('measuring the stage', () => {
         />
       </>,
     );
-    expect(m.stage).toEqual({ width: 400, height: 300, unit: 20 });
+    expect(m.stage).toEqual({ width: 400, height: 300, unit: 20, piece: 1 });
     expect(m.insets).toEqual({ top: 40, right: 30, bottom: 70, left: 110 });
   });
 
@@ -84,6 +84,25 @@ describe('measuring the stage', () => {
         />
       </>,
     );
-    expect(m.seats).toEqual({ seat_a: { x: 40, y: 30 }, seat_b: { x: 321, y: 221 } });
+    expect(m.seats).toMatchObject({
+      seat_a: { x: 40, y: 30 },
+      seat_b: { x: 321, y: 221 },
+    });
+  });
+
+  it('finds the whole area a seat covers', async () => {
+    const m = await frame(
+      <div data-seat="seat_a" style={at({ top: 10, left: 20, width: 120, height: 90 })}>
+        <span
+          data-seat-anchor="seat_a"
+          style={at({ top: 0, left: 40, width: 40, height: 40 })}
+        />
+      </div>,
+    );
+    expect(m.seats.seat_a).toEqual({
+      x: 80,
+      y: 30,
+      area: { x: 20, y: 10, width: 120, height: 90 },
+    });
   });
 });

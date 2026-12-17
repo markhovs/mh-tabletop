@@ -54,7 +54,7 @@ describe('parseClientMessage', () => {
     ],
     ['a 201-character chat', { t: 'chat', text: 'y'.repeat(201) }],
   ])('rejects %s as bad_message', (_, msg) => {
-    expect(parse(msg)).toEqual({ ok: false, code: 'bad_message' });
+    expect(parse(msg)).toMatchObject({ ok: false, code: 'bad_message' });
   });
 
   it('reports a different protocol version', () => {
@@ -63,16 +63,36 @@ describe('parseClientMessage', () => {
     ).toEqual({
       ok: false,
       code: 'version',
+      of: 'join',
     });
   });
 
   it('rejects text that is not JSON', () => {
-    expect(parseClientMessage('{not json')).toEqual({ ok: false, code: 'bad_message' });
+    expect(parseClientMessage('{not json')).toEqual({
+      ok: false,
+      code: 'bad_message',
+      of: null,
+    });
   });
 
   it('rejects an oversized message without parsing it', () => {
     const huge = JSON.stringify({ t: 'chat', text: 'z'.repeat(70_000) });
-    expect(parseClientMessage(huge)).toEqual({ ok: false, code: 'bad_message' });
+    expect(parseClientMessage(huge)).toEqual({
+      ok: false,
+      code: 'bad_message',
+      of: 'chat',
+    });
+  });
+
+  it('says what kind of message it turned down, when that can be told', () => {
+    const of = (raw: string) => {
+      const parsed = parseClientMessage(raw);
+      return parsed.ok ? 'accepted' : parsed.of;
+    };
+    expect(of('{"t":"ready","ready":"maybe"}')).toBe('ready');
+    expect(of('{"t":"intent","intent":{"type":')).toBe('intent');
+    expect(of('{"t":"constructor"}')).toBeNull();
+    expect(of('[]')).toBeNull();
   });
 
   it('defaults to no timer, a minute of grace, and join order', () => {

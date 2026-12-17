@@ -27,13 +27,4 @@ describe('ClosedCard', () => {
       .element(screen.getByRole('link', { name: 'Back to OwlGames' }))
       .toHaveAttribute('href', '/');
   });
-
-  it('sees a player off after they leave', async () => {
-    const { screen } = await renderWithRouter(
-      <ClosedCard reason="left" onTakeBack={vi.fn()} />,
-    );
-    await expect
-      .element(screen.getByRole('heading', { name: 'You left the table' }))
-      .toBeVisible();
-  });
 });

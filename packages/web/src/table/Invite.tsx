@@ -1,8 +1,7 @@
 import { Button } from '@mh-tabletop/ui';
 import { useEffect, useRef, useState } from 'react';
 
-/** "ABCD2345" → "ABCD 2345", easier to read out loud. */
-const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
+import { spacedCode } from './code';
 
 /** Sharing the table: the phone's share sheet, or a copied link, and the code itself. */
 export function Invite({ code, title }: { code: string; title: string }) {
@@ -41,12 +40,12 @@ export function Invite({ code, title }: { code: string; title: string }) {
         <div className="flex flex-col">
           <span className="text-xs text-ink-muted">Table code</span>
           <span className="font-display text-xl font-bold tracking-[0.15em]">
-            {spaced(code)}
+            {spacedCode(code)}
           </span>
         </div>
         <div className="flex flex-col items-end gap-1">
           <Button onClick={() => void invite()}>Invite</Button>
-          {/* Inline, not a toast: the invite often sits in a sheet, above every toast. */}
+          {/* Inline, right by the button that was pressed. */}
           <p aria-live="polite" className="min-h-4 text-xs text-ink-muted">
             {result === 'copied' ? 'Link copied' : ''}
           </p>

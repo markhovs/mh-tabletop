@@ -138,7 +138,7 @@ describe('connecting', () => {
     expect(await client.next()).toMatchObject({
       t: 'error',
       code: 'bad_message',
-      of: null,
+      of: 'chat',
     });
     client.send(new TextEncoder().encode('{"t":"start"}').buffer);
     expect(await client.next()).toMatchObject({

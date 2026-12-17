@@ -4,6 +4,20 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
+import { fontPreloads } from './src/build/font-preloads.ts';
+
+/** Fetches the main fonts early; see `fontPreloads`. */
+function preloadFonts(): Plugin {
+  return {
+    name: 'owlgames:preload-fonts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (_html, { bundle }) => fontPreloads(Object.keys(bundle ?? {})),
+    },
+  };
+}
+
 /**
  * Static hosts answer unknown paths with 404.html; making it the app itself
  * lets the router show the right page for any link.
@@ -28,6 +42,7 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
+    preloadFonts(),
     spaFallback(),
   ],
   server: { port: 5173, strictPort: true },

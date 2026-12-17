@@ -99,20 +99,41 @@ export type ServerMessage =
   | { t: 'error'; code: ErrorCode; message: string; of: ClientMessage['t'] | null };
 
 export type ParseResult =
-  { ok: true; msg: ClientMessage } | { ok: false; code: 'bad_message' | 'version' };
+  | { ok: true; msg: ClientMessage }
+  | {
+      ok: false;
+      code: 'bad_message' | 'version';
+      /** The kind of message turned down, when it could be told. */
+      of: ClientMessage['t'] | null;
+    };
+
+const KINDS: ReadonlySet<string> = new Set<ClientMessage['t']>(
+  zClientMessage.options.map((option) => option.shape.t.value),
+);
+
+/** The kind a message says it is, read from its start, so an oversized one costs nothing. */
+function kindOf(raw: string): ClientMessage['t'] | null {
+  const kind = /^\{"t":"([a-z]+)"/.exec(raw.slice(0, 40))?.[1] ?? '';
+  return isKind(kind) ? kind : null;
+}
+
+const isKind = (kind: string): kind is ClientMessage['t'] => KINDS.has(kind);
 
 /** Parses and validates one raw client message. Never throws. */
 export function parseClientMessage(raw: string): ParseResult {
-  if (raw.length > MAX_MESSAGE_LENGTH) return { ok: false, code: 'bad_message' };
+  const bad = { ok: false, code: 'bad_message', of: kindOf(raw) } as const;
+  if (raw.length > MAX_MESSAGE_LENGTH) return bad;
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
-    return { ok: false, code: 'bad_message' };
+    return bad;
   }
   const parsed = zClientMessage.safeParse(data);
-  if (!parsed.success) return { ok: false, code: 'bad_message' };
+  if (!parsed.success) return bad;
   const msg = parsed.data;
-  if ('v' in msg && msg.v !== PROTOCOL_VERSION) return { ok: false, code: 'version' };
+  if ('v' in msg && msg.v !== PROTOCOL_VERSION) {
+    return { ok: false, code: 'version', of: msg.t };
+  }
   return { ok: true, msg };
 }

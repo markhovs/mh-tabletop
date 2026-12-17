@@ -9,6 +9,12 @@ export interface StageSize {
   width: number;
   height: number;
   unit: number;
+  /**
+   * How large to draw pieces: 1, or less where the table is short, as on a
+   * phone on its side. The platform's cards and avatars follow it by themselves
+   * (`--og-step` in CSS is a quarter unit times this).
+   */
+  piece: number;
 }
 
 /**
@@ -24,22 +30,29 @@ export interface StageInsets {
   left: number;
 }
 
-/**
- * Where each seat sits, in stage coordinates (CSS pixels from its top left), by
- * seat id: the centre of the player's avatar.
- */
-export type SeatAnchors = Readonly<Record<string, { x: number; y: number }>>;
+/** A seat on the stage, in stage coordinates (CSS pixels from its top left). */
+export interface SeatPlace {
+  /** The centre of the player's avatar. */
+  x: number;
+  y: number;
+  /** Everything the seat covers: the avatar, the name, what the game shows with it, your tray. */
+  area: { x: number; y: number; width: number; height: number };
+}
+
+/** Where each seat sits, by seat id. */
+export type SeatAnchors = Readonly<Record<string, SeatPlace>>;
 
 /**
  * How the platform seats the players around the game's stage:
  * `around` the edge, facing the middle (card games), or in a `rail` along one
- * side so the stage keeps the middle (board games).
+ * side so the stage keeps the middle (board games). More ways may be added.
  */
 export type Seating = 'around' | 'rail';
 
 /** The server's answer when it refused this seat's last message. */
 export interface Refusal {
-  code: ErrorCode;
+  /** `no_answer` comes from the page itself: the server stayed silent. */
+  code: ErrorCode | 'no_answer';
   message: string;
 }
 
@@ -55,7 +68,9 @@ export interface TableProps<V, I> {
   layout: Layout;
   /** False while the connection is being restored: hold moves until it is back. */
   connected: boolean;
+  /** Nothing is measured yet on the very first render: expect 0 × 0 and no seats. */
   stage: StageSize;
+  /** For the stage. A `Tray` is part of what the bottom inset measures, so it must not size itself from it. */
   insets: StageInsets;
   seats: SeatAnchors;
 }
@@ -75,6 +90,7 @@ export interface ResultProps<V> {
 
 /** One line of history. With `seatId`, the platform shows the seat's name before `text`. */
 export interface LogEntry {
+  /** The same for the same event in every view, even after older ones are dropped. */
   id: string;
   /** What happened, e.g. "played a 7"; a whole sentence when there is no `seatId`. */
   text: string;
@@ -83,11 +99,18 @@ export interface LogEntry {
 
 /** Everything a game gives the platform to be played in the browser. */
 export interface GameUi<V, I> {
-  /** The stage: the whole table behind the frame. It may draw with DOM, SVG, canvas or WebGL. */
+  /**
+   * The stage: the whole table behind the frame. It may draw with DOM, SVG,
+   * canvas or WebGL. It stays up when the game is over, under the result, and a
+   * rematch starts a new one.
+   */
   Table: ComponentType<TableProps<V, I>>;
   /** Defaults to `around`. */
   seating?: Seating;
-  /** What you hold and can do, shown with you at the bottom of the table: a hand, resources, actions. */
+  /**
+   * What you hold and can do, shown with you at the bottom of the table: a
+   * hand, resources, actions. Like the stage, it stays up when the game is over.
+   */
   Tray?: ComponentType<TableProps<V, I>>;
   Seat?: ComponentType<SeatProps<V>>;
   Result?: ComponentType<ResultProps<V>>;

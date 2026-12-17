@@ -103,6 +103,21 @@ describe('a played card', () => {
     expect(rest.y - early.y).toBeGreaterThan(40);
   });
 
+  it('can be shown a second time, close up, without losing the first', async () => {
+    const screen = await renderUi(
+      <>
+        <Hand label="Your hand" cards={cards(['q'])} onPlay={() => {}} />
+        <PlayedCard id="q" label="Close-up of q" face="q" flies={false} />
+      </>,
+    );
+    await settled();
+    const held = screen.getByRole('button', { name: 'Card q' }).element();
+    expect(getComputedStyle(held).opacity).toBe('1');
+    await expect
+      .element(screen.getByRole('img', { name: 'Close-up of q' }))
+      .toBeVisible();
+  });
+
   it('forgets where a card was once it has been gone, such as after a reshuffle', async () => {
     const at = (left: number, card: boolean) => (
       <div style={{ width: 400, paddingLeft: left }}>

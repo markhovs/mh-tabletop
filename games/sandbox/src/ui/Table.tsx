@@ -11,6 +11,12 @@ type Box = { x: number; y: number; hx: number; hy: number };
 const overlaps = (a: Box, b: Box) =>
   Math.abs(a.x - b.x) < a.hx + b.hx && Math.abs(a.y - b.y) < a.hy + b.hy;
 
+/** Half card widths and heights to step away from a spot, nearest first. */
+const STEPS: readonly (readonly [number, number])[] = Array.from(
+  { length: 33 * 17 },
+  (_, k) => [(k % 33) - 16, Math.floor(k / 33) - 8] as const,
+).sort(([a, b], [c, d]) => Math.hypot(a * 3, b * 4) - Math.hypot(c * 3, d * 4));
+
 /**
  * The free spot nearest to where a card wants to lie, trying steps of half its
  * size outwards across the table. Where nothing is clear of everything, it
@@ -23,17 +29,8 @@ function nearestFree(
   pieces: readonly Box[],
   clamp: (x: number, y: number) => { x: number; y: number },
 ) {
-  const steps: [number, number][] = [];
-  for (let i = -16; i <= 16; i++) {
-    for (let j = -8; j <= 8; j++) steps.push([i, j]);
-  }
-  steps.sort(
-    (a, b) =>
-      Math.hypot(a[0] * size.hx, a[1] * size.hy) -
-      Math.hypot(b[0] * size.hx, b[1] * size.hy),
-  );
   for (const avoid of [taken, pieces]) {
-    for (const [i, j] of steps) {
+    for (const [i, j] of STEPS) {
       const at = clamp(want.x + i * size.hx, want.y + j * size.hy);
       if (avoid.every((box) => !overlaps({ ...at, ...size }, box))) return at;
     }
@@ -61,25 +58,28 @@ export function Table({
   const nameOf = (id: string) => room.seats.find((s) => s.id === id)?.name ?? 'Someone';
   // Cards already down when you arrive lie still; later ones come from their player's seat.
   const [atArrival] = useState(() => new Set(Object.values(view.played).flat()));
-  const { width: w, height: h, unit } = stage;
-  // A laid card is 4 units tall and 2.75 wide (16 × 11 spacing steps).
-  const card = { x: unit * 1.4, y: unit * 2 };
+  const { width: w, height: h, unit, piece } = stage;
+  // Half a laid card, 2.75 × 4 units, lying up to 6° askew.
+  const card = { x: unit * piece * 1.6, y: unit * piece * 2.15 };
 
   // The open middle: below the seats around the top, above your seat.
   const below = Object.entries(seats)
     .filter(([id]) => id !== you)
-    .map(([, at]) => at.y + unit * 3);
+    .map(([, { area }]) => area.y + area.height);
   const top = Math.max(insets.top, ...below);
   const bottom = h - insets.bottom;
   const middle = {
     x: insets.left + (w - insets.left - insets.right) / 2,
     y: top < bottom ? (top + bottom) / 2 : (insets.top + bottom) / 2,
   };
+  // Half the width of the round's label, roughly: it grows with the name of whoever is playing.
+  const waitingFor = view.active === null || yourTurn ? null : nameOf(view.active);
+  const label = unit * (waitingFor === null ? 4.5 : 7 + 0.25 * waitingFor.length);
   // On a short table the deck and the round sit side by side.
   const sideBySide = bottom - top < unit * 9;
   const group = sideBySide
-    ? { x: unit * 8, y: unit * 2 }
-    : { x: unit * 7, y: unit * 3.3 };
+    ? { x: label + unit * (0.25 + 1.4 * piece), y: unit * 2.1 * piece }
+    : { x: label, y: unit * (1.3 + 2 * piece) };
   const clamp = (x: number, y: number) => ({
     x: Math.min(w - insets.right - card.x, Math.max(insets.left + card.x, x)),
     y: Math.min(bottom - card.y, Math.max(insets.top + card.y, y)),
@@ -87,8 +87,7 @@ export function Table({
 
   /**
    * Where a seat's last card lies: from the seat towards the middle, far
-   * enough to clear the seat's avatar and name (about 4 units below it, and
-   * 3.5 to either side, the width of a name) and short of the deck.
+   * enough to leave the area the seat covers, and short of the deck.
    */
   const inFront = (seatId: string) => {
     const at = seats[seatId];
@@ -109,7 +108,8 @@ export function Table({
     if (length === 0) return clamp(at.x, at.y);
     const [ux, uy] = [dx / length, dy / length];
     const clear =
-      Math.abs(uy) * (unit * 4 + card.y) + Math.abs(ux) * (unit * 3.5 + card.x);
+      Math.abs(uy) * (at.area.y + at.area.height - at.y + card.y) +
+      Math.abs(ux) * (at.area.width / 2 + card.x);
     const distance = Math.min(
       Math.max(length * 0.45, clear),
       Math.max(clear, length - unit * 3),
@@ -124,14 +124,19 @@ export function Table({
   const taken: Box[] = [deck];
   for (const [id, at] of Object.entries(seats)) {
     if (id !== you)
-      taken.push({ x: at.x, y: at.y + unit * 1.125, hx: unit * 3.5, hy: unit * 2.5 });
+      taken.push({
+        x: at.area.x + at.area.width / 2,
+        y: at.area.y + at.area.height / 2,
+        hx: at.area.width / 2,
+        hy: at.area.height / 2,
+      });
   }
   // Your card first, then everyone else's in seat order, each nudged to the nearest free spot.
   const order = [...room.seats].sort(
     (a, b) => Number(b.id === you) - Number(a.id === you),
   );
   const laid = new Map<string, { x: number; y: number }>();
-  const footprint = { hx: card.x + unit * 0.2, hy: card.y + unit * 0.2 };
+  const footprint = { hx: card.x, hy: card.y };
   for (const seat of order) {
     if ((view.played[seat.id] ?? []).length === 0) continue;
     const want = inFront(seat.id);
@@ -152,7 +157,11 @@ export function Table({
         style={{ left: middle.x, top: middle.y }}
       >
         <Pile label="Deck">
-          <span id={DECK_ID} className="relative grid h-16 w-11" aria-hidden="true">
+          <span
+            id={DECK_ID}
+            className="relative grid h-[calc(var(--og-step)*16)] w-[calc(var(--og-step)*11)]"
+            aria-hidden="true"
+          >
             {[2, 1, 0].map((offset) => (
               <span
                 key={offset}

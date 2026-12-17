@@ -205,6 +205,38 @@ describe('taking a seat nobody sits in', () => {
     expect(t.host()).toBe('Ben');
   });
 
+  it('is up to the host alone, also while the host is away for a moment', () => {
+    const t = testTable();
+    remove(t, 'Host', 'Ben');
+    t.away('Host');
+    const asked = askFor(t, 'Ben', 'Ben');
+    expect(viewsIn(asked).Ana?.claims).toEqual([]);
+    expect(errorTo(t.answer('Ana', true), 'conn-Ana')).toEqual({
+      code: 'not_host',
+      of: 'admit',
+    });
+    expect(t.seat('Ben').open).toBe(true);
+    // Once Ana stands in, it is hers to answer.
+    const [handed] = t.wait(60_000);
+    if (handed === undefined) throw new Error('the alarm rang');
+    expect(viewsIn(handed).Ana?.claims).toHaveLength(1);
+    t.answer('Ana', true);
+    expect(t.seat('Ben').open).toBe(false);
+  });
+
+  it('never seats more than the game allows', () => {
+    const t = testTable({ guests: ['Ana', 'Ben', 'Cy'] });
+    remove(t, 'Host', 'Cy');
+    askFor(t, 'Cy', 'Dana');
+    t.playOutWithTimers();
+    t.join('Eve');
+    const full = t.answer('Host', true);
+    expect(errorTo(full, 'conn-new')).toEqual({ code: 'room_full', of: 'claim' });
+    expect(full.bind).toBeUndefined();
+    expect(t.state().claims).toEqual([]);
+    expect(t.state().seats.filter((s) => !s.open)).toHaveLength(4);
+  });
+
   it('needs a name', () => {
     const t = testTable();
     remove(t, 'Host', 'Ben');

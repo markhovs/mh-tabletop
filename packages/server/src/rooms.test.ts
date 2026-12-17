@@ -197,6 +197,7 @@ describe('describing a room', () => {
       seats: 1,
       maxPlayers: 8,
       away: [],
+      watching: true,
     });
     expect(text).not.toContain('Host');
     expect(text).not.toContain(seatSecret);

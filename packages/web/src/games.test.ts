@@ -46,6 +46,8 @@ describe('the game registry', () => {
           gameId: 'sandbox',
           phase: 'playing',
           you: 'seat_a',
+          watcher: null,
+          watchers: [],
           hostSeatId: 'seat_a',
           seats: [
             { id: 'seat_a', name: 'Ana', connected: true, ready: true, open: false },

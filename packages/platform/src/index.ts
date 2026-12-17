@@ -10,6 +10,8 @@ export {
   readOptions,
 } from './options';
 export {
+  type ChatLine,
+  type ChatMessage,
   type ClientMessage,
   DEFAULT_SETTINGS,
   DISCONNECT_GRACE,
@@ -31,6 +33,7 @@ export { createRng, newSeed, type Rng } from './rng';
 export {
   createRoom,
   errorMessage,
+  MAX_WATCHERS,
   nextDeadline,
   reduceRoom,
   restoreRoom,
@@ -43,6 +46,7 @@ export type {
   RoomState,
   SavedRoom,
   Seat,
+  Watcher,
 } from './room/types';
 export { roomViewFor, viewsForAll } from './room/views';
 export { cleanText, LIMITS, zChat, zName } from './text';

@@ -2,6 +2,7 @@ import type { RoomView, ServerMessage } from '@mh-tabletop/platform';
 import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket } from '../test/fake-socket';
+import { chatMessage, roomInfo } from '../test/fixtures';
 import type { RoomInfo } from './api';
 import { RoomClient, type RoomClientDeps } from './client';
 import type { SeatStore, StoredSeat } from './seats';
@@ -51,6 +52,8 @@ const view = (
     gameNumber: 1,
     claims: [],
     moves: [],
+    watcher: null,
+    watchers: [],
     players: [],
   }) satisfies RoomView<unknown>;
 
@@ -74,9 +77,7 @@ function setup(
   let offline: () => void = () => {};
   const info = vi.fn(async (): Promise<RoomInfo | null> => {
     if (opts.info === 'error') throw new Error('offline');
-    return opts.info === undefined
-      ? { gameId: 'sandbox', phase: 'lobby', seats: 1, maxPlayers: 8, away: [] }
-      : opts.info;
+    return opts.info === undefined ? roomInfo() : opts.info;
   });
   const deps: RoomClientDeps = {
     socketUrl: `wss://rooms.test/rooms/${CODE}/ws`,
@@ -838,7 +839,7 @@ describe('chat', () => {
     const { client } = setup();
     seated(client);
     for (const text of ['one', 'two', 'two']) {
-      FakeSocket.last.receive({ t: 'chat', from: 'seat_me', text, at: 5 });
+      FakeSocket.last.receive(chatMessage({ text, at: 5 }));
     }
     expect(new Set(client.getSnapshot().chat.map((entry) => entry.id)).size).toBe(3);
   });
@@ -848,7 +849,7 @@ describe('chat', () => {
     client.connect();
     FakeSocket.last.open();
     for (let i = 0; i < 105; i++) {
-      FakeSocket.last.receive({ t: 'chat', from: 'seat_me', text: `m${i}`, at: i });
+      FakeSocket.last.receive(chatMessage({ text: `m${i}` }));
     }
     const chat = client.getSnapshot().chat;
     expect(chat).toHaveLength(100);

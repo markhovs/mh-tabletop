@@ -4,6 +4,7 @@ import {
   createRoom,
   type ErrorCode,
   errorMessage,
+  MAX_WATCHERS,
   nextDeadline,
   type Outgoing,
   parseClientMessage,
@@ -25,10 +26,10 @@ interface Attachment {
   openedAt: number;
 }
 
-/** Sockets a room accepts beyond its largest possible table, for spectators and retries. */
+/** Sockets a room accepts beyond everyone who may play or watch, for retries. */
 const SOCKET_SLACK = 8;
 
-/** Closes a socket whose seat moved to a newer connection, or was taken away. */
+/** Closes a socket whose place moved to a newer connection, or was taken away. */
 const REPLACED = 4000;
 
 /** Closes a socket that took a place in a full room without joining. */
@@ -83,7 +84,8 @@ export class Room extends DurableObject<Env> {
   /**
    * What anyone with the code may know: the game, the phase, how full the
    * table is, and which seats can be asked for: those whose player is away, and
-   * in a running game those nobody sits in any more.
+   * in a running game those nobody sits in any more. `watching` says whether there
+   * is a place to watch from.
    * `'unavailable'` is a room whose game this server doesn't have, such as
    * after a rollback: it still exists, and its seats are still held.
    */
@@ -95,6 +97,7 @@ export class Room extends DurableObject<Env> {
         seats: number;
         maxPlayers: number;
         away: Array<{ id: string; name: string; open: boolean }>;
+        watching: boolean;
       }
     | null {
     const state = this.load();
@@ -109,6 +112,7 @@ export class Room extends DurableObject<Env> {
       away: state.seats
         .filter((seat) => !seat.connected && (!seat.open || state.phase === 'playing'))
         .map(({ id, name, open }) => ({ id, name, open })),
+      watching: state.settings.watching && state.watchers.length < MAX_WATCHERS,
     };
   }
 
@@ -117,7 +121,7 @@ export class Room extends DurableObject<Env> {
     if (state === undefined) return new Response('Not found', { status: 404 });
     const game = gameById(state.gameId);
     if (game === undefined) return new Response('Unavailable', { status: 503 });
-    if (!this.makeRoom(game.maxPlayers + SOCKET_SLACK)) {
+    if (!this.makeRoom(game.maxPlayers + MAX_WATCHERS + SOCKET_SLACK, state)) {
       return new Response('Room is busy', { status: 429 });
     }
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
@@ -209,16 +213,19 @@ export class Room extends DurableObject<Env> {
   /**
    * True when a new socket fits under `cap`. A full room first closes sockets
    * that never joined within the join window, oldest first, so idle sockets
-   * cannot keep players out.
+   * cannot keep players out. Watchers have no seat either, but are here.
    */
-  private makeRoom(cap: number): boolean {
+  private makeRoom(cap: number, state: RoomState): boolean {
     const sockets = this.ctx.getWebSockets();
     let open = sockets.length;
     if (open < cap) return true;
     const cutoff = Date.now() - JOIN_WINDOW_MS;
+    const watching = new Set(state.watchers.map((w) => w.conn));
     const stale = sockets
       .map((ws) => ({ ws, at: attachment(ws) }))
-      .filter(({ at }) => at.seatId === null && at.openedAt <= cutoff)
+      .filter(
+        ({ at }) => at.seatId === null && !watching.has(at.conn) && at.openedAt <= cutoff,
+      )
       .sort((a, b) => a.at.openedAt - b.at.openedAt);
     for (const { ws } of stale) {
       if (open < cap) break;
@@ -287,7 +294,7 @@ export class Room extends DurableObject<Env> {
     this.deliver(result.state, result.out);
     for (const conn of result.drop ?? []) {
       for (const ws of this.ctx.getWebSockets(conn)) {
-        ws.close(REPLACED, 'This page no longer has the seat.');
+        ws.close(REPLACED, 'This page no longer has its place.');
       }
     }
     const refused = result.out.some(
@@ -301,7 +308,7 @@ export class Room extends DurableObject<Env> {
     for (const { to, msg } of out) {
       const conns =
         to === 'all'
-          ? state.seats.map((s) => s.conn)
+          ? [...state.seats, ...state.watchers].map((p) => p.conn)
           : 'conn' in to
             ? [to.conn]
             : [connOf(to.seatId)];

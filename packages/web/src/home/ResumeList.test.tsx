@@ -1,6 +1,8 @@
+import type { Phase } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { localSeatStore } from '../room/seats';
+import { roomInfo } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { ResumeList } from './ResumeList';
 
@@ -24,13 +26,7 @@ function rooms(answers: Record<string, object | 'gone'> = {}) {
       : new Response(JSON.stringify(answer));
   });
 }
-const info = (phase: string, seats = 3) => ({
-  gameId: 'sandbox',
-  phase,
-  seats,
-  maxPlayers: 8,
-  away: [],
-});
+const info = (phase: Phase, seats = 3) => roomInfo({ phase, seats });
 
 beforeEach(() => {
   localStorage.clear();

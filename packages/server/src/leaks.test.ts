@@ -18,6 +18,10 @@ const names = (msg: ServerMessage, token: string) =>
 it('sends each socket only its own seat’s view through a whole game and a reconnect', async () => {
   const { code, players } = await table(2);
   await start(players);
+  const watcher = await connect(code);
+  watcher.send({ t: 'watch', v: PROTOCOL_VERSION, page: 'wim-page', name: 'Wim' });
+  await watcher.next();
+  for (const player of players) await player.next();
   const seats: Seat[] = players.map((client) => {
     const welcome = client.received.find((m) => m.t === 'welcome');
     if (welcome?.t !== 'welcome') throw new Error('no welcome');
@@ -34,15 +38,25 @@ it('sends each socket only its own seat’s view through a whole game and a reco
     };
   });
 
-  /** Every seat receives exactly one new view; none of them names another seat's secrets. */
+  /** Everyone receives exactly one new view; none of them names another seat's secrets. */
   const update = async () => {
     const batch = await Promise.all(seats.map((s) => s.client.next()));
+    const seen = await watcher.next();
+    if (seen.t !== 'room') throw new Error(`expected a room view, got ${seen.t}`);
+    expect(seen.view).toMatchObject({ you: null, game: { hand: [] } });
     batch.forEach((msg, i) => {
       const seat = seats[i] as Seat;
       if (msg.t !== 'room') throw new Error(`expected a room view, got ${msg.t}`);
       expect(msg.view.you).toBe(seat.seatId);
       seat.view = msg.view as RoomView<SandboxView>;
     });
+    for (const [j, seat] of seats.entries()) {
+      for (const token of [seat.secret, ...(seat.view?.game?.hand ?? [])]) {
+        expect(names(seen, token), `the watcher was sent seat ${j}'s ${token}`).toBe(
+          false,
+        );
+      }
+    }
     batch.forEach((msg, i) => {
       for (const [j, other] of seats.entries()) {
         if (i === j) continue;

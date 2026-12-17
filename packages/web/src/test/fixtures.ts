@@ -1,4 +1,35 @@
-import { DEFAULT_SETTINGS, type RoomView } from '@mh-tabletop/platform';
+import { type ChatMessage, DEFAULT_SETTINGS, type RoomView } from '@mh-tabletop/platform';
+
+import type { RoomInfo } from '../room/api';
+
+/** What the server says about a sandbox table with room for more. */
+export function roomInfo(over: Partial<RoomInfo> = {}): RoomInfo {
+  return {
+    gameId: 'sandbox',
+    phase: 'lobby',
+    seats: 1,
+    maxPlayers: 8,
+    away: [],
+    watching: true,
+    ...over,
+  };
+}
+
+let said = 0;
+
+/** Something Ben said, unless told otherwise. */
+export function chatMessage(over: Partial<ChatMessage> = {}): ChatMessage {
+  return {
+    t: 'chat',
+    id: `chat_${++said}`,
+    from: 'seat_ben',
+    name: 'Ben',
+    watching: false,
+    text: 'hi',
+    at: said,
+    ...over,
+  };
+}
 
 /** A sandbox lobby seen from `you`, with Ana hosting. */
 export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unknown> {
@@ -7,6 +38,8 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     gameId: 'sandbox',
     phase: 'lobby',
     you: 'seat_ana',
+    watcher: null,
+    watchers: [],
     hostSeatId: 'seat_ana',
     seats: [
       { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },

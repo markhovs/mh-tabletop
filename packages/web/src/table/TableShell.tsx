@@ -23,7 +23,7 @@ import { TurnAnnouncer, TurnTimer } from './TurnTimer';
 export interface TableActions {
   act(intent: unknown): boolean;
   send(
-    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'intent' }>,
+    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' }>,
   ): boolean;
   timeLeft(deadline: number): number;
 }
@@ -261,8 +261,7 @@ function Table({
         <div className="pointer-events-auto">
           <Chat
             chat={snapshot.chat}
-            seats={view.seats}
-            you={view.you}
+            me={view.you ?? view.watcher}
             layout={layout}
             send={(msg) => client.send(msg)}
           />

@@ -18,6 +18,8 @@ export interface RoomInfo {
   maxPlayers: number;
   /** Seats that can be asked for. */
   away: AwaySeat[];
+  /** There is a place to watch from. */
+  watching: boolean;
 }
 
 export interface CreatedRoom {

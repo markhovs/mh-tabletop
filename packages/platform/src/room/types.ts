@@ -37,6 +37,16 @@ export interface Claim {
   name: string | null;
 }
 
+/** Someone following the table without a seat, for as long as they are connected. */
+export interface Watcher {
+  id: string;
+  name: string;
+  /** Their connection, for the adapter only; never part of a view. */
+  conn: string;
+  /** So a page that reconnects keeps one place. */
+  page: string;
+}
+
 export interface RoomState<S = unknown> {
   code: string;
   gameId: string;
@@ -62,6 +72,7 @@ export interface RoomState<S = unknown> {
   intents: Array<{ seatId: string; intent: unknown }>;
   /** `deadline` is when the earliest automatic move falls due, if any. */
   turn: { key: string; startedAt: number; deadline: number | null } | null;
+  watchers: Watcher[];
   /** Open requests for a seat, oldest first. */
   claims: Claim[];
   /** The latest seats that moved to another device, oldest first. */
@@ -79,7 +90,13 @@ export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
   };
 type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 type LaterFields =
-  'gameNumber' | 'claims' | 'moves' | 'ownerSeatId' | 'hostDeadline' | 'players';
+  | 'gameNumber'
+  | 'watchers'
+  | 'claims'
+  | 'moves'
+  | 'ownerSeatId'
+  | 'hostDeadline'
+  | 'players';
 
 export type RoomInput =
   | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }
@@ -90,9 +107,9 @@ export type RoomInput =
 
 /**
  * A message to send. `{ seatId }` goes to that seat's current connection,
- * `{ conn }` to one specific connection (a welcome, or an error back to the
- * sender), and `'all'` to every connected seat; `'all'` only ever carries a
- * payload identical for everyone.
+ * `{ conn }` to one specific connection (a welcome, an error back to the
+ * sender, or a watcher's view), and `'all'` to every connected seat and watcher;
+ * `'all'` only ever carries a payload identical for everyone.
  */
 export interface Outgoing {
   to: { seatId: string } | { conn: string } | 'all';
@@ -111,6 +128,6 @@ export interface RoomResult {
   out: Outgoing[];
   /** Bind this connection to this seat before delivering `out`. */
   bind?: { conn: string; seatId: string };
-  /** Close these connections: their seat was taken over by a newer one, or taken away. */
+  /** Close these connections: their place was taken over by a newer one, or taken away. */
   drop?: string[];
 }

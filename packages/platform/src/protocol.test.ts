@@ -9,6 +9,8 @@ describe('parseClientMessage', () => {
   it.each([
     { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Mark' },
     { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
+    { t: 'watch', v: PROTOCOL_VERSION, page: 'test-page', name: 'Wim' },
+    { t: 'remove', id: 'seat_1' },
     { t: 'ready', ready: true },
     {
       t: 'settings',
@@ -16,6 +18,7 @@ describe('parseClientMessage', () => {
         turnTimerSec: 60,
         disconnectGraceSec: 180,
         seatOrder: 'random',
+        watching: false,
         options: { rounds: 5, jokers: true, deck: 'full' },
       },
     },
@@ -119,6 +122,7 @@ describe('parseClientMessage', () => {
       turnTimerSec: 0,
       disconnectGraceSec: 60,
       seatOrder: 'joined',
+      watching: true,
       options: {},
     });
   });

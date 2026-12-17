@@ -41,9 +41,9 @@ function check(out: Outgoing, state: RoomState) {
   assertNoLeaks(out.msg, forbidden);
 }
 
-it('sends no player another player’s hand or any seat secret, from lobby to rematch', () => {
+it('sends nobody another player’s hand or any seat secret, from lobby to rematch', () => {
   let checked = 0;
-  const seen = { rejoin: 0, timer: 0, refused: 0, leave: 0 };
+  const seen = { rejoin: 0, timer: 0, refused: 0, leave: 0, watch: 0, taken: 0 };
   for (let g = 0; g < 50; g++) {
     const rng = createRng(`room-leak:${g}`);
     const ctx = (now: number) => ({ now, game, rng });
@@ -108,6 +108,34 @@ it('sends no player another player’s hand or any seat secret, from lobby to re
     }
     for (const seat of seats) step(seat, { t: 'ready', ready: true });
     step(seats[0] ?? '', { t: 'start' });
+    /** Someone without a seat follows it all. */
+    const onlooker = (msg: ClientMessage) =>
+      deliver(
+        reduceRoom(
+          state,
+          { kind: 'msg', conn: 'onlooker', seatId: null, msg },
+          ctx(++now),
+        ),
+      );
+    onlooker({ t: 'watch', v: PROTOCOL_VERSION, page: 'onlooker-page', name: 'Wim' });
+    /** The host removes a player, and a newcomer gets the seat with its hand. */
+    const replace = (seatId: string) => {
+      step(seats[0] ?? '', { t: 'remove', id: seatId });
+      connOf.delete(seatId);
+      step(null, {
+        t: 'claim',
+        v: PROTOCOL_VERSION,
+        page: `page-${now}-new`,
+        seatId,
+        name: 'Newcomer',
+      });
+      step(seats[0] ?? '', {
+        t: 'admit',
+        claim: state.claims[0]?.id ?? '',
+        allow: true,
+      });
+      seen.taken++;
+    };
 
     for (let round = 0; round < 2; round++) {
       for (let guard = 0; state.phase === 'playing'; guard++) {
@@ -122,6 +150,10 @@ it('sends no player another player’s hand or any seat secret, from lobby to re
             reduceRoom(state, { kind: 'timer', turnKey: state.turn.key }, ctx(now)),
           );
           seen.timer++;
+        } else if (roll === 3) {
+          replace(seats[1 + rng.int(seats.length - 1)] ?? '');
+          onlooker({ t: 'chat', text: 'well played' });
+          seen.watch++;
         } else if (roll === 2) {
           // A seat that is not active tries to move.
           const active = new Set(game.activePlayers(state.game));

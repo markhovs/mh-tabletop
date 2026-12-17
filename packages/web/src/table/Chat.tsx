@@ -1,20 +1,17 @@
-import { type RoomView, zChat } from '@mh-tabletop/platform';
+import { type ChatLine, zChat } from '@mh-tabletop/platform';
 import { Button, type Layout, Sheet } from '@mh-tabletop/ui';
 import { useEffect, useRef, useState } from 'react';
-
-import type { ChatEntry } from '../room/client';
 
 /** Table talk: a button with an unread count, and a sheet to read and write in. */
 export function Chat({
   chat,
-  seats,
-  you,
+  me,
   layout,
   send,
 }: {
-  chat: readonly ChatEntry[];
-  seats: RoomView<unknown>['seats'];
-  you: string | null;
+  chat: readonly ChatLine[];
+  /** The seat or watcher this is, whose own messages need no notice. */
+  me: string | null;
   layout: Layout;
   send(msg: { t: 'chat'; text: string }): boolean;
 }) {
@@ -30,8 +27,7 @@ export function Chat({
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [open, latest]);
 
-  const unread = open ? 0 : chat.filter((m) => m.at > seenAt && m.from !== you).length;
-  const nameOf = (id: string) => seats.find((s) => s.id === id)?.name ?? 'Someone';
+  const unread = open ? 0 : chat.filter((m) => m.at > seenAt && m.from !== me).length;
   const parsed = zChat.safeParse(text);
 
   return (
@@ -66,9 +62,7 @@ export function Chat({
             <ol ref={list} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
               {chat.map((m) => (
                 <li key={m.id} className="flex flex-col">
-                  <span className="text-xs font-semibold text-ink-muted">
-                    {nameOf(m.from)}
-                  </span>
+                  <span className="text-xs font-semibold text-ink-muted">{m.name}</span>
                   <span className="break-words">{m.text}</span>
                 </li>
               ))}

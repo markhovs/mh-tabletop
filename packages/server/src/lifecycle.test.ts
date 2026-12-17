@@ -344,8 +344,8 @@ describe('connections', () => {
   it('lets a newcomer in by closing a socket that never joined in time', async () => {
     const { code } = await table(0);
     const idle: Client[] = [];
-    // The host holds one socket; the sandbox seats 8, plus 8 spare.
-    for (let i = 0; i < 15; i++) idle.push(await connect(code));
+    // The host holds one socket; the sandbox seats 8, with 8 watching and 8 spare.
+    for (let i = 0; i < 23; i++) idle.push(await connect(code));
     expect((await upgrade(code)).status).toBe(429);
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10_000 });
     const late = await upgrade(code);

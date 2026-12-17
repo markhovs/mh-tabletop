@@ -26,6 +26,8 @@ export const zRoomSettings = z.strictObject({
   /** Seconds a disconnected player's turn waits before it is auto-played; 0 waits forever. */
   disconnectGraceSec: oneOf(DISCONNECT_GRACE),
   seatOrder: z.enum(['joined', 'random']),
+  /** Whether people without a seat may watch. */
+  watching: z.boolean(),
   options: zOptions,
 });
 export type RoomSettings = z.infer<typeof zRoomSettings>;
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   turnTimerSec: 0,
   disconnectGraceSec: 60,
   seatOrder: 'joined',
+  watching: true,
   options: {},
 };
 
@@ -73,7 +76,9 @@ export const zClientMessage = z.discriminatedUnion('t', [
     name: zName.optional(),
   }),
   z.strictObject({ t: z.literal('admit'), claim: zId, allow: z.boolean() }),
-  /** Take someone's seat away. */
+  /** Follow the table without a seat. */
+  z.strictObject({ t: z.literal('watch'), v: zVersion, page: zPage, name: zName }),
+  /** Take someone's seat, or a watcher's place, away. */
   z.strictObject({ t: z.literal('remove'), id: zId }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
@@ -100,7 +105,9 @@ export type ErrorCode =
   | 'replaced'
   | 'not_away'
   | 'not_admitted'
-  | 'removed';
+  | 'removed'
+  | 'no_watching'
+  | 'watchers_full';
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
@@ -118,8 +125,10 @@ export interface RoomView<V> {
   phase: Phase;
   /** Which game this is at this table: 0 before the first, and one more for every rematch. */
   gameNumber: number;
-  /** The viewer's seat, or `null` for a spectator. */
+  /** The viewer's seat, or `null` for a watcher. */
   you: string | null;
+  /** The viewer's place among the watchers, or `null` for a player. */
+  watcher: string | null;
   hostSeatId: string;
   seats: Array<{
     id: string;
@@ -129,6 +138,8 @@ export interface RoomView<V> {
     /** Nobody sits here any more: the host removed the player, and the game moves for the seat. */
     open: boolean;
   }>;
+  /** People following the table without a seat. */
+  watchers: Array<{ id: string; name: string }>;
   /**
    * The seats the current game is played with, empty before the first. Someone
    * who sat down after a game has a seat but no part in it.
@@ -155,11 +166,27 @@ export interface RoomView<V> {
   moves: Move[];
 }
 
+/** Something said at the table. It names its author, who may be gone by the time it is read. */
+export interface ChatLine {
+  id: string;
+  /** The seat or watcher that said it. */
+  from: string;
+  name: string;
+  /** Said by a watcher, not a player. */
+  watching: boolean;
+  text: string;
+  at: number;
+}
+
+export interface ChatMessage extends ChatLine {
+  t: 'chat';
+}
+
 export type ServerMessage =
   | { t: 'welcome'; seatId: string; seatSecret: string }
   /** `now` is the server's clock when the view was sent, so clients can correct their own. */
   | { t: 'room'; view: RoomView<unknown>; now: number }
-  | { t: 'chat'; from: string; text: string; at: number }
+  | ChatMessage
   /** `of` is the type of the message refused, or `null` when it could not be read. */
   | { t: 'error'; code: ErrorCode; message: string; of: ClientMessage['t'] | null };
 

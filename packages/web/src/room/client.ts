@@ -1,4 +1,5 @@
 import {
+  type ChatLine,
   type ClientMessage,
   PROTOCOL_VERSION,
   type RoomView,
@@ -17,18 +18,10 @@ export type Status =
   | { kind: 'reconnecting'; attempt: number }
   | { kind: 'closed'; reason: 'left' | 'elsewhere' | 'gone' | 'no_seat' };
 
-export interface ChatEntry {
-  /** Counts up as messages arrive on this page. */
-  id: number;
-  from: string;
-  text: string;
-  at: number;
-}
-
 export interface RoomSnapshot {
   status: Status;
   view: RoomView<unknown> | null;
-  chat: readonly ChatEntry[];
+  chat: readonly ChatLine[];
   refusal: Refusal | null;
   /** The intent waiting for the server's answer. */
   pending: unknown;
@@ -136,7 +129,6 @@ export class RoomClient {
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   /** Counts what was asked of the server, so a deadline only ends its own request. */
   private asked = 0;
-  private chatted = 0;
   private readonly stopWake: () => void;
   private readonly stopOffline: () => void;
   private disposed = false;
@@ -183,7 +175,7 @@ export class RoomClient {
 
   /** Sends a room message such as ready, chat, start or leave. False if not connected. */
   send(
-    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'intent' }>,
+    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' }>,
   ): boolean {
     if (!this.snapshot.synced) return false;
     if (msg.t === 'start' || msg.t === 'rematch') {
@@ -393,11 +385,8 @@ export class RoomClient {
         return;
       }
       case 'chat': {
-        const chat = [
-          ...this.snapshot.chat,
-          { id: this.chatted++, from: msg.from, text: msg.text, at: msg.at },
-        ];
-        this.update({ chat: chat.slice(-CHAT_CAP) });
+        const { t: _, ...line } = msg;
+        this.update({ chat: [...this.snapshot.chat, line].slice(-CHAT_CAP) });
         return;
       }
       case 'error':

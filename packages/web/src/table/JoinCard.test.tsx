@@ -2,16 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 import { localSeatStore } from '../room/seats';
+import { roomInfo } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { JoinCard } from './JoinCard';
 
-const info = {
-  gameId: 'sandbox',
-  phase: 'lobby' as const,
-  seats: 3,
-  maxPlayers: 8,
-  away: [],
-};
+const info = roomInfo({ seats: 3 });
 const ana = { id: 'seat_ana', name: 'Ana', open: false };
 const idle = {
   onJoin: () => {},

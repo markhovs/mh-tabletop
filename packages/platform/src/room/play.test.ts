@@ -318,7 +318,18 @@ describe('chat', () => {
     if (!parsed.ok) throw new Error('chat did not parse');
     const out = send(state, host, parsed.msg, 4_000).out;
     expect(out).toEqual([
-      { to: 'all', msg: { t: 'chat', from: host, text: 'hi there', at: 4_000 } },
+      {
+        to: 'all',
+        msg: {
+          t: 'chat',
+          id: expect.any(String),
+          from: host,
+          name: 'Host',
+          watching: false,
+          text: 'hi there',
+          at: 4_000,
+        },
+      },
     ]);
   });
 });

@@ -20,6 +20,8 @@ export interface RoomInfo {
   away: AwaySeat[];
   /** There is a place to watch from. */
   watching: boolean;
+  /** Newcomers need the table's password. */
+  password: boolean;
 }
 
 export interface CreatedRoom {
@@ -38,7 +40,7 @@ export class ApiError extends Error {
 
 export async function createRoom(
   base: string,
-  body: { gameId: string; hostName: string; settings?: RoomSettings },
+  body: { gameId: string; hostName: string; settings?: RoomSettings; password?: string },
 ): Promise<CreatedRoom> {
   const response = await fetch(`${base}/rooms`, {
     method: 'POST',

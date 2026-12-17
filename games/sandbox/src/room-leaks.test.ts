@@ -1,11 +1,11 @@
 import {
-  type ClientMessage,
   createRng,
   createRoom,
   DEFAULT_SETTINGS,
   type GameModule,
   type Outgoing,
   PROTOCOL_VERSION,
+  type RoomMessage,
   type RoomState,
   reduceRoom,
 } from '@mh-tabletop/platform';
@@ -65,7 +65,7 @@ it('sends nobody another player’s hand or any seat secret, from lobby to remat
       checked += result.out.length;
       return result;
     };
-    const step = (seatId: string | null, msg: ClientMessage) => {
+    const step = (seatId: string | null, msg: RoomMessage) => {
       const conn = (seatId && connOf.get(seatId)) ?? `conn-${++conns}`;
       return deliver(reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(++now)));
     };
@@ -109,7 +109,7 @@ it('sends nobody another player’s hand or any seat secret, from lobby to remat
     for (const seat of seats) step(seat, { t: 'ready', ready: true });
     step(seats[0] ?? '', { t: 'start' });
     /** Someone without a seat follows it all. */
-    const onlooker = (msg: ClientMessage) =>
+    const onlooker = (msg: RoomMessage) =>
       deliver(
         reduceRoom(
           state,

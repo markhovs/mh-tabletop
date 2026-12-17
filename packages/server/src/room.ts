@@ -15,9 +15,11 @@ import {
   restoreRoom,
   type SavedRoom,
   type ServerMessage,
+  zPassword,
 } from '@mh-tabletop/platform';
 
 import { gameById } from './games';
+import { hashPassword, passwordMatches } from './password';
 
 /** What a socket remembers about itself across hibernation. */
 interface Attachment {
@@ -39,12 +41,20 @@ const TOO_SLOW = 4001;
 const JOIN_WINDOW_MS = 10_000;
 
 const ROOM_KEY = 'room';
+/** Wrong passwords lately, kept so that a room's sleep doesn't forget them. */
+const GUESSES_KEY = 'guesses';
 
 const PING = 'ping';
 const PONG = 'pong';
 
 /** A room nobody has touched for this long is deleted. */
 export const ROOM_TTL_MS = 14 * 86_400_000;
+
+/** Wrong passwords a table takes, from everyone together, before it stops listening for a while. */
+const GUESSES = { tries: 10, windowMs: 10 * 60_000 };
+
+/** What newcomers come in with, which may need the table's password. */
+type Entry = Extract<ClientMessage, { t: 'join' | 'watch' | 'claim' }>;
 
 /** Each connection may send this many messages per window; the rest are dropped. */
 const RATE = { messages: 20, windowMs: 10_000 };
@@ -61,6 +71,9 @@ export class Room extends DurableObject<Env> {
    */
   private readonly rates = new Map<string, { start: number; count: number }>();
 
+  /** The end of the line of work that waits for passwords. */
+  private turns: Promise<void> = Promise.resolve();
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Keepalive pings are answered by the runtime, without waking the room.
@@ -68,14 +81,19 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Creates the room, unless this code is already taken. */
-  create(p: {
+  async create({
+    password,
+    ...p
+  }: {
     code: string;
     gameId: string;
     hostName: string;
     settings: RoomSettings;
-  }): { seatId: string; seatSecret: string } | null {
+    password?: string | undefined;
+  }): Promise<{ seatId: string; seatSecret: string } | null> {
+    const hash = password === undefined ? null : await hashPassword(password);
     if (this.load() !== undefined) return null;
-    const { state, hostSeat } = createRoom({ ...p, now: Date.now() });
+    const { state, hostSeat } = createRoom({ ...p, password: hash, now: Date.now() });
     this.save(state);
     this.arm(state);
     return { seatId: hostSeat.id, seatSecret: hostSeat.secret };
@@ -98,6 +116,7 @@ export class Room extends DurableObject<Env> {
         maxPlayers: number;
         away: Array<{ id: string; name: string; open: boolean }>;
         watching: boolean;
+        password: boolean;
       }
     | null {
     const state = this.load();
@@ -113,6 +132,7 @@ export class Room extends DurableObject<Env> {
         .filter((seat) => !seat.connected && (!seat.open || state.phase === 'playing'))
         .map(({ id, name, open }) => ({ id, name, open })),
       watching: state.settings.watching && state.watchers.length < MAX_WATCHERS,
+      password: state.password !== null,
     };
   }
 
@@ -135,7 +155,10 @@ export class Room extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+  override webSocketMessage(
+    ws: WebSocket,
+    message: string | ArrayBuffer,
+  ): void | Promise<void> {
     // Pings normally never get here; one that does is still not a message.
     if (message === PING) return;
     const { conn, seatId } = attachment(ws);
@@ -148,8 +171,24 @@ export class Room extends DurableObject<Env> {
       reply(ws, parsed.code, parsed.of);
       return;
     }
-    if (parsed.msg.t === 'admit') this.checkAsker(parsed.msg.claim);
-    this.step({ kind: 'msg', conn, seatId, msg: parsed.msg }, ws, parsed.msg);
+    const { msg } = parsed;
+    if (msg.t === 'password') {
+      return this.inTurn(async () => {
+        const password = msg.password === null ? null : await hashPassword(msg.password);
+        this.ctx.storage.kv.delete(GUESSES_KEY);
+        this.step({ kind: 'password', conn, seatId, password }, ws, msg);
+      });
+    }
+    if (this.guarded(msg)) {
+      return this.inTurn(async () => {
+        if (!(await this.knowsPassword(ws, msg))) return;
+        // Nobody to seat if they went away meanwhile.
+        if (this.ctx.getWebSockets(conn).length === 0) return;
+        this.step({ kind: 'msg', conn, seatId: attachment(ws).seatId, msg }, ws, msg);
+      });
+    }
+    if (msg.t === 'admit') this.checkAsker(msg.claim);
+    this.step({ kind: 'msg', conn, seatId, msg }, ws, msg);
   }
 
   override webSocketClose(ws: WebSocket, code: number, reason: string): void {
@@ -176,6 +215,56 @@ export class Room extends DurableObject<Env> {
       return;
     }
     this.step({ kind: 'timer', turnKey: state.turn?.key ?? null });
+  }
+
+  /**
+   * Runs what has to wait for a password to be hashed, one after the other, so
+   * a later word is never overtaken by an earlier one.
+   */
+  private inTurn(task: () => Promise<void>): Promise<void> {
+    this.turns = this.turns.then(task).catch((error) => {
+      console.error(
+        JSON.stringify({
+          event: 'password_failed',
+          error: error instanceof Error ? error.name : 'unknown',
+        }),
+      );
+    });
+    return this.turns;
+  }
+
+  /** True for a newcomer's message at a table with a password. */
+  private guarded(msg: ClientMessage): msg is Entry {
+    if (msg.t !== 'join' && msg.t !== 'watch' && msg.t !== 'claim') return false;
+    const state = this.load();
+    if (state === undefined || state.password === null) return false;
+    // A page that was let in already, and only missed the answer.
+    return !(
+      msg.t === 'claim' &&
+      state.seats.some((s) => s.id === msg.seatId && s.holder === msg.page)
+    );
+  }
+
+  /** Checks a newcomer's password, and tells them when it isn't right. */
+  private async knowsPassword(ws: WebSocket, msg: Entry): Promise<boolean> {
+    const stored = this.load()?.password ?? null;
+    if (stored === null) return true;
+    const refuse = (code: ErrorCode) => {
+      reply(ws, code, msg.t);
+      return false;
+    };
+    if (msg.password === undefined) return refuse('needs_password');
+    const now = Date.now();
+    const saved = this.ctx.storage.kv.get<{ since: number; count: number }>(GUESSES_KEY);
+    const wrong =
+      saved !== undefined && now - saved.since < GUESSES.windowMs
+        ? saved
+        : { since: now, count: 0 };
+    if (wrong.count >= GUESSES.tries) return refuse('too_many_guesses');
+    const given = zPassword.safeParse(msg.password);
+    if (given.success && (await passwordMatches(given.data, stored))) return true;
+    this.ctx.storage.kv.put(GUESSES_KEY, { ...wrong, count: wrong.count + 1 });
+    return refuse('wrong_password');
   }
 
   private gone(ws: WebSocket): void {

@@ -54,6 +54,7 @@ const view = (
     moves: [],
     watcher: null,
     watchers: [],
+    password: false,
     players: [],
   }) satisfies RoomView<unknown>;
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { GameOptions } from '../options';
-import type { ClientMessage, ServerMessage } from '../protocol';
+import type { ServerMessage } from '../protocol';
 import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '../protocol';
 import { createRng } from '../rng';
 import { counterGame } from '../testing/counter-game';
 import { assertNoLeaks } from '../testing/leaks';
 import { createRoom, reduceRoom } from './core';
-import type { Outgoing, RoomCtx, RoomState } from './types';
+import type { Outgoing, RoomCtx, RoomMessage, RoomState } from './types';
 
 /** The counter game with something to choose. */
 const withRounds = {
@@ -39,7 +39,7 @@ function send(
   state: RoomState,
   conn: string,
   seatId: string | null,
-  msg: ClientMessage,
+  msg: RoomMessage,
   now = 1_000,
 ) {
   const result = reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(now));
@@ -205,7 +205,7 @@ describe('refusals', () => {
   it('every refusal names the message it refused', () => {
     const { state, seatIds } = room(1);
     const guest = seatIds[1] ?? '';
-    const cases: Array<[string | null, ClientMessage]> = [
+    const cases: Array<[string | null, RoomMessage]> = [
       [
         null,
         {
@@ -230,7 +230,7 @@ describe('refusals', () => {
 });
 
 describe('seat holders', () => {
-  const rejoin = (secret: string, page: string, takeover?: true): ClientMessage => ({
+  const rejoin = (secret: string, page: string, takeover?: true): RoomMessage => ({
     t: 'rejoin',
     v: PROTOCOL_VERSION,
     page,

@@ -66,6 +66,8 @@ export interface RoomState<S = unknown> {
    */
   players: string[];
   settings: RoomSettings;
+  /** What the table's password hashes to, or `null` without one; never part of a view. */
+  password: { salt: string; hash: string } | null;
   game: S | null;
   seed: string | null;
   /** Every accepted intent since the game started, so the game can be replayed. */
@@ -90,6 +92,7 @@ export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
   };
 type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 type LaterFields =
+  | 'password'
   | 'gameNumber'
   | 'watchers'
   | 'claims'
@@ -98,8 +101,17 @@ type LaterFields =
   | 'hostDeadline'
   | 'players';
 
+/** What the room decides on. A password is hashed first, so it comes as an input of its own. */
+export type RoomMessage = Exclude<ClientMessage, { t: 'password' }>;
+
 export type RoomInput =
-  | { kind: 'msg'; conn: string; seatId: string | null; msg: ClientMessage }
+  | { kind: 'msg'; conn: string; seatId: string | null; msg: RoomMessage }
+  | {
+      kind: 'password';
+      conn: string;
+      seatId: string | null;
+      password: RoomState['password'];
+    }
   /** A connection closed: a seat's, ignored unless it is the current one, or one without a seat. */
   | { kind: 'disconnect'; seatId: string | null; conn: string }
   /** The alarm rang; `turnKey` is the turn it was set in, if a game was running. */

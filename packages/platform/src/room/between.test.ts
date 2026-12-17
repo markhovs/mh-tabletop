@@ -111,6 +111,50 @@ describe('between games', () => {
   });
 });
 
+describe('the table’s password', () => {
+  const hash = { salt: 'SALT', hash: 'HASH' };
+  const set = (
+    t: ReturnType<typeof testTable>,
+    by: string,
+    password: typeof hash | null,
+  ) =>
+    t.step({
+      kind: 'password',
+      conn: t.seat(by).conn ?? '',
+      seatId: t.seat(by).id,
+      password,
+    });
+
+  it('is the host’s to set before and between games, never during one', () => {
+    const t = testTable({ started: false });
+    const views = viewsIn(set(t, 'Host', hash));
+    expect(views.Ana?.password).toBe(true);
+    expect(JSON.stringify(views)).not.toMatch(/SALT|HASH/);
+    expect(errorTo(set(t, 'Ana', null), 'conn-Ana')).toEqual({
+      code: 'not_host',
+      of: 'password',
+    });
+    t.ready();
+    t.from('Host', { t: 'start' });
+    expect(errorTo(set(t, 'Host', null), 'conn-Host')?.code).toBe('already_started');
+    t.playOut();
+    expect(viewsIn(set(t, 'Host', null)).Ana?.password).toBe(false);
+  });
+
+  it('is not for someone without a seat', () => {
+    const t = testTable();
+    const refused = t.step({ kind: 'password', conn: 'x', seatId: null, password: null });
+    expect(errorTo(refused, 'x')?.code).toBe('bad_message');
+  });
+
+  it('is off in a room saved before there was one', () => {
+    const t = testTable();
+    const { password: _, ...older } = t.state();
+    t.load(older, restoreRoom);
+    expect(t.state().password).toBeNull();
+  });
+});
+
 it('goes on with a game saved before newcomers could join between games', () => {
   const t = testTable({ game: strict });
   const { players: _, ...older } = t.state();

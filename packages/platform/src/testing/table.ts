@@ -1,6 +1,5 @@
 import type { GameModule } from '../game';
 import {
-  type ClientMessage,
   DEFAULT_SETTINGS,
   PROTOCOL_VERSION,
   type RoomSettings,
@@ -8,7 +7,13 @@ import {
 } from '../protocol';
 import { createRng } from '../rng';
 import { createRoom, nextDeadline, reduceRoom } from '../room/core';
-import type { RoomInput, RoomResult, RoomState, SavedRoom } from '../room/types';
+import type {
+  RoomInput,
+  RoomMessage,
+  RoomResult,
+  RoomState,
+  SavedRoom,
+} from '../room/types';
 import { counterGame } from './counter-game';
 
 /**
@@ -49,9 +54,9 @@ export function testTable({
     return found;
   };
   /** A message from a connection that has no seat. */
-  const stranger = (conn: string, msg: ClientMessage) =>
+  const stranger = (conn: string, msg: RoomMessage) =>
     step({ kind: 'msg', conn, seatId: null, msg });
-  const from = (name: string, msg: ClientMessage) =>
+  const from = (name: string, msg: RoomMessage) =>
     step({ kind: 'msg', conn: seat(name).conn ?? '', seatId: seat(name).id, msg });
   const rejoin = (conn: string, seatSecret: string) =>
     stranger(conn, { t: 'rejoin', v, page: `page-${conn}`, seatSecret });

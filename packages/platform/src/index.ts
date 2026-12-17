@@ -42,6 +42,7 @@ export type {
   Outgoing,
   RoomCtx,
   RoomInput,
+  RoomMessage,
   RoomResult,
   RoomState,
   SavedRoom,
@@ -49,4 +50,4 @@ export type {
   Watcher,
 } from './room/types';
 export { roomViewFor, viewsForAll } from './room/views';
-export { cleanText, LIMITS, zChat, zName } from './text';
+export { cleanText, LIMITS, zChat, zName, zPassword } from './text';

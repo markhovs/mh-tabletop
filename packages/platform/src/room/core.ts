@@ -12,6 +12,7 @@ import type {
   Outgoing,
   RoomCtx,
   RoomInput,
+  RoomMessage,
   RoomResult,
   RoomState,
   SavedRoom,
@@ -25,6 +26,7 @@ export function createRoom(p: {
   gameId: string;
   hostName: string;
   settings: RoomSettings;
+  password?: RoomState['password'];
   now: number;
 }): { state: RoomState; hostSeat: Seat } {
   const hostSeat = newSeat(p.hostName, p.now, null, null);
@@ -42,6 +44,7 @@ export function createRoom(p: {
       players: [],
       watchers: [],
       settings: p.settings,
+      password: p.password ?? null,
       game: null,
       seed: null,
       intents: [],
@@ -63,6 +66,7 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     ...saved,
     settings: { ...DEFAULT_SETTINGS, ...saved.settings },
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
+    password: saved.password ?? null,
     players: saved.players ?? (saved.game === null ? [] : saved.seats.map((s) => s.id)),
     seats: saved.seats.map((seat) => ({ open: false, ...seat })),
     watchers: saved.watchers ?? [],
@@ -99,6 +103,8 @@ export function reduceRoom(state: RoomState, input: RoomInput, ctx: RoomCtx): Ro
     }
     case 'timer':
       return onTimer(state, input.turnKey, ctx);
+    case 'password':
+      return setPassword(state, input, ctx);
     case 'msg':
       return onMessage(state, input.conn, input.seatId, input.msg, ctx);
   }
@@ -121,6 +127,9 @@ const MESSAGES: Record<ErrorCode, string> = {
   removed: 'The host removed you from this table.',
   no_watching: 'This table isn’t open for watching.',
   watchers_full: 'Too many people are watching already.',
+  needs_password: 'This table has a password.',
+  wrong_password: 'That isn’t the table’s password.',
+  too_many_guesses: 'Too many wrong passwords. Try again in ten minutes.',
 };
 
 /** The player-facing text for an error code. */
@@ -302,7 +311,7 @@ function onMessage(
   state: RoomState,
   conn: string,
   seatId: string | null,
-  msg: ClientMessage,
+  msg: RoomMessage,
   ctx: RoomCtx,
 ): RoomResult {
   const refuse = (code: ErrorCode, message?: string): RoomResult => ({
@@ -407,16 +416,22 @@ function join(
     return { state, out: [error(conn, 'join', 'already_started')] };
   if (taken(state.seats).length >= ctx.game.maxPlayers)
     return { state, out: [error(conn, 'join', 'room_full')] };
-  const seat = newSeat(uniqueName(name, state.seats), ctx.now, conn, page);
+  // Whoever asked for another seat, or watched, has this one now.
+  const watchers = state.watchers.filter((w) => w.conn !== conn && w.page !== page);
+  const seat = newSeat(
+    uniqueName(name, [...state.seats, ...watchers]),
+    ctx.now,
+    conn,
+    page,
+  );
   // Everyone left before anyone else came: the newcomer runs the room.
   const owned = state.seats.some((s) => s.id === state.ownerSeatId);
   return welcome(
     changed(state, ctx, {
       seats: [...state.seats, seat],
       ownerSeatId: owned ? state.ownerSeatId : seat.id,
-      // Whoever asked for another seat, or watched, has this one now.
       claims: state.claims.filter((c) => c.conn !== conn),
-      watchers: state.watchers.filter((w) => w.conn !== conn),
+      watchers,
     }),
     conn,
     seat,
@@ -463,7 +478,9 @@ function seated(state: RoomState, ctx: RoomCtx, seat: Seat): RoomResult {
   const result = changed(state, ctx, {
     seats: replaceSeat(state.seats, seat),
     claims: state.claims.filter((c) => c.seatId !== seat.id && c.conn !== seat.conn),
-    watchers: state.watchers.filter((w) => w.conn !== seat.conn),
+    watchers: state.watchers.filter(
+      (w) => w.conn !== seat.conn && w.page !== seat.holder,
+    ),
   });
   return {
     ...result,
@@ -572,7 +589,7 @@ function watch(
   if (others.length >= MAX_WATCHERS) return refuse('watchers_full');
   const watcher = {
     id: newId('watcher'),
-    name: uniqueName(name, [...taken(state.seats), ...others]),
+    name: uniqueName(name, [...state.seats, ...others]),
     conn,
     page,
   };
@@ -619,6 +636,20 @@ function applySettings(
     : dismiss(result, state.watchers, 'no_watching');
 }
 
+/** Sets, changes or removes the table's password, for whoever comes in from now on. */
+function setPassword(
+  state: RoomState,
+  { conn, seatId, password }: Extract<RoomInput, { kind: 'password' }>,
+  ctx: RoomCtx,
+): RoomResult {
+  const refuse = (code: ErrorCode) => ({ state, out: [error(conn, 'password', code)] });
+  const seat = state.seats.find((s) => s.id === seatId && s.conn === conn);
+  if (seat === undefined) return refuse('bad_message');
+  if (seat.id !== state.hostSeatId) return refuse('not_host');
+  if (state.phase === 'playing') return refuse('already_started');
+  return changed(state, ctx, { password });
+}
+
 /** Passes on something said, by a player or a watcher, to everyone. */
 function say(
   state: RoomState,
@@ -658,7 +689,10 @@ function admit(
     secret: newSeatSecret(),
   };
   if (seat.open) {
-    const others = state.seats.filter((s) => s.id !== seat.id);
+    const others = [
+      ...state.seats.filter((s) => s.id !== seat.id),
+      ...state.watchers.filter((w) => w.page !== asked.page),
+    ];
     const newcomer = {
       ...moved,
       open: false,

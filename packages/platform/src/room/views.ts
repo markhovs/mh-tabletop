@@ -44,6 +44,7 @@ export function roomViewFor(
     watchers: state.watchers.map(({ id, name }) => ({ id, name })),
     players: state.players,
     settings: state.settings,
+    password: state.password !== null,
     turn:
       state.phase === 'playing' && game !== null && state.turn !== null
         ? {

@@ -30,6 +30,7 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
   moves: [],
   watcher: null,
   watchers: [],
+  password: false,
   players: ['seat_me', 'seat_ben'],
   you: 'seat_me',
   hostSeatId: 'seat_me',

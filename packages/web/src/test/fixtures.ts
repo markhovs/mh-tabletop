@@ -11,6 +11,7 @@ export function roomInfo(over: Partial<RoomInfo> = {}): RoomInfo {
     maxPlayers: 8,
     away: [],
     watching: true,
+    password: false,
     ...over,
   };
 }
@@ -46,6 +47,7 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
       { id: 'seat_ben', name: 'Ben', connected: true, ready: false, open: false },
     ],
     settings: DEFAULT_SETTINGS,
+    password: false,
     turn: null,
     game: null,
     result: null,

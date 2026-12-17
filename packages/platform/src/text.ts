@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-export const LIMITS = { nameMax: 20, chatMax: 200 } as const;
+export const LIMITS = {
+  nameMax: 20,
+  chatMax: 200,
+  passwordMin: 4,
+  passwordMax: 64,
+} as const;
 
 /** Removes control, format, and line-separator characters, then collapses whitespace. */
 export function cleanText(value: string): string {
@@ -28,3 +33,7 @@ const cleaned = (max: number) =>
 
 export const zName = cleaned(LIMITS.nameMax).refine(visible, 'Enter a visible name.');
 export const zChat = cleaned(LIMITS.chatMax);
+/** A table's password, cleaned the same way where it is set and where it is given. */
+export const zPassword = cleaned(LIMITS.passwordMax).refine(
+  (password) => password.length >= LIMITS.passwordMin,
+);

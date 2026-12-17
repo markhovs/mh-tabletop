@@ -48,6 +48,7 @@ describe('the game registry', () => {
           you: 'seat_a',
           watcher: null,
           watchers: [],
+          password: false,
           hostSeatId: 'seat_a',
           seats: [
             { id: 'seat_a', name: 'Ana', connected: true, ready: true, open: false },

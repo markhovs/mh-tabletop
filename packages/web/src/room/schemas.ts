@@ -31,6 +31,7 @@ const zRoomView = z.object({
     watching: z.boolean(),
     options: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   }),
+  password: z.boolean(),
   turn: z.nullable(
     z.object({
       activeSeatIds: z.array(z.string()),
@@ -82,6 +83,9 @@ export const zServerMessage = z.discriminatedUnion('t', [
       'removed',
       'no_watching',
       'watchers_full',
+      'needs_password',
+      'wrong_password',
+      'too_many_guesses',
     ]),
     message: z.string(),
     of: z.nullable(
@@ -94,6 +98,7 @@ export const zServerMessage = z.discriminatedUnion('t', [
         'remove',
         'ready',
         'settings',
+        'password',
         'start',
         'intent',
         'chat',
@@ -117,6 +122,7 @@ export const zRoomInfo = z.object({
   maxPlayers: z.number(),
   away: z.array(z.object({ id: z.string(), name: z.string(), open: z.boolean() })),
   watching: z.boolean(),
+  password: z.boolean(),
 }) satisfies z.ZodMiniType<RoomInfo>;
 
 export const zCreatedRoom = z.object({

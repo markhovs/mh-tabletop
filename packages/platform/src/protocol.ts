@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { zChat, zName } from './text';
+import { zChat, zName, zPassword } from './text';
 
 export const PROTOCOL_VERSION = 3;
 
@@ -48,8 +48,17 @@ const zPage = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 /** A public id, such as a seat's. */
 const zId = z.string().max(64);
 
+/** As typed: one that doesn't fit the rules is simply not the table's password. */
+const zGiven = z.string().max(256).optional();
+
 export const zClientMessage = z.discriminatedUnion('t', [
-  z.strictObject({ t: z.literal('join'), v: zVersion, page: zPage, name: zName }),
+  z.strictObject({
+    t: z.literal('join'),
+    v: zVersion,
+    page: zPage,
+    name: zName,
+    password: zGiven,
+  }),
   z.strictObject({
     t: z.literal('rejoin'),
     v: zVersion,
@@ -74,14 +83,23 @@ export const zClientMessage = z.discriminatedUnion('t', [
     seatId: zId,
     /** Who is asking, for a seat that nobody sits in any more. */
     name: zName.optional(),
+    password: zGiven,
   }),
   z.strictObject({ t: z.literal('admit'), claim: zId, allow: z.boolean() }),
   /** Follow the table without a seat. */
-  z.strictObject({ t: z.literal('watch'), v: zVersion, page: zPage, name: zName }),
+  z.strictObject({
+    t: z.literal('watch'),
+    v: zVersion,
+    page: zPage,
+    name: zName,
+    password: zGiven,
+  }),
   /** Take someone's seat, or a watcher's place, away. */
   z.strictObject({ t: z.literal('remove'), id: zId }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
+  /** Ask newcomers for a password from now on, or with `null`, for none. */
+  z.strictObject({ t: z.literal('password'), password: zPassword.nullable() }),
   z.strictObject({ t: z.literal('start') }),
   // Checked against the game's own schema by the room.
   z.strictObject({ t: z.literal('intent'), intent: z.unknown() }),
@@ -107,7 +125,10 @@ export type ErrorCode =
   | 'not_admitted'
   | 'removed'
   | 'no_watching'
-  | 'watchers_full';
+  | 'watchers_full'
+  | 'needs_password'
+  | 'wrong_password'
+  | 'too_many_guesses';
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
@@ -146,6 +167,8 @@ export interface RoomView<V> {
    */
   players: string[];
   settings: RoomSettings;
+  /** Newcomers need the table's password. */
+  password: boolean;
   turn: { activeSeatIds: string[]; deadline: number | null } | null;
   game: V | null;
   result: { winners: string[] } | null;

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import type { GameModule } from '../game';
 import {
-  type ClientMessage,
   DEFAULT_SETTINGS,
   PROTOCOL_VERSION,
   parseClientMessage,
@@ -15,7 +14,7 @@ import {
   counterGame,
 } from '../testing/counter-game';
 import { createRoom, nextDeadline, reduceRoom } from './core';
-import type { Outgoing, RoomState } from './types';
+import type { Outgoing, RoomMessage, RoomState } from './types';
 
 const autoCounter: GameModule<CounterState, CounterIntent, CounterState> = {
   ...counterGame,
@@ -32,7 +31,7 @@ function harness(
   const send = (
     state: RoomState,
     seatId: string | null,
-    msg: ClientMessage,
+    msg: RoomMessage,
     now = 1_000,
     // The seat's own connection, as the adapter would send it.
     conn = state.seats.find((s) => s.id === seatId)?.conn ?? 'conn-new',
@@ -316,7 +315,7 @@ describe('chat', () => {
     const { state, host, send } = harness();
     const parsed = parseClientMessage(JSON.stringify({ t: 'chat', text: '  hi​ there ' }));
     if (!parsed.ok) throw new Error('chat did not parse');
-    const out = send(state, host, parsed.msg, 4_000).out;
+    const out = send(state, host, parsed.msg as RoomMessage, 4_000).out;
     expect(out).toEqual([
       {
         to: 'all',

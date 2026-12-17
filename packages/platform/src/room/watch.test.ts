@@ -89,6 +89,35 @@ describe('watching', () => {
     expect(names(t)).toEqual(['Ana 2', 'Ana 3']);
   });
 
+  it('shares one set of names with the players, also those of empty seats', () => {
+    const t = testTable();
+    t.from('Host', { t: 'remove', id: t.seat('Ben').id });
+    watch(t, 'Ben');
+    watch(t, 'Wim');
+    expect(names(t)).toEqual(['Ben 2', 'Wim']);
+    t.stranger('conn-new', {
+      t: 'claim',
+      v: PROTOCOL_VERSION,
+      page: 'page-new',
+      seatId: t.seat('Ben').id,
+      name: 'Wim',
+    });
+    t.answer('Host', true);
+    expect(t.seat('Wim 2').connected).toBe(true);
+    t.playOut();
+    t.join('Ben 2');
+    expect(t.seat('Ben 2 2').connected).toBe(true);
+  });
+
+  it('lets a watcher who sits down from a new connection keep their name', () => {
+    const t = testTable();
+    watch(t, 'Wim', 'conn-old', 'page-conn-Wim');
+    t.playOut();
+    t.join('Wim');
+    expect(t.seat('Wim').connected).toBe(true);
+    expect(names(t)).toEqual([]);
+  });
+
   it('ends when the watcher goes away or leaves', () => {
     const t = testTable();
     watch(t, 'Wim');

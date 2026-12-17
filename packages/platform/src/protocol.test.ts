@@ -11,6 +11,8 @@ describe('parseClientMessage', () => {
     { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
     { t: 'watch', v: PROTOCOL_VERSION, page: 'test-page', name: 'Wim' },
     { t: 'remove', id: 'seat_1' },
+    { t: 'password', password: 'open sesame' },
+    { t: 'password', password: null },
     { t: 'ready', ready: true },
     {
       t: 'settings',
@@ -44,6 +46,8 @@ describe('parseClientMessage', () => {
   it.each([
     ['an unknown type', { t: 'teleport' }],
     ['an extra field', { t: 'start', x: 1 }],
+    ['a password of three characters', { t: 'password', password: 'abc' }],
+    ['a password of 65 characters', { t: 'password', password: 'x'.repeat(65) }],
     [
       'a 21-character name',
       { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'x'.repeat(21) },

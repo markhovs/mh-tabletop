@@ -1,7 +1,7 @@
 import type { RoomView } from '@mh-tabletop/platform';
 import { MotionProvider, type TableProps } from '@mh-tabletop/ui';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render as renderReact } from 'vitest-browser-react';
 
 import type { SandboxIntent, SandboxView } from '../types';
@@ -267,24 +267,57 @@ describe('cards on the move', () => {
     await frame();
     await expect.poll(() => document.getAnimations().length).toBe(0);
   };
+  const playedBy = (stage: Element, name: string) =>
+    stage.querySelectorAll(`[aria-label="Played by ${name}"] [role="img"]`);
   const lastBy = (stage: Element, name: string) => {
-    const cards = stage.querySelectorAll(`[aria-label="Played by ${name}"] [role="img"]`);
+    const cards = playedBy(stage, name);
     const last = cards[cards.length - 1];
     if (last === undefined) throw new Error(`${name} has played`);
     return within(stage, last);
   };
 
+  /**
+   * Follows something frame by frame from now on, and says how near it came to a
+   * spot. Looking only once after a render would miss the start on a slow machine.
+   */
+  function follow(where: () => { x: number; y: number } | null) {
+    const path: Array<{ x: number; y: number }> = [];
+    const step = () => {
+      const spot = where();
+      if (spot !== null) path.push(spot);
+      next = requestAnimationFrame(step);
+    };
+    let next = requestAnimationFrame(step);
+    onTestFinished(() => cancelAnimationFrame(next));
+    return (spot: { x: number; y: number }) =>
+      Math.min(...path.map((at) => Math.hypot(at.x - spot.x, at.y - spot.y)));
+  }
+  /** Follows the next card `name` plays. */
+  const followNext = (stage: Element, name: string) => {
+    const already = new Set(playedBy(stage, name));
+    return follow(() => {
+      const card = [...playedBy(stage, name)].find((shown) => !already.has(shown));
+      return card === undefined ? null : within(stage, card);
+    });
+  };
+
   it('deals your cards from the deck', async () => {
+    const nearest = follow(() => {
+      const stage = document.querySelector('[data-testid="stage"]');
+      const held = [
+        ...(stage?.querySelectorAll('[aria-label="Your hand"] button') ?? []),
+      ];
+      const last = held.at(-1);
+      return stage === null || last === undefined ? null : within(stage, last);
+    });
     const screen = await renderReact(both(onStage()));
-    await frame();
     const stage = screen.getByTestId('stage').element();
     const deck = within(stage, screen.getByRole('region', { name: 'Deck' }).element());
     const hand = screen.getByRole('group', { name: 'Your hand' }).getByRole('button');
     const last = hand.elements().at(-1);
     if (last === undefined) throw new Error('you hold cards');
-    const start = within(stage, last);
-    expect(Math.hypot(start.x - deck.x, start.y - deck.y)).toBeLessThan(20);
     await settled();
+    expect(nearest(deck)).toBeLessThan(20);
     expect(within(stage, last).y).toBeGreaterThan(deck.y + 100);
   });
 
@@ -297,6 +330,7 @@ describe('cards on the move', () => {
     const rest = lastBy(stage, 'Ben');
     expect(Math.hypot(first.x - rest.x, first.y - rest.y)).toBeLessThan(1);
 
+    const nearest = followNext(stage, 'Ben');
     const played = before.view.played;
     await screen.rerender(
       both({
@@ -307,13 +341,9 @@ describe('cards on the move', () => {
         },
       }),
     );
-    await frame();
-    const early = lastBy(stage, 'Ben');
-    const seat = { x: 100, y: 100 };
-    expect(Math.hypot(early.x - seat.x, early.y - seat.y)).toBeLessThan(
-      Math.hypot(early.x - rest.x, early.y - rest.y),
-    );
     await expect.poll(() => Math.abs(lastBy(stage, 'Ben').x - rest.x)).toBeLessThan(1);
+    const seat = { x: 100, y: 100 };
+    expect(nearest(seat)).toBeLessThan(Math.hypot(rest.x - seat.x, rest.y - seat.y) / 2);
   });
 
   it('flies the card you play from your hand to the table', async () => {
@@ -322,6 +352,7 @@ describe('cards on the move', () => {
     await settled();
     const stage = screen.getByTestId('stage').element();
     const inHand = within(stage, screen.getByRole('button', { name: '7' }).element());
+    const nearest = followNext(stage, 'you');
     const played = before.view.played;
     await screen.rerender(
       both({
@@ -333,10 +364,8 @@ describe('cards on the move', () => {
         },
       }),
     );
-    await frame();
-    const early = lastBy(stage, 'you');
-    expect(Math.hypot(early.x - inHand.x, early.y - inHand.y)).toBeLessThan(60);
     await expect.poll(() => lastBy(stage, 'you').y).toBeLessThan(inHand.y - 60);
+    expect(nearest(inHand)).toBeLessThan(60);
   });
 });
 

@@ -1,5 +1,5 @@
 import { LIMITS } from '@mh-tabletop/platform';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 const control =
   'min-h-11 rounded-xl border border-ink/20 px-3 text-ink focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none disabled:opacity-50';
@@ -40,6 +40,40 @@ export function NameInput({
       onChange={(event) => onChange(event.target.value)}
       maxLength={LIMITS.nameMax}
       autoComplete="nickname"
+      className={`${control} bg-black/25`}
+    />
+  );
+}
+
+/** A table's password. Shown as typed: it is read out to friends, not kept from them. */
+export function PasswordInput({
+  id,
+  value,
+  onChange,
+  disabled = false,
+  describedBy,
+  ref,
+}: {
+  id: string;
+  value: string;
+  onChange(value: string): void;
+  disabled?: boolean;
+  /** What says what is wrong with it. */
+  describedBy?: string | undefined;
+  ref?: Ref<HTMLInputElement> | undefined;
+}) {
+  return (
+    <input
+      ref={ref}
+      id={id}
+      value={value}
+      disabled={disabled}
+      aria-describedby={describedBy}
+      onChange={(event) => onChange(event.target.value)}
+      maxLength={LIMITS.passwordMax}
+      autoComplete="off"
+      autoCapitalize="none"
+      spellCheck={false}
       className={`${control} bg-black/25`}
     />
   );

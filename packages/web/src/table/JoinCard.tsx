@@ -1,47 +1,199 @@
-import { zName } from '@mh-tabletop/platform';
-import { Avatar, Button } from '@mh-tabletop/ui';
-import { useState } from 'react';
+import { zName, zPassword } from '@mh-tabletop/platform';
+import { Avatar, Button, type Refusal } from '@mh-tabletop/ui';
+import type { ReactNode } from 'react';
 
 import { gameEntry } from '../games';
 import type { AwaySeat, RoomInfo } from '../room/api';
-import { localSeatStore } from '../room/seats';
-import { Field, NameInput, Page, Panel } from '../shell/form';
+import type { Entrant } from '../room/client';
+import { Field, NameInput, Page, Panel, PasswordInput } from '../shell/form';
 import { HomeLink } from '../shell/HomeLink';
 
+/** What has been typed so far. The page keeps it, as the card comes and goes with each try. */
+export interface Draft {
+  name: string;
+  password: string;
+}
+
+const ABOUT_PASSWORD: ReadonlySet<Refusal['code']> = new Set([
+  'needs_password',
+  'wrong_password',
+  'too_many_guesses',
+]);
+
 /**
- * Opening an invite without a seat: what the table is, a name to sit down with,
- * and the seats of players who are away, for one who comes back on another device.
+ * Opening an invite without a seat: what the table is, and the ways in. Sit
+ * down, watch, take a seat nobody sits in any more, or get one's own seat back
+ * on another device.
  */
 export function JoinCard({
   info,
+  draft,
+  onDraft,
   onJoin,
+  onWatch,
+  onClaim,
   claiming,
   reached,
-  onClaim,
   onCancel,
-  problem = null,
+  problem,
 }: {
   info: RoomInfo;
-  onJoin(name: string): void;
+  draft: Draft;
+  onDraft(draft: Draft): void;
+  onJoin(as: Entrant): void;
+  onWatch(as: Entrant): void;
+  /** A seat nobody sits in needs a name; one's own only the table's password. */
+  onClaim(seat: AwaySeat, as: Partial<Entrant>): void;
   /** The seat asked for, while the table hasn't answered. */
   claiming: AwaySeat | null;
   /** The request for a seat can get through. */
   reached: boolean;
-  onClaim(seat: AwaySeat): void;
   onCancel(): void;
-  /** Why the last join, or request for a seat, was turned down. */
-  problem?: string | null;
+  /** Why the last try was turned down. */
+  problem: Refusal | null;
 }) {
-  const [name, setName] = useState(() => localSeatStore(localStorage).lastName() ?? '');
   const title = gameEntry(info.gameId)?.title ?? 'game';
-  const parsed = zName.safeParse(name);
-  const blocked =
-    info.phase !== 'lobby'
-      ? 'This game has already started.'
-      : info.seats >= info.maxPlayers
-        ? 'This table is full.'
-        : null;
+  if (claiming !== null) {
+    return (
+      <Card title={title} info={info}>
+        <p role="status">
+          {!reached
+            ? 'Connecting to the table…'
+            : claiming.open
+              ? `Waiting for the host to give you ${claiming.name}’s seat…`
+              : `Waiting for someone at the table to let you in as ${claiming.name}…`}
+        </p>
+        <Button ref={focusOnce} variant="quiet" onClick={onCancel}>
+          Cancel
+        </Button>
+      </Card>
+    );
+  }
 
+  const playing = info.phase === 'playing';
+  const full = info.seats >= info.maxPlayers;
+  const canJoin = !playing && !full;
+  const empty = info.away.filter((seat) => seat.open);
+  const away = info.away.filter((seat) => !seat.open);
+  const entering = canJoin || info.watching || empty.length > 0;
+
+  const name = zName.safeParse(draft.name);
+  const password = zPassword.safeParse(draft.password);
+  const key = info.password
+    ? password.success
+      ? { password: password.data }
+      : null
+    : {};
+  const as = name.success && key !== null ? { name: name.data, ...key } : null;
+
+  const aboutPassword = problem !== null && ABOUT_PASSWORD.has(problem.code);
+  // Once the host has turned the password off, there is nothing left to complain about.
+  const complaint = aboutPassword && !info.password ? null : problem;
+
+  return (
+    <Card title={title} info={info}>
+      {playing ? (
+        <p>
+          {info.watching
+            ? 'This game has already started. You can sit down when this game ends.'
+            : 'This game has already started.'}
+        </p>
+      ) : full ? (
+        <p>This table is full.</p>
+      ) : null}
+      {entering || (info.password && away.length > 0) ? (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (as === null) return;
+            if (canJoin) onJoin(as);
+            else if (info.watching) onWatch(as);
+          }}
+        >
+          {entering ? (
+            <Field label="Your name">
+              {(id) => (
+                <NameInput
+                  id={id}
+                  value={draft.name}
+                  onChange={(name) => onDraft({ ...draft, name })}
+                />
+              )}
+            </Field>
+          ) : null}
+          {info.password ? (
+            <Field label="Table password">
+              {(id) => (
+                <PasswordInput
+                  id={id}
+                  value={draft.password}
+                  onChange={(password) => onDraft({ ...draft, password })}
+                  ref={aboutPassword ? focusOnce : undefined}
+                  describedBy={aboutPassword ? PROBLEM : undefined}
+                />
+              )}
+            </Field>
+          ) : null}
+          {complaint !== null && aboutPassword ? <Problem refusal={complaint} /> : null}
+          {canJoin ? (
+            <Button type="submit" disabled={as === null}>
+              Join
+            </Button>
+          ) : null}
+          {info.watching ? (
+            <Button
+              type={canJoin ? 'button' : 'submit'}
+              variant={canJoin ? 'quiet' : 'primary'}
+              disabled={as === null}
+              onClick={canJoin ? () => as !== null && onWatch(as) : undefined}
+            >
+              {canJoin ? 'Just watch' : 'Watch'}
+            </Button>
+          ) : null}
+          {empty.map((seat) => (
+            <Button
+              key={seat.id}
+              variant="quiet"
+              disabled={as === null}
+              onClick={() => as !== null && onClaim(seat, as)}
+            >
+              Take {seat.name}’s seat
+            </Button>
+          ))}
+        </form>
+      ) : null}
+      {complaint !== null && !aboutPassword ? <Problem refusal={complaint} /> : null}
+      <AwaySeats
+        seats={away}
+        playing={playing}
+        disabled={key === null}
+        onClaim={(seat) => key !== null && onClaim(seat, key)}
+      />
+      {canJoin ? null : <HomeLink quiet={entering || away.length > 0} />}
+    </Card>
+  );
+}
+
+const PROBLEM = 'join-problem';
+
+function Problem({ refusal }: { refusal: Refusal }) {
+  return (
+    <p id={PROBLEM} role="alert" className="text-[#ffb4a2]">
+      {refusal.message}
+    </p>
+  );
+}
+
+function Card({
+  title,
+  info,
+  children,
+}: {
+  title: string;
+  info: RoomInfo;
+  children: ReactNode;
+}) {
   return (
     <Page>
       <Panel>
@@ -51,46 +203,7 @@ export function JoinCard({
             {info.seats} of {info.maxPlayers} seats taken
           </p>
         </div>
-        {claiming !== null ? (
-          <>
-            <p role="status">
-              {reached
-                ? `Waiting for someone at the table to let you in as ${claiming.name}…`
-                : 'Connecting to the table…'}
-            </p>
-            <Button ref={focusOnce} variant="quiet" onClick={onCancel}>
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <>
-            {blocked !== null ? (
-              <p>{blocked}</p>
-            ) : (
-              <form
-                className="flex flex-col gap-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (parsed.success) onJoin(parsed.data);
-                }}
-              >
-                <Field label="Your name">
-                  {(id) => <NameInput id={id} value={name} onChange={setName} />}
-                </Field>
-                <Button type="submit" disabled={!parsed.success}>
-                  Join
-                </Button>
-              </form>
-            )}
-            {problem !== null ? (
-              <p role="alert" className="text-[#ffb4a2]">
-                {problem}
-              </p>
-            ) : null}
-            <AwaySeats seats={info.away} playing={blocked !== null} onClaim={onClaim} />
-            {blocked !== null ? <HomeLink quiet={info.away.length > 0} /> : null}
-          </>
-        )}
+        {children}
       </Panel>
     </Page>
   );
@@ -102,10 +215,13 @@ const focusOnce = (element: HTMLElement | null) => element?.focus();
 function AwaySeats({
   seats,
   playing,
+  disabled,
   onClaim,
 }: {
   seats: readonly AwaySeat[];
   playing: boolean;
+  /** The table's password is still missing. */
+  disabled: boolean;
   onClaim(seat: AwaySeat): void;
 }) {
   if (seats.length === 0) {
@@ -125,6 +241,7 @@ function AwaySeats({
             <Button
               variant="quiet"
               aria-label={`${seat.name}, offline`}
+              disabled={disabled}
               onClick={() => onClaim(seat)}
               className="justify-start! py-2"
             >

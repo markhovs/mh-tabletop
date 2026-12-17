@@ -127,6 +127,47 @@ describe('the table page', () => {
     expect(flashed).toBe(false);
   });
 
+  it('follows a password being turned on and off, keeping what was typed', async () => {
+    localSeatStore(localStorage).setLastName('Ana');
+    let password = false;
+    const changing = () => ({ ...deps()(), info: async () => roomInfo({ password }) });
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={changing} />,
+    );
+    const name = screen.getByRole('textbox', { name: 'Your name' });
+    const field = screen.getByRole('textbox', { name: 'Table password' });
+    await expect.element(name).toHaveValue('Ana');
+    await userEvent.fill(name, 'Anouk');
+    password = true;
+    await expect.element(field).toBeVisible();
+    await expect.element(name).toHaveValue('Anouk');
+    password = false;
+    await expect.element(field).not.toBeInTheDocument();
+    await expect.element(name).toHaveValue('Anouk');
+  });
+
+  it('keeps what was typed when the table turns a join down', async () => {
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={deps(roomInfo({ password: true }))} />,
+    );
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Dana');
+    const field = screen.getByRole('textbox', { name: 'Table password' });
+    await userEvent.fill(field, 'open says me');
+    await screen.getByRole('button', { name: 'Join' }).click();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages[0]).toMatchObject({
+      t: 'join',
+      password: 'open says me',
+    });
+    const message = 'That isn’t the table’s password.';
+    FakeSocket.last.receive({ t: 'error', code: 'wrong_password', message, of: 'join' });
+    await expect.element(screen.getByRole('alert')).toHaveTextContent(message);
+    await expect.element(field).toHaveValue('open says me');
+    await expect
+      .element(screen.getByRole('textbox', { name: 'Your name' }))
+      .toHaveValue('Dana');
+  });
+
   it('says a table has closed when the invite is stale', async () => {
     const { screen } = await renderWithRouter(
       <TablePage code={CODE} makeDeps={deps(null)} />,
@@ -212,7 +253,7 @@ describe('the table page', () => {
       <TablePage code={CODE} makeDeps={closing} />,
     );
     await expect
-      .element(screen.getByText('This game has already started.'))
+      .element(screen.getByText(/This game has already started\./))
       .toBeVisible();
     // The other device is closed in the meantime: the seat shows up by itself.
     await screen.getByRole('button', { name: 'Ana, offline' }).click({ timeout: 8_000 });

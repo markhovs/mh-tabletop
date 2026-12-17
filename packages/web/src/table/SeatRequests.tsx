@@ -1,39 +1,81 @@
 import type { RoomView } from '@mh-tabletop/platform';
-import { Button } from '@mh-tabletop/ui';
+import { Button, useToasts } from '@mh-tabletop/ui';
+import { useEffect, useRef } from 'react';
+
+import { buzz } from './buzz';
+
+/** A card just shown takes no taps for this long: they were meant for the table under it. */
+const CONSIDER = 500;
 
 /**
  * Someone asks for the seat of a player who is away, and it's up to you. A
- * small card over the table, so the game can go on meanwhile.
+ * small card over everything else at the table, so the game can go on meanwhile.
  */
 export function SeatRequests({
   view,
+  connected,
   onAnswer,
 }: {
   view: RoomView<unknown>;
+  connected: boolean;
   onAnswer(claim: string, allow: boolean): void;
 }) {
+  const claim = view.claims[0];
   return (
     <div
       role="status"
-      className="pointer-events-none fixed inset-x-0 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-20 flex flex-col items-center gap-2 px-safe"
+      data-testid="requests"
+      className="pointer-events-none fixed inset-x-0 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-30 flex justify-center px-safe"
     >
-      {view.claims.map(({ id, seatId }) => (
-        <div
-          key={id}
-          className="pointer-events-auto flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-accent/40 bg-felt-3 p-4 text-center text-ink shadow-[0_20px_50px_rgb(0_0_0/0.5)]"
-        >
-          <p className="font-semibold">
-            Someone wants to continue as{' '}
-            {view.seats.find((s) => s.id === seatId)?.name ?? 'a player'}
-          </p>
-          <div className="flex justify-center gap-3">
-            <Button variant="quiet" onClick={() => onAnswer(id, false)}>
-              Not now
-            </Button>
-            <Button onClick={() => onAnswer(id, true)}>Allow</Button>
-          </div>
-        </div>
-      ))}
+      {claim !== undefined ? (
+        <Request
+          key={claim.id}
+          name={view.seats.find((s) => s.id === claim.seatId)?.name ?? 'a player'}
+          connected={connected}
+          onAnswer={(allow) => onAnswer(claim.id, allow)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Request({
+  name,
+  connected,
+  onAnswer,
+}: {
+  name: string;
+  connected: boolean;
+  onAnswer(allow: boolean): void;
+}) {
+  const text = `Someone wants to continue as ${name}`;
+  const { show } = useToasts();
+  const considered = useRef(false);
+  useEffect(() => {
+    buzz(20);
+    // An open sheet covers this card, and screen readers hear only the sheet.
+    if (document.querySelector('dialog[open]') !== null) show(text);
+  }, [show, text]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      considered.current = true;
+    }, CONSIDER);
+    return () => clearTimeout(timer);
+  }, []);
+  const answer = (allow: boolean) => {
+    if (considered.current) onAnswer(allow);
+  };
+  return (
+    <div className="pointer-events-auto flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-accent/40 bg-felt-3 p-4 text-center text-ink shadow-[0_20px_50px_rgb(0_0_0/0.5)]">
+      <p className="font-semibold">{text}</p>
+      <div className="flex justify-center gap-3">
+        <Button variant="quiet" disabled={!connected} onClick={() => answer(false)}>
+          Not now
+        </Button>
+        <Button disabled={!connected} onClick={() => answer(true)}>
+          Allow
+        </Button>
+      </div>
     </div>
   );
 }

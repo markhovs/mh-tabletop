@@ -6,6 +6,7 @@ import { Suspense, use, useEffect, useRef, useState } from 'react';
 
 import type { GameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
+import { buzz } from './buzz';
 import { Chat } from './Chat';
 import { ConnectionBanner } from './ConnectionBanner';
 import { Finished } from './Finished';
@@ -21,13 +22,11 @@ import { TurnAnnouncer, TurnTimer } from './TurnTimer';
 /** What the shell needs from the room connection. */
 export interface TableActions {
   act(intent: unknown): boolean;
-  send(msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'intent' }>): boolean;
+  send(
+    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'intent' }>,
+  ): boolean;
   timeLeft(deadline: number): number;
 }
-
-const buzz = (ms: number) => {
-  if ('vibrate' in navigator) navigator.vibrate(ms);
-};
 
 /** The frame every game is played in: top bar, seats, the game's stage, and the dock. */
 export function TableShell({

@@ -16,6 +16,7 @@ export function JoinCard({
   info,
   onJoin,
   claiming,
+  reached,
   onClaim,
   onCancel,
   problem = null,
@@ -24,6 +25,8 @@ export function JoinCard({
   onJoin(name: string): void;
   /** The seat asked for, while the table hasn't answered. */
   claiming: AwaySeat | null;
+  /** The request for a seat can get through. */
+  reached: boolean;
   onClaim(seat: AwaySeat): void;
   onCancel(): void;
   /** Why the last join, or request for a seat, was turned down. */
@@ -51,7 +54,9 @@ export function JoinCard({
         {claiming !== null ? (
           <>
             <p role="status">
-              Waiting for someone at the table to let you in as {claiming.name}…
+              {reached
+                ? `Waiting for someone at the table to let you in as ${claiming.name}…`
+                : 'Connecting to the table…'}
             </p>
             <Button ref={focusOnce} variant="quiet" onClick={onCancel}>
               Cancel

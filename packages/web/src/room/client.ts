@@ -404,6 +404,7 @@ export class RoomClient {
         if (msg.code === 'bad_secret') {
           this.deps.seats.forget(this.code);
           this.finish('no_seat');
+          this.update({ refusal: { code: msg.code, message: msg.message } });
         } else if (msg.code === 'replaced') {
           this.finish('elsewhere');
         } else if (msg.code === 'version') {

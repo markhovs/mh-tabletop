@@ -196,6 +196,19 @@ describe('asking for a seat back', () => {
   });
 });
 
+it('says why a seat can’t be resumed, such as after it moved to another device', () => {
+  const { client, seats } = setup();
+  client.connect();
+  FakeSocket.last.open();
+  const message = 'This seat is no longer on this device.';
+  FakeSocket.last.receive({ t: 'error', code: 'bad_secret', message, of: 'rejoin' });
+  expect(client.getSnapshot()).toMatchObject({
+    status: { kind: 'closed', reason: 'no_seat' },
+    refusal: { code: 'bad_secret', message },
+  });
+  expect(seats.get(CODE)).toBeNull();
+});
+
 describe('joining', () => {
   it('rejoins with the stored secret', () => {
     const { client } = setup();

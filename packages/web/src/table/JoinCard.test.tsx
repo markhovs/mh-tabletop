@@ -16,6 +16,7 @@ const ana = { id: 'seat_ana', name: 'Ana' };
 const idle = {
   onJoin: () => {},
   claiming: null,
+  reached: true,
   onClaim: () => {},
   onCancel: () => {},
 };
@@ -131,5 +132,13 @@ describe('JoinCard', () => {
       .not.toBeInTheDocument();
     await screen.getByRole('button', { name: 'Cancel' }).click();
     expect(onCancel).toHaveBeenCalled();
+  });
+
+  it('doesn’t promise an answer while it can’t reach the table', async () => {
+    const { screen } = await renderWithRouter(
+      <JoinCard info={info} {...idle} claiming={ana} reached={false} />,
+    );
+    await expect.element(screen.getByText('Connecting to the table…')).toBeVisible();
+    await expect.element(screen.getByText(/Waiting for someone/)).not.toBeInTheDocument();
   });
 });

@@ -167,6 +167,7 @@ export function TablePage({
         problem={snapshot.refusal?.message ?? null}
         onJoin={(name) => client.connect({ name })}
         claiming={snapshot.claiming}
+        reached={status.kind === 'open'}
         onClaim={(seat) => client.claim(seat)}
         onCancel={() => client.cancelClaim()}
       />
@@ -192,6 +193,7 @@ export function TablePage({
     <>
       <SeatRequests
         view={view}
+        connected={snapshot.synced}
         onAnswer={(claim, allow) => client.send({ t: 'admit', claim, allow })}
       />
       <ViewTransition key={stage}>

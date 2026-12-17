@@ -89,7 +89,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   version: 'Please reload: the game has been updated.',
   room_full: 'This room is full.',
   already_started: 'The game has already started.',
-  bad_secret: 'That seat could not be resumed.',
+  bad_secret: 'This device no longer has a seat here.',
   not_host: 'Only the host can do that.',
   not_ready: 'Not everyone is ready yet.',
   not_your_turn: 'It is not your turn.',
@@ -343,6 +343,8 @@ function join(
     changed(state, ctx, {
       seats: [...state.seats, seat],
       hostSeatId: hostHere ? state.hostSeatId : seat.id,
+      // Whoever asked for another seat has this one now.
+      claims: state.claims.filter((c) => c.conn !== conn),
     }),
     conn,
     seat,
@@ -365,14 +367,22 @@ function rejoin(
   if (takeover !== true && seat.connected && seat.holder !== page) {
     return { state, out: [error(conn, 'rejoin', 'replaced')], drop: [conn] };
   }
+  return resume(state, seat, conn, page, ctx);
+}
+
+/** Moves a seat to the connection its player came back on, closing the one before. */
+function resume(
+  state: RoomState,
+  seat: Seat,
+  conn: string,
+  page: string,
+  ctx: RoomCtx,
+): RoomResult {
   const taken = sitDown(seat, conn, page);
-  const result = seated(state, ctx, taken);
-  const previous =
-    seat.connected && seat.conn !== null && seat.conn !== conn ? seat.conn : null;
-  return {
-    ...welcome(result, conn, taken),
-    ...(previous === null ? {} : { drop: [previous] }),
-  };
+  const result = welcome(seated(state, ctx, taken), conn, taken);
+  return seat.connected && seat.conn !== null && seat.conn !== conn
+    ? { ...result, drop: [seat.conn] }
+    : result;
 }
 
 /** A player is back in their seat: whoever else asked for it is told so. */
@@ -400,6 +410,9 @@ function claim(
 ): RoomResult {
   const seat = state.seats.find((s) => s.id === seatId);
   if (seat === undefined) return refuse('not_away', 'That seat is gone.');
+  // The page that holds the seat already, so the table has answered: the answer
+  // got lost with its connection. Nobody else knows a page's id.
+  if (seat.holder === page) return resume(state, seat, conn, page, ctx);
   if (seat.connected) return refuse('not_away');
   const others = state.claims.filter((c) => c.conn !== conn && c.page !== page);
   if (others.length >= MAX_CLAIMS) {

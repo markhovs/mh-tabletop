@@ -1,6 +1,6 @@
 import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import type { RoomInfo } from '../room/api';
 import type { RoomClientDeps } from '../room/client';
 import { localSeatStore } from '../room/seats';
@@ -224,8 +224,8 @@ describe('the table page', () => {
       .toBeVisible();
     // The other device is closed in the meantime: the seat shows up by itself.
     await screen.getByRole('button', { name: 'Ana, offline' }).click({ timeout: 8_000 });
-    await expect.element(screen.getByText(/let you in as Ana/)).toBeVisible();
     FakeSocket.last.open();
+    await expect.element(screen.getByText(/let you in as Ana/)).toBeVisible();
     FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ana', seatSecret: SECRET });
     FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
     await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
@@ -243,12 +243,48 @@ describe('the table page', () => {
       view: lobbyView({ claims: [{ id: 'claim_1', seatId: 'seat_ben' }] }),
       now: Date.now(),
     });
-    await screen.getByRole('button', { name: 'Allow' }).click();
+    const allow = screen.getByRole('button', { name: 'Allow' });
+    await expect.element(allow).toBeVisible();
+    // A card just shown takes no taps for a moment.
+    await new Promise((done) => setTimeout(done, 600));
+    await allow.click();
     expect(FakeSocket.last.messages.at(-1)).toEqual({
       t: 'admit',
       claim: 'claim_1',
       allow: true,
     });
+  });
+
+  it('keeps the question in reach over the result, also on a phone on its side', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(844, 390);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    holdSeat();
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={deps()} />,
+    );
+    FakeSocket.last.open();
+    FakeSocket.last.receive({
+      t: 'room',
+      view: playingView({
+        phase: 'finished',
+        turn: null,
+        game: null,
+        result: { winners: ['seat_ana'] },
+        claims: [{ id: 'claim_1', seatId: 'seat_ben' }],
+      }),
+      now: Date.now(),
+    });
+    await expect.element(screen.getByRole('heading', { name: /won|wins/ })).toBeVisible();
+    for (const name of ['Allow', 'Not now']) {
+      const button = screen.getByRole('button', { name }).element();
+      const hit = () => {
+        const { left, top, width, height } = button.getBoundingClientRect();
+        return document.elementFromPoint(left + width / 2, top + height / 2);
+      };
+      // Once the fade from the screen before is over; nothing can be hit until then.
+      await expect.poll(() => button.contains(hit()), { message: name }).toBe(true);
+    }
   });
 
   it('goes home after leaving', async () => {

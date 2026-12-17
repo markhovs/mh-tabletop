@@ -13,7 +13,7 @@ import { createRoom, reduceRoom } from './core';
 import type { RoomInput, RoomResult, RoomState } from './types';
 
 /** A running game: Host, Ana and Ben, each on a page and connection of their own. */
-function table() {
+function table({ started = true } = {}) {
   const game = counterGame as GameModule<unknown, unknown, unknown>;
   const created = createRoom({
     code: 'ABCD2345',
@@ -54,8 +54,8 @@ function table() {
     });
   const away = (name: string) =>
     step({ kind: 'disconnect', seatId: seat(name).id, conn: seat(name).conn ?? '' });
-  const claim = (conn: string, seatId: string) =>
-    stranger(conn, { t: 'claim', v: PROTOCOL_VERSION, page: `page-${conn}`, seatId });
+  const claim = (conn: string, seatId: string, page = `page-${conn}`) =>
+    stranger(conn, { t: 'claim', v: PROTOCOL_VERSION, page, seatId });
   const answer = (name: string, allow: boolean, id = state.claims[0]?.id ?? 'none') =>
     from(name, { t: 'admit', claim: id, allow });
 
@@ -63,7 +63,7 @@ function table() {
   join('Ana');
   join('Ben');
   for (const name of ['Host', 'Ana', 'Ben']) from(name, { t: 'ready', ready: true });
-  from('Host', { t: 'start' });
+  if (started) from('Host', { t: 'start' });
   return {
     state: (): RoomState => state,
     seat,
@@ -159,6 +159,9 @@ describe('asking for a seat back', () => {
     t.claim('tablet', t.seat('Ana').id);
     t.claim('tablet', t.seat('Ben').id);
     expect(t.state().claims.map((c) => c.seatId)).toEqual([t.seat('Ben').id]);
+    // Also when the page comes back on a new connection.
+    t.claim('tablet-again', t.seat('Ben').id, 'page-tablet');
+    expect(t.state().claims.map((c) => c.conn)).toEqual(['tablet-again']);
     for (const conn of ['two', 'three', 'four']) t.claim(conn, t.seat('Ana').id);
     expect(errorTo(t.claim('five', t.seat('Ana').id), 'five')?.code).toBe('rate_limited');
     expect(t.state().claims).toHaveLength(4);
@@ -176,6 +179,20 @@ describe('asking for a seat back', () => {
     expect(t.step({ kind: 'disconnect', seatId: null, conn: 'passer-by' }).state).toBe(
       before,
     );
+  });
+
+  it('ends when the one asking sits down some other way', () => {
+    const t = table({ started: false });
+    const ben = t.seat('Ben');
+    t.away('Ana');
+    t.away('Ben');
+    // One connection must never speak for two seats.
+    t.claim('conn-Eve', t.seat('Ana').id);
+    t.join('Eve');
+    expect(t.state().claims).toEqual([]);
+    t.claim('laptop', t.seat('Ana').id);
+    t.rejoin('laptop', ben.secret);
+    expect(t.state().claims).toEqual([]);
   });
 
   it('ends when the player comes back by themselves', () => {
@@ -215,6 +232,23 @@ describe('answering', () => {
     expect(t.state().game).toEqual(game);
     expect(t.state().claims).toEqual([]);
     expect(errorTo(t.rejoin('phone', old.secret), 'phone')?.code).toBe('bad_secret');
+  });
+
+  it('lets the new device ask again without waiting when the first answer never reached it', () => {
+    const t = table();
+    t.away('Ana');
+    t.claim('tablet', t.seat('Ana').id);
+    t.answer('Host', true);
+    const { id, secret } = t.seat('Ana');
+    // Its connection died with the answer on the way; the room still thinks it is there.
+    const again = t.claim('tablet-again', id, 'page-tablet');
+    expect(again.bind).toEqual({ conn: 'tablet-again', seatId: id });
+    expect(again.drop).toEqual(['tablet']);
+    expect(again.out[0]?.msg).toEqual({ t: 'welcome', seatId: id, seatSecret: secret });
+    // Also once the room has noticed.
+    t.away('Ana');
+    expect(t.claim('third-time', id, 'page-tablet').bind?.seatId).toBe(id);
+    expect(t.state().claims).toEqual([]);
   });
 
   it('turns down everyone else who asked for the same seat', () => {

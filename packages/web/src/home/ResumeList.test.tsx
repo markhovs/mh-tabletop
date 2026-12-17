@@ -51,12 +51,22 @@ describe('ResumeList', () => {
     await expect.element(screen.getByText('Sandbox').first()).toBeVisible();
   });
 
-  it('forgets a table', async () => {
+  it('forgets a finished table at once', async () => {
+    rooms({ AAAA2345: info('finished') });
     put('AAAA2345', 1);
     const { screen } = await renderWithRouter(<ResumeList />);
+    await expect.element(screen.getByText('Finished')).toBeVisible();
     await screen.getByRole('button', { name: 'Forget table AAAA2345' }).click();
     await expect.element(screen.getByRole('link')).not.toBeInTheDocument();
     expect(localSeatStore(localStorage).all()).toEqual([]);
+  });
+
+  it('asks first when it doesn’t know where the game stands', async () => {
+    put('AAAA2345', 1);
+    const { screen } = await renderWithRouter(<ResumeList />);
+    await screen.getByRole('button', { name: 'Forget table AAAA2345' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Keep' })).toBeVisible();
+    expect(localSeatStore(localStorage).all()).toHaveLength(1);
   });
 
   it('asks first before forgetting a game that is still going', async () => {
@@ -65,9 +75,8 @@ describe('ResumeList', () => {
     const { screen } = await renderWithRouter(<ResumeList />);
     await expect.element(screen.getByText('Playing')).toBeVisible();
     await screen.getByRole('button', { name: 'Forget table AAAA2345' }).click();
-    await expect
-      .element(screen.getByText(/This game is still going/))
-      .toMatchTextContent('someone at the table has to let you back in');
+    await expect.element(screen.getByText('Forget this Sandbox table?')).toBeVisible();
+    await expect.element(screen.getByText(/has to let you back in/)).toBeVisible();
     expect(localSeatStore(localStorage).all()).toHaveLength(1);
     await expect.element(screen.getByRole('button', { name: 'Keep' })).toHaveFocus();
 
@@ -130,6 +139,7 @@ describe('ResumeList', () => {
     put('AAAA2345', 1);
     const { screen } = await renderWithRouter(<ResumeList />);
     await screen.getByRole('button', { name: 'Forget table AAAA2345' }).click();
+    await screen.getByRole('button', { name: 'Forget it' }).click();
     answer(new Response(null, { status: 404 }));
     await new Promise((done) => setTimeout(done, 50));
     await expect.element(screen.getByText(/has closed/)).not.toBeInTheDocument();

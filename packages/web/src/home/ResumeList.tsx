@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { roomsUrl } from '../config';
 import { gameEntry } from '../games';
@@ -77,8 +77,9 @@ export function ResumeList() {
       <ul className="flex flex-col gap-2">
         {seats.map((seat) =>
           asking === seat.code ? (
-            <StillGoing
+            <Sure
               key={seat.code}
+              title={gameEntry(seat.gameId)?.title ?? 'game'}
               onKeep={() => {
                 setAsking(null);
                 setKept(seat.code);
@@ -110,9 +111,9 @@ export function ResumeList() {
                 aria-label={`Forget table ${seat.code}`}
                 ref={kept === seat.code ? focusOnce : null}
                 onClick={() =>
-                  rooms[seat.code]?.phase === 'playing'
-                    ? setAsking(seat.code)
-                    : forget(seat.code)
+                  rooms[seat.code]?.phase === 'finished'
+                    ? forget(seat.code)
+                    : setAsking(seat.code)
                 }
                 className="min-h-11 rounded-xl px-3 text-sm text-ink-muted hover:text-ink focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
               >
@@ -133,16 +134,27 @@ function Standing({ room }: { room: RoomInfo | undefined }) {
 
 const focusOnce = (element: HTMLElement | null) => element?.focus();
 
-/** Forgetting a running game gives the seat away: worth a second press. */
-function StillGoing({ onKeep, onForget }: { onKeep(): void; onForget(): void }) {
+/** Forgetting a table gives the seat there away: worth a second press. */
+function Sure({
+  title,
+  onKeep,
+  onForget,
+}: {
+  title: string;
+  onKeep(): void;
+  onForget(): void;
+}) {
+  const why = useId();
   const button =
     'min-h-11 rounded-xl px-4 text-sm font-semibold focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none';
   return (
     <li className="flex flex-col gap-3 rounded-2xl border border-ink/10 bg-black/20 p-4">
-      <p className="text-sm">
-        This game is still going. If you forget it, someone at the table has to let you
-        back in.
-      </p>
+      <div id={why} className="flex flex-col gap-1">
+        <p className="font-semibold">Forget this {title} table?</p>
+        <p className="text-sm text-ink-muted">
+          If its game is still going, someone there has to let you back in.
+        </p>
+      </div>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onForget} className={`${button} text-ink-muted`}>
           Forget it
@@ -150,6 +162,7 @@ function StillGoing({ onKeep, onForget }: { onKeep(): void; onForget(): void }) 
         <button
           ref={focusOnce}
           type="button"
+          aria-describedby={why}
           onClick={onKeep}
           className={`${button} border border-ink/25 bg-black/20`}
         >

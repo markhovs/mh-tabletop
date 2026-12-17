@@ -92,8 +92,8 @@ describe('moving a seat to another device', () => {
     expect((await nextView(host)).claims).toEqual([]);
   });
 
-  it('leaves the seat free when the new device vanished before the answer came', async () => {
-    const { code, host, claim, seatId } = await asking();
+  it('changes nothing when the new device vanished before the answer came', async () => {
+    const { code, host, claim, seatId, old } = await asking();
     // Its connection is gone, but the room never heard it close.
     await runInDurableObject(stub(code), (_room, state) => {
       const room = state.storage.kv.get<RoomState>('room') as RoomState;
@@ -103,9 +103,10 @@ describe('moving a seat to another device', () => {
       });
     });
     host.send({ t: 'admit', claim, allow: true });
-    await nextView(host);
-    expect((await nextView(host)).seats.find((s) => s.id === seatId)?.connected).toBe(
-      false,
-    );
+    expect((await nextView(host)).claims).toEqual([]);
+    // So the device the seat was on can still walk straight back in.
+    const phone = await connect(code);
+    phone.send({ t: 'rejoin', v: PROTOCOL_VERSION, page: 'phone-page', seatSecret: old });
+    expect(await phone.next()).toMatchObject({ t: 'welcome', seatId });
   });
 });

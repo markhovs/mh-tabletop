@@ -16,6 +16,19 @@ describe('ClosedCard', () => {
     expect(onTakeBack).toHaveBeenCalled();
   });
 
+  it('tells a removed player what happened, and leads home', async () => {
+    const { screen } = await renderWithRouter(
+      <ClosedCard reason="removed" onTakeBack={vi.fn()} />,
+    );
+    await expect
+      .element(screen.getByRole('heading', { name: 'You’re no longer at this table' }))
+      .toBeVisible();
+    await expect.element(screen.getByText('The host removed you.')).toBeVisible();
+    await expect
+      .element(screen.getByRole('link', { name: 'Back to OwlGames' }))
+      .toBeVisible();
+  });
+
   it('says a closed table has closed, and leads home', async () => {
     const { screen } = await renderWithRouter(
       <ClosedCard reason="gone" onTakeBack={vi.fn()} />,

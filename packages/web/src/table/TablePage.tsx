@@ -154,7 +154,7 @@ export function TablePage({
       </Notice>
     );
   }
-  if (closed === 'elsewhere' || closed === 'gone') {
+  if (closed === 'elsewhere' || closed === 'gone' || closed === 'removed') {
     return <ClosedCard reason={closed} onTakeBack={() => client.takeBack()} />;
   }
   if (seatless) {

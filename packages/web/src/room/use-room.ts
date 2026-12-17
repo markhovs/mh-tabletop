@@ -71,6 +71,7 @@ const IDLE: RoomSnapshot = {
   synced: false,
   waiting: null,
   claiming: null,
+  watching: false,
 };
 const idle = () => IDLE;
 const nothing = () => () => {};

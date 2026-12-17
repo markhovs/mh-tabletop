@@ -69,6 +69,7 @@ function snapshot(over: Partial<RoomSnapshot> = {}): RoomSnapshot {
     synced: true,
     waiting: null,
     claiming: null,
+    watching: false,
     ...over,
   };
 }

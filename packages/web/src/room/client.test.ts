@@ -208,6 +208,136 @@ describe('asking for a seat back', () => {
   });
 });
 
+describe('taking a seat nobody sits in', () => {
+  const empty = { id: 'seat_ben', name: 'Ben', open: true };
+
+  it('asks under the player’s own name, and keeps the seat with it', () => {
+    const { client, seats } = setup({ seat: false });
+    client.claim(empty, { name: 'Dana', password: 'open sesame' });
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      {
+        t: 'claim',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        seatId: 'seat_ben',
+        name: 'Dana',
+        password: 'open sesame',
+      },
+    ]);
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ben', seatSecret: SECRET });
+    expect(seats.get(CODE)).toMatchObject({ seatId: 'seat_ben', name: 'Dana' });
+    expect(seats.lastName()).toBe('Dana');
+  });
+});
+
+describe('watching', () => {
+  const watch = {
+    t: 'watch',
+    v: PROTOCOL_VERSION,
+    page: 'test-page',
+    name: 'Wim',
+    password: 'open sesame',
+  };
+  const wim = { name: 'Wim', password: 'open sesame' };
+  const view = () => room(Date.now(), 'playing');
+
+  it('follows the table without a seat', () => {
+    const { client, seats } = setup({ seat: false });
+    client.watch(wim);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([watch]);
+    FakeSocket.last.receive(view());
+    expect(client.getSnapshot()).toMatchObject({ watching: true, synced: true });
+    expect(client.send({ t: 'chat', text: 'hi' })).toBe(true);
+    expect(seats.get(CODE)).toBeNull();
+    expect(seats.lastName()).toBe('Wim');
+  });
+
+  it('comes back by itself after a lost connection, password and all', async () => {
+    const { client } = setup({ seat: false });
+    client.watch(wim);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(view());
+    FakeSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([watch]);
+  });
+
+  it('can turn into a seat, with the table staying in view', () => {
+    const { client, seats } = setup({ seat: false });
+    client.watch(wim);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(view());
+    client.connect({ name: 'Wim' });
+    expect(client.getSnapshot()).toMatchObject({ watching: false });
+    expect(client.getSnapshot().view).not.toBeNull();
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([{ ...watch, t: 'join' }]);
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_me', seatSecret: SECRET });
+    expect(seats.get(CODE)).toMatchObject({ name: 'Wim' });
+  });
+
+  it('goes back to the join card when the host ends it, and stays there', async () => {
+    const { client } = setup({ seat: false });
+    client.watch(wim);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(view());
+    const message = 'This table isn’t open for watching.';
+    FakeSocket.last.receive({ t: 'error', code: 'no_watching', message, of: null });
+    expect(client.getSnapshot()).toMatchObject({
+      status: { kind: 'idle' },
+      watching: false,
+      view: null,
+      refusal: { code: 'no_watching', message },
+    });
+    const sockets = FakeSocket.instances.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances).toHaveLength(sockets);
+  });
+
+  it('ends on leaving', () => {
+    const { client } = setup({ seat: false });
+    client.watch(wim);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(view());
+    client.send({ t: 'leave' });
+    FakeSocket.last.close(1000);
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'left' });
+  });
+});
+
+describe('a table with a password', () => {
+  it('stands down when it isn’t right, and tries the next one', () => {
+    const { client } = setup({ seat: false });
+    client.connect({ name: 'Dana', password: 'wrong one' });
+    FakeSocket.last.open();
+    const message = 'That isn’t the table’s password.';
+    FakeSocket.last.receive({ t: 'error', code: 'wrong_password', message, of: 'join' });
+    expect(client.getSnapshot()).toMatchObject({
+      status: { kind: 'idle' },
+      refusal: { code: 'wrong_password', message },
+    });
+    client.connect({ name: 'Dana' });
+    FakeSocket.last.open();
+    // What was wrong isn't tried again by itself.
+    expect(FakeSocket.last.messages[0]).not.toHaveProperty('password');
+  });
+});
+
+it('forgets a seat the host took away, and stays away', async () => {
+  const { client, seats } = setup();
+  seated(client);
+  const message = 'The host removed you from this table.';
+  FakeSocket.last.receive({ t: 'error', code: 'removed', message, of: null });
+  expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'removed' });
+  expect(seats.get(CODE)).toBeNull();
+  const sockets = FakeSocket.instances.length;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(FakeSocket.instances).toHaveLength(sockets);
+});
+
 it('says why a seat can’t be resumed, such as after it moved to another device', () => {
   const { client, seats } = setup();
   client.connect();

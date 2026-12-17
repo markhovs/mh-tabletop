@@ -353,7 +353,11 @@ function Table({
             ) : null}
           </section>
         ) : (
-          <Watching view={view} connected={snapshot.synced} onClaim={client.claim} />
+          <Watching
+            view={view}
+            connected={snapshot.synced}
+            onClaim={(seat, as) => client.claim(seat, as)}
+          />
         )}
         <div className="pointer-events-auto flex items-center gap-3">
           <ConnectionBanner since={snapshot.disconnectedSince} />

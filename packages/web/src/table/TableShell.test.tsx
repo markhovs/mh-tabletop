@@ -360,6 +360,16 @@ describe('the table shell', () => {
     await expect.element(screen.getByText('ABCD 2345')).toBeVisible();
   });
 
+  it('keeps the game’s name whole on a phone while someone watches', async () => {
+    const view = playingView({ watchers: [{ id: 'watcher_wim', name: 'Wim' }] });
+    const { screen } = await setup({ view }, 390).rendered;
+    await expect
+      .element(screen.getByRole('button', { name: '1 watching' }))
+      .toBeVisible();
+    const title = screen.getByRole('heading', { level: 1 }).element();
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+  });
+
   it('always shows how the connection is doing', async () => {
     const { screen } = await setup().rendered;
     await expect.element(screen.getByRole('img', { name: 'Connected' })).toBeVisible();
@@ -665,6 +675,8 @@ describe('seating', () => {
       { id: 'seat_ben', name: 'Ben', open: true },
       { name: 'Wim' },
     );
+    // The client's own method, not torn off it.
+    expect(client.claim.mock.contexts).toEqual([client]);
   });
 
   it('lets a watcher sit down after the game', async () => {

@@ -1,8 +1,9 @@
 /**
- * Plays one sandbox game, and a rematch, with three players against a running
- * room server (`npm run dev:server`), using only what each player is sent.
- * Fails if any message reaches a player carrying another player's hand or
- * seat secret.
+ * Plays the sandbox against a running room server (`npm run dev:server`), using
+ * only what each player is sent: first a game and a rematch, then a table with
+ * a password where someone watches, a player is removed and replaced, another
+ * reconnects, and one more joins between games. Fails if any message reaches
+ * someone carrying another player's hand or seat secret, or the password.
  *
  *   npm run smoke                      # against http://localhost:8787
  *   SMOKE_URL=https://… npm run smoke  # against another server
@@ -11,7 +12,9 @@
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
 import type {
   ClientMessage,
+  ErrorCode,
   PROTOCOL_VERSION,
+  RoomSettings,
   RoomView,
   ServerMessage,
 } from '@mh-tabletop/platform';
@@ -23,7 +26,9 @@ const VERSION: typeof PROTOCOL_VERSION = 3;
 const SERVER = process.env.SMOKE_URL ?? 'http://localhost:8787';
 const ORIGIN = process.env.SMOKE_ORIGIN ?? 'http://localhost:5173';
 const NAMES = ['Ana', 'Ben', 'Cy'];
+const PASSWORD = 'open-sesame';
 
+/** Someone at the table; a watcher has no seat and no secret. */
 interface Player {
   name: string;
   ws: WebSocket;
@@ -43,11 +48,11 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-async function open(): Promise<Player> {
+async function open(name: string): Promise<Player> {
   const url = `${SERVER.replace(/^http/, 'ws')}/rooms/${code}/ws`;
   const ws = new WebSocket(url, { headers: { Origin: ORIGIN } });
   const player: Player = {
-    name: '',
+    name,
     ws,
     seatId: '',
     secret: '',
@@ -73,7 +78,7 @@ async function open(): Promise<Player> {
 }
 
 /** Waits for the player's next message, failing after five seconds. */
-async function next(player: Player): Promise<ServerMessage> {
+async function hear(player: Player): Promise<ServerMessage> {
   const deadline = Date.now() + 5_000;
   while (player.inbox.length === 0) {
     const left = deadline - Date.now();
@@ -85,9 +90,25 @@ async function next(player: Player): Promise<ServerMessage> {
     player.wake = null;
   }
   const msg = player.inbox.shift() as ServerMessage;
-  if (msg.t === 'error') fail(`${player.name} got ${msg.code}: ${msg.message}`);
   if (msg.t === 'room') player.view = msg.view as RoomView<SandboxView>;
   return msg;
+}
+
+/** The player's next message, which must not be an error. */
+async function next(player: Player): Promise<ServerMessage> {
+  const msg = await hear(player);
+  if (msg.t === 'error') fail(`${player.name} got ${msg.code}: ${msg.message}`);
+  return msg;
+}
+
+/** Waits for the room to turn the player down, for this reason. */
+async function refused(player: Player, code: ErrorCode) {
+  for (;;) {
+    const msg = await hear(player);
+    if (msg.t !== 'error') continue;
+    if (msg.code !== code) fail(`${player.name} expected ${code}, got ${msg.code}`);
+    return;
+  }
 }
 
 function send(player: Player, msg: ClientMessage) {
@@ -103,26 +124,39 @@ async function everyoneSeesTheRoom() {
   checkLeaks();
 }
 
+/** Everyone reads all they were sent, once the table has gone quiet. */
+async function everyoneCatchesUp() {
+  const heard = () => players.reduce((n, p) => n + p.log.length, 0);
+  for (let before = -1; before !== heard(); ) {
+    before = heard();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  for (const p of players) while (p.inbox.length > 0) await next(p);
+  checkLeaks();
+}
+
 /** Whole-token match, so a card id inside a longer identifier is not a false alarm. */
 const contains = (text: string, token: string) =>
   new RegExp(`(?<![A-Za-z0-9_-])${token}(?![A-Za-z0-9_-])`).test(text);
 
-/** No player's latest messages name another player's secret or a card in their hand. */
+/** Nobody's latest messages name the password, another player's secret or a card in their hand. */
 function checkLeaks() {
   for (const p of players) {
     const text = JSON.stringify(p.log.slice(p.checked));
     p.checked = p.log.length;
+    if (contains(text, PASSWORD)) fail(`${p.name} was sent the password`);
     for (const other of players) {
       if (other === p) continue;
       const hand = other.view?.game?.hand ?? [];
       for (const token of [other.secret, ...hand]) {
+        if (token === '') continue;
         if (contains(text, token)) fail(`${p.name} was sent ${other.name}'s ${token}`);
       }
     }
   }
 }
 
-async function playToTheEnd() {
+async function playToTheEnd(everyoneHears: () => Promise<void>) {
   for (let moves = 0; ; moves++) {
     if (moves > 500) fail('the game did not finish');
     const view = players[0]?.view;
@@ -136,37 +170,52 @@ async function playToTheEnd() {
       t: 'intent',
       intent: card ? { type: 'play', card } : { type: 'pass' },
     });
-    await everyoneSeesTheRoom();
+    await everyoneHears();
   }
 }
 
-const created = await fetch(`${SERVER}/rooms`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-  body: JSON.stringify({ gameId: 'sandbox', hostName: NAMES[0] }),
-}).catch(() => fail(`no server at ${SERVER}; start it with npm run dev:server`));
-if (created.status !== 201) fail(`creating a room answered ${created.status}`);
-const { code, seatSecret } = (await created.json()) as {
-  code: string;
-  seatSecret: string;
-};
-console.log(`room ${code}`);
+/** Opens a table and returns the host's seat secret. */
+async function createRoom(
+  extra: { settings?: RoomSettings; password?: string } = {},
+): Promise<string> {
+  const created = await fetch(`${SERVER}/rooms`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+    body: JSON.stringify({ gameId: 'sandbox', hostName: NAMES[0], ...extra }),
+  }).catch(() => fail(`no server at ${SERVER}; start it with npm run dev:server`));
+  if (created.status !== 201) fail(`creating a room answered ${created.status}`);
+  const room = (await created.json()) as { code: string; seatSecret: string };
+  code = room.code;
+  console.log(`room ${code}`);
+  return room.seatSecret;
+}
 
-const players: Player[] = [];
-for (const [i, name] of NAMES.entries()) {
-  const player = await open();
-  player.name = name;
-  send(
-    player,
-    i === 0
-      ? { t: 'rejoin', v: VERSION, page: 'test-page', seatSecret }
-      : { t: 'join', v: VERSION, page: 'test-page', name },
-  );
+/** Comes in with this message and gets a seat. */
+async function sit(player: Player, msg: ClientMessage) {
+  send(player, msg);
   const welcome = await next(player);
-  if (welcome.t !== 'welcome') fail(`${name} expected a welcome, got ${welcome.t}`);
+  if (welcome.t !== 'welcome') {
+    fail(`${player.name} expected a welcome, got ${welcome.t}`);
+  }
   player.seatId = welcome.seatId;
   player.secret = welcome.seatSecret;
   players.push(player);
+}
+
+/** Everyone has a page of their own, as in a browser. */
+const hello = (name: string) => ({ v: VERSION, page: `${name}-test-page` });
+let code = '';
+let players: Player[] = [];
+
+// A game and a rematch. Each step sends everyone exactly one new view.
+const anasSecret = await createRoom();
+for (const [i, name] of NAMES.entries()) {
+  await sit(
+    await open(name),
+    i === 0
+      ? { t: 'rejoin', ...hello(name), seatSecret: anasSecret }
+      : { t: 'join', ...hello(name), name },
+  );
   await everyoneSeesTheRoom();
 }
 console.log(`seated ${players.map((p) => p.name).join(', ')}`);
@@ -180,7 +229,7 @@ send(host, { t: 'start' });
 await everyoneSeesTheRoom();
 
 for (const round of ['game', 'rematch']) {
-  const end = await playToTheEnd();
+  const end = await playToTheEnd(everyoneSeesTheRoom);
   const winners = end.result?.winners ?? [];
   const names = players.filter((p) => winners.includes(p.seatId)).map((p) => p.name);
   console.log(`${round} over: ${names.join(' and ')} won`);
@@ -190,6 +239,103 @@ for (const round of ['game', 'rematch']) {
   }
 }
 
-const total = players.reduce((n, p) => n + p.log.length, 0);
-for (const p of players) p.ws.close(1000);
+let total = 0;
+function leaveTable() {
+  total += players.reduce((n, p) => n + p.log.length, 0);
+  for (const p of players) p.ws.close(1000);
+  players = [];
+}
+leaveTable();
+
+// A table with a password, where people come and go.
+const hostSecret = await createRoom({
+  settings: {
+    turnTimerSec: 0,
+    disconnectGraceSec: 60,
+    seatOrder: 'joined',
+    watching: true,
+    options: { rounds: 1 },
+  },
+  password: PASSWORD,
+});
+const ana = await open('Ana');
+await sit(ana, { t: 'rejoin', ...hello('Ana'), seatSecret: hostSecret });
+const uninvited = await open('Uma');
+send(uninvited, { t: 'join', ...hello('Uma'), name: 'Uma' });
+await refused(uninvited, 'needs_password');
+send(uninvited, { t: 'watch', ...hello('Uma'), name: 'Uma', password: 'open-says-me' });
+await refused(uninvited, 'wrong_password');
+uninvited.ws.close(1000);
+
+const ben = await open('Ben');
+await sit(ben, { t: 'join', ...hello('Ben'), name: 'Ben', password: PASSWORD });
+const cy = await open('Cy');
+await sit(cy, { t: 'join', ...hello('Cy'), name: 'Cy', password: PASSWORD });
+const wim = await open('Wim');
+send(wim, { t: 'watch', ...hello('Wim'), name: 'Wim', password: PASSWORD });
+players.push(wim);
+await everyoneCatchesUp();
+if (wim.view?.watcher == null || wim.view.you !== null) fail('Wim is not watching');
+console.log('only those with the password came in, one of them to watch');
+
+for (const p of [ana, ben, cy]) send(p, { t: 'ready', ready: true });
+await everyoneCatchesUp();
+send(ana, { t: 'start' });
+await everyoneCatchesUp();
+
+send(ana, { t: 'remove', id: cy.seatId });
+players = players.filter((p) => p !== cy);
+await refused(cy, 'removed');
+const cyAgain = await open('Cy');
+send(cyAgain, { t: 'rejoin', ...hello('Cy'), seatSecret: cy.secret });
+await refused(cyAgain, 'bad_secret');
+cyAgain.ws.close(1000);
+const dana = await open('Dana');
+send(dana, {
+  t: 'claim',
+  ...hello('Dana'),
+  seatId: cy.seatId,
+  name: 'Dana',
+  password: PASSWORD,
+});
+await everyoneCatchesUp();
+const claim = ana.view?.claims[0];
+if (claim?.name !== 'Dana') fail('Ana was not asked about Dana');
+send(ana, { t: 'admit', claim: claim.id, allow: true });
+const welcome = await next(dana);
+if (welcome.t !== 'welcome' || welcome.seatId !== cy.seatId) fail('Dana has no seat');
+dana.seatId = welcome.seatId;
+dana.secret = welcome.seatSecret;
+players.push(dana);
+await everyoneCatchesUp();
+console.log('Cy was removed, and Dana plays on in the seat');
+
+send(wim, { t: 'chat', text: 'good luck' });
+await everyoneCatchesUp();
+total += ben.log.length;
+ben.ws.close(1000);
+players = players.filter((p) => p !== ben);
+const benAgain = await open('Ben');
+await sit(benAgain, { t: 'rejoin', ...hello('Ben'), seatSecret: ben.secret });
+await everyoneCatchesUp();
+const lines = benAgain.log.flatMap((msg) => (msg.t === 'chat_log' ? msg.lines : []));
+if (lines.length !== 1 || lines[0]?.text !== 'good luck' || !lines[0].watching) {
+  fail('Ben did not get the chat back');
+}
+console.log('Ben reconnected, and the chat was still there');
+
+const short = await playToTheEnd(everyoneCatchesUp);
+if (short.game?.round !== 1) fail('the game was to have one round');
+const eve = await open('Eve');
+await sit(eve, { t: 'join', ...hello('Eve'), name: 'Eve', password: PASSWORD });
+await everyoneCatchesUp();
+send(ana, { t: 'rematch' });
+await everyoneCatchesUp();
+if (eve.view?.players.length !== 4 || !eve.view.game?.hand?.length) {
+  fail('Eve was not dealt in');
+}
+await playToTheEnd(everyoneCatchesUp);
+console.log('Eve joined between games and played the next one');
+
+leaveTable();
 console.log(`ok: ${total} messages, none carried another player's secret or hand`);

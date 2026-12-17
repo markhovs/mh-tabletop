@@ -1,4 +1,4 @@
-import type { RoomView } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, type RoomView } from '@mh-tabletop/platform';
 import { MotionProvider, type TableProps } from '@mh-tabletop/ui';
 import type { ReactNode } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -34,7 +34,7 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
     { id: 'seat_me', name: 'Ana', connected: true, ready: true },
     { id: 'seat_ben', name: 'Ben', connected: true, ready: true },
   ],
-  settings: { turnTimerSec: 0, disconnectGraceSec: 60, seatOrder: 'joined' },
+  settings: DEFAULT_SETTINGS,
   turn: view.active === null ? null : { activeSeatIds: [view.active], deadline: null },
   game: view,
   result: view.winners === null ? null : { winners: view.winners },

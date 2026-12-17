@@ -24,6 +24,7 @@ const zRoomView = z.object({
     turnTimerSec: z.literal(TURN_TIMERS),
     disconnectGraceSec: z.literal(DISCONNECT_GRACE),
     seatOrder: z.enum(['joined', 'random']),
+    options: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   }),
   turn: z.nullable(
     z.object({

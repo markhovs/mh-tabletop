@@ -91,10 +91,11 @@ export function Lobby({
             settings={view.settings}
             onChange={(settings) => send({ t: 'settings', settings })}
             timers={entry?.timers ?? false}
+            options={entry?.options ?? []}
             disabled={!connected}
           />
         ) : (
-          <SettingsSummary settings={view.settings} />
+          <SettingsSummary settings={view.settings} options={entry?.options ?? []} />
         )}
       </Panel>
       <div className="flex flex-col gap-2">

@@ -1,5 +1,7 @@
 import type { ZodType } from 'zod';
 
+import type { GameOption, GameOptions } from './options';
+
 export type PlayerId = string;
 
 export type ApplyResult<S> =
@@ -19,7 +21,10 @@ export interface GameModule<S, I, V> {
   readonly minPlayers: number;
   readonly maxPlayers: number;
   readonly intentSchema: ZodType<I>;
-  create(players: readonly PlayerId[], seed: string): S;
+  /** What the host may choose before a game; nothing when left out. */
+  readonly options?: readonly GameOption[];
+  /** `options` is what the host chose: read it with `readOptions`, which fills in the rest. */
+  create(players: readonly PlayerId[], seed: string, options: GameOptions): S;
   apply(state: S, player: PlayerId, intent: I): ApplyResult<S>;
   /** What one player, or a spectator (`null`), may see. Never another player's secrets. */
   viewFor(state: S, viewer: PlayerId | null): V;

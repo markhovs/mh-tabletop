@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { GameOptions } from '../options';
 import type { ClientMessage, ServerMessage } from '../protocol';
 import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '../protocol';
 import { createRng } from '../rng';
@@ -7,6 +8,23 @@ import { counterGame } from '../testing/counter-game';
 import { assertNoLeaks } from '../testing/leaks';
 import { createRoom, reduceRoom } from './core';
 import type { Outgoing, RoomCtx, RoomState } from './types';
+
+/** The counter game with something to choose. */
+const withRounds = {
+  ...counterGame,
+  options: [
+    {
+      key: 'rounds',
+      label: 'Rounds',
+      kind: 'choice',
+      choices: [
+        { value: 1, label: '1' },
+        { value: 3, label: '3' },
+      ],
+      default: 3,
+    },
+  ],
+} as const;
 
 const ctx = (now = 1_000): RoomCtx => ({
   now,
@@ -393,6 +411,43 @@ describe('host controls', () => {
     expect(
       send(state, 'c0', seatIds[0] ?? '', { t: 'settings', settings }).state.settings,
     ).toEqual(settings);
+  });
+
+  it('starts the game with the options the host chose', () => {
+    const asked: unknown[] = [];
+    const game = {
+      ...withRounds,
+      create: (players: readonly string[], _seed: string, options: GameOptions) => {
+        asked.push(options);
+        return counterGame.create(players, '', {});
+      },
+    };
+    const { state, seatIds } = room(1);
+    const settings = { ...DEFAULT_SETTINGS, options: { rounds: 1 } };
+    const set = reduceRoom(
+      state,
+      {
+        kind: 'msg',
+        conn: 'c0',
+        seatId: seatIds[0] ?? '',
+        msg: { t: 'settings', settings },
+      },
+      { ...ctx(), game },
+    ).state;
+    reduceRoom(
+      readyAll(set, seatIds),
+      { kind: 'msg', conn: 'c0', seatId: seatIds[0] ?? '', msg: { t: 'start' } },
+      { ...ctx(), game },
+    );
+    expect(asked).toEqual([{ rounds: 1 }]);
+  });
+
+  it('refuses options the game doesn’t have', () => {
+    const { state, seatIds } = room(1);
+    const settings = { ...DEFAULT_SETTINGS, options: { rounds: 1 } };
+    const refused = send(state, 'c0', seatIds[0] ?? '', { t: 'settings', settings });
+    expect(errorOf(refused.out)).toBe('illegal');
+    expect(refused.state).toBe(state);
   });
 
   it('asks everyone to ready again when the settings change', () => {

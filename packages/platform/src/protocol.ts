@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { zChat, zName } from './text';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** The longest raw message a room will read; anything larger is refused unparsed. */
 export const MAX_MESSAGE_LENGTH = 16_384;
@@ -15,12 +15,18 @@ const oneOf = <const T extends readonly [number, ...number[]]>(values: T) =>
     values.map((value) => z.literal(value)) as unknown as [z.ZodLiteral<T[number]>],
   );
 
+/** The game's own options; the room checks them against what the game offers. */
+const zOptions = z
+  .record(z.string().max(40), z.union([z.string().max(40), z.number(), z.boolean()]))
+  .refine((options) => Object.keys(options).length <= 20);
+
 export const zRoomSettings = z.strictObject({
   /** Seconds per turn; 0 turns the timer off. */
   turnTimerSec: oneOf(TURN_TIMERS),
   /** Seconds a disconnected player's turn waits before it is auto-played; 0 waits forever. */
   disconnectGraceSec: oneOf(DISCONNECT_GRACE),
   seatOrder: z.enum(['joined', 'random']),
+  options: zOptions,
 });
 export type RoomSettings = z.infer<typeof zRoomSettings>;
 
@@ -28,6 +34,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   turnTimerSec: 0,
   disconnectGraceSec: 60,
   seatOrder: 'joined',
+  options: {},
 };
 
 const zVersion = z.number().int().positive();

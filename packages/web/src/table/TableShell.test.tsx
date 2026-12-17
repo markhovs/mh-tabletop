@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import type { GameUi, LogEntry } from '@mh-tabletop/ui';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -500,7 +501,7 @@ describe('seating', () => {
         connected: true,
         ready: true,
       })),
-      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
       turn: { activeSeatIds: ['seat_cleo'], deadline: Date.now() + 24_000 },
     });
 
@@ -618,7 +619,7 @@ describe('seating', () => {
 
   it('shows your seconds in your seat on your turn', async () => {
     const view = playingView({
-      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
       turn: { activeSeatIds: ['seat_ana'], deadline: Date.now() + 24_000 },
     });
     const { screen } = await setup({ view }).rendered;

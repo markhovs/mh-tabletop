@@ -6,7 +6,7 @@ import {
 import { exports } from 'cloudflare:workers';
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import type { RoomState } from '@mh-tabletop/platform';
-import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Client, connect, start, table, take, upgrade } from './testing';
 
@@ -72,9 +72,10 @@ describe('a room saved by an older version', () => {
         gameNumber: _,
         claims: __,
         moves: ___,
+        settings: { options: ____, ...settings },
         ...older
       } = state.storage.kv.get<RoomState>('room') as RoomState;
-      state.storage.kv.put('room', older);
+      state.storage.kv.put('room', { ...older, settings });
     });
 
   it('counts its running game as the first', async () => {
@@ -85,6 +86,17 @@ describe('a room saved by an older version', () => {
     host.send({ t: 'leave' });
     await host.closed;
     expect((await inRoom(code)).room?.gameNumber).toBe(1);
+  });
+
+  it('starts with the options its game has by default', async () => {
+    const { code, players } = await table(1);
+    const [host] = players as [Client, Client];
+    await age(code);
+    await start(players);
+    expect(host.received.at(-1)).toMatchObject({
+      t: 'room',
+      view: { phase: 'playing', settings: { options: {} } },
+    });
   });
 
   it('counts from the start when it is still in the lobby', async () => {
@@ -118,11 +130,7 @@ describe('storage writes', () => {
 
 describe('turn alarms', () => {
   it('auto-moves when the turn timer runs out, then arms the next turn', async () => {
-    const { code, players } = await table(1, {
-      turnTimerSec: 30,
-      disconnectGraceSec: 60,
-      seatOrder: 'joined',
-    });
+    const { code, players } = await table(1, { ...DEFAULT_SETTINGS, turnTimerSec: 30 });
     await start(players);
     const before = await inRoom(code);
     const deadline = before.room?.turn?.deadline ?? 0;
@@ -138,11 +146,7 @@ describe('turn alarms', () => {
   });
 
   it('does nothing for an alarm that rings before the deadline, and re-arms it', async () => {
-    const { code, players } = await table(1, {
-      turnTimerSec: 30,
-      disconnectGraceSec: 60,
-      seatOrder: 'joined',
-    });
+    const { code, players } = await table(1, { ...DEFAULT_SETTINGS, turnTimerSec: 30 });
     await start(players);
     const before = await inRoom(code);
     await runInDurableObject(stub(code), (_room, state) =>
@@ -157,11 +161,7 @@ describe('turn alarms', () => {
 
 describe('a game that throws', () => {
   it('still keeps the room’s expiry when its automatic move throws', async () => {
-    const { code, players } = await table(1, {
-      turnTimerSec: 30,
-      disconnectGraceSec: 60,
-      seatOrder: 'joined',
-    });
+    const { code, players } = await table(1, { ...DEFAULT_SETTINGS, turnTimerSec: 30 });
     await start(players);
     const before = await inRoom(code);
     const spy = vi.spyOn(sandboxGame, 'autoMove').mockImplementation(() => {

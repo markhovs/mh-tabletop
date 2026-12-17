@@ -1,4 +1,4 @@
-import type { RoomView } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, type RoomView } from '@mh-tabletop/platform';
 
 /** A sandbox lobby seen from `you`, with Ana hosting. */
 export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unknown> {
@@ -12,7 +12,7 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
       { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
       { id: 'seat_ben', name: 'Ben', connected: true, ready: false },
     ],
-    settings: { turnTimerSec: 0, disconnectGraceSec: 60, seatOrder: 'joined' },
+    settings: DEFAULT_SETTINGS,
     turn: null,
     game: null,
     result: null,

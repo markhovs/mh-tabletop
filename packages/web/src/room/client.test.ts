@@ -1,5 +1,5 @@
 import type { RoomView, ServerMessage } from '@mh-tabletop/platform';
-import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket } from '../test/fake-socket';
 import type { RoomInfo } from './api';
@@ -44,7 +44,7 @@ const view = (
     you: 'seat_me',
     hostSeatId: 'seat_me',
     seats: [{ id: 'seat_me', name: 'Ana', connected: true, ready: false }],
-    settings: { turnTimerSec: 30, disconnectGraceSec: 60, seatOrder: 'joined' },
+    settings: { ...DEFAULT_SETTINGS, turnTimerSec: 30 },
     turn: deadline === null ? null : { activeSeatIds: ['seat_me'], deadline },
     game: null,
     result: null,

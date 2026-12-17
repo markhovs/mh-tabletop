@@ -1,4 +1,6 @@
+import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import { describe, expect, it, vi } from 'vitest';
+
 import { lobbyView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { Lobby } from './Lobby';
@@ -68,8 +70,24 @@ describe('Lobby', () => {
     await screen.getByRole('combobox', { name: 'Turn timer' }).selectOptions('60');
     expect(send).toHaveBeenCalledWith({
       t: 'settings',
-      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
     });
+  });
+
+  it('shows the host the game’s options, and everyone else what was chosen', async () => {
+    const send = vi.fn();
+    const settings = { ...DEFAULT_SETTINGS, options: { rounds: 1 } };
+    const hosting = await show(lobbyView({ settings }), send);
+    const rounds = hosting.screen.getByRole('combobox', { name: 'Rounds' });
+    await expect.element(rounds).toHaveValue('1');
+    await rounds.selectOptions('5');
+    expect(send).toHaveBeenCalledWith({
+      t: 'settings',
+      settings: { ...DEFAULT_SETTINGS, options: { rounds: 5 } },
+    });
+    await hosting.screen.unmount();
+    const { screen } = await show(lobbyView({ you: 'seat_ben', settings }));
+    await expect.element(screen.getByText('Rounds: 1')).toBeVisible();
   });
 
   it('tells everyone else they are waiting for the host, with the settings read-only', async () => {

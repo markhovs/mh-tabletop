@@ -75,6 +75,32 @@ export function Select({
   );
 }
 
+/** An on/off choice; the whole line is the target. */
+export function Toggle({
+  label,
+  checked,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  checked: boolean;
+  onChange(checked: boolean): void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="flex min-h-11 items-center justify-between gap-4 text-sm font-semibold text-ink-muted has-disabled:opacity-50">
+      {label}
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-6 accent-accent focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
+      />
+    </label>
+  );
+}
+
 /** A raised panel on the felt, for forms and notices. */
 export function Panel({ children }: { children: ReactNode }) {
   return (

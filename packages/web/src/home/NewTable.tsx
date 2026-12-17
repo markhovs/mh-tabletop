@@ -63,6 +63,7 @@ export function NewTable({ gameId }: { gameId: string }) {
           settings={settings}
           onChange={setSettings}
           timers={entry.timers}
+          options={entry.options}
         />
         {failed ? (
           <p role="alert" className="text-[#ffb4a2]">

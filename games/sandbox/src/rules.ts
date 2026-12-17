@@ -1,11 +1,11 @@
-import { createRng, type GameModule } from '@mh-tabletop/platform';
+import { createRng, type GameModule, readOptions } from '@mh-tabletop/platform';
 import { z } from 'zod';
 
+import { options } from './options';
 import type { CardId, LogEntry, SandboxIntent, SandboxState, SandboxView } from './types';
 
 const DECK_SIZE = 40;
 const HAND_SIZE = 3;
-const ROUNDS = 3;
 const LOG_SIZE = 10;
 
 const DECK: readonly CardId[] = Array.from(
@@ -20,7 +20,9 @@ export function cardValue(card: CardId): number {
 
 const sum = (cards: readonly CardId[]) =>
   cards.reduce((total, c) => total + cardValue(c), 0);
-const finished = (state: SandboxState) => state.round > ROUNDS;
+/** A game saved before this could be chosen has the default. */
+const rounds = (state: SandboxState) => state.rounds ?? readOptions(options, {}).rounds;
+const finished = (state: SandboxState) => state.round > rounds(state);
 const current = (state: SandboxState) =>
   finished(state) ? null : (state.players[state.seat] ?? null);
 
@@ -57,12 +59,13 @@ export const sandboxGame: GameModule<SandboxState, SandboxIntent, SandboxView> =
   title: 'Sandbox',
   minPlayers: 2,
   maxPlayers: 8,
+  options,
   intentSchema: z.discriminatedUnion('type', [
     z.strictObject({ type: z.literal('play'), card: z.string().regex(/^c\d{2}$/) }),
     z.strictObject({ type: z.literal('pass') }),
   ]),
 
-  create(players, seed) {
+  create(players, seed, chosen) {
     const deck = createRng(seed).shuffle(DECK);
     const hands: Record<string, CardId[]> = {};
     const played: Record<string, CardId[]> = {};
@@ -76,6 +79,7 @@ export const sandboxGame: GameModule<SandboxState, SandboxIntent, SandboxView> =
       played,
       deck,
       round: 1,
+      rounds: readOptions(options, chosen).rounds,
       seat: 0,
       moves: 0,
       log: [],
@@ -124,7 +128,7 @@ export const sandboxGame: GameModule<SandboxState, SandboxIntent, SandboxView> =
       ),
       scores: scores(state),
       deckCount: state.deck.length,
-      round: Math.min(state.round, ROUNDS),
+      round: Math.min(state.round, rounds(state)),
       active: current(state),
       winners: winners(state),
       log: state.log.map((entry) => ({ ...entry })),

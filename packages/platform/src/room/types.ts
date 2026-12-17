@@ -57,8 +57,8 @@ export interface RoomState<S = unknown> {
 }
 
 /** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
-export type SavedRoom = Omit<RoomState, LaterFields> &
-  Partial<Pick<RoomState, LaterFields>>;
+export type SavedRoom = Omit<RoomState, LaterFields | 'settings'> &
+  Partial<Pick<RoomState, LaterFields>> & { settings: Partial<RoomSettings> };
 type LaterFields = 'gameNumber' | 'claims' | 'moves';
 
 export type RoomInput =

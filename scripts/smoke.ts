@@ -18,7 +18,7 @@ import type {
 
 // Node runs this file as is, so it imports platform types only. Typed as the
 // platform's constant, this stops type-checking the day the protocol moves on.
-const VERSION: typeof PROTOCOL_VERSION = 2;
+const VERSION: typeof PROTOCOL_VERSION = 3;
 
 const SERVER = process.env.SMOKE_URL ?? 'http://localhost:8787';
 const ORIGIN = process.env.SMOKE_ORIGIN ?? 'http://localhost:5173';

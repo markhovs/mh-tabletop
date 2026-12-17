@@ -2,6 +2,7 @@ import {
   DEFAULT_SETTINGS,
   isRoomCode,
   newRoomCode,
+  optionsAllowed,
   zName,
   zRoomSettings,
 } from '@mh-tabletop/platform';
@@ -87,6 +88,7 @@ async function createRoom(
   const game = gameById(gameId);
   if (game === undefined) return status(400, cors);
   if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400, cors);
+  if (!optionsAllowed(game.options ?? [], settings.options)) return status(400, cors);
 
   // Codes are random over 32^8; a clash is rare, so a few tries always suffice.
   for (let attempt = 0; attempt < 5; attempt++) {

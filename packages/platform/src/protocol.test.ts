@@ -12,7 +12,12 @@ describe('parseClientMessage', () => {
     { t: 'ready', ready: true },
     {
       t: 'settings',
-      settings: { turnTimerSec: 60, disconnectGraceSec: 180, seatOrder: 'random' },
+      settings: {
+        turnTimerSec: 60,
+        disconnectGraceSec: 180,
+        seatOrder: 'random',
+        options: { rounds: 5, jokers: true, deck: 'full' },
+      },
     },
     { t: 'start' },
     { t: 'intent', intent: { type: 'pass' } },
@@ -95,11 +100,26 @@ describe('parseClientMessage', () => {
     expect(of('[]')).toBeNull();
   });
 
+  it.each([
+    [
+      'too many options',
+      Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`o${i}`, 1])),
+    ],
+    ['a long option name', { ['x'.repeat(41)]: 1 }],
+    ['a long option value', { deck: 'x'.repeat(41) }],
+    ['an option that holds a list', { deck: [1] }],
+  ])('refuses settings with %s', (_what, options) => {
+    expect(parse({ t: 'settings', settings: { ...DEFAULT_SETTINGS, options } }).ok).toBe(
+      false,
+    );
+  });
+
   it('defaults to no timer, a minute of grace, and join order', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       turnTimerSec: 0,
       disconnectGraceSec: 60,
       seatOrder: 'joined',
+      options: {},
     });
   });
 });

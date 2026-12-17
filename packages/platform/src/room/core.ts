@@ -1,5 +1,11 @@
 import { newId, newSeatSecret } from '../ids';
-import type { ClientMessage, ErrorCode, RoomSettings } from '../protocol';
+import { optionsAllowed } from '../options';
+import {
+  type ClientMessage,
+  DEFAULT_SETTINGS,
+  type ErrorCode,
+  type RoomSettings,
+} from '../protocol';
 import { createRng, newSeed, type Rng } from '../rng';
 import { LIMITS } from '../text';
 import type {
@@ -50,6 +56,7 @@ export function createRoom(p: {
 export function restoreRoom(saved: SavedRoom): RoomState {
   return {
     ...saved,
+    settings: { ...DEFAULT_SETTINGS, ...saved.settings },
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
     claims: saved.claims ?? [],
     moves: saved.moves ?? [],
@@ -283,6 +290,9 @@ function onMessage(
       if (msg.settings.turnTimerSec > 0 && ctx.game.autoMove === undefined) {
         return refuse('illegal', 'This game has no turn timer.');
       }
+      if (!optionsAllowed(ctx.game.options ?? [], msg.settings.options)) {
+        return refuse('illegal', 'This game doesn’t have that option.');
+      }
       // Everyone agreed to the old settings, not these.
       return changed(state, ctx, {
         settings: msg.settings,
@@ -490,6 +500,7 @@ function startGame(state: RoomState, ctx: RoomCtx, reorder: boolean): RoomResult
   const game = ctx.game.create(
     seats.map((s) => s.id),
     seed,
+    state.settings.options,
   );
   return changed(state, ctx, {
     seats,

@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
@@ -33,7 +34,7 @@ describe('NewTable', () => {
     expect(body).toEqual({
       gameId: 'sandbox',
       hostName: 'Ana',
-      settings: { turnTimerSec: 60, disconnectGraceSec: 60, seatOrder: 'joined' },
+      settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
     });
     const seats = localSeatStore(localStorage);
     expect(seats.get('ABCD2345')).toMatchObject({
@@ -42,6 +43,21 @@ describe('NewTable', () => {
       gameId: 'sandbox',
     });
     expect(seats.lastName()).toBe('Ana');
+  });
+
+  it('offers the game’s own options, at their defaults', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(created), { status: 201 }));
+    const { screen } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Ana');
+    const rounds = screen.getByRole('combobox', { name: 'Rounds' });
+    await expect.element(rounds).toHaveValue('3');
+    await rounds.selectOptions('5');
+    await screen.getByRole('button', { name: 'Create table' }).click();
+    await expect.poll(() => fetch.mock.calls.length).toBe(1);
+    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
+    expect(body.settings).toEqual({ ...DEFAULT_SETTINGS, options: { rounds: 5 } });
   });
 
   it('shows a failure in place and keeps what was typed', async () => {

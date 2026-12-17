@@ -1,6 +1,15 @@
 export type { ApplyResult, GameModule, PlayerId } from './game';
 export { isRoomCode, newId, newRoomCode, newSeatSecret } from './ids';
 export {
+  type GameOption,
+  type GameOptions,
+  type OptionsOf,
+  type OptionValue,
+  optionsAllowed,
+  optionValue,
+  readOptions,
+} from './options';
+export {
   type ClientMessage,
   DEFAULT_SETTINGS,
   DISCONNECT_GRACE,

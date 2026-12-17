@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineProject } from 'vitest/config';
 
-import { browserDeps, chromium } from '../../vitest.browser.ts';
+import { browserDeps, browsers } from '../../vitest.browser.ts';
 
 export default defineProject({
   plugins: [tailwindcss()],
@@ -10,6 +10,6 @@ export default defineProject({
     name: 'sandbox-ui',
     include: ['src/ui/**/*.test.tsx'],
     setupFiles: ['./src/ui/test/setup.ts'],
-    browser: chromium(),
+    browser: browsers(),
   },
 });

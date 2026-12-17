@@ -1,5 +1,4 @@
 import { createRootRoute, Outlet } from '@tanstack/react-router';
-import { ViewTransition } from 'react';
 
 import { AppProviders } from '../shell/AppProviders';
 import { NotFound } from '../shell/NotFound';
@@ -15,9 +14,7 @@ function Root() {
   return (
     <AppProviders>
       <div className="felt min-h-dvh text-ink">
-        <ViewTransition>
-          <Outlet />
-        </ViewTransition>
+        <Outlet />
       </div>
     </AppProviders>
   );

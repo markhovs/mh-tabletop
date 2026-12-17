@@ -12,6 +12,7 @@ export function roomViewFor(
     code: state.code,
     gameId: state.gameId,
     phase: state.phase,
+    gameNumber: state.gameNumber,
     you: seatId,
     hostSeatId: state.hostSeatId,
     seats: state.seats.map(({ id, name, connected, ready }) => ({

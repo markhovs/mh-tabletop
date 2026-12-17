@@ -16,6 +16,7 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     turn: null,
     game: null,
     result: null,
+    gameNumber: 0,
     ...over,
   };
 }
@@ -24,6 +25,7 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
 export function playingView(over: Partial<RoomView<unknown>> = {}): RoomView<unknown> {
   return lobbyView({
     phase: 'playing',
+    gameNumber: 1,
     seats: [
       { id: 'seat_ana', name: 'Ana', connected: true, ready: true },
       { id: 'seat_ben', name: 'Ben', connected: true, ready: true },

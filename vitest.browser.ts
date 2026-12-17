@@ -17,10 +17,13 @@ export const browserDeps = [
   '@tanstack/react-router',
 ];
 
-/** Headless Chromium through Playwright, for every browser test project. */
-export const chromium = () => ({
+/**
+ * The browsers every browser test project runs in, headless through
+ * Playwright: Chromium, and WebKit, the engine of every iPhone and iPad.
+ */
+export const browsers = () => ({
   enabled: true,
   provider: playwright(),
   headless: true,
-  instances: [{ browser: 'chromium' as const }],
+  instances: [{ browser: 'chromium' as const }, { browser: 'webkit' as const }],
 });

@@ -25,6 +25,7 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
   code: 'ABCD2345',
   gameId: 'sandbox',
   phase: view.winners === null ? 'playing' : 'finished',
+  gameNumber: 1,
   you: 'seat_me',
   hostSeatId: 'seat_me',
   seats: [

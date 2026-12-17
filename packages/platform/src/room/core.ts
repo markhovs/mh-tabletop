@@ -19,6 +19,7 @@ export function createRoom(p: {
       code: p.code,
       gameId: p.gameId,
       phase: 'lobby',
+      gameNumber: 0,
       hostSeatId: hostSeat.id,
       seats: [hostSeat],
       settings: p.settings,
@@ -375,6 +376,7 @@ function startGame(state: RoomState, ctx: RoomCtx, reorder: boolean): RoomResult
     game,
     intents: [],
     phase: 'playing',
+    gameNumber: state.gameNumber + 1,
     turn: null,
   });
 }

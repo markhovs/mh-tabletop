@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { lobbyView } from '../test/fixtures';
+import { lobbyView, playingView } from '../test/fixtures';
 import { describeEntry, platformLog } from './platform-log';
 
 const ana = { id: 'seat_ana', name: 'Ana', connected: true, ready: false };
@@ -39,15 +39,16 @@ describe('the platform log', () => {
 
   it('notices the start, the winners and a rematch', () => {
     const lobby = lobbyView({ seats: [ana, cy] });
-    const playing = { ...lobby, phase: 'playing' as const };
+    const playing = { ...lobby, phase: 'playing' as const, gameNumber: 1 };
     const finished = {
       ...lobby,
       phase: 'finished' as const,
+      gameNumber: 1,
       result: { winners: ['seat_ana', 'seat_cy'] },
     };
     expect(say(lobby, playing)).toEqual(['Game started']);
     expect(say(playing, finished)).toEqual(['Ana and Cy won']);
-    expect(say(finished, playing)).toEqual(['Rematch started']);
+    expect(say(finished, { ...playing, gameNumber: 2 })).toEqual(['Rematch started']);
   });
 
   it('names a crowd of winners the way people say it', () => {
@@ -60,5 +61,21 @@ describe('the platform log', () => {
     expect(say({ ...three, phase: 'playing' }, finished)).toEqual([
       'Ana, Ben and Cy won',
     ]);
+  });
+
+  it('notices a rematch by its number when the end of the last game was missed', () => {
+    expect(say(playingView(), playingView({ gameNumber: 2 }))).toEqual([
+      'Rematch started',
+    ]);
+  });
+
+  it('names the winner of a rematch that was missed from start to finish', () => {
+    const over = { phase: 'finished', turn: null } as const;
+    expect(
+      say(
+        playingView({ ...over, result: { winners: ['seat_ana'] } }),
+        playingView({ ...over, gameNumber: 2, result: { winners: ['seat_ben'] } }),
+      ),
+    ).toEqual(['Rematch started', 'Ben won']);
   });
 });

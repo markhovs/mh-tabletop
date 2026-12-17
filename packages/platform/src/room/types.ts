@@ -22,6 +22,8 @@ export interface RoomState<S = unknown> {
   code: string;
   gameId: string;
   phase: Phase;
+  /** How many games have started here; also the number of the current one. */
+  gameNumber: number;
   hostSeatId: string;
   seats: Seat[];
   settings: RoomSettings;

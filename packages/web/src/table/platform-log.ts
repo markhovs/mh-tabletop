@@ -34,8 +34,10 @@ export function platformLog(
   for (const seat of prev.seats) if (!after.has(seat.id)) add(`${seat.name} left`);
 
   if (next.phase === 'playing' && prev.phase === 'lobby') add('Game started');
-  if (next.phase === 'playing' && prev.phase === 'finished') add('Rematch started');
-  if (next.phase === 'finished' && prev.phase !== 'finished') {
+  // By its number, so a rematch isn't missed along with the end of the game before.
+  const rematch = prev.gameNumber > 0 && next.gameNumber > prev.gameNumber;
+  if (rematch) add('Rematch started');
+  if (next.phase === 'finished' && (rematch || prev.phase !== 'finished')) {
     const names = (next.result?.winners ?? []).map(
       (id) => next.seats.find((s) => s.id === id)?.name ?? 'Someone',
     );

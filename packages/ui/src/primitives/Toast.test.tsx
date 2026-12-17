@@ -62,9 +62,26 @@ describe('Toast', () => {
       { capture: true },
     );
     await screen.getByRole('button', { name: 'Try' }).click();
-    const toast = screen.getByText('It is not your turn.');
-    await expect.element(toast).toBeVisible();
-    expect(toast.element().closest('[popover]')?.matches(':popover-open')).toBe(true);
+    const toast = document.querySelector<HTMLElement>('[popover]');
+    if (toast === null) throw new Error('toasts are on the page');
+    await expect.element(toast).toMatchTextContent('It is not your turn.');
+    expect(toast.matches(':popover-open')).toBe(true);
     expect(shown).toEqual(['closed', 'open']);
+  });
+
+  it('is read out inside an open sheet, where the rest of the page is silent', async () => {
+    const screen = await renderUi(
+      <ToastProvider>
+        <Sheet open onClose={() => {}} title="Chat" side="bottom">
+          <Trigger />
+        </Sheet>
+      </ToastProvider>,
+    );
+    // There before the message, or a screen reader would not notice it arrive.
+    const heard = screen.getByRole('dialog').getByRole('status');
+    await expect.element(heard).toBeInTheDocument();
+    await expect.element(heard).toHaveTextContent('');
+    await screen.getByRole('button', { name: 'Try' }).click();
+    await expect.element(heard).toHaveTextContent('It is not your turn.');
   });
 });

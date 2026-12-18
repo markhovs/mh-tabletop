@@ -32,16 +32,13 @@ const slowestResponse = (page: import('@playwright/test').Page) =>
       }),
   );
 
-test.skip(
-  ({ browserName }) => browserName !== 'chromium',
-  'Only Chromium can slow itself down',
-);
-
 /**
- * Limits with room for slower CI machines, which slow down from a lower start.
- * Measured on a fast desktop, December 2026: 1.5 s, 1.3 s and 40 ms.
+ * The numbers are for reading; the test fails only where Google's Core Web
+ * Vitals call an experience poor: over 4 s to show the page, over 500 ms to
+ * answer a tap. Measured on a fast desktop, December 2026: 1.5 s to use the
+ * home page, 1.3 s from invite to lobby, 40 ms for the slowest tap.
  */
-const LIMITS = { homeMs: 4_000, inviteMs: 4_000, tapMs: 200 };
+const POOR = { showMs: 4_000, tapMs: 500 };
 
 test('on a mid-range phone, pages are quick to use and taps quick to answer', async ({
   device,
@@ -51,13 +48,13 @@ test('on a mid-range phone, pages are quick to use and taps quick to answer', as
   const started = Date.now();
   await ana.page.goto('/');
   await expect(ana.page.getByRole('link', { name: /Sandbox/ })).toBeVisible();
-  expect(Date.now() - started).toBeLessThan(LIMITS.homeMs);
+  const home = Date.now() - started;
 
   const ben = await device('Ben', PHONE);
   const link = await hostTable(ben);
   const opened = Date.now();
   await join(ana, link);
-  expect(Date.now() - opened).toBeLessThan(LIMITS.inviteMs);
+  const invite = Date.now() - opened;
 
   await start([ben, ana]);
   // Ben goes first, then Ana plays a card: pick it up, put it down.
@@ -70,5 +67,12 @@ test('on a mid-range phone, pages are quick to use and taps quick to answer', as
   ).toBeDisabled();
   await ana.page.getByRole('button', { name: /^Chat/ }).click();
   await ana.page.getByRole('button', { name: 'Close' }).click();
-  expect(await slowestResponse(ana.page)).toBeLessThan(LIMITS.tapMs);
+  const tap = await slowestResponse(ana.page);
+
+  console.log(
+    `phone: home ${home} ms, invite to lobby ${invite} ms, slowest tap ${tap} ms`,
+  );
+  expect(home).toBeLessThanOrEqual(POOR.showMs);
+  expect(invite).toBeLessThanOrEqual(POOR.showMs);
+  expect(tap).toBeLessThanOrEqual(POOR.tapMs);
 });

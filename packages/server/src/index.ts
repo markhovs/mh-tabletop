@@ -28,7 +28,8 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const { pathname, origin } = new URL(request.url);
 
-    if (pathname === '/health') return Response.json({ ok: true });
+    if (pathname === '/health')
+      return Response.json({ ok: true, version: env.VERSION.id });
 
     // The app's pages share this address, so any other origin is another site's
     // page. Browsers leave the header out of a page's own plain reads.

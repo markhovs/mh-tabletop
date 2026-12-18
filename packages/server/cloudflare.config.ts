@@ -13,6 +13,8 @@ export default defineConfig({
     assets: { notFoundHandling: 'single-page-application' },
     env: {
       ASSETS: bindings.assets(),
+      // Which version answers, so a deploy can tell when it is live everywhere.
+      VERSION: bindings.versionMetadata(),
       // Per visitor and minute, in each Cloudflare location. A visitor is one
       // connection to the internet: a whole evening of friends on one Wi-Fi stays
       // well below these; a script trying codes or filling the day's quota doesn't.

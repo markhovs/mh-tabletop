@@ -24,7 +24,15 @@ export default defineConfig({
     reuseExistingServer: process.env.CI === undefined,
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /phone/ },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: /phone/ },
+    // Timings, measured alone once the rest is done, so other tests don't slow
+    // them. Only Chromium can slow itself down to a phone's pace.
+    {
+      name: 'phone',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /phone/,
+      dependencies: ['chromium', 'webkit'],
+    },
   ],
 });

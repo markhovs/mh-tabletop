@@ -7,6 +7,9 @@
  *
  *   npm run smoke                      # against http://localhost:5173
  *   SMOKE_URL=https://… npm run smoke  # against another server
+ *
+ * With SMOKE_VERSION, it first waits until that version answers everywhere
+ * it asks: a deploy restarts open tables as it arrives.
  */
 
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
@@ -201,10 +204,29 @@ async function sit(player: Player, msg: ClientMessage) {
   players.push(player);
 }
 
+/** Waits until the server answers with `version`, several times in a row. */
+async function awaitVersion(version: string): Promise<void> {
+  const deadline = Date.now() + 120_000;
+  let inARow = 0;
+  while (inARow < 5) {
+    if (Date.now() > deadline) fail(`version ${version} wasn't live after two minutes`);
+    const health = await fetch(`${SERVER}/health`, { cache: 'no-store' }).catch(
+      () => null,
+    );
+    const body = health?.ok ? ((await health.json()) as { version?: string }) : {};
+    inARow = body.version === version ? inARow + 1 : 0;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  console.log(`version ${version} is live`);
+}
+
 /** Everyone has a page of their own, as in a browser. */
 const hello = (name: string) => ({ v: VERSION, page: `${name}-test-page` });
 let code = '';
 let players: Player[] = [];
+
+if (process.env.SMOKE_VERSION !== undefined)
+  await awaitVersion(process.env.SMOKE_VERSION);
 
 // A game and a rematch. Each step sends everyone exactly one new view.
 const anasSecret = await createRoom();

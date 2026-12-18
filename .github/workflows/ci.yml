@@ -66,7 +66,8 @@ jobs:
           read -r url version < <(node -e '
             const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             const url = JSON.stringify(r.preview_urls).match(/https:[^"]+/)[0];
-            const version = JSON.stringify(r.version).match(/[0-9a-f]{8}-[0-9a-f-]{27}/)[0];
+            // A preview answers with the id of its deployment.
+            const version = JSON.stringify(r.deployment_id).match(/[0-9a-f]{8}-[0-9a-f-]{27}/)[0];
             console.log(url, version);
           ' "$RUNNER_TEMP/preview.json")
           echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"

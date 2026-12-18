@@ -3,7 +3,7 @@ import { exports } from 'cloudflare:workers';
 import { PROTOCOL_VERSION, type RoomView } from '@mh-tabletop/platform';
 import { expect, it } from 'vitest';
 
-import { BASE, type Client, connect, ORIGIN, start, table } from './testing';
+import { BASE, type Client, connect, ORIGIN, serve, start, table } from './testing';
 
 const seatOf = (client: Client) => {
   const welcome = client.received.find((m) => m.t === 'welcome');
@@ -41,7 +41,7 @@ it('offers the empty seat to newcomers, and seats one when the host agrees', asy
   const { seatId } = seatOf(ben);
   host.send({ t: 'remove', id: seatId });
   await nextView(host);
-  const info = await exports.default.fetch(`${BASE}/rooms/${code}`, {
+  const info = await serve(`${BASE}/rooms/${code}`, {
     headers: { Origin: ORIGIN },
   });
   expect(await info.json()).toMatchObject({

@@ -11,7 +11,24 @@ export default defineConfig({
     // Files that exist, and pages at any address, are served without running the
     // Worker, which keeps them free. It answers the rest: see `src/index.ts`.
     assets: { notFoundHandling: 'single-page-application' },
-    env: { ASSETS: bindings.assets() },
+    env: {
+      ASSETS: bindings.assets(),
+      // Per visitor and minute, in each Cloudflare location. A visitor is one
+      // connection to the internet: a whole evening of friends on one Wi-Fi stays
+      // well below these; a script trying codes or filling the day's quota doesn't.
+      NEW_TABLES: bindings.rateLimit({
+        namespace: '1001',
+        simple: { limit: 30, period: 60 },
+      }),
+      LOOKUPS: bindings.rateLimit({
+        namespace: '1002',
+        simple: { limit: 300, period: 60 },
+      }),
+      CONNECTIONS: bindings.rateLimit({
+        namespace: '1003',
+        simple: { limit: 120, period: 60 },
+      }),
+    },
     exports: {
       Room: exports.durableObject({ storage: 'sqlite' }),
     },

@@ -23,8 +23,9 @@ describe('the game registry', () => {
     expect(gameEntry('sandbox')?.options).toBe(sandboxGame.options);
   });
 
-  it('keeps the sandbox off the shelf outside development', () => {
-    expect(shelf(false).map((g) => g.id)).not.toContain('sandbox');
+  it('offers the sandbox in every build until the first real game', () => {
+    // Offered everywhere until the first real game arrives.
+    expect(shelf(false).map((g) => g.id)).toContain('sandbox');
     expect(shelf(true).map((g) => g.id)).toContain('sandbox');
   });
 
@@ -59,6 +60,7 @@ describe('the game registry', () => {
           game: view,
           result: null,
           gameNumber: 1,
+          endedByUpdate: false,
           claims: [],
           moves: [],
           players: ['seat_a', 'seat_b'],

@@ -43,8 +43,9 @@ export function testTable({
     now,
   });
   let state: RoomState = created.state;
+  let rules = game;
   const step = (input: RoomInput): RoomResult => {
-    const result = reduceRoom(state, input, { now, game, rng });
+    const result = reduceRoom(state, input, { now, game: rules, rng });
     state = result.state;
     return result;
   };
@@ -123,6 +124,10 @@ export function testTable({
     state: (): RoomState => state,
     now: () => now,
     /** Puts the room in another state, such as one an older version saved. */
+    /** The server is updated to these rules, from the next input on. */
+    update: (next: GameModule<unknown, unknown, unknown>) => {
+      rules = next;
+    },
     load: (saved: SavedRoom, restore: (saved: SavedRoom) => RoomState) => {
       state = restore(saved);
     },

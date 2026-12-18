@@ -53,6 +53,10 @@ export interface RoomState<S = unknown> {
   phase: Phase;
   /** How many games have started here; also the number of the current one. */
   gameNumber: number;
+  /** The rules' version the game was started under. */
+  gameVersion: number;
+  /** The last game was ended by an update that changed its rules. */
+  endedByUpdate: boolean;
   /** Who is host now: the owner, or whoever stands in while the owner is away. */
   hostSeatId: string;
   /** Whose table it is: they get the host role back when they return. */
@@ -94,6 +98,8 @@ type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 type LaterFields =
   | 'password'
   | 'gameNumber'
+  | 'gameVersion'
+  | 'endedByUpdate'
   | 'watchers'
   | 'claims'
   | 'moves'

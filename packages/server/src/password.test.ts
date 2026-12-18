@@ -9,7 +9,16 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { hashPassword, passwordMatches } from './password';
-import { BASE, type Client, connect, createRoom, ORIGIN, start, table } from './testing';
+import {
+  BASE,
+  type Client,
+  connect,
+  createRoom,
+  ORIGIN,
+  serve,
+  start,
+  table,
+} from './testing';
 
 const v = PROTOCOL_VERSION;
 const stub = (code: string) => exports.Room.getByName(code);
@@ -18,7 +27,7 @@ const stored = (code: string) =>
     state.storage.kv.get<RoomState>('room'),
   );
 const asksForOne = async (code: string) => {
-  const response = await exports.default.fetch(`${BASE}/rooms/${code}`, {
+  const response = await serve(`${BASE}/rooms/${code}`, {
     headers: { Origin: ORIGIN },
   });
   return ((await response.json()) as { password: boolean }).password;
@@ -121,7 +130,7 @@ describe('a table with a password', () => {
     const { code, host, guest } = await locked();
     const { password } = (await stored(code)) ?? {};
     expect(password).toEqual({ salt: expect.any(String), hash: expect.any(String) });
-    const response = await exports.default.fetch(`${BASE}/rooms/${code}`, {
+    const response = await serve(`${BASE}/rooms/${code}`, {
       headers: { Origin: ORIGIN },
     });
     const said =

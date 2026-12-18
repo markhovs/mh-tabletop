@@ -1,4 +1,5 @@
 import { createExecutionContext } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 
 import worker from './index';
@@ -13,7 +14,7 @@ const ASSETS = {
 const get = (path: string, init?: RequestInit<IncomingRequestCfProperties>) =>
   worker.fetch(
     new Request<unknown, IncomingRequestCfProperties>(`${BASE}${path}`, init),
-    { ASSETS },
+    { ...env, ASSETS },
     createExecutionContext(),
   );
 

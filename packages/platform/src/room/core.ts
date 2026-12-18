@@ -37,6 +37,8 @@ export function createRoom(p: {
       gameId: p.gameId,
       phase: 'lobby',
       gameNumber: 0,
+      gameVersion: 1,
+      endedByUpdate: false,
       hostSeatId: hostSeat.id,
       ownerSeatId: hostSeat.id,
       hostDeadline: null,
@@ -66,6 +68,8 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     ...saved,
     settings: { ...DEFAULT_SETTINGS, ...saved.settings },
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
+    gameVersion: saved.gameVersion ?? 1,
+    endedByUpdate: saved.endedByUpdate ?? false,
     password: saved.password ?? null,
     players: saved.players ?? (saved.game === null ? [] : saved.seats.map((s) => s.id)),
     seats: saved.seats.map((seat) => ({ open: false, ...seat })),
@@ -88,7 +92,8 @@ export function nextDeadline(state: RoomState): number | null {
  * disconnects, and timer alarms, applies `bind`, and delivers `out`. After a
  * `leave` message the adapter closes that connection.
  */
-export function reduceRoom(state: RoomState, input: RoomInput, ctx: RoomCtx): RoomResult {
+export function reduceRoom(saved: RoomState, input: RoomInput, ctx: RoomCtx): RoomResult {
+  const state = underTheseRules(saved, ctx);
   switch (input.kind) {
     case 'disconnect': {
       if (input.seatId === null) return withdraw(state, input.conn, ctx);
@@ -108,6 +113,25 @@ export function reduceRoom(state: RoomState, input: RoomInput, ctx: RoomCtx): Ro
     case 'msg':
       return onMessage(state, input.conn, input.seatId, input.msg, ctx);
   }
+}
+
+/** The rules' version: what a game was started under, or what a new one will be. */
+const versionOf = (ctx: RoomCtx) => ctx.game.version ?? 1;
+
+/**
+ * A game saved under rules that have changed since can't go on: it ends, and
+ * the next one starts under the new rules.
+ */
+function underTheseRules(state: RoomState, ctx: RoomCtx): RoomState {
+  if (state.game === null || state.gameVersion === versionOf(ctx)) return state;
+  return {
+    ...state,
+    phase: 'finished',
+    game: null,
+    intents: [],
+    turn: null,
+    endedByUpdate: true,
+  };
 }
 
 const MESSAGES: Record<ErrorCode, string> = {
@@ -746,6 +770,8 @@ function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
     intents: [],
     phase: 'playing',
     gameNumber: state.gameNumber + 1,
+    gameVersion: versionOf(ctx),
+    endedByUpdate: false,
     turn: null,
   });
   const refusals = inVain.map((c) => error(c.conn, 'claim', 'not_away', SEAT_GONE));

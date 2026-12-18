@@ -10,6 +10,7 @@ import {
 import { z } from 'zod';
 
 import { gameById } from './games';
+import { allowed } from './limits';
 
 export { Room } from './room';
 
@@ -36,6 +37,7 @@ export default {
 
     if (pathname === '/rooms') {
       if (request.method !== 'POST') return status(405);
+      if (!(await allowed(env.NEW_TABLES, request))) return slowDown();
       return createRoom(request, ctx);
     }
 
@@ -43,6 +45,8 @@ export default {
     if (described !== null) {
       const code = described[1] ?? '';
       if (request.method !== 'GET') return status(405);
+      // Counted before anything else, so codes can't be guessed in bulk.
+      if (!(await allowed(env.LOOKUPS, request))) return slowDown();
       if (!isRoomCode(code)) return status(404);
       const info = await ctx.exports.Room.getByName(code).info();
       // Browsers forget their seat on a 404, so only a room that is gone gets one.
@@ -54,6 +58,7 @@ export default {
     const match = /^\/rooms\/([^/]+)\/ws$/.exec(pathname);
     if (match !== null) {
       const code = match[1] ?? '';
+      if (!(await allowed(env.CONNECTIONS, request))) return slowDown();
       if (!isRoomCode(code)) return status(404);
       // Browsers always say where a socket comes from. One from any other page
       // could act as the player whose browser opened it.
@@ -131,6 +136,11 @@ async function readText(request: Request, max: number): Promise<string | null> {
     offset += chunk.byteLength;
   }
   return new TextDecoder().decode(bytes);
+}
+
+/** Turned away for a minute: every limit counts per minute. */
+function slowDown(): Response {
+  return new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
 }
 
 function status(code: number): Response {

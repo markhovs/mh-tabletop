@@ -94,6 +94,16 @@ describe('NewTable', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
+  it('asks for a minute’s patience after many new tables', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 429 }));
+    const { screen } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Your name' }), 'Ana');
+    await screen.getByRole('button', { name: 'Create table' }).click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('That’s a lot of new tables at once. Try again in a minute.');
+  });
+
   it('wants a visible name before it creates anything', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const { screen } = await renderWithRouter(<NewTable gameId="sandbox" />);

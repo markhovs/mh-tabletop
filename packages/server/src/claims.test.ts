@@ -3,7 +3,7 @@ import { exports } from 'cloudflare:workers';
 import { PROTOCOL_VERSION, type RoomState, type RoomView } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
-import { BASE, type Client, connect, ORIGIN, start, table } from './testing';
+import { BASE, type Client, connect, ORIGIN, serve, start, table } from './testing';
 
 const stub = (code: string) => exports.Room.getByName(code);
 const stored = async (code: string) => {
@@ -14,7 +14,7 @@ const stored = async (code: string) => {
   return room;
 };
 const describeRoom = async (code: string) => {
-  const response = await exports.default.fetch(`${BASE}/rooms/${code}`, {
+  const response = await serve(`${BASE}/rooms/${code}`, {
     headers: { Origin: ORIGIN },
   });
   return response.json() as Promise<{ away: Array<{ id: string; name: string }> }>;

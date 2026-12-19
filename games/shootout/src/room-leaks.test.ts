@@ -1,0 +1,185 @@
+import {
+  createRng,
+  createRoom,
+  DEFAULT_SETTINGS,
+  type GameModule,
+  type Outgoing,
+  PROTOCOL_VERSION,
+  type RoomMessage,
+  type RoomState,
+  reduceRoom,
+} from '@mh-tabletop/platform';
+import { assertNoLeaks } from '@mh-tabletop/platform/testing';
+import { expect, it } from 'vitest';
+
+import { shootout } from './rules';
+import { person } from './state';
+import type { LogEntry, ShootoutState, ShootoutView } from './types';
+
+const game = shootout as GameModule<unknown, unknown, unknown>;
+
+/** What can happen to a card in front of everyone, so that the log may name it. */
+const FACE_UP: readonly LogEntry['what'][] = [
+  'plays',
+  'answers',
+  'discards',
+  'drops',
+  'flips',
+  'shows',
+  'picks',
+  'takes',
+];
+
+const handsOf = (s: ShootoutState) => Object.values(s.people).flatMap((p) => p.hand);
+
+/** Checks that nothing just written in the log gives a card away. */
+function checkLog(before: ShootoutState, after: ShootoutState): void {
+  const held = new Set(handsOf(before));
+  for (const { id, what, card } of after.log) {
+    if (id <= before.logged || card === undefined) continue;
+    expect(FACE_UP).toContain(what);
+    // A card may only be named when it is taken from where everyone saw it.
+    if (what === 'takes') expect(held.has(card), card).toBe(false);
+  }
+}
+
+/** Checks one message against everything its recipient must not know. */
+function check({ to, msg }: Outgoing, state: RoomState): void {
+  const recipient = typeof to === 'object' && 'seatId' in to ? to.seatId : null;
+  const own = msg.t === 'welcome' ? msg.seatId : recipient;
+  assertNoLeaks(
+    msg,
+    state.seats.flatMap((seat) => (seat.id === own ? [] : [seat.secret])),
+  );
+  if (msg.t !== 'room' || msg.view.game === null) return;
+
+  const s = state.game as ShootoutState;
+  const view = msg.view.game as ShootoutView;
+  // The log names cards that were played, and may be in a hand again by now.
+  const { log, ...rest } = view;
+  expect(log).toEqual(s.log);
+  const hidden = s.players.flatMap((id) =>
+    id === own ? [] : (shootout.secretsOf?.(s, id) ?? []),
+  );
+  assertNoLeaks({ ...msg, view: { ...msg.view, game: rest } }, [...hidden, ...s.deck]);
+  expect(view.you).toBe(own);
+
+  for (const [id, shown] of Object.entries(view.people)) {
+    const { role, out } = person(s, id);
+    const known = id === own || role === 'sheriff' || out || s.won !== null;
+    expect(shown.role, id).toBe(known ? role : null);
+  }
+  if (s.steps.at(-1)?.player !== own) expect(view.private).toEqual([]);
+  if (own === null || person(s, own).out) expect(view.moves).toEqual([]);
+}
+
+it('tells nobody a hidden card, role or seat secret, from the lobby to a rematch', () => {
+  const seen = { rejoin: 0, timer: 0, refused: 0, taken: 0, optional: 0, out: 0 };
+  let checked = 0;
+  for (let g = 0; g < 14; g++) {
+    const rng = createRng(`shootout-leak:${g}`);
+    const ctx = (now: number) => ({ now, game, rng });
+    let now = 0;
+    const created = createRoom({
+      code: 'ABCD2345',
+      gameId: 'shootout',
+      hostName: 'Host',
+      settings: { ...DEFAULT_SETTINGS, seatOrder: 'random', turnTimerSec: 30 },
+      now,
+    });
+    let state = created.state;
+    let conns = 0;
+    const connOf = new Map<string, string>();
+    const deliver = (result: ReturnType<typeof reduceRoom>) => {
+      const before = state.game as ShootoutState | null;
+      const after = result.state.game as ShootoutState | null;
+      const same = state.gameNumber === result.state.gameNumber;
+      if (before !== null && after !== null && same) checkLog(before, after);
+      state = result.state;
+      if (result.bind) connOf.set(result.bind.seatId, result.bind.conn);
+      for (const out of result.out) check(out, state);
+      checked += result.out.length;
+      return result;
+    };
+    const step = (seatId: string | null, msg: RoomMessage) => {
+      const conn = (seatId && connOf.get(seatId)) ?? `conn-${++conns}`;
+      return deliver(reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(++now)));
+    };
+    const hello = { v: PROTOCOL_VERSION, page: 'test-page' };
+    const host = created.hostSeat.id;
+    step(null, { t: 'rejoin', ...hello, seatSecret: created.hostSeat.secret });
+    const seats = [host];
+    for (const name of ['Ana', 'Ben', 'Cy', 'Dee', 'Eve', 'Fay'].slice(0, 3 + (g % 4))) {
+      seats.push(step(null, { t: 'join', ...hello, name }).bind?.seatId ?? '');
+    }
+    for (const seat of seats) step(seat, { t: 'ready', ready: true });
+    step(host, { t: 'start' });
+    deliver(
+      reduceRoom(
+        state,
+        {
+          kind: 'msg',
+          conn: 'onlooker',
+          seatId: null,
+          msg: { t: 'watch', ...hello, name: 'Wim' },
+        },
+        ctx(++now),
+      ),
+    );
+
+    for (let round = 0; round < 2; round++) {
+      for (let guard = 0; state.phase === 'playing'; guard++) {
+        if (guard > 20_000) throw new Error('the game did not finish');
+        const s = state.game as ShootoutState;
+        const roll = rng.int(40);
+        const someone = seats[rng.int(seats.length)] ?? '';
+        if (roll === 0) {
+          // A connection drops, and comes back on a new one.
+          const conn = connOf.get(someone) ?? '';
+          deliver(
+            reduceRoom(state, { kind: 'disconnect', seatId: someone, conn }, ctx(++now)),
+          );
+          connOf.delete(someone);
+          const seatSecret = state.seats.find((x) => x.id === someone)?.secret ?? '';
+          step(null, { t: 'rejoin', ...hello, seatSecret });
+          seen.rejoin++;
+        } else if (roll === 1 && state.turn?.deadline != null) {
+          now = state.turn.deadline;
+          deliver(
+            reduceRoom(state, { kind: 'timer', turnKey: state.turn.key }, ctx(now)),
+          );
+          seen.timer++;
+        } else if (roll === 2) {
+          const idle = seats.find((id) => shootout.legalIntents(s, id).length === 0);
+          if (idle === undefined) continue;
+          const { out } = step(idle, { t: 'intent', intent: { type: 'end' } });
+          expect(out.map((o) => o.msg.t)).toEqual(['error']);
+          seen.refused++;
+        } else if (roll === 3 && someone !== host) {
+          // The host removes a player, and a newcomer gets the seat with its cards.
+          step(host, { t: 'remove', id: someone });
+          connOf.delete(someone);
+          const page = `page-${now}-new`;
+          step(null, { ...hello, t: 'claim', page, seatId: someone, name: 'Newcomer' });
+          const claim = state.claims[0]?.id ?? '';
+          step(host, { t: 'admit', claim, allow: true });
+          seen.taken++;
+        } else {
+          const optional = shootout.optionalPlayers?.(s) ?? [];
+          const movers = [...shootout.activePlayers(s), ...optional];
+          const player = movers[rng.int(movers.length)] ?? '';
+          const legal = shootout.legalIntents(s, player);
+          step(player, { t: 'intent', intent: legal[rng.int(legal.length)] });
+          if (optional.includes(player)) seen.optional++;
+        }
+        if (Object.values(s.people).some((p) => p.out)) seen.out++;
+      }
+      expect(state.phase).toBe('finished');
+      if (round === 0) step(host, { t: 'rematch' });
+    }
+  }
+  expect(checked).toBeGreaterThan(5_000);
+  for (const [what, count] of Object.entries(seen)) {
+    expect(count, what).toBeGreaterThan(10);
+  }
+});

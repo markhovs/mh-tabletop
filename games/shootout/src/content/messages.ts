@@ -1,0 +1,18 @@
+import type { Refusal } from '../types';
+
+/** What a player is told about a move the rules don't allow. */
+export const refusals: Record<Refusal, string> = {
+  over: 'The game is over.',
+  not_now: 'That can’t be done right now.',
+  not_in_hand: 'That card isn’t in your hand.',
+  no_target: 'Choose another player first.',
+  needless_target: 'That card isn’t played on anyone.',
+  out_of_reach: 'They are too far away.',
+  shot_already: 'You have already fired this turn.',
+  nothing_to_take: 'There is no such card to take.',
+  have_one: 'You already have one of those on the table.',
+  jailed_already: 'They are locked up already.',
+  not_the_sheriff: 'Nobody locks up the sheriff.',
+  wrong_card: 'That card doesn’t help here.',
+  healthy: 'You have all your lives.',
+};

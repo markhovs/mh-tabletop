@@ -1,0 +1,228 @@
+import type { PlayerId } from '@mh-tabletop/platform';
+
+export type Suit = '♠' | '♥' | '♦' | '♣';
+export type Value =
+  '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K' | 'A';
+/** A value and a suit, as printed in a card's corner: `10♣`. */
+export type Face = `${Value}${Suit}`;
+
+export type CardKind =
+  | 'shot'
+  | 'dodge'
+  | 'beer'
+  | 'saloon'
+  | 'stagecoach'
+  | 'payday'
+  | 'store'
+  | 'steal'
+  | 'drop'
+  | 'gatling'
+  | 'ambush'
+  | 'duel'
+  | 'barrel'
+  | 'mustang'
+  | 'scope'
+  | 'jail'
+  | 'dynamite'
+  | 'repeater'
+  | 'range2'
+  | 'range3'
+  | 'range4'
+  | 'range5';
+
+/** One card of the deck: its kind and which copy it is, such as `dodge-7`. */
+export type CardId = string;
+
+export type CharacterId =
+  | 'draw-when-hit'
+  | 'red-second'
+  | 'swap'
+  | 'take-from-attacker'
+  | 'first-from-hand'
+  | 'own-barrel'
+  | 'best-of-three'
+  | 'two-draws'
+  | 'own-mustang'
+  | 'first-from-discard'
+  | 'own-scope'
+  | 'heal'
+  | 'two-dodges'
+  | 'last-card'
+  | 'take-the-fallen'
+  | 'many-shots';
+
+export type Role = 'sheriff' | 'deputy' | 'outlaw' | 'renegade';
+
+export interface Person {
+  role: Role;
+  character: CharacterId;
+  lives: number;
+  maxLives: number;
+  hand: CardId[];
+  /** What lies in front of them, oldest first. */
+  table: CardId[];
+  out: boolean;
+}
+
+/** Why a card is flipped from the deck. */
+export type Flip = 'dynamite' | 'jail' | 'barrel';
+
+/**
+ * Something that has to happen. Some steps happen by themselves, others wait
+ * for their player; `n` numbers those, from the moment they first wait.
+ */
+export type Step = { player: PlayerId; n?: number } & (
+  | { t: 'begin' }
+  /** Flip a card and see what it brings. */
+  | { t: 'flip'; why: Flip }
+  /** Choose which of the flipped cards counts. */
+  | { t: 'choose'; why: Flip; cards: CardId[] }
+  /** Draw the turn's cards. */
+  | { t: 'draw' }
+  /** Put one of these back on the deck, and keep the others. */
+  | { t: 'put-back'; cards: CardId[] }
+  | { t: 'play' }
+  /** Discard down to one card per life. */
+  | { t: 'discard' }
+  /** `by` shot at them: `needs` more dodges, with `barrels` left to try. */
+  | { t: 'dodge'; by: PlayerId; needs: number; barrels: number }
+  /** Play a shot or lose a life to `by`, who played the ambush. */
+  | { t: 'ambush'; by: PlayerId }
+  /** Their move in a duel with `against`, which `starter` began. */
+  | { t: 'duel'; against: PlayerId; starter: PlayerId }
+  /** Take one of the cards turned up; then everyone in `next` does. */
+  | { t: 'pick'; cards: CardId[]; next: PlayerId[] }
+  /** Lose lives, through `by` unless it was nobody's doing. */
+  | { t: 'hurt'; lives: number; by: PlayerId | null }
+  /** Out of lives: the last chance to gain some. `lost` is what the hit took. */
+  | { t: 'last-chance'; lost: number; by: PlayerId | null }
+  | { t: 'out'; by: PlayerId | null }
+);
+
+export type Intent =
+  /** Play a card, on `target` if it needs one; `take` says which of their cards. */
+  | { type: 'play'; card: CardId; target?: PlayerId; take?: CardId | 'hand' }
+  /** Answer with a card: a dodge, a shot, or a beer on a last chance. */
+  | { type: 'answer'; card: CardId }
+  | { type: 'barrel' }
+  | { type: 'give-in' }
+  /** Where the first card of the turn comes from. */
+  | { type: 'draw'; from: 'deck' | 'discard' | PlayerId }
+  /** Choose one of the cards on offer. */
+  | { type: 'pick'; card: CardId }
+  | { type: 'heal'; cards: [CardId, CardId] }
+  | { type: 'discard'; card: CardId }
+  | { type: 'end' };
+
+export type Refusal =
+  | 'over'
+  | 'not_now'
+  | 'not_in_hand'
+  | 'no_target'
+  | 'needless_target'
+  | 'out_of_reach'
+  | 'shot_already'
+  | 'nothing_to_take'
+  | 'have_one'
+  | 'jailed_already'
+  | 'not_the_sheriff'
+  | 'wrong_card'
+  | 'healthy';
+
+export type LogWhat =
+  | 'turn'
+  | 'plays'
+  | 'answers'
+  | 'draws'
+  | 'shows'
+  | 'flips'
+  | 'takes'
+  | 'drops'
+  | 'picks'
+  | 'discards'
+  | 'loses'
+  | 'gains'
+  | 'explodes'
+  | 'passes'
+  | 'free'
+  | 'locked'
+  | 'heals'
+  | 'out'
+  | 'punished';
+
+/** Something everyone saw. A card that moved unseen is only counted. */
+export interface LogEntry {
+  id: number;
+  what: LogWhat;
+  player: PlayerId;
+  target?: PlayerId;
+  card?: CardId;
+  count?: number;
+}
+
+export type Side = 'law' | 'outlaws' | 'renegade';
+
+/** Plain data, so a room can store it and replay it. */
+export interface ShootoutState {
+  /** Everyone in seating order, also those who are out. */
+  players: PlayerId[];
+  people: Record<PlayerId, Person>;
+  /** Top first. */
+  deck: CardId[];
+  /** Top last. */
+  discard: CardId[];
+  turn: { player: PlayerId; number: number; shots: number };
+  /** What is still to happen; the last one is next. */
+  steps: Step[];
+  /** How many steps have waited for someone so far. */
+  waits: number;
+  seed: string;
+  /** How often chance has decided something, so it never decides the same way twice. */
+  chances: number;
+  log: LogEntry[];
+  /** How many things were logged so far, also those dropped from `log`. */
+  logged: number;
+  won: { side: Side; players: PlayerId[] } | null;
+}
+
+/** What everyone can see of a player, and what the viewer alone knows about them. */
+export interface PersonView {
+  character: CharacterId;
+  lives: number;
+  maxLives: number;
+  /** How many cards they hold. */
+  cards: number;
+  table: CardId[];
+  /** `null` while it is a secret. */
+  role: Role | null;
+  out: boolean;
+  /** How far they are for the viewer, while both are in the game. */
+  distance: number | null;
+}
+
+export interface ShootoutView {
+  /** `null` for someone who only watches. */
+  you: PlayerId | null;
+  hand: CardId[];
+  role: Role | null;
+  people: Record<PlayerId, PersonView>;
+  turn: { player: PlayerId; number: number };
+  deckCount: number;
+  /** The top of the discard pile. */
+  discard: CardId | null;
+  /** Who the table waits for and why: `needs` more cards, because of `by`. */
+  asking: {
+    t: Step['t'];
+    player: PlayerId;
+    by: PlayerId | null;
+    needs: number;
+    /** Cards that lie face up to choose from. */
+    open: CardId[];
+  } | null;
+  /** Cards only the viewer is looking at. */
+  private: CardId[];
+  /** Every move the viewer can make. */
+  moves: Intent[];
+  log: LogEntry[];
+  won: ShootoutState['won'];
+}

@@ -1,0 +1,80 @@
+import { createRng, type PlayerId } from '@mh-tabletop/platform';
+
+import { countsAs, is } from './abilities';
+import { kindOf } from './deck';
+import { person, standing } from './state';
+import type { CardId, Intent, ShootoutState } from './types';
+
+/** How long a player has to react to someone else, in seconds. */
+const REACTION = 20;
+
+/** Your own turn gets the whole clock, a reaction is quicker. */
+export function stepSeconds(s: ShootoutState, turnSec: number): number {
+  const step = s.steps.at(-1)?.t;
+  const own = step === 'play' || step === 'draw' || step === 'discard';
+  return own ? turnSec : Math.min(REACTION, turnSec);
+}
+
+/**
+ * The move made for a player who is away or out of time. They defend
+ * themselves as well as they can, and never do anything to anyone else.
+ */
+export function autoMove(s: ShootoutState, player: PlayerId): Intent {
+  const step = s.steps.at(-1);
+  const { hand } = person(s, player);
+  const giveIn: Intent = { type: 'give-in' };
+  if (step === undefined) return giveIn;
+
+  // Chance decides where it makes a difference, and the same way every time.
+  const any = (from: readonly CardId[]): CardId => {
+    const rng = createRng(`${s.seed}:auto:${step.n}:${hand.length}`);
+    return from[rng.int(from.length)] ?? '';
+  };
+  const answer = (fits: readonly CardId[], needed = 1): Intent => {
+    const [card] = fits;
+    return card === undefined || fits.length < needed ? giveIn : { type: 'answer', card };
+  };
+
+  switch (step.t) {
+    case 'play':
+      return { type: 'end' };
+    case 'draw':
+      return { type: 'draw', from: 'deck' };
+    case 'discard':
+      return { type: 'discard', card: any(hand) };
+    case 'pick':
+    case 'choose':
+    case 'put-back':
+      return { type: 'pick', card: any(step.cards) };
+    case 'dodge':
+      return step.barrels > 0
+        ? { type: 'barrel' }
+        : answer(
+            hand.filter((card) => countsAs(s, player, card, 'dodge')),
+            step.needs,
+          );
+    case 'ambush':
+    case 'duel':
+      return answer(hand.filter((card) => countsAs(s, player, card, 'shot')));
+    case 'last-chance':
+      return lastChance(s, player) ?? giveIn;
+    default:
+      return giveIn;
+  }
+}
+
+/** What saves a player from a deadly hit, if their cards can. */
+function lastChance(s: ShootoutState, player: PlayerId): Intent | undefined {
+  const { hand, lives } = person(s, player);
+  const missing = 1 - lives;
+  const beers = standing(s).length > 2 ? hand.filter((c) => kindOf(c) === 'beer') : [];
+  const rest = hand.filter((card) => !beers.includes(card));
+  const pairs = is(s, player, 'heal') ? Math.floor(rest.length / 2) : 0;
+  if (beers.length + pairs < missing) return undefined;
+  const [beer] = beers;
+  if (beer !== undefined) return { type: 'answer', card: beer };
+  const [one, two] = rest;
+  return one === undefined || two === undefined
+    ? undefined
+    : { type: 'heal', cards: [one, two] };
+}

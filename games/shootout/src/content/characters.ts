@@ -1,0 +1,92 @@
+import type { CharacterId } from '../types';
+
+export interface Character {
+  name: string;
+  /** The ability, as it stands on the character's card. */
+  text: string;
+  lives: number;
+}
+
+/** The people at the table, by what they can do. */
+export const characters: Record<CharacterId, Character> = {
+  'draw-when-hit': {
+    name: 'Stubborn Hank',
+    text: 'Draws a card for every life lost.',
+    lives: 4,
+  },
+  'red-second': {
+    name: 'Ruby Vance',
+    text: 'Shows the second card drawn each turn. If it is red, draws one more.',
+    lives: 4,
+  },
+  swap: {
+    name: 'Switch Kate',
+    text: 'Plays shots as dodges, and dodges as shots.',
+    lives: 4,
+  },
+  'take-from-attacker': {
+    name: 'Grudge Mateo',
+    text: 'Takes a card from the hand of whoever costs him a life.',
+    lives: 3,
+  },
+  'first-from-hand': {
+    name: 'Dapper Finch',
+    text: 'May take the first card of a turn from another player’s hand.',
+    lives: 4,
+  },
+  'own-barrel': {
+    name: 'Barrel Boone',
+    text: 'Always has a barrel to hide behind.',
+    lives: 4,
+  },
+  'best-of-three': {
+    name: 'Far-Eye Nell',
+    text: 'Looks at the top three cards each turn, and keeps two.',
+    lives: 4,
+  },
+  'two-draws': {
+    name: 'Two-Card Tess',
+    text: 'Flips two cards instead of one, and picks the better.',
+    lives: 4,
+  },
+  'own-mustang': {
+    name: 'Ghost Wheeler',
+    text: 'Everyone sees him one place further away.',
+    lives: 3,
+  },
+  'first-from-discard': {
+    name: 'Old Digger',
+    text: 'May take the first card of a turn from the discard pile.',
+    lives: 4,
+  },
+  'own-scope': {
+    name: 'Eagle June',
+    text: 'Sees everyone one place closer.',
+    lives: 4,
+  },
+  heal: {
+    name: 'Doc Tully',
+    text: 'At any time, discards two cards to gain a life.',
+    lives: 4,
+  },
+  'two-dodges': {
+    name: 'Iron Whiskers',
+    text: 'It takes two dodges to escape his shots.',
+    lives: 4,
+  },
+  'last-card': {
+    name: 'Last-Card Lil',
+    text: 'Draws a card whenever her hand is empty.',
+    lives: 4,
+  },
+  'take-the-fallen': {
+    name: 'Undertaker Crane',
+    text: 'Takes all the cards of anyone who goes out.',
+    lives: 4,
+  },
+  'many-shots': {
+    name: 'Red Kerchief',
+    text: 'Plays as many shots a turn as she likes.',
+    lives: 4,
+  },
+};

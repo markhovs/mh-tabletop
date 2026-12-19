@@ -1,6 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import type { CardId, Person, ShootoutState } from './types';
+import type { CardId, Person, ShootoutState, Step } from './types';
 
 export function person(s: ShootoutState, id: PlayerId): Person {
   const found = s.people[id];
@@ -25,4 +25,9 @@ export function pull(from: CardId[], card: CardId): boolean {
   if (at === -1) return false;
   from.splice(at, 1);
   return true;
+}
+
+/** Adds steps that happen in the order given, before anything else. */
+export function next(s: ShootoutState, ...steps: readonly Step[]): void {
+  s.steps.push(...steps.toReversed());
 }

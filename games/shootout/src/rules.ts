@@ -1,0 +1,88 @@
+import type { GameModule } from '@mh-tabletop/platform';
+import { z } from 'zod';
+
+import { autoMove, stepSeconds } from './auto';
+import { game } from './content/game';
+import { refusals } from './content/messages';
+import { deal } from './content/roles';
+import { create } from './create';
+import { legalIntents, optionalPlayers } from './legal';
+import { move } from './moves';
+import { options } from './options';
+import { run } from './steps';
+import type { Intent, ShootoutState, ShootoutView } from './types';
+import { secretsOf, viewFor } from './view';
+
+const zId = z.string().max(64);
+
+export const intentSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('play'),
+    card: zId,
+    target: zId.exactOptional(),
+    take: zId.exactOptional(),
+  }),
+  z.strictObject({ type: z.literal('answer'), card: zId }),
+  z.strictObject({ type: z.literal('barrel') }),
+  z.strictObject({ type: z.literal('give-in') }),
+  z.strictObject({ type: z.literal('draw'), from: zId }),
+  z.strictObject({ type: z.literal('pick'), card: zId }),
+  z.strictObject({ type: z.literal('heal'), cards: z.tuple([zId, zId]) }),
+  z.strictObject({ type: z.literal('discard'), card: zId }),
+  z.strictObject({ type: z.literal('end') }),
+]);
+
+/** A copy that can be changed without touching the original. */
+function copy(s: ShootoutState): ShootoutState {
+  const people = Object.entries(s.people).map(([id, p]) => [
+    id,
+    { ...p, hand: [...p.hand], table: [...p.table] },
+  ]);
+  return {
+    ...s,
+    people: Object.fromEntries(people),
+    deck: [...s.deck],
+    discard: [...s.discard],
+    turn: { ...s.turn },
+    steps: s.steps.map((step) => ({ ...step })),
+  };
+}
+
+const counts = Object.keys(deal).map(Number);
+
+export const shootout: GameModule<ShootoutState, Intent, ShootoutView> = {
+  id: 'shootout',
+  title: game.title,
+  version: 1,
+  minPlayers: Math.min(...counts),
+  maxPlayers: Math.max(...counts),
+  intentSchema,
+  options,
+  create(players, seed, chosen) {
+    const s = create(players, seed, chosen);
+    run(s);
+    return s;
+  },
+  apply(state, player, intent) {
+    const s = copy(state);
+    const result = move(s, player, intent);
+    if (typeof result === 'string') {
+      return { ok: false, error: { code: result, message: refusals[result] } };
+    }
+    result();
+    run(s);
+    return { ok: true, state: s };
+  },
+  viewFor,
+  activePlayers(s) {
+    const step = s.steps.at(-1);
+    return step === undefined ? [] : [step.player];
+  },
+  optionalPlayers,
+  turnKey: (s) => String(s.steps.at(-1)?.n ?? 'over'),
+  result: (s) => (s.won === null ? null : { winners: s.won.players }),
+  legalIntents,
+  autoMove,
+  stepSeconds,
+  secretsOf,
+};

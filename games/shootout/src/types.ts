@@ -184,3 +184,45 @@ export interface ShootoutState {
   logged: number;
   won: { side: Side; players: PlayerId[] } | null;
 }
+
+/** What everyone can see of a player, and what the viewer alone knows about them. */
+export interface PersonView {
+  character: CharacterId;
+  lives: number;
+  maxLives: number;
+  /** How many cards they hold. */
+  cards: number;
+  table: CardId[];
+  /** `null` while it is a secret. */
+  role: Role | null;
+  out: boolean;
+  /** How far they are for the viewer, while both are in the game. */
+  distance: number | null;
+}
+
+export interface ShootoutView {
+  /** `null` for someone who only watches. */
+  you: PlayerId | null;
+  hand: CardId[];
+  role: Role | null;
+  people: Record<PlayerId, PersonView>;
+  turn: { player: PlayerId; number: number };
+  deckCount: number;
+  /** The top of the discard pile. */
+  discard: CardId | null;
+  /** Who the table waits for and why: `needs` more cards, because of `by`. */
+  asking: {
+    t: Step['t'];
+    player: PlayerId;
+    by: PlayerId | null;
+    needs: number;
+    /** Cards that lie face up to choose from. */
+    open: CardId[];
+  } | null;
+  /** Cards only the viewer is looking at. */
+  private: CardId[];
+  /** Every move the viewer can make. */
+  moves: Intent[];
+  log: LogEntry[];
+  won: ShootoutState['won'];
+}

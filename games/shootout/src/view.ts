@@ -1,0 +1,73 @@
+import type { PlayerId } from '@mh-tabletop/platform';
+
+import { distance } from './distance';
+import { legalIntents } from './legal';
+import { person } from './state';
+import type { CardId, PersonView, ShootoutState, ShootoutView, Step } from './types';
+
+/** What only this player may know: their hand, and cards they look at alone. */
+export function secretsOf(s: ShootoutState, player: PlayerId): CardId[] {
+  return [...person(s, player).hand, ...privateCards(s, player)];
+}
+
+function privateCards(s: ShootoutState, player: PlayerId | null): CardId[] {
+  const step = s.steps.at(-1);
+  return step?.t === 'put-back' && step.player === player ? [...step.cards] : [];
+}
+
+/** What everyone sees the table wait for. */
+function asking(s: ShootoutState, step: Step): ShootoutView['asking'] {
+  const { t, player } = step;
+  const asked = { t, player, by: null, needs: 1, open: [] };
+  switch (step.t) {
+    case 'dodge':
+      return { ...asked, by: step.by, needs: step.needs };
+    case 'ambush':
+      return { ...asked, by: step.by };
+    case 'duel':
+      return { ...asked, by: step.against };
+    case 'last-chance':
+      return { ...asked, by: step.by, needs: 1 - person(s, player).lives };
+    case 'pick':
+    case 'choose':
+      return { ...asked, open: [...step.cards] };
+    default:
+      return asked;
+  }
+}
+
+export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView {
+  const me = viewer === null ? undefined : s.people[viewer];
+  const people: Record<PlayerId, PersonView> = {};
+  for (const id of s.players) {
+    const p = person(s, id);
+    const known = id === viewer || p.role === 'sheriff' || p.out || s.won !== null;
+    const measured = me !== undefined && !me.out && !p.out && id !== viewer;
+    people[id] = {
+      character: p.character,
+      // A dynamite can take more lives than there were.
+      lives: Math.max(0, p.lives),
+      maxLives: p.maxLives,
+      cards: p.hand.length,
+      table: [...p.table],
+      role: known ? p.role : null,
+      out: p.out,
+      distance: measured && viewer !== null ? distance(s, viewer, id) : null,
+    };
+  }
+  const step = s.steps.at(-1);
+  return {
+    you: me === undefined ? null : viewer,
+    hand: [...(me?.hand ?? [])],
+    role: me?.role ?? null,
+    people,
+    turn: { player: s.turn.player, number: s.turn.number },
+    deckCount: s.deck.length,
+    discard: s.discard.at(-1) ?? null,
+    asking: step === undefined ? null : asking(s, step),
+    private: privateCards(s, viewer),
+    moves: viewer === null ? [] : legalIntents(s, viewer),
+    log: [...s.log],
+    won: s.won,
+  };
+}

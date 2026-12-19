@@ -1,5 +1,5 @@
 import { exports } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { visitor } from './limits';
 import { BASE, newRoom, ORIGIN } from './testing';
@@ -18,6 +18,13 @@ const create = (ip: string) =>
   });
 
 describe('one visitor', () => {
+  // Counts start over when the clock's minute turns, so none of these may span
+  // one: close to it, wait for the next.
+  beforeEach(async () => {
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 8_000) await new Promise((resolve) => setTimeout(resolve, left));
+  }, 10_000);
+
   it('can open thirty tables a minute, and is told to wait after that', async () => {
     for (let i = 0; i < 30; i++) expect((await create('203.0.113.1')).status).toBe(201);
     const refused = await create('203.0.113.1');

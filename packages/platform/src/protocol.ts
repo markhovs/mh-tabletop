@@ -171,7 +171,12 @@ export interface RoomView<V> {
   settings: RoomSettings;
   /** Newcomers need the table's password. */
   password: boolean;
-  turn: { activeSeatIds: string[]; deadline: number | null } | null;
+  /** Who is waited for, until when if a clock runs, and how many seconds that clock had. */
+  turn: {
+    activeSeatIds: string[];
+    deadline: number | null;
+    seconds: number | null;
+  } | null;
   game: V | null;
   result: { winners: string[] } | null;
   /**

@@ -36,6 +36,8 @@ export interface GameModule<S, I, V> {
   viewFor(state: S, viewer: PlayerId | null): V;
   /** Whose move it is; empty once the game is over. */
   activePlayers(state: S): readonly PlayerId[];
+  /** Who else may move now, though nobody waits for them and no clock runs for them. */
+  optionalPlayers?(state: S): readonly PlayerId[];
   /** Changes on every new turn, even when the same player moves again. */
   turnKey(state: S): string;
   /** `null` while the game is running. */
@@ -44,6 +46,11 @@ export interface GameModule<S, I, V> {
   legalIntents(state: S, player: PlayerId): I[];
   /** The move made for a player whose turn timer runs out. Required for timers. */
   autoMove?(state: S, player: PlayerId): I;
+  /**
+   * How long the current step gets, in seconds, at a table that plays with a
+   * clock of `turnSec`; the whole `turnSec` when left out.
+   */
+  stepSeconds?(state: S, turnSec: number): number;
   /** Test-only: tokens that only `player` may ever see, for leak tests. */
   secretsOf?(state: S, player: PlayerId): string[];
 }

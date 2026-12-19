@@ -15,6 +15,7 @@ import {
 } from '../testing/counter-game';
 import { createRoom, nextDeadline, reduceRoom } from './core';
 import type { Outgoing, RoomMessage, RoomState } from './types';
+import { roomViewFor } from './views';
 
 const autoCounter: GameModule<CounterState, CounterIntent, CounterState> = {
   ...counterGame,
@@ -192,6 +193,92 @@ describe('turn timers', () => {
       ctx(65_000),
     );
     expect(due.state.intents).toEqual([{ seatId: active(state), intent: { add: 1 } }]);
+  });
+});
+
+describe('steps with their own time', () => {
+  const timed = { ...DEFAULT_SETTINGS, turnTimerSec: 60 as const };
+  const stepped = (stepSeconds: (state: CounterState, turnSec: number) => number) =>
+    ({ ...autoCounter, stepSeconds }) as AnyGame;
+  const turnShown = (out: Outgoing[]) => {
+    const msg = out.find((o) => o.msg.t === 'room')?.msg;
+    return msg?.t === 'room' ? msg.view.turn : undefined;
+  };
+
+  it('gives a step the time the game asks for, and tells everyone', () => {
+    const h = harness(
+      stepped((state, turnSec) => (state.turn === 0 ? turnSec : 20)),
+      timed,
+    );
+    expect(h.state.turn?.deadline).toBe(1_000 + 60_000);
+    const move = { t: 'intent' as const, intent: { add: 1 } };
+    const result = h.send(h.state, h.active(h.state), move, 5_000);
+    expect(result.state.turn?.deadline).toBe(5_000 + 20_000);
+    expect(turnShown(result.out)).toMatchObject({ deadline: 25_000, seconds: 20 });
+  });
+
+  it('never asks for step times at a table without a clock', () => {
+    const h = harness(
+      stepped(() => {
+        throw new Error('asked for a time');
+      }),
+    );
+    const move = { t: 'intent' as const, intent: { add: 1 } };
+    const result = h.send(h.state, h.active(h.state), move);
+    expect(turnShown(result.out)).toMatchObject({ deadline: null, seconds: null });
+  });
+
+  it('shows a disconnected player’s grace as the length of the clock', () => {
+    const grace = { ...DEFAULT_SETTINGS, disconnectGraceSec: 60 as const };
+    const h = harness(autoCounter as AnyGame, grace);
+    const away = h.away(h.state, h.active(h.state), 5_000);
+    const other = away.seats.find((s) => s.connected)?.id ?? '';
+    expect(roomViewFor(away, other, h.ctx(6_000)).turn).toMatchObject({
+      deadline: 65_000,
+      seconds: 60,
+    });
+  });
+});
+
+describe('players who may move without being waited for', () => {
+  const timed = { ...DEFAULT_SETTINGS, turnTimerSec: 30 as const };
+  /** Everyone may wave at any time, which adds nothing and takes no turn. */
+  const waving = {
+    ...autoCounter,
+    optionalPlayers: (state: CounterState) =>
+      state.players.filter((p) => !counterGame.activePlayers(state).includes(p)),
+    apply: (state: CounterState, player: string, intent: CounterIntent) =>
+      counterGame.activePlayers(state).includes(player)
+        ? counterGame.apply(state, player, intent)
+        : { ok: true as const, state: { ...state } },
+  } as AnyGame;
+
+  it('takes their move, and leaves the clock of the one they wait for alone', () => {
+    const h = harness(waving, timed);
+    const waiting = h.active(h.state) === h.host ? h.other : h.host;
+    const { state } = h.send(
+      h.state,
+      waiting,
+      { t: 'intent', intent: { add: 1 } },
+      9_000,
+    );
+    expect(state.intents).toEqual([{ seatId: waiting, intent: { add: 1 } }]);
+    expect(state.turn).toEqual(h.state.turn);
+  });
+
+  it('never moves for them when time runs out', () => {
+    const h = harness(waving, timed);
+    const key = h.state.turn?.key ?? '';
+    const { state } = reduceRoom(h.state, { kind: 'timer', turnKey: key }, h.ctx(31_000));
+    expect(state.intents.map((i) => i.seatId)).toEqual([h.active(h.state)]);
+  });
+
+  it('still refuses everyone else', () => {
+    const nobody = { ...waving, optionalPlayers: () => [] };
+    const h = harness(nobody, timed);
+    const waiting = h.active(h.state) === h.host ? h.other : h.host;
+    const { out } = h.send(h.state, waiting, { t: 'intent', intent: { add: 1 } });
+    expect(errorOf(out)).toBe('not_your_turn');
   });
 });
 

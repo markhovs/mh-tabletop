@@ -318,7 +318,7 @@ describe('the table shell', () => {
 
   it('shows the turn timer when the turn has a deadline', async () => {
     const view = playingView({
-      turn: { activeSeatIds: ['seat_ben'], deadline: Date.now() + 24_000 },
+      turn: { activeSeatIds: ['seat_ben'], deadline: Date.now() + 24_000, seconds: 60 },
     });
     const { screen } = await setup({ view }).rendered;
     await expect.element(screen.getByRole('timer')).toMatchTextContent(/0:2[34]/);
@@ -539,7 +539,7 @@ describe('seating', () => {
         open: false,
       })),
       settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
-      turn: { activeSeatIds: ['seat_cleo'], deadline: Date.now() + 24_000 },
+      turn: { activeSeatIds: ['seat_cleo'], deadline: Date.now() + 24_000, seconds: 60 },
     });
 
   const overlaps = (a: DOMRect, b: DOMRect) =>
@@ -766,10 +766,27 @@ describe('seating', () => {
     expect(fraction).toBeLessThanOrEqual(0.4);
   });
 
+  it('drains the ring from the length of a step shorter than a turn', async () => {
+    const view = five();
+    const turn = {
+      activeSeatIds: ['seat_cleo'],
+      deadline: Date.now() + 10_000,
+      seconds: 20,
+    };
+    const { screen } = await setup({ view: { ...view, turn } }).rendered;
+    const ring = screen.getByRole('timer', { name: /Cleo/ });
+    await expect.element(ring).toBeVisible();
+    const fraction = Number(
+      ring.element().closest('[data-fraction]')?.getAttribute('data-fraction'),
+    );
+    expect(fraction).toBeGreaterThan(0.4);
+    expect(fraction).toBeLessThanOrEqual(0.5);
+  });
+
   it('shows your seconds in your seat on your turn', async () => {
     const view = playingView({
       settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
-      turn: { activeSeatIds: ['seat_ana'], deadline: Date.now() + 24_000 },
+      turn: { activeSeatIds: ['seat_ana'], deadline: Date.now() + 24_000, seconds: 60 },
     });
     const { screen } = await setup({ view }).rendered;
     const seat = screen.getByRole('region', { name: 'Your seat' });

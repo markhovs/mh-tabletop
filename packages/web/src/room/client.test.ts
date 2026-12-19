@@ -46,7 +46,8 @@ const view = (
     hostSeatId: 'seat_me',
     seats: [{ id: 'seat_me', name: 'Ana', connected: true, ready: false, open: false }],
     settings: { ...DEFAULT_SETTINGS, turnTimerSec: 30 },
-    turn: deadline === null ? null : { activeSeatIds: ['seat_me'], deadline },
+    turn:
+      deadline === null ? null : { activeSeatIds: ['seat_me'], deadline, seconds: 30 },
     game: null,
     result: null,
     gameNumber: 1,

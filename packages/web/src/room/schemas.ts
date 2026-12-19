@@ -37,6 +37,7 @@ const zRoomView = z.object({
     z.object({
       activeSeatIds: z.array(z.string()),
       deadline: z.nullable(z.number()),
+      seconds: z.nullable(z.number()),
     }),
   ),
   // Each game reads its own view.

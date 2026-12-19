@@ -92,9 +92,7 @@ export function SeatAvatar({
 }) {
   const active = view.turn?.activeSeatIds.includes(seat.id) ?? false;
   const deadline = view.turn?.deadline ?? null;
-  const { turnTimerSec, disconnectGraceSec } = view.settings;
-  // The deadline is the turn timer's, or a disconnected player's grace if there is no timer.
-  const total = (turnTimerSec > 0 ? turnTimerSec : disconnectGraceSec) * 1000;
+  const total = (view.turn?.seconds ?? 0) * 1000;
   return (
     <span
       {...(anchor ? { 'data-seat-anchor': seat.id } : {})}

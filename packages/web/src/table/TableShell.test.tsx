@@ -81,6 +81,7 @@ function setup(
   load: () => Promise<{ default: GameUi<ProbeView, ProbeIntent> }> = async () => ({
     default: ui,
   }),
+  height = 700,
 ) {
   const client = {
     act: vi.fn(() => true),
@@ -94,7 +95,7 @@ function setup(
   const view = snap.view;
   if (view === null) throw new Error('the shell needs a view');
   const rendered = renderWithRouter(
-    <div style={{ width, height: 700 }}>
+    <div style={{ width, height }}>
       <TableShell entry={entry(ui, load)} view={view} snapshot={snap} client={client} />
     </div>,
   );
@@ -318,7 +319,7 @@ describe('the table shell', () => {
 
   it('shows the turn timer when the turn has a deadline', async () => {
     const view = playingView({
-      turn: { activeSeatIds: ['seat_ben'], deadline: Date.now() + 24_000 },
+      turn: { activeSeatIds: ['seat_ben'], deadline: Date.now() + 24_000, seconds: 60 },
     });
     const { screen } = await setup({ view }).rendered;
     await expect.element(screen.getByRole('timer')).toMatchTextContent(/0:2[34]/);
@@ -539,7 +540,7 @@ describe('seating', () => {
         open: false,
       })),
       settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
-      turn: { activeSeatIds: ['seat_cleo'], deadline: Date.now() + 24_000 },
+      turn: { activeSeatIds: ['seat_cleo'], deadline: Date.now() + 24_000, seconds: 60 },
     });
 
   const overlaps = (a: DOMRect, b: DOMRect) =>
@@ -554,8 +555,13 @@ describe('seating', () => {
     ] as const) {
       it(`seats everyone ${seating} at ${width}×${height}, clear of the tray and the controls`, async () => {
         await page.viewport(width, height);
-        const { screen } = await setup({ view: five() }, width, { ...probe, seating })
-          .rendered;
+        const { screen } = await setup(
+          { view: five() },
+          width,
+          { ...probe, seating },
+          undefined,
+          height,
+        ).rendered;
         const tray = screen.getByRole('region', { name: 'Your seat' });
         await expect.element(tray).toMatchTextContent('tray content');
         const seatBoxes = screen
@@ -622,6 +628,137 @@ describe('seating', () => {
       });
     }
   }
+
+  describe('with players the game draws', () => {
+    /** As large as a wanted poster would be: a sixth of the screen's height, less on short ones. */
+    const size = ({ width, height }: { width: number; height: number }) => {
+      const w = width < 640 ? 78 : Math.round(Math.max(72, height * 0.155));
+      return { width: w, height: Math.round(w * 1.27) };
+    };
+    const drawn: typeof probe = {
+      ...probe,
+      Player: {
+        size,
+        view: ({ seatId, name, active }) => (
+          <div data-testid={`drawn-${seatId}`}>
+            {name} {active ? 'plays' : 'waits'}
+          </div>
+        ),
+      },
+    };
+    const names = ['Ana', 'Ben', 'Cleo', 'Dev', 'Eve', 'Fay', 'Gus'];
+    /** A full table of seven, Cleo to play, Ben away, seen by Ana. */
+    const seven = () =>
+      playingView({
+        players: names.map((name) => `seat_${name.toLowerCase()}`),
+        seats: names.map((name) => ({
+          id: `seat_${name.toLowerCase()}`,
+          name,
+          connected: name !== 'Ben',
+          ready: true,
+          open: false,
+        })),
+        turn: {
+          activeSeatIds: ['seat_cleo'],
+          deadline: Date.now() + 24_000,
+          seconds: 60,
+        },
+      });
+
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+      [1180, 820],
+      [1600, 900],
+    ] as const) {
+      it(`keeps seven apart, and off the tray and the controls, at ${width}×${height}`, async () => {
+        await page.viewport(width, height);
+        const { screen } = await setup({ view: seven() }, width, drawn, undefined, height)
+          .rendered;
+        await expect.element(screen.getByTestId('drawn-seat_gus')).toBeVisible();
+        const box = (el: Element) => el.getBoundingClientRect();
+        const seats = [...document.querySelectorAll('[data-seat-anchor]')];
+        expect(seats).toHaveLength(7);
+        const stage = box(screen.getByRole('main', { name: 'Table' }).element());
+        const controls = [
+          screen.getByRole('heading', { name: 'Probe' }),
+          screen.getByRole('button', { name: 'Menu' }),
+          screen.getByRole('button', { name: /^Chat/ }),
+          screen.getByRole('button', { name: 'Log' }),
+        ].map((c) => box(c.element()));
+        const others = seats.filter(
+          (el) => el.getAttribute('data-seat-anchor') !== 'seat_ana',
+        );
+        const tray = box(screen.getByRole('region', { name: 'Your seat' }).element());
+        for (const [k, el] of others.entries()) {
+          const seat = box(el);
+          const id = el.getAttribute('data-seat-anchor') ?? '';
+          expect([seat.width, seat.height], id).toEqual(
+            Object.values(size({ width, height: stage.height })),
+          );
+          expect(seat.left, id).toBeGreaterThanOrEqual(stage.left);
+          expect(seat.right, id).toBeLessThanOrEqual(stage.right);
+          for (const other of [...controls, tray, ...others.slice(k + 1).map(box)]) {
+            expect(overlaps(seat, other), id).toBe(false);
+          }
+        }
+      });
+    }
+
+    it('puts the seat’s anchor in the middle of the drawn player', async () => {
+      await page.viewport(1180, 820);
+      const { screen } = await setup({ view: seven() }, 1180, drawn).rendered;
+      const player = screen.getByTestId('drawn-seat_dev');
+      await expect.element(player).toBeVisible();
+      const stage = screen.getByRole('main', { name: 'Table' }).element();
+      const middle = () => {
+        const r = document
+          .querySelector('[data-seat-anchor="seat_dev"]')
+          ?.getBoundingClientRect();
+        const s = stage.getBoundingClientRect();
+        return r === undefined
+          ? []
+          : [r.left + r.width / 2 - s.left, r.top + r.height / 2 - s.top].map(Math.round);
+      };
+      const anchor = () => {
+        const { seats } = JSON.parse(
+          screen.getByTestId('metrics').element().textContent ?? '{}',
+        ) as { seats: Record<string, { x: number; y: number }> };
+        return [seats.seat_dev?.x, seats.seat_dev?.y];
+      };
+      await expect.poll(anchor).toEqual(middle());
+    });
+
+    it('adds whose turn it is, the clock, the host and who is away', async () => {
+      await page.viewport(1180, 820);
+      const { screen } = await setup({ view: seven() }, 1180, drawn).rendered;
+      await expect
+        .element(screen.getByTestId('drawn-seat_cleo'))
+        .toHaveTextContent('Cleo plays');
+      const seat = (name: string) =>
+        screen.getByRole('listitem').filter({ hasText: name });
+      await expect
+        .element(seat('Cleo').getByRole('timer', { name: /Cleo/ }))
+        .toMatchTextContent(/0:2[34]/);
+      await expect.element(seat('Ben').getByText('Away')).toBeVisible();
+      const mine = screen.getByRole('region', { name: 'Your seat' });
+      await expect
+        .element(mine.getByTestId('drawn-seat_ana'))
+        .toHaveTextContent('You waits');
+      await expect.element(mine.getByText('★')).toBeVisible();
+      // The avatars are gone: the game draws everyone.
+      expect(screen.getByRole('img', { name: /Cleo|Ana|Ben/ }).elements()).toEqual([]);
+    });
+
+    it('shows whoever sat down after the game as the platform does', async () => {
+      await page.viewport(1180, 820);
+      const view = seven();
+      const late = { ...view, players: view.players.slice(0, 6) };
+      const { screen } = await setup({ view: late }, 1180, drawn).rendered;
+      await expect.element(screen.getByRole('img', { name: /Gus/ })).toBeVisible();
+      expect(screen.getByTestId('drawn-seat_gus').elements()).toEqual([]);
+    });
+  });
 
   it('lets the host tap Rematch and Leave on the result screen, with five at a phone table', async () => {
     await page.viewport(390, 844);
@@ -766,10 +903,27 @@ describe('seating', () => {
     expect(fraction).toBeLessThanOrEqual(0.4);
   });
 
+  it('drains the ring from the length of a step shorter than a turn', async () => {
+    const view = five();
+    const turn = {
+      activeSeatIds: ['seat_cleo'],
+      deadline: Date.now() + 10_000,
+      seconds: 20,
+    };
+    const { screen } = await setup({ view: { ...view, turn } }).rendered;
+    const ring = screen.getByRole('timer', { name: /Cleo/ });
+    await expect.element(ring).toBeVisible();
+    const fraction = Number(
+      ring.element().closest('[data-fraction]')?.getAttribute('data-fraction'),
+    );
+    expect(fraction).toBeGreaterThan(0.4);
+    expect(fraction).toBeLessThanOrEqual(0.5);
+  });
+
   it('shows your seconds in your seat on your turn', async () => {
     const view = playingView({
       settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
-      turn: { activeSeatIds: ['seat_ana'], deadline: Date.now() + 24_000 },
+      turn: { activeSeatIds: ['seat_ana'], deadline: Date.now() + 24_000, seconds: 60 },
     });
     const { screen } = await setup({ view }).rendered;
     const seat = screen.getByRole('region', { name: 'Your seat' });

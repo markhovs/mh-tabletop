@@ -2,6 +2,7 @@ export type {
   GameUi,
   Layout,
   LogEntry,
+  PlayerProps,
   Refusal,
   ResultProps,
   SeatAnchors,

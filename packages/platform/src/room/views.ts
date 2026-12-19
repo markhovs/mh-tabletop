@@ -17,6 +17,16 @@ export function mayAdmit(
   return find(wanted)?.open !== true && find(state.hostSeatId)?.connected !== true;
 }
 
+/** The table's clock for the game's current step, in seconds; 0 without a clock. */
+export function stepSeconds(
+  { game, settings: { turnTimerSec } }: RoomState,
+  ctx: RoomCtx,
+): number {
+  return turnTimerSec === 0
+    ? 0
+    : (ctx.game.stepSeconds?.(game, turnTimerSec) ?? turnTimerSec);
+}
+
 /** What `seatId` may see of the room, or with `null`, someone without a seat: `watcher`. */
 export function roomViewFor(
   state: RoomState,
@@ -51,6 +61,11 @@ export function roomViewFor(
         ? {
             activeSeatIds: [...ctx.game.activePlayers(game)],
             deadline: state.turn.deadline,
+            // Without a clock, only a disconnected player's grace runs out.
+            seconds:
+              state.turn.deadline === null
+                ? null
+                : stepSeconds(state, ctx) || state.settings.disconnectGraceSec,
           }
         : null,
     // The game only knows its own players; anyone else looks on.

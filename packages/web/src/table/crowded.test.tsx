@@ -30,7 +30,7 @@ function busy(players: number) {
       id: `watcher_${i}`,
       name: `Watcher ${i}`,
     })),
-    turn: { activeSeatIds: ['seat_bartholomew'], deadline: null },
+    turn: { activeSeatIds: ['seat_bartholomew'], deadline: null, seconds: null },
     game: {
       you: 'seat_ana',
       hand: ['c31', 'c32', 'c40'],

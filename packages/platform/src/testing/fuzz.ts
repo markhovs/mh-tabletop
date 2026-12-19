@@ -5,7 +5,8 @@ import { createRng } from '../rng';
 const MAX_MOVES = 10_000;
 
 /**
- * Plays `games` random games to the end. Every legal intent must pass the
+ * Plays `games` random games to the end, with moves by anyone who may make one.
+ * Every legal intent must pass the
  * game's schema and be accepted, every game must finish, and replaying the
  * same seed and intents must give the same final state.
  */
@@ -25,12 +26,24 @@ export function fuzzGame<S, I, V>(
       if (log.length >= MAX_MOVES) {
         throw new Error(`game ${g} did not finish within ${MAX_MOVES} moves`);
       }
-      const player = game.activePlayers(state)[0];
-      if (player === undefined) throw new Error(`game ${g}: running but nobody to move`);
-      const legal = game.legalIntents(state, player);
-      const intent = legal[rng.int(legal.length || 1)];
-      if (intent === undefined)
-        throw new Error(`game ${g}: ${player} has no legal intent`);
+      const active = game.activePlayers(state);
+      if (active.length === 0) throw new Error(`game ${g}: running but nobody to move`);
+      for (const p of active) {
+        if (game.legalIntents(state, p).length === 0)
+          throw new Error(`game ${g}: ${p} has no legal intent`);
+      }
+      // Anyone who may move, whether the game waits for them or not.
+      const movers = [...active, ...(game.optionalPlayers?.(state) ?? [])].flatMap(
+        (p) => {
+          const legal = game.legalIntents(state, p);
+          return legal.length > 0 ? [{ p, legal }] : [];
+        },
+      );
+      const mover = movers[rng.int(movers.length)];
+      const intent = mover?.legal[rng.int(mover.legal.length)];
+      if (mover === undefined || intent === undefined)
+        throw new Error(`game ${g}: no move`);
+      const player = mover.p;
       if (!game.intentSchema.safeParse(intent).success) {
         throw new Error(
           `game ${g}: legal intent fails the schema: ${JSON.stringify(intent)}`,

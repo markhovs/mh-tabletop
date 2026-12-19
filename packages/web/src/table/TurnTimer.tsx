@@ -62,7 +62,7 @@ export function TurnTimer({
   );
 }
 
-const RING_COLOUR = {
+const CLOCK_COLOUR = {
   calm: 'var(--og-accent)',
   soon: 'var(--og-accent)',
   urgent: '#e0443a',
@@ -96,19 +96,59 @@ export function TurnRing({
       data-urgency={urgency}
       className="pointer-events-none absolute -inset-1.5 rounded-full"
       style={{
-        background: `conic-gradient(${RING_COLOUR[urgency]} ${fraction * 360}deg, rgb(244 234 211 / 0.16) 0)`,
+        background: `conic-gradient(${CLOCK_COLOUR[urgency]} ${fraction * 360}deg, rgb(244 234 211 / 0.16) 0)`,
         mask: 'radial-gradient(farthest-side, transparent calc(100% - 0.3em), #000 calc(100% - 0.3em + 1px))',
       }}
     >
-      {silent ? null : (
-        <span
-          role="timer"
-          aria-label={`Time left on ${name}’s turn: ${clock(left)}`}
-          className="sr-only"
-        >
-          {clock(left)}
-        </span>
-      )}
+      {silent ? null : <SpokenTime name={name} left={left} />}
+    </span>
+  );
+}
+
+/** The same, as a bar draining along the lower edge of whatever it lies in. */
+export function TurnBar({
+  deadline,
+  total,
+  name,
+  silent = false,
+  timeLeft,
+}: {
+  deadline: number;
+  total: number;
+  name: string;
+  silent?: boolean;
+  timeLeft(deadline: number): number;
+}) {
+  const left = useTimeLeft(deadline, timeLeft);
+  const fraction = total > 0 ? Math.min(1, Math.max(0, left / total)) : 0;
+  const urgency = urgencyOf(left);
+  return (
+    <span
+      aria-hidden={silent || undefined}
+      data-fraction={fraction.toFixed(3)}
+      data-urgency={urgency}
+      className="pointer-events-none absolute inset-x-0 -bottom-2.5 h-1.5 overflow-hidden rounded-full bg-black/60"
+    >
+      <span
+        className="block h-full origin-left"
+        style={{
+          background: CLOCK_COLOUR[urgency],
+          transform: `scaleX(${fraction})`,
+        }}
+      />
+      {silent ? null : <SpokenTime name={name} left={left} />}
+    </span>
+  );
+}
+
+function SpokenTime({ name, left }: { name: string; left: number }) {
+  return (
+    <span
+      role="timer"
+      aria-label={`Time left on ${name}’s turn: ${clock(left)}`}
+      className="sr-only"
+    >
+      {clock(left)}
     </span>
   );
 }

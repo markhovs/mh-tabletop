@@ -19,7 +19,7 @@ import type {
   Seat,
   Watcher,
 } from './types';
-import { mayAdmit, viewsForAll } from './views';
+import { mayAdmit, stepSeconds, viewsForAll } from './views';
 
 export function createRoom(p: {
   code: string;
@@ -257,9 +257,10 @@ function dueAt(
     return Math.max(seat.disconnectedAt ?? startedAt, startedAt) + OPEN_SEAT_PACE_MS;
   }
   if (ctx.game.autoMove === undefined) return null;
-  const { turnTimerSec, disconnectGraceSec } = state.settings;
+  const { disconnectGraceSec } = state.settings;
+  const clock = stepSeconds(state, ctx);
   const times: number[] = [];
-  if (turnTimerSec > 0) times.push(startedAt + turnTimerSec * 1000);
+  if (clock > 0) times.push(startedAt + clock * 1000);
   if (!seat.connected && disconnectGraceSec > 0) {
     times.push(
       Math.max(seat.disconnectedAt ?? startedAt, startedAt) + disconnectGraceSec * 1000,
@@ -811,8 +812,12 @@ function play(
   if (state.phase !== 'playing' || state.game === null) {
     return refuse('illegal', 'No game is in progress.');
   }
-  if (!ctx.game.activePlayers(state.game).includes(seatId))
-    return refuse('not_your_turn');
+  const { game } = ctx;
+  const may = [
+    ...game.activePlayers(state.game),
+    ...(game.optionalPlayers?.(state.game) ?? []),
+  ];
+  if (!may.includes(seatId)) return refuse('not_your_turn');
   const result = applyIntent(state, seatId, intent, ctx);
   if (!result.ok) return refuse(result.code, result.message);
   return changed(state, ctx, result.patch);

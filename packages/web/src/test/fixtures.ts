@@ -70,7 +70,7 @@ export function playingView(over: Partial<RoomView<unknown>> = {}): RoomView<unk
       { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
       { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
     ],
-    turn: { activeSeatIds: ['seat_ana'], deadline: null },
+    turn: { activeSeatIds: ['seat_ana'], deadline: null, seconds: null },
     game: { n: 1 },
     ...over,
   });

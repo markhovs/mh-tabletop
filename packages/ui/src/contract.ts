@@ -32,7 +32,7 @@ export interface StageInsets {
 
 /** A seat on the stage, in stage coordinates (CSS pixels from its top left). */
 export interface SeatPlace {
-  /** The centre of the player's avatar. */
+  /** The centre of the player's avatar, or of what the game draws instead. */
   x: number;
   y: number;
   /** Everything the seat covers: the avatar, the name, what the game shows with it, your tray. */
@@ -82,6 +82,17 @@ export interface SeatProps<V> {
   layout: Layout;
 }
 
+/** What a game's own drawing of a player receives. */
+export interface PlayerProps<V> {
+  seatId: string;
+  /** What to call them here: "You" in your own seat, "Empty seat" when nobody sits there. */
+  name: string;
+  view: V;
+  layout: Layout;
+  /** The table waits for this player. */
+  active: boolean;
+}
+
 export interface ResultProps<V> {
   view: V;
   room: RoomView<V>;
@@ -113,6 +124,16 @@ export interface GameUi<V, I> {
    */
   Tray?: ComponentType<TableProps<V, I>>;
   Seat?: ComponentType<SeatProps<V>>;
+  /**
+   * Draws each player of the game in a box of `size`, in place of the
+   * platform's avatar and name. The platform still places them, yours beside
+   * your tray, and adds the clock, the host's star and who is away. Players in
+   * a `rail` keep the platform's look.
+   */
+  Player?: {
+    view: ComponentType<PlayerProps<V>>;
+    size(stage: StageSize): { width: number; height: number };
+  };
   Result?: ComponentType<ResultProps<V>>;
   /** A short how-to-play, shown in a sheet. */
   Rules?: ComponentType;

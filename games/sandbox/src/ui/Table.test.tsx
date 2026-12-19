@@ -40,7 +40,10 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
     { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
   ],
   settings: DEFAULT_SETTINGS,
-  turn: view.active === null ? null : { activeSeatIds: [view.active], deadline: null },
+  turn:
+    view.active === null
+      ? null
+      : { activeSeatIds: [view.active], deadline: null, seconds: null },
   game: view,
   result: view.winners === null ? null : { winners: view.winners },
 });

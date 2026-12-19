@@ -15,7 +15,7 @@ import { forgetUi, loadUi } from './game-ui';
 import { useHistory } from './history';
 import { Log } from './Log';
 import { describeEntry } from './platform-log';
-import { railAcross, SeatAvatar, Seats } from './Seats';
+import { DrawnPlayer, drawnBy, railAcross, SeatAvatar, Seats } from './Seats';
 import { sitDown, watcherName } from './sit-down';
 import { useStageMetrics } from './stage';
 import { type Panel, TopBar } from './TopBar';
@@ -214,6 +214,7 @@ function Table({
   const me = view.seats.find((s) => s.id === view.you);
   // Whoever sat down after the game has a seat but no part in it, like a watcher.
   const player = me !== undefined && view.players.includes(me.id) ? me.id : null;
+  const myself = me === undefined ? undefined : drawnBy(ui, view, me);
   const deadline = view.turn?.deadline ?? null;
   const timeLeft = (at: number) => client.timeLeft(at);
   const across = railAcross(ui, layout, stage);
@@ -330,15 +331,29 @@ function Table({
                 layout === 'compact' ? 'flex-row' : 'flex-col gap-1 pb-1',
               ].join(' ')}
             >
-              <SeatAvatar
-                seat={me}
-                view={view}
-                you
-                // With a rail, your row there is your seat's anchor.
-                anchor={ui.seating !== 'rail'}
-                timeLeft={timeLeft}
-              />
-              <span className="text-sm font-semibold">You</span>
+              {myself === undefined ? (
+                <>
+                  <SeatAvatar
+                    seat={me}
+                    view={view}
+                    you
+                    // With a rail, your row there is your seat's anchor.
+                    anchor={ui.seating !== 'rail'}
+                    timeLeft={timeLeft}
+                  />
+                  <span className="text-sm font-semibold">You</span>
+                </>
+              ) : (
+                <DrawnPlayer
+                  player={myself}
+                  seat={me}
+                  name="You"
+                  view={view}
+                  layout={layout}
+                  stage={stage}
+                  timeLeft={timeLeft}
+                />
+              )}
               {yours && deadline !== null ? (
                 <TurnTimer deadline={deadline} timeLeft={timeLeft} />
               ) : null}

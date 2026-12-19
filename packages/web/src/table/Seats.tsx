@@ -8,9 +8,21 @@ import {
   type StageSize,
 } from '@mh-tabletop/ui';
 
-import { TurnRing } from './TurnTimer';
+import { TurnBar, TurnRing } from './TurnTimer';
 
 type Seat = RoomView<unknown>['seats'][number];
+
+/** The game's own way to draw this seat, if it has one and the player is in the game. */
+export function drawnBy(
+  ui: GameUi<unknown, unknown>,
+  view: RoomView<unknown>,
+  seat: Seat,
+): GameUi<unknown, unknown>['Player'] {
+  // The game knows only those who play it, not whoever sat down since.
+  return ui.seating !== 'rail' && view.game !== null && view.players.includes(seat.id)
+    ? ui.Player
+    : undefined;
+}
 
 /** Everyone else in turn order, starting with the player after you. */
 export function opponents(view: RoomView<unknown>): Seat[] {
@@ -118,6 +130,61 @@ export function SeatAvatar({
   );
 }
 
+/** A player as the game draws them, with the clock, the host's star and who is away. */
+export function DrawnPlayer({
+  player: { view: Player, size },
+  seat,
+  name,
+  view,
+  layout,
+  stage,
+  timeLeft,
+}: {
+  player: NonNullable<GameUi<unknown, unknown>['Player']>;
+  seat: Seat;
+  name: string;
+  view: RoomView<unknown>;
+  layout: Layout;
+  stage: StageSize;
+  timeLeft(deadline: number): number;
+}) {
+  const active = view.turn?.activeSeatIds.includes(seat.id) ?? false;
+  const deadline = view.turn?.deadline ?? null;
+  return (
+    <div data-seat-anchor={seat.id} className="relative shrink-0" style={size(stage)}>
+      <div className={`size-full ${seat.connected ? '' : 'opacity-45 grayscale'}`}>
+        <Player
+          seatId={seat.id}
+          name={name}
+          view={view.game}
+          layout={layout}
+          active={active}
+        />
+      </div>
+      {seat.id === view.hostSeatId ? (
+        <span className="absolute -top-1.5 -right-1 text-accent text-sm [text-shadow:0_1px_2px_#000]">
+          <span aria-hidden="true">★</span>
+          <span className="sr-only">Host</span>
+        </span>
+      ) : null}
+      {seat.connected || seat.open ? null : (
+        <span className="absolute inset-x-0 top-1/2 mx-auto w-max -translate-y-1/2 rounded-full bg-black/75 px-2 py-0.5 font-semibold text-xs">
+          Away
+        </span>
+      )}
+      {active && deadline !== null ? (
+        <TurnBar
+          deadline={deadline}
+          total={(view.turn?.seconds ?? 0) * 1000}
+          name={seat.name}
+          silent={seat.id === view.you}
+          timeLeft={timeLeft}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * True when the game's rail runs across the top (narrow or tall screens). It
  * then sits in the frame's header, below the title and the menu.
@@ -209,7 +276,11 @@ export function Seats({
   const others = opponents(view);
   // Half a seat: about 3.5 units across (name and extra), the avatar and a line or two down.
   const avatar = stage.unit * stage.piece * 1.375;
-  const half = { x: stage.unit * 3.5, y: avatar + stage.unit * 0.375 };
+  const box = ui.Player?.size(stage);
+  const half =
+    box === undefined
+      ? { x: stage.unit * 3.5, y: avatar + stage.unit * 0.375 }
+      : { x: box.width / 2, y: box.height / 2 };
   const places = aroundPositions(others.length, stage, insets.top, half);
   // Seats hold nothing to press, so taps go through them to the game's stage.
   return (
@@ -217,6 +288,28 @@ export function Seats({
       {others.map((seat, k) => {
         const at = places[k];
         if (at === undefined) return null;
+        const player = drawnBy(ui, view, seat);
+        if (player !== undefined) {
+          return (
+            <li
+              key={seat.id}
+              data-seat={seat.id}
+              className="absolute"
+              style={{ left: at.x - half.x, top: at.y - half.y }}
+            >
+              <DrawnPlayer
+                player={player}
+                seat={seat}
+                name={nameOf(seat)}
+                view={view}
+                layout={layout}
+                stage={stage}
+                timeLeft={timeLeft}
+              />
+              {extra(seat.id)}
+            </li>
+          );
+        }
         return (
           <li
             key={seat.id}

@@ -76,10 +76,13 @@ jobs:
   # Both jobs below run once the repository has its Cloudflare token and APP_URL.
 
   # A test address with rooms of its own, linked from the pull request. Only for
-  # branches of this repository: forks never get the token.
+  # branches of this repository: forks and Dependabot never get the token.
   preview:
     name: Preview
-    if: vars.APP_URL != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      vars.APP_URL != '' && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

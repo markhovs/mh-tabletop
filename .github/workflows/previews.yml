@@ -16,7 +16,10 @@ concurrency:
 jobs:
   remove:
     name: Remove
-    if: vars.APP_URL != '' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      vars.APP_URL != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

@@ -1,0 +1,17 @@
+version: 2
+
+updates:
+  # The actions in the workflows and in the shared setup, together in one pull
+  # request. Not npm: Dependabot can't read package.json's devEngines yet
+  # (https://github.com/dependabot/dependabot-core/issues/13722).
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

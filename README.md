@@ -31,7 +31,7 @@ npm run e2e       # browser tests against the build (E2E_URL to use another addr
 
 ## Deployment
 
-Every push to `main` that passes CI is deployed to Cloudflare, then plays a game on the live site. Pull requests from this repository get a test address of their own, with rooms of their own, removed when they close. CI needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the variable `APP_URL`: the live address.
+Every push to `main` runs the checks and the browser tests. When both pass, the build they tested goes live on Cloudflare and plays a game there. Pull requests from this repository also get a test address with rooms of their own, linked from the pull request and removed when it closes. CI needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the variable `APP_URL`: the live address.
 
 To go back to an earlier version, in `packages/web`:
 

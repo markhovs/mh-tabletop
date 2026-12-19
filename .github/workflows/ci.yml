@@ -5,96 +5,146 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
 
-# One run per branch; a newer push to a pull request replaces the run before.
-# Deploys to production never cancel each other: they run in order.
+# A newer push to a pull request replaces the run before, and closing it ends
+# the run (see previews.yml). Runs on main never cancel each other: they deploy
+# one after the other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.event_name == 'pull_request' && format('pull-request-{0}', github.event.number) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # Unlike the default, fails when any part of a pipe does.
+
+env:
+  CF_SEND_TELEMETRY: "false"
 
 jobs:
   check:
-    runs-on: ubuntu-latest
-    env:
-      CF_SEND_TELEMETRY: "false"
+    name: Check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          check-latest: true
-          # Its cache step runs the bundled npm in the repo, which devEngines refuses.
-          package-manager-cache: false
-      # The npm that package.json's devEngines requires; Node bundles an older one.
-      - run: npm install --global npm@12.2.3
-        working-directory: ${{ runner.temp }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: npm-${{ runner.os }}-
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+          browsers: "true"
       - run: npm run check
+
+  browser-tests:
+    name: Browser tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: "true"
       - run: npm run build
       - run: npm run budget
-      # In real browsers, against the build as it is deployed, at the runner's
-      # network address: plain http that isn't localhost, as on a phone at home.
-      - name: Browser tests
-        run: E2E_URL="http://$(hostname -I | awk '{print $1}'):4173" npm run e2e
+      # Checks what would be deployed; uploads nothing and needs no account.
+      - run: npm exec -w @mh-tabletop/web -- cf deploy --prebuilt --dry-run
+      # Against the build as it is deployed, at the runner's network address:
+      # plain http that isn't localhost, as on a phone at home.
+      - run: E2E_URL="http://$(hostname -I | awk '{print $1}'):4173" npm run e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: browser-test-traces
           path: e2e/test-results
+          if-no-files-found: ignore
           retention-days: 7
-      # Checks what would be deployed; uploads nothing and needs no account.
-      - run: npm exec -w @mh-tabletop/web -- cf deploy --prebuilt --dry-run
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: packages/web/.cloudflare/output
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
 
-      # Everything below runs once the repository has its Cloudflare token and
-      # APP_URL. Pull requests from this repository: a test address of their own,
-      # with rooms of their own. Pull requests from forks never get the token.
-      # A preview is built as one, so it builds again here.
-      - name: Deploy a preview, and play it
-        if: vars.APP_URL != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+  # Both jobs below run once the repository has its Cloudflare token and APP_URL.
+
+  # A test address with rooms of its own, linked from the pull request. Only for
+  # branches of this repository: forks never get the token.
+  preview:
+    name: Preview
+    if: vars.APP_URL != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Deploy
+        id: deploy
         run: |
           npm exec -w @mh-tabletop/web -- cf previews deploy --preview-name "pr-$PR" > "$RUNNER_TEMP/preview.json"
-          read -r url version < <(node -e '
-            const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-            const url = JSON.stringify(r.preview_urls).match(/https:[^"]+/)[0];
-            // A preview answers with the id of its deployment.
-            const version = JSON.stringify(r.deployment_id).match(/[0-9a-f]{8}-[0-9a-f-]{27}/)[0];
-            console.log(url, version);
-          ' "$RUNNER_TEMP/preview.json")
-          echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
-          SMOKE_URL="$url" SMOKE_VERSION="$version" npm run smoke
+          url=$(jq -er '.preview_urls[0]' "$RUNNER_TEMP/preview.json")
+          version=$(jq -er '.deployment_id' "$RUNNER_TEMP/preview.json")
+          printf 'url=%s\nversion=%s\n' "$url" "$version" >> "$GITHUB_OUTPUT"
         env:
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ github.event.number }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Play a game there
+        run: npm run smoke
+        env:
+          SMOKE_URL: ${{ steps.deploy.outputs.url }}
+          SMOKE_VERSION: ${{ steps.deploy.outputs.version }}
 
-      # main: the same build goes live, then plays a game there.
+  # The build that passed the browser tests goes live, then plays a game there.
+  deploy:
+    name: Deploy
+    needs: [check, browser-tests]
+    if: vars.APP_URL != '' && github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+          path: packages/web/.cloudflare/output
       # Open tables restart on the new rooms at once and reconnect within
       # seconds, so pages and rooms are never on different versions for long.
       - name: Deploy
-        if: vars.APP_URL != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: deploy
         run: |
-          set -o pipefail
           npm exec -w @mh-tabletop/web -- cf deploy --prebuilt --message "$GITHUB_SHA" \
-            --durable-objects-code-update-mode immediate | tee "$RUNNER_TEMP/deploy.txt"
+            --durable-objects-code-update-mode immediate
+          version=$(npm exec -w @mh-tabletop/web -- cf workers deployments list --worker owlgames \
+            | jq -er '.deployments[0].versions[0].version_id')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      # Once the new version answers, so no table opens just before it arrives.
-      - name: Play the live site
-        if: vars.APP_URL != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          SMOKE_VERSION=$(grep -oE 'Current Version ID: [0-9a-f-]{36}' "$RUNNER_TEMP/deploy.txt" | cut -d' ' -f4)
-          test -n "$SMOKE_VERSION"
-          SMOKE_URL="$APP_URL" SMOKE_VERSION="$SMOKE_VERSION" npm run smoke
+      - name: Play a game there
+        run: npm run smoke
         env:
-          APP_URL: ${{ vars.APP_URL }}
+          SMOKE_URL: ${{ vars.APP_URL }}
+          SMOKE_VERSION: ${{ steps.deploy.outputs.version }}

@@ -72,8 +72,10 @@ describe('a title', () => {
     'The Extraordinarily Long Afternoon',
     'WWWWWWWW',
   ])('“%s” is as wide as it is expected to be, at most', async (name) => {
-    for (const room of [60, 200]) {
-      const size = titleSize(name, { room: room / 10, most: 3 }) * 10;
+    // Large, as some systems put every letter on a whole pixel.
+    const em = 100;
+    for (const room of [6, 20]) {
+      const size = titleSize(name, { room, most: 3 }) * em;
       const screen = await render(
         <span
           data-testid="title"
@@ -84,8 +86,7 @@ describe('a title', () => {
       );
       await document.fonts.ready;
       const { width } = screen.getByTestId('title').element().getBoundingClientRect();
-      // Some systems put every letter on a whole pixel.
-      expect(width).toBeLessThanOrEqual(room + 1 + name.length / 2);
+      expect(width).toBeLessThanOrEqual(room * em + name.length);
       await cleanup();
     }
   });

@@ -238,7 +238,6 @@ export function settle(
   const heart = card !== undefined && isHeart(card);
   if (why === 'barrel') {
     if (heart) {
-      log(s, 'dodges', player);
       dodged(s);
     }
     return;
@@ -267,10 +266,12 @@ export function settle(
   log(s, 'passes', player, { target: to });
 }
 
-/** One dodge less to go for whoever is being shot at. */
-export function dodged(s: ShootoutState): void {
+/** One dodge less to go for whoever is being shot at, with a card or without. */
+export function dodged(s: ShootoutState, card?: CardId): void {
   const step = s.steps.at(-1);
   if (step?.t !== 'dodge') throw new Error('nobody is being shot at');
+  const { player, by } = step;
+  log(s, 'dodges', player, { target: by, ...(card === undefined ? {} : { card }) });
   step.needs -= 1;
   // The next dodge gets its own time.
   step.n = 0;

@@ -6,6 +6,26 @@
   object-fit: cover;
 }
 
+/* The room grows dark around a duel. */
+.dusk {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #0d0704;
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+
+.dark {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dusk {
+    transition: none;
+  }
+}
+
 /* The lamp's light on the room, when something makes it flare. */
 .lamp {
   position: absolute;

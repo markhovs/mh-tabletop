@@ -1,3 +1,5 @@
+import { cards } from './cards';
+
 /** Someone's name, or `null` where it is the one who reads the sign. */
 type Name = string | null;
 
@@ -57,6 +59,7 @@ export const hints = {
 /** What stands over a poster for a moment. */
 export const shouts = {
   dodged: 'Dodged!',
+  duel: `${cards.duel.name}!`,
 };
 
 export const buttons = {

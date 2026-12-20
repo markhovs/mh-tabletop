@@ -9,7 +9,7 @@ import { cx } from './cx';
 import { Bullets, Sight, Star } from './Drawn';
 import { useFocus } from './Focus';
 import { titleSize } from './fit';
-import { tapPlayer, targets } from './play';
+import { duelists, tapPlayer, targets } from './play';
 import s from './poster.module.css';
 
 /** A player: a wanted poster with their face, lives, cards and what is known of them. */
@@ -28,6 +28,8 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
   const size = titleSize(name, { room: 7, most: 1.15 });
   const inSight = targets(view, focus);
   const lit = inSight.has(seatId);
+  // Everyone else steps back from a duel.
+  const aside = duelists(view)?.includes(seatId) === false;
   const faded = inSight.size > 0 && !lit && !you;
   return (
     <div
@@ -38,6 +40,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
         out && s.out,
         lit && s.lit,
         faded && s.faded,
+        aside && s.aside,
       )}
     >
       <div className={s.paper}>
@@ -77,7 +80,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
         </span>
       </div>
       {role === 'sheriff' ? (
-        <span className={s.star} role="img" aria-label={roles.sheriff.name}>
+        <span data-star className={s.star} role="img" aria-label={roles.sheriff.name}>
           <Star />
         </span>
       ) : null}

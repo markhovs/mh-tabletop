@@ -162,3 +162,7 @@ export function choose(view: ShootoutView, focus: Focus | null, take: Take): Out
   const send = ownMove(view, take);
   return send === null ? { focus: null } : { send };
 }
+
+/** The two who fight a duel right now, or `null`. */
+export const duelists = ({ asking }: ShootoutView): PlayerId[] | null =>
+  asking?.t === 'duel' && asking.by !== null ? [asking.player, asking.by] : null;

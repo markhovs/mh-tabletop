@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./about": "./src/content/game.ts",
     "./options": "./src/options.ts",
+    "./testing": "./src/testing.ts",
     "./theme": "./src/theme.ts",
     "./ui": "./src/ui/index.tsx"
   },

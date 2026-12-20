@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { arrange, type Box, yourPoster } from './layout';
+import { arrange, type Box, CARD_RATIO, shelve, yourPoster } from './layout';
 
 /** Screens as the frame leaves them: its header on top, your hand and poster below. */
 const SCREENS = {
@@ -121,10 +121,11 @@ describe.each(screens)('the table on $name', (screen) => {
     },
   );
 
-  it('has the piles and your cards in the open middle', () => {
-    const { middle, deck, discard, yours } = place(screen, 6);
-    expect(within(open, middle)).toBe(true);
-    for (const box of [deck, discard, yours]) expect(within(middle, box)).toBe(true);
+  it('has the piles in the open middle, with room for a shelf over them above your cards', () => {
+    const { shelf, deck, discard, yours } = place(screen, 6);
+    for (const box of [shelf, yours]) expect(within(open, box)).toBe(true);
+    for (const box of [deck, discard]) expect(within(shelf, box)).toBe(true);
+    expect(shelf.y + shelf.height).toBeLessThanOrEqual(yours.y);
   });
 });
 
@@ -143,6 +144,45 @@ describe('the table', () => {
       expect(width).toBeGreaterThanOrEqual(64);
       expect(height).toBeGreaterThan(width);
       expect(height).toBeLessThan(stage.height / 3);
+    }
+  });
+});
+
+describe('cards on a shelf', () => {
+  it('are as large as the room allows, in as many rows as that takes', () => {
+    expect(shelve(4, { width: 374, height: 132 }, 200)).toEqual({
+      columns: 4,
+      width: 80,
+    });
+    expect(shelve(4, { width: 150, height: 300 }, 200)).toEqual({
+      columns: 2,
+      width: 62,
+    });
+    expect(shelve(2, { width: 900, height: 400 }, 130)).toEqual({
+      columns: 2,
+      width: 130,
+    });
+  });
+
+  it('stay large enough to tap, and scroll sideways where they don’t fit', () => {
+    expect(shelve(8, { width: 200, height: 80 }, 130)).toEqual({ columns: 8, width: 44 });
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('fit into their room when there are %i', (count) => {
+    for (const room of [
+      { width: 340, height: 105 },
+      { width: 374, height: 130 },
+      { width: 780, height: 140 },
+      { width: 780, height: 330 },
+    ]) {
+      const { columns, width } = shelve(count, room, 150);
+      const rows = Math.ceil(count / columns);
+      expect(columns * width + (columns - 1) * 6 + 20).toBeLessThanOrEqual(
+        Math.max(room.width, count * 44 + (count - 1) * 6 + 20),
+      );
+      expect(rows * width * CARD_RATIO + (rows - 1) * 6 + 20).toBeLessThanOrEqual(
+        room.height + 1,
+      );
     }
   });
 });

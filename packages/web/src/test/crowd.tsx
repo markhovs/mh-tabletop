@@ -1,4 +1,5 @@
 import type { RoomView } from '@mh-tabletop/platform';
+import { useState } from 'react';
 import { expect } from 'vitest';
 
 import type { GameEntry } from '../games';
@@ -18,8 +19,16 @@ export const crowd = (players: number) =>
   }));
 
 /** A whole table as the page shows it, with nothing going on but the game. */
-export const renderTable = (entry: GameEntry, view: RoomView<unknown>) =>
-  renderWithRouter(
+function QuietTable({
+  entry,
+  view,
+  act = () => {},
+}: {
+  entry: GameEntry;
+  view: RoomView<unknown>;
+  act?(intent: unknown): void;
+}) {
+  return (
     <TableShell
       entry={entry}
       view={view}
@@ -39,15 +48,43 @@ export const renderTable = (entry: GameEntry, view: RoomView<unknown>) =>
         waiting: null,
       }}
       client={{
-        act: () => true,
+        act: (intent) => {
+          act(intent);
+          return true;
+        },
         send: () => true,
         timeLeft: (deadline) => Math.max(0, deadline - Date.now()),
         readChat: () => {},
         connect: () => {},
         claim: () => {},
       }}
-    />,
+    />
   );
+}
+
+export const renderTable = (entry: GameEntry, view: RoomView<unknown>) =>
+  renderWithRouter(<QuietTable entry={entry} view={view} />);
+
+/** A game as one player sees it, whose moves are carried out on the spot. */
+export interface Played<S> {
+  start: S;
+  view(state: S): RoomView<unknown>;
+  move(state: S, intent: unknown): S;
+}
+
+function PlayedTable<S>({ entry, game }: { entry: GameEntry; game: Played<S> }) {
+  const [state, setState] = useState(game.start);
+  return (
+    <QuietTable
+      entry={entry}
+      view={game.view(state)}
+      act={(intent) => setState(game.move(state, intent))}
+    />
+  );
+}
+
+export const playTable = <S,>(entry: GameEntry, game: Played<S>) =>
+  renderWithRouter(<PlayedTable entry={entry} game={game} />);
 
 /** Once nothing moves any more. */
 export const settled = async () => {

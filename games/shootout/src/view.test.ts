@@ -96,6 +96,40 @@ describe('what a player sees', () => {
     expect(seen(s, null).moves).toEqual([]);
   });
 
+  it('has why a card can’t be played on their turn', () => {
+    const armed = table({
+      ana: {
+        hand: ['shot', 'dodge', 'barrel', 'jail', 'steal', 'beer'],
+        table: ['barrel'],
+      },
+      ben: { table: ['jail', 'mustang'], role: 'deputy' },
+      cy: {},
+      dana: { table: ['mustang'] },
+    });
+    expect(seen(armed, 'ana').stuck).toEqual({
+      'shot-0': 'out_of_reach',
+      'dodge-0': 'not_now',
+      'barrel-0': 'have_one',
+      'steal-0': 'out_of_reach',
+    });
+    expect(seen(armed, 'ben').stuck).toEqual({});
+  });
+
+  it('says that they have shot already rather than that some are too far', () => {
+    const s = plays(
+      table({
+        ana: { hand: ['shot', 'shot'] },
+        ben: { hand: ['dodge'] },
+        cy: {},
+        dana: {},
+      }),
+      'ana',
+      'shot',
+      { target: 'dana' },
+    );
+    expect(seen(s, 'ana').stuck).toEqual({ 'shot-1': 'shot_already' });
+  });
+
   it('never goes under no lives, even after a dynamite', () => {
     const blown = table(
       {
@@ -126,10 +160,35 @@ describe('what the table waits for', () => {
       'shot',
       { target: 'ben' },
     );
-    const asking = { t: 'dodge', player: 'ben', by: 'ana', needs: 2, open: [] };
+    const asking = {
+      t: 'dodge',
+      player: 'ben',
+      by: 'ana',
+      needs: 2,
+      open: [],
+      why: null,
+    };
     expect(seen(s, 'cy').asking).toEqual(asking);
     expect(seen(s, 'ben').asking).toEqual(asking);
     expect(seen(givesIn(s, 'ben'), 'cy').asking).toMatchObject({ t: 'play', by: null });
+  });
+
+  it('says what a card is flipped for while its player chooses', () => {
+    const s = table(
+      {
+        ana: { character: 'two-draws', table: ['jail'] },
+        ben: {},
+        cy: {},
+        dana: {},
+      },
+      { at: 'begin' },
+    );
+    expect(seen(s, 'ben').asking).toMatchObject({
+      t: 'choose',
+      player: 'ana',
+      why: 'jail',
+    });
+    expect(seen(s, 'ben').asking?.open).toHaveLength(2);
   });
 
   it('shows everyone the cards of the store', () => {

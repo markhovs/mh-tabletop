@@ -17,8 +17,8 @@ export interface Places {
   yours: Box;
   deck: Box;
   discard: Box;
-  /** The open middle of the table, for cards everyone chooses from. */
-  middle: Box;
+  /** Where cards to choose from go, over the table and perhaps the posters at its sides. */
+  shelf: Box;
   /** How wide a laid card and a card on the piles are. */
   mini: number;
   pile: number;
@@ -213,6 +213,33 @@ function seatsOf(
   ];
 }
 
+/** Around and between the cards on a shelf, in px, as its styles have it. */
+const SHELF_EDGE = 20;
+const SHELF_GAP = 6;
+/** The narrowest card there that a finger still finds. */
+const TAPPABLE = 44;
+
+/**
+ * How `count` cards lie on a shelf in `room`: as large as they can be, up to
+ * `most` wide. Where they don't fit they stay large enough to tap, in one row
+ * that scrolls.
+ */
+export function shelve(
+  count: number,
+  room: { width: number; height: number },
+  most: number,
+): { columns: number; width: number } {
+  const share = (length: number, n: number) =>
+    (length - SHELF_EDGE - (n - 1) * SHELF_GAP) / n;
+  let best = { columns: count, width: 0 };
+  for (let columns = count; columns > 0; columns--) {
+    const high = share(room.height, Math.ceil(count / columns)) / CARD_RATIO;
+    const width = Math.floor(Math.min(most, share(room.width, columns), high));
+    if (width > best.width) best = { columns, width };
+  }
+  return best.width < TAPPABLE ? { columns: count, width: TAPPABLE } : best;
+}
+
 /** On whole pixels, by its edges: what lies inside something else still does. */
 function rounded({ x, y, width, height }: Box): Box {
   const [left, top] = [Math.round(x), Math.round(y)];
@@ -288,7 +315,12 @@ export function arrange(
     }),
     deck: rounded(pileAt(left)),
     discard: rounded(pileAt(left + pile + gap * 1.5)),
-    middle: rounded(middle),
+    shelf: rounded({
+      x: open.x,
+      y: middle.y,
+      width: open.width,
+      height: yoursTop - gap / 2 - middle.y,
+    }),
     mini,
     pile,
   };

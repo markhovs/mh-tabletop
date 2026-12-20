@@ -41,10 +41,8 @@ describe('a card', () => {
   for (const [size, width, height] of [
     ['hand', 64, 96],
     ['hand', 120, 180],
-    ['large', 220, 308],
-    ['large', 300, 420],
   ] as const satisfies readonly (readonly [CardSize, number, number])[]) {
-    it(`has room for every name and text, ${size} at ${width} px`, async () => {
+    it(`has room for every name, ${size} at ${width} px`, async () => {
       const screen = await render(
         deck.map((card) => (
           <div key={card} data-testid={card} style={{ width, height }}>
@@ -57,7 +55,7 @@ describe('a card', () => {
         const root = screen.getByTestId(card).element();
         expect(root.textContent).toContain(cards[kindOf(card)].name);
         expect(spilled(root), card).toEqual([]);
-        // The drawing is never squeezed out by the words.
+        // The drawing is never squeezed out by the name.
         const art = root.querySelector('img')?.getBoundingClientRect();
         expect((art?.height ?? 0) / height, card).toBeGreaterThan(0.4);
       }
@@ -121,6 +119,7 @@ async function poster(
     reach,
     private: [],
     moves: [],
+    stuck: {},
     log: [],
     won: null,
   };

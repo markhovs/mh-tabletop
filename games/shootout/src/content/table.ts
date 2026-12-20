@@ -5,9 +5,10 @@ export const words = {
   discardPile: 'Discard pile',
   nothingDiscarded: 'Nothing discarded yet',
   hand: 'Your hand',
-  endTurn: 'End turn',
-  yourTurn: 'Your turn',
-  turnOf: (name: string) => `${name} is playing`,
+  onOffer: 'Cards to choose from',
+  putDown: 'Put it down',
+  aimAt: (name: string) => `Choose ${name}`,
+  lookAt: (name: string) => `Look at ${name}`,
   out: 'Out of the game',
   cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`,
   inHand: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} in hand`,
@@ -16,4 +17,8 @@ export const words = {
   lives: (n: number, of: number) => `${n} of ${of} lives`,
   inFrontOf: (name: string) => `In front of ${name}`,
   inFrontOfYou: 'In front of you',
+  inFrontOfThem: 'In front of them',
+  secretRole: 'Their role is a secret.',
+  weapon: (range: number) =>
+    `The weapon everyone starts with. Reaches ${range} ${range === 1 ? 'place' : 'places'}.`,
 };

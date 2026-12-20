@@ -1,7 +1,7 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
 import { distance, reach } from './distance';
-import { legalIntents } from './legal';
+import { legalIntents, stuckCards } from './legal';
 import { person } from './state';
 import type { CardId, PersonView, ShootoutState, ShootoutView, Step } from './types';
 
@@ -18,7 +18,7 @@ function privateCards(s: ShootoutState, player: PlayerId | null): CardId[] {
 /** What everyone sees the table wait for. */
 function asking(s: ShootoutState, step: Step): ShootoutView['asking'] {
   const { t, player } = step;
-  const asked = { t, player, by: null, needs: 1, open: [] };
+  const asked = { t, player, by: null, needs: 1, open: [], why: null };
   switch (step.t) {
     case 'dodge':
       return { ...asked, by: step.by, needs: step.needs };
@@ -29,8 +29,9 @@ function asking(s: ShootoutState, step: Step): ShootoutView['asking'] {
     case 'last-chance':
       return { ...asked, by: step.by, needs: 1 - person(s, player).lives };
     case 'pick':
-    case 'choose':
       return { ...asked, open: [...step.cards] };
+    case 'choose':
+      return { ...asked, open: [...step.cards], why: step.why };
     default:
       return asked;
   }
@@ -68,6 +69,7 @@ export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView
     asking: step === undefined ? null : asking(s, step),
     private: privateCards(s, viewer),
     moves: viewer === null ? [] : legalIntents(s, viewer),
+    stuck: viewer === null ? {} : stuckCards(s, viewer),
     log: [...s.log],
     won: s.won,
   };

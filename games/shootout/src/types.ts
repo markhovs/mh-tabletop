@@ -220,11 +220,15 @@ export interface ShootoutView {
     needs: number;
     /** Cards that lie face up to choose from. */
     open: CardId[];
+    /** What those were flipped for, if they were. */
+    why: Flip | null;
   } | null;
   /** Cards only the viewer is looking at. */
   private: CardId[];
   /** Every move the viewer can make. */
   moves: Intent[];
+  /** On the viewer's turn: why a card of theirs can't be played. */
+  stuck: Partial<Record<CardId, Refusal>>;
   log: LogEntry[];
   won: ShootoutState['won'];
 }

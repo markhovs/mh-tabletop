@@ -13,6 +13,7 @@ async function six(x = 150) {
   const screen = await render(
     <div style={{ position: 'relative', width: 390, height: 400 }}>
       <LaidCards
+        player="ben"
         label="In front of Ben"
         laid={laid}
         box={{ x, y: 200, width: 84, height: 46 }}

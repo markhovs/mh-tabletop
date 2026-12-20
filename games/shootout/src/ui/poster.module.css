@@ -5,6 +5,9 @@
   container-type: inline-size;
   color: #21160f;
   user-select: none;
+  transition:
+    filter 160ms,
+    scale 160ms ease-out;
 }
 
 .paper {
@@ -36,6 +39,49 @@
 
 .active {
   filter: drop-shadow(0 0 3px #e2a94f) drop-shadow(0 0 7px #e2a94f);
+}
+
+/* The whole poster takes the tap. */
+.touch {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 2px;
+  outline: none;
+}
+
+.touch:focus-visible {
+  box-shadow: 0 0 0 4px #e2a94f;
+}
+
+.touch:disabled {
+  cursor: default;
+}
+
+/* While you aim: whoever you can choose steps forward, and the others back. */
+.lit {
+  filter: drop-shadow(0 0 2px #fff3d0) drop-shadow(0 0 9px #ff7a4d);
+  scale: 1.04;
+}
+
+.lit:hover {
+  scale: 1.09;
+}
+
+.faded {
+  filter: brightness(0.42) saturate(0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seat {
+    transition: none;
+  }
+
+  .lit,
+  .lit:hover {
+    scale: none;
+  }
 }
 
 .nail {

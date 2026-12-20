@@ -5,6 +5,7 @@ import '@fontsource/old-standard-tt/700.css';
 import type { GameUi } from '@mh-tabletop/ui';
 
 import type { Intent, ShootoutView } from '../types';
+import { FocusProvider } from './Focus';
 import { arrange, yourPoster } from './layout';
 import { Poster } from './Poster';
 import { Table } from './Table';
@@ -12,6 +13,7 @@ import { Tray } from './Tray';
 
 /** The saloon: wanted posters around the table, and paper cards on it. */
 export const shootoutUi: GameUi<ShootoutView, Intent> = {
+  Provider: FocusProvider,
   Table,
   Tray,
   Player: {

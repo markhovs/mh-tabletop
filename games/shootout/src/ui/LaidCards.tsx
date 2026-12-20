@@ -15,12 +15,15 @@ import { type Box, CARD_RATIO } from './layout';
  */
 export function LaidCards({
   label,
+  player,
   laid,
   box,
   width,
   stageWidth,
 }: {
   label: string;
+  /** Whose they are: what is dropped here is dropped on them. */
+  player: string;
   laid: readonly CardId[];
   /** Their place on the stage. */
   box: Box;
@@ -86,6 +89,7 @@ export function LaidCards({
       {/* What is felt stays where the cards lie, however far they spread. */}
       <li
         aria-hidden="true"
+        data-player={player}
         className={s.feel}
         style={{ left: first - width / 2 - box.x, width: span }}
       />

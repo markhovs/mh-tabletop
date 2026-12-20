@@ -7,16 +7,15 @@ import { words } from '../content/table';
 import type { Intent, ShootoutView } from '../types';
 import { cx } from './cx';
 import { Bullet, Sight, Star } from './Drawn';
+import { useFocus } from './Focus';
 import { titleSize } from './fit';
+import { tapPlayer, targets } from './play';
 import s from './poster.module.css';
 
 /** A player: a wanted poster with their face, lives, cards and what is known of them. */
-export function Poster({
-  seatId,
-  name,
-  view,
-  active,
-}: PlayerProps<ShootoutView, Intent>) {
+export function Poster(props: PlayerProps<ShootoutView, Intent>) {
+  const { seatId, name, view, active } = props;
+  const { focus, act } = useFocus(props);
   const person = view.people[seatId];
   if (person === undefined) return null;
   const { character, lives, maxLives, cards, role, out, distance } = person;
@@ -25,8 +24,19 @@ export function Poster({
   const told = role !== null && (role !== 'sheriff' || you || out || view.won !== null);
   const near = distance !== null && view.reach !== null && distance <= view.reach;
   const size = titleSize(name, { room: 7, most: 1.15 });
+  const inSight = targets(view, focus);
+  const lit = inSight.has(seatId);
+  const faded = inSight.size > 0 && !lit && !you;
   return (
-    <div className={cx(s.seat, active && s.active, out && s.out)}>
+    <div
+      className={cx(
+        s.seat,
+        active && s.active,
+        out && s.out,
+        lit && s.lit,
+        faded && s.faded,
+      )}
+    >
       <div className={s.paper}>
         <span className={s.nail} />
         <span className={s.mug}>
@@ -85,6 +95,14 @@ export function Poster({
           {cards}
         </span>
       )}
+      <button
+        type="button"
+        data-player={seatId}
+        aria-label={lit ? words.aimAt(name) : words.lookAt(name)}
+        disabled={faded}
+        className={s.touch}
+        onClick={() => act(tapPlayer(view, focus, seatId))}
+      />
     </div>
   );
 }

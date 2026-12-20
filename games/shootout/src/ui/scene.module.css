@@ -43,12 +43,11 @@
 
 .shout {
   display: grid;
-  place-items: center;
+  place-content: center;
   font-family: 'Holtwood One SC', Georgia, serif;
   font-size: 22px;
   color: #f4e3ba;
   white-space: nowrap;
-  rotate: -8deg;
   -webkit-text-stroke: 5px #21160f;
   paint-order: stroke fill;
 }

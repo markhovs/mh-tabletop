@@ -20,26 +20,37 @@ import {
   script,
 } from './script';
 
+interface Played {
+  number: number;
+  cues: Cue[];
+}
+
+/** How many earlier scenes may still be going on. */
+const PAST = 3;
+
 /**
  * Follows the log, and has something to play whenever it grows. The table
  * always shows how things are; `arriving` are the cards that are still on their
- * way to where they lie.
+ * way to where they lie. What happened to people in `past` scenes plays on
+ * beside the new one.
  */
 export function useScene(view: ShootoutView) {
   const calm = useReducedMotionSafe();
   const newest = view.log.at(-1)?.id ?? 0;
-  const [scene, setScene] = useState<{ seen: number; cues: Cue[]; landed: CardId[] }>({
-    seen: newest,
+  const [scene, setScene] = useState<Played & { landed: CardId[]; past: Played[] }>({
+    number: newest,
     cues: [],
     landed: [],
+    past: [],
   });
-  if (newest !== scene.seen) {
-    const cues = script(newSince(view.log, scene.seen), view.you);
+  if (newest !== scene.number) {
+    const cues = script(newSince(view.log, scene.number), view.you);
     setScene({
-      seen: newest,
+      number: newest,
       // Without movement, a card that everyone should see is still held up.
       cues: calm ? cues.filter(({ act }) => act.do === 'show') : cues,
       landed: [],
+      past: [{ number: scene.number, cues: scene.cues }, ...scene.past].slice(0, PAST),
     });
   }
   const arriving = new Set(
@@ -54,7 +65,7 @@ export function useScene(view: ShootoutView) {
   );
   const land = (card: CardId) =>
     setScene((now) => ({ ...now, landed: [...now.landed, card] }));
-  return { number: scene.seen, cues: scene.cues, arriving, land };
+  return { number: scene.number, cues: scene.cues, past: scene.past, arriving, land };
 }
 
 interface Point {
@@ -89,11 +100,14 @@ function useOnce(play: () => Animation | null, done: () => void) {
 /** The scene over the table: nothing in it can be pressed, or is read out. */
 export function Scene({
   cues,
+  past = false,
   you,
   width,
   land,
 }: {
   cues: readonly Cue[];
+  /** A later scene has begun: cards are where they belong by now. */
+  past?: boolean;
   you: PlayerId | null;
   /** How wide a card on the piles is. */
   width: number;
@@ -105,13 +119,14 @@ export function Scene({
         // A scene is written once and never changes, so a cue's place in it tells it apart.
         const key = i;
         const shared = { at, you, width, turn: i };
-        if (act.do === 'fly') {
-          return <Flight key={key} {...shared} act={act} land={land} />;
+        if (act.do !== 'fly' && act.do !== 'show') {
+          return <Moment key={key} {...shared} act={act} />;
         }
-        return act.do === 'show' ? (
-          <HeldUp key={key} {...shared} act={act} land={land} />
+        if (past) return null;
+        return act.do === 'fly' ? (
+          <Flight key={key} {...shared} act={act} land={land} />
         ) : (
-          <Moment key={key} {...shared} act={act} />
+          <HeldUp key={key} {...shared} act={act} land={land} />
         );
       })}
     </div>
@@ -276,8 +291,14 @@ function Burst() {
   );
 }
 
+/** How long a flash and a shout can be seen, in ms. */
+const FLASH_TIME = 420;
+const SHOUT_TIME = 1400;
+/** Half of the widest shout, in px, so that none runs off the table. */
+const SHOUT_REACH = 66;
+
 /** What happens to people: a shot, a hit, a dodge. Their posters take part in it. */
-function Moment({ act, at, you }: Performed<Exclude<Act['do'], 'fly' | 'show'>>) {
+function Moment({ act, at, you, turn }: Performed<Exclude<Act['do'], 'fly' | 'show'>>) {
   const mark = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
@@ -301,18 +322,19 @@ function Moment({ act, at, you }: Performed<Exclude<Act['do'], 'fly' | 'show'>>)
       return { x: x - origin.left, y: y - origin.top, width };
     };
     const me = local(poster);
-    /** The mark of this moment, `size` wide, popping up around a place. */
-    const pop = (x: number, y: number, size: number, duration: number) => {
-      const place = `translate(${x - 50}px, ${y - 50}px)`;
+    /** The mark of this moment, `size` wide: pops up around a place, stays, and fades. */
+    const pop = (x: number, y: number, size: number, duration: number, turned = 0) => {
+      const place = `translate(${x - 50}px, ${y - 50}px) rotate(${turned}deg)`;
+      const there = { transform: `${place} scale(${size / 100})`, opacity: 1 };
       play(
         mark.current,
         [
-          { transform: `${place} scale(${size / 400})`, opacity: 1 },
-          { transform: `${place} scale(${size / 100})`, opacity: 1, offset: 0.4 },
+          { transform: `${place} scale(${size / 400})`, opacity: 1, easing: 'ease-out' },
+          { ...there, offset: Math.min(0.2, 130 / duration) },
+          { ...there, offset: 0.7 },
           { transform: `${place} scale(${size / 85})`, opacity: 0 },
         ],
         duration,
-        { easing: 'ease-out' },
       );
     };
     const table = sceneBox()?.parentElement;
@@ -332,23 +354,27 @@ function Moment({ act, at, you }: Performed<Exclude<Act['do'], 'fly' | 'show'>>)
       case 'shoot': {
         const target = second === null ? null : posterOf(second);
         const to = target === null ? null : local(target);
-        const angle = to === null ? Math.PI / 2 : Math.atan2(to.y - me.y, to.x - me.x);
+        // Shots into the room go this way and that.
+        const angle =
+          to === null
+            ? Math.PI / 2 + ((turn % 3) - 1) * 0.6
+            : Math.atan2(to.y - me.y, to.x - me.x);
         const away = { x: Math.cos(angle), y: Math.sin(angle) };
         const muzzle = {
           x: me.x + away.x * me.width * 0.5,
           y: me.y + away.y * me.width * 0.55,
         };
-        pop(muzzle.x, muzzle.y, me.width * 0.8, 240);
+        pop(muzzle.x, muzzle.y, me.width, FLASH_TIME);
         play(
           poster,
           [
             { translate: '0 0' },
-            { translate: `${-away.x * 9}px ${-away.y * 9}px`, offset: 0.25 },
+            { translate: `${-away.x * 12}px ${-away.y * 12}px`, offset: 0.25 },
             { translate: '0 0' },
           ],
-          260,
+          360,
         );
-        play(lamp, [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], 320);
+        play(lamp, [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], 480);
         if (to !== null) {
           const length = Math.hypot(to.x - muzzle.x, to.y - muzzle.y);
           const path = `translate(${muzzle.x}px, ${muzzle.y}px) rotate(${angle}rad)`;
@@ -359,13 +385,19 @@ function Moment({ act, at, you }: Performed<Exclude<Act['do'], 'fly' | 'show'>>)
               { transform: `${path} scaleX(${length / 100})`, opacity: 1, offset: 0.5 },
               { transform: `${path} scaleX(${length / 100})`, opacity: 0 },
             ],
-            260,
+            380,
           );
         }
         break;
       }
       case 'dodge':
-        pop(me.x, me.y - me.width * 0.1, 100, 900);
+        pop(
+          Math.max(SHOUT_REACH, Math.min(me.x, origin.width - SHOUT_REACH)),
+          me.y - me.width * 0.1,
+          100,
+          SHOUT_TIME,
+          -8,
+        );
         play(
           poster,
           [
@@ -378,7 +410,7 @@ function Moment({ act, at, you }: Performed<Exclude<Act['do'], 'fly' | 'show'>>)
         );
         break;
       case 'hit':
-        pop(me.x, me.y - me.width * 0.2, me.width * 1.1, 320);
+        pop(me.x, me.y - me.width * 0.2, me.width * 1.1, FLASH_TIME);
         play(
           poster,
           [0, -7, 6, -5, 3, 0].map((x) => ({
@@ -446,7 +478,7 @@ function Moment({ act, at, you }: Performed<Exclude<Act['do'], 'fly' | 'show'>>)
       setOver(true),
     );
     return () => clearTimeout(felt);
-  }, [act, at, you]);
+  }, [act, at, you, turn]);
   if (over) return null;
   return (
     <>

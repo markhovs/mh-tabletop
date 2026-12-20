@@ -74,7 +74,7 @@ function acted(
         return [...lands, [{ do: 'shoot', by: player, at: target }, 200]];
       }
       if (kind !== 'gatling') return lands;
-      const round = [{ do: 'shoot', by: player, at: null } as const, 110] as const;
+      const round = [{ do: 'shoot', by: player, at: null } as const, 170] as const;
       return [...lands, round, round, round];
     }
     case 'answers':

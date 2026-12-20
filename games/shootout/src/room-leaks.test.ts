@@ -22,6 +22,7 @@ const game = shootout as GameModule<unknown, unknown, unknown>;
 const FACE_UP: readonly LogEntry['what'][] = [
   'plays',
   'answers',
+  'dodges',
   'discards',
   'drops',
   'flips',

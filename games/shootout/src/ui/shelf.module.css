@@ -26,6 +26,14 @@
 
 .shelf li {
   justify-self: center;
+  animation: turn-up 260ms ease-out backwards;
+}
+
+@keyframes turn-up {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) rotateY(80deg);
+  }
 }
 
 .card {
@@ -57,6 +65,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .shelf li {
+    animation: none;
+  }
+
   .card {
     transition: none;
   }

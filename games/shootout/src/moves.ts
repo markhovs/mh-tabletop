@@ -103,7 +103,7 @@ function answer(s: ShootoutState, step: Step, { card }: Of<'answer'>) {
   if (!fits(s, step, card)) return 'wrong_card';
   return () => {
     throwAway(s, player, card);
-    log(s, 'answers', player, { card });
+    log(s, step.t === 'dodge' ? 'dodges' : 'answers', player, { card });
     if (step.t === 'dodge') {
       dodged(s);
     } else if (step.t === 'last-chance') {

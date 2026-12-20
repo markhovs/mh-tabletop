@@ -237,7 +237,10 @@ export function settle(
   }
   const heart = card !== undefined && isHeart(card);
   if (why === 'barrel') {
-    if (heart) dodged(s);
+    if (heart) {
+      log(s, 'dodges', player);
+      dodged(s);
+    }
     return;
   }
   const { table } = person(s, player);

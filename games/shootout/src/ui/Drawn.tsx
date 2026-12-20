@@ -1,4 +1,5 @@
 import type { Suit } from '../types';
+import { cx } from './cx';
 
 const SUITS: Record<Suit, string> = {
   '♥': 'M12 21.5C5 16 2 11.5 2 7.5c0-3 2.3-5 5-5 2 0 3.8 1 5 3 1.2-2 3-3 5-3 2.7 0 5 2 5 5 0 4-3 8.5-10 14Z',
@@ -16,16 +17,34 @@ export function SuitMark({ suit }: { suit: Suit }) {
   );
 }
 
-/** A life: a cartridge, or only its shade once it is gone. */
-export function Bullet({ className }: { className: string | undefined }) {
-  return (
-    <svg viewBox="0 0 10 24" className={className} aria-hidden="true">
+/** Lives as cartridges, with only the shade of those that are gone. */
+export function Bullets({
+  lives,
+  of,
+  className,
+  gone,
+}: {
+  lives: number;
+  of: number;
+  className: string | undefined;
+  /** What those that are gone look like. */
+  gone: string | undefined;
+}) {
+  return Array.from({ length: of }, (_, i) => (
+    <svg
+      // biome-ignore lint/suspicious/noArrayIndexKey: lives are alike, and only their number changes
+      key={i}
+      viewBox="0 0 10 24"
+      className={cx(className, i >= lives && gone)}
+      data-life={i < lives ? 'left' : 'gone'}
+      aria-hidden="true"
+    >
       <path
         fill="currentColor"
         d="M1.5 9C1.5 4 3.5 1 5 0c1.5 1 3.5 4 3.5 9ZM1 10.5h8V21H1ZM.5 22h9v2h-9Z"
       />
     </svg>
-  );
+  ));
 }
 
 const points = (inner: number, outer: number) =>

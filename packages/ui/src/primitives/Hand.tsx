@@ -32,10 +32,10 @@ export interface HandProps {
   /** Nothing can be played, e.g. while a move is waiting for the server. */
   disabled?: boolean;
   /**
-   * Where new cards are dealt from, such as the deck, in px from the top left
+   * Where a new card is dealt from, such as the deck, in px from the top left
    * of the window. Without it they rise from below the hand.
    */
-  dealFrom?(): { x: number; y: number } | null;
+  dealFrom?(id: string): { x: number; y: number } | null;
   /** False for a second look at cards that are also somewhere else, such as a close-up of the hand. */
   flies?: boolean;
   /**
@@ -103,6 +103,7 @@ const DEAL_TIME = 380;
 
 /** A card's place in the hand. A card that is new to the hand is dealt into it. */
 function Dealt({
+  id,
   order,
   tilt,
   last,
@@ -111,6 +112,7 @@ function Dealt({
   from,
   children,
 }: {
+  id: string;
   /** Its turn among the cards dealt together. */
   order: number;
   /** How far it is turned in the fan, in degrees. */
@@ -127,7 +129,7 @@ function Dealt({
   const place = useRef<HTMLSpanElement>(null);
   const calm = useReducedMotionSafe();
   // Only what was true when the card arrived matters: it is dealt once.
-  const [arrival] = useState({ order, from, calm });
+  const [arrival] = useState({ id, order, from, calm });
   useLayoutEffect(() => {
     const element = place.current;
     if (element === null || arrival.calm) return;
@@ -135,7 +137,7 @@ function Dealt({
     // Just before the first paint, when the table has taken its final shape.
     const start = requestAnimationFrame(() => {
       const box = (element.firstElementChild ?? element).getBoundingClientRect();
-      const deck = arrival.from?.() ?? null;
+      const deck = arrival.from?.(arrival.id) ?? null;
       const x = deck === null ? 0 : deck.x - (box.left + box.width / 2);
       const y = deck === null ? box.height : deck.y - (box.top + box.height / 2);
       deal = element.animate(
@@ -382,6 +384,7 @@ export function Hand({
       {cards.map((card, index) => (
         <Dealt
           key={card.id}
+          id={card.id}
           order={Math.max(0, held.fresh.indexOf(card.id))}
           tilt={(index - middle) * fan}
           last={index === cards.length - 1}

@@ -133,6 +133,7 @@ export type LogWhat =
   | 'turn'
   | 'plays'
   | 'answers'
+  | 'dodges'
   | 'draws'
   | 'shows'
   | 'flips'

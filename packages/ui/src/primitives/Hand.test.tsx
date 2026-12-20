@@ -230,6 +230,7 @@ describe('Hand', () => {
         />
       );
       const screen = await renderUi(hand(null));
+      await settled();
       const two = screen.getByRole('button', { name: 'Two' });
       await two.click();
       expect(onLift).toHaveBeenCalledWith('c02');
@@ -255,6 +256,7 @@ describe('Hand', () => {
         />
       );
       const screen = await renderUi(hand(null));
+      await settled();
       const three = screen.getByRole('button', { name: 'Three' });
       await expect.element(three).toHaveAttribute('aria-disabled', 'true');
       await three.click({ force: true });
@@ -285,12 +287,14 @@ describe('Hand', () => {
           />
         </div>,
       );
+      await settled();
       const target = screen.getByTestId('target');
       await userEvent.dragAndDrop(screen.getByRole('button', { name: 'Two' }), target, {
         steps: 10,
       });
-      expect(onLift).toHaveBeenCalledWith('c02');
+      // Motion reports a drag on the frame after it.
       await expect.poll(() => onDrop.mock.calls.length).toBe(1);
+      expect(onLift).toHaveBeenCalledWith('c02');
       const [id, at] = onDrop.mock.calls[0] ?? [];
       const box = target.element().getBoundingClientRect();
       expect(id).toBe('c02');

@@ -1,21 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { commands } from 'vitest/browser';
-import { cleanup } from 'vitest-browser-react';
 
-import { renderUi } from '../test/render';
+import { clearTable, frame, renderUi, settled } from '../test/render';
 import { Hand } from './Hand';
 import { Pile } from './Pile';
 import { PlayedCard } from './PlayedCard';
 
 afterEach(() => commands.reducedMotion(false));
 
-const frame = () => new Promise((done) => requestAnimationFrame(done));
+beforeEach(clearTable);
 
-// Clear the last test's table and let a frame pass, or its cards would fly into this one's.
-beforeEach(async () => {
-  await cleanup();
-  await frame();
-});
 const cards = (ids: readonly string[]) =>
   ids.map((id) => ({ id, label: `Card ${id}`, face: id }));
 
@@ -71,12 +65,6 @@ function follow(where: () => { x: number; y: number } | null) {
 }
 
 /** Waits until the hand has been dealt and nothing moves. */
-async function settled() {
-  await frame();
-  await frame();
-  await expect.poll(() => document.getAnimations().length).toBe(0);
-}
-
 describe('a played card', () => {
   it('flies from the hand to the pile', async () => {
     const screen = await renderUi(<Table hand={['a', 'b']} played={null} />);

@@ -1,9 +1,25 @@
 import type { ReactNode } from 'react';
-import { render } from 'vitest-browser-react';
+import { expect } from 'vitest';
+import { cleanup, render } from 'vitest-browser-react';
 
 import { MotionProvider } from '../primitives/MotionProvider';
 
 const wrap = (ui: ReactNode) => <MotionProvider>{ui}</MotionProvider>;
+
+export const frame = () => new Promise((done) => requestAnimationFrame(done));
+
+/** Clears the last test's cards and lets a frame pass, or they would fly into this one's. */
+export async function clearTable() {
+  await cleanup();
+  await frame();
+}
+
+/** Once everything that moves has arrived. Dealing starts a frame after the cards are there. */
+export async function settled() {
+  await frame();
+  await frame();
+  await expect.poll(() => document.getAnimations().length).toBe(0);
+}
 
 /** Renders `ui` the way the app does: inside the motion provider. Rerenders keep the wrapper. */
 export async function renderUi(ui: ReactNode) {

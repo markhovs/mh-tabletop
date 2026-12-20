@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, userEvent } from 'vitest/browser';
-import { renderUi } from '../test/render';
+import { clearTable, renderUi, settled } from '../test/render';
 import { Hand, type HandCard } from './Hand';
 
 const cards: HandCard[] = [
@@ -12,7 +12,8 @@ const cards: HandCard[] = [
 
 afterEach(() => commands.reducedMotion(false));
 // Each test tabs in from the top of the page, not from where the last one left focus.
-beforeEach(() => {
+beforeEach(async () => {
+  await clearTable();
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 });
 
@@ -161,7 +162,7 @@ describe('Hand', () => {
           <Hand label="Your hand" cards={many(count)} onPlay={() => {}} />
         </div>,
       );
-      await expect.poll(() => document.getAnimations().length).toBe(0);
+      await settled();
       const hand = screen.getByRole('group', { name: 'Your hand' }).element();
       const boxes = screen
         .getByRole('button')

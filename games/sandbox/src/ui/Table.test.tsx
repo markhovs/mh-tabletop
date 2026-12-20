@@ -429,6 +429,7 @@ describe('the sandbox log', () => {
             { move: 5, seatId: 'seat_me', card: null },
           ],
         }),
+        String,
       ),
     ).toEqual([
       { id: '4', seatId: 'seat_ben', text: 'played a 10' },

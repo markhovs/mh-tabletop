@@ -394,6 +394,56 @@ describe('Hand', () => {
       await expect.element(three).toHaveFocus();
     });
 
+    it('lets go of a card that can’t be played when it is chosen again', async () => {
+      const onLift = vi.fn();
+      const hand = (lifted: string | null) => (
+        <Hand
+          label="Your hand"
+          cards={cards}
+          onPlay={() => {}}
+          lifted={lifted}
+          onLift={onLift}
+        />
+      );
+      const screen = await renderUi(hand(null));
+      await settled();
+      const three = screen.getByRole('button', { name: 'Three' });
+      (three.element() as HTMLElement).focus();
+      await userEvent.keyboard('{Enter}');
+      expect(onLift).toHaveBeenLastCalledWith('c03');
+      await screen.rerender(hand('c03'));
+      await userEvent.keyboard('{Enter}');
+      expect(onLift).toHaveBeenLastCalledWith(null);
+      await three.click({ force: true });
+      expect(onLift).toHaveBeenCalledTimes(3);
+      expect(onLift).toHaveBeenLastCalledWith(null);
+    });
+
+    it('holds up several cards at once, any of which plays on one tap', async () => {
+      const onPlay = vi.fn();
+      const screen = await renderUi(
+        <Hand
+          label="Your hand"
+          cards={cards}
+          onPlay={onPlay}
+          lifted={['c01', 'c02']}
+          onLift={() => {}}
+        />,
+      );
+      await settled();
+      for (const [name, up] of [
+        ['One', 'true'],
+        ['Two', 'true'],
+        ['Three', 'false'],
+      ] as const) {
+        await expect
+          .element(screen.getByRole('button', { name }))
+          .toHaveAttribute('aria-pressed', up);
+      }
+      await screen.getByRole('button', { name: 'Two' }).click();
+      expect(onPlay).toHaveBeenCalledWith('c02');
+    });
+
     it('lifts a card that is dragged, and says where it is dropped', async () => {
       const onLift = vi.fn();
       const onDrop = vi.fn();

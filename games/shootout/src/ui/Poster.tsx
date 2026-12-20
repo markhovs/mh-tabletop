@@ -4,14 +4,19 @@ import { characterArt } from '../art';
 import { characters } from '../content/characters';
 import { roles } from '../content/roles';
 import { words } from '../content/table';
-import type { ShootoutView } from '../types';
+import type { Intent, ShootoutView } from '../types';
 import { cx } from './cx';
 import { Bullet, Sight, Star } from './Drawn';
 import { titleSize } from './fit';
 import s from './poster.module.css';
 
 /** A player: a wanted poster with their face, lives, cards and what is known of them. */
-export function Poster({ seatId, name, view, active }: PlayerProps<ShootoutView>) {
+export function Poster({
+  seatId,
+  name,
+  view,
+  active,
+}: PlayerProps<ShootoutView, Intent>) {
   const person = view.people[seatId];
   if (person === undefined) return null;
   const { character, lives, maxLives, cards, role, out, distance } = person;

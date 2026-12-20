@@ -14,7 +14,7 @@ import { Finished } from './Finished';
 import { forgetUi, loadUi } from './game-ui';
 import { useHistory } from './history';
 import { Log } from './Log';
-import { describeEntry } from './platform-log';
+import { describeEntry, nameIn } from './platform-log';
 import { DrawnPlayer, drawnBy, railAcross, SeatAvatar, Seats } from './Seats';
 import { sitDown, watcherName } from './sit-down';
 import { useStageMetrics } from './stage';
@@ -202,7 +202,10 @@ function Table({
   }, [yours]);
 
   const { Table: GameTable, Tray, Provider = Fragment } = ui;
-  const gameLog = view.game !== null && ui.log !== undefined ? ui.log(view.game) : [];
+  const gameLog =
+    view.game !== null && ui.log !== undefined
+      ? ui.log(view.game, nameIn(view.seats))
+      : [];
   const history = useHistory(tableLog, gameLog).map((e) => ({
     id: e.id,
     text: describeEntry(e, view.seats),
@@ -217,6 +220,11 @@ function Table({
   const myself = me === undefined ? undefined : drawnBy(ui, view, me);
   const deadline = view.turn?.deadline ?? null;
   const timeLeft = (at: number) => client.timeLeft(at);
+  const moves = {
+    send: (intent: unknown) => client.act(intent),
+    pending: snapshot.pending,
+    connected: snapshot.synced,
+  };
   const across = railAcross(ui, layout, stage);
   const seatsHere = (
     <Seats
@@ -225,6 +233,7 @@ function Table({
       layout={layout}
       stage={stage}
       insets={insets}
+      moves={moves}
       timeLeft={timeLeft}
     />
   );
@@ -235,11 +244,9 @@ function Table({
           view: view.game,
           room: view,
           you: player,
-          send: (intent: unknown) => client.act(intent),
-          pending: snapshot.pending,
+          ...moves,
           refusal,
           layout,
-          connected: snapshot.synced,
           stage,
           insets,
           seats,
@@ -359,6 +366,7 @@ function Table({
                     name="You"
                     view={view}
                     layout={layout}
+                    moves={moves}
                     timeLeft={timeLeft}
                   />
                 )}

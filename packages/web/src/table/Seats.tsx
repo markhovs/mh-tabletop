@@ -3,6 +3,7 @@ import {
   Avatar,
   type GameUi,
   type Layout,
+  type PlayerProps,
   type Seating,
   type StageInsets,
   type StageSize,
@@ -11,6 +12,8 @@ import {
 import { TurnBar, TurnRing } from './TurnTimer';
 
 type Seat = RoomView<unknown>['seats'][number];
+/** What a drawn player needs to make moves. */
+type Moves = Pick<PlayerProps<unknown, unknown>, 'send' | 'pending' | 'connected'>;
 
 /** The game's own way to draw this seat, if it has one and the player is in the game. */
 export function drawnBy(
@@ -138,6 +141,7 @@ export function DrawnPlayer({
   name,
   view,
   layout,
+  moves,
   timeLeft,
 }: {
   player: NonNullable<GameUi<unknown, unknown>['Player']>;
@@ -146,6 +150,7 @@ export function DrawnPlayer({
   name: string;
   view: RoomView<unknown>;
   layout: Layout;
+  moves: Moves;
   timeLeft(deadline: number): number;
 }) {
   const active = view.turn?.activeSeatIds.includes(seat.id) ?? false;
@@ -159,6 +164,7 @@ export function DrawnPlayer({
           view={view.game}
           layout={layout}
           active={active}
+          {...moves}
         />
       </div>
       {seat.connected || seat.open ? null : (
@@ -198,6 +204,7 @@ export function Seats({
   layout,
   stage,
   insets,
+  moves,
   timeLeft,
 }: {
   view: RoomView<unknown>;
@@ -205,6 +212,7 @@ export function Seats({
   layout: Layout;
   stage: StageSize;
   insets: StageInsets;
+  moves: Moves;
   timeLeft(deadline: number): number;
 }) {
   const seating: Seating = ui.seating ?? 'around';
@@ -283,7 +291,7 @@ export function Seats({
       width: half.x * 2,
       height: half.y * 2,
     }));
-  // Seats hold nothing to press, so taps go through them to the game's stage.
+  // Taps go through the seats to the game's stage, except where a game takes them.
   return (
     <ul aria-label="Seats" className="pointer-events-none absolute inset-0">
       {others.map((seat, k) => {
@@ -305,6 +313,7 @@ export function Seats({
                 name={nameOf(seat)}
                 view={view}
                 layout={layout}
+                moves={moves}
                 timeLeft={timeLeft}
               />
               {extra(seat.id)}

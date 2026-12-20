@@ -559,8 +559,11 @@ describe('the table shell', () => {
   it('lists what happened in order, the platform’s lines among the game’s', async () => {
     const ui = {
       ...probe,
-      log: (game: ProbeView) =>
-        Array.from({ length: game.n }, (_, i) => ({ id: `m${i}`, text: `move ${i}` })),
+      log: (game: ProbeView, nameOf: (seatId: string) => string) =>
+        Array.from({ length: game.n }, (_, i) => ({
+          id: `m${i}`,
+          text: `move ${i} on ${nameOf('seat_ben')}`,
+        })),
     };
     const { screen, update } = await live({ view: playingView({ game: { n: 1 } }) }, ui);
     await expect.element(screen.getByTestId('metrics')).toBeVisible();
@@ -574,7 +577,13 @@ describe('the table shell', () => {
     const lines = screen.getByRole('dialog').getByRole('listitem');
     await expect
       .poll(() => lines.elements().map((line) => line.textContent))
-      .toEqual(['move 0', 'Ben left', 'move 1', 'move 2', 'Ana won']);
+      .toEqual([
+        'move 0 on Ben',
+        'Ben left',
+        'move 1 on Ben',
+        'move 2 on Ben',
+        'Ana won',
+      ]);
   });
 });
 
@@ -756,6 +765,37 @@ describe('seating', () => {
         }
       });
     }
+
+    it('lets a player be tapped to make a move, unless one is under way', async () => {
+      const tapped: typeof probe = {
+        ...probe,
+        Player: {
+          ...player,
+          view: ({ name, send, pending, connected }) => (
+            <button
+              type="button"
+              className="pointer-events-auto"
+              disabled={pending !== null || !connected}
+              onClick={() => send({ go: true })}
+            >
+              Aim at {name}
+            </button>
+          ),
+        },
+      };
+      const { client, rendered } = setup({ view: seven() }, 390, tapped);
+      const { screen } = await rendered;
+      await screen.getByRole('button', { name: 'Aim at Cleo' }).click();
+      expect(client.act).toHaveBeenCalledWith({ go: true });
+      await screen.unmount();
+      for (const busy of [{ pending: { go: true } }, { synced: false }]) {
+        const later = await setup({ view: seven(), ...busy }, 390, tapped).rendered;
+        for (const name of ['Aim at Cleo', 'Aim at You']) {
+          await expect.element(later.screen.getByRole('button', { name })).toBeDisabled();
+        }
+        await later.screen.unmount();
+      }
+    });
 
     it('lets the game place the others, in turn order and each in its own size', async () => {
       await page.viewport(1180, 820);

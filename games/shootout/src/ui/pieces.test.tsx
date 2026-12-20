@@ -126,7 +126,16 @@ async function poster(
   };
   const screen = await render(
     <div data-testid="poster" style={{ width, height: width * 1.28 }}>
-      <Poster seatId={seatId} name={name} view={view} layout="compact" active={false} />
+      <Poster
+        seatId={seatId}
+        name={name}
+        view={view}
+        layout="compact"
+        active={false}
+        send={() => {}}
+        pending={null}
+        connected
+      />
     </div>,
   );
   await document.fonts.ready;

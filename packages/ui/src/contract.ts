@@ -83,7 +83,7 @@ export interface SeatProps<V> {
 }
 
 /** What a game's own drawing of a player receives. */
-export interface PlayerProps<V> {
+export interface PlayerProps<V, I> {
   seatId: string;
   /** What to call them here: "You" in your own seat, "Empty seat" when nobody sits there. */
   name: string;
@@ -91,6 +91,14 @@ export interface PlayerProps<V> {
   layout: Layout;
   /** The table waits for this player. */
   active: boolean;
+  /**
+   * A game may let players be tapped, such as to aim at them: the moves work as
+   * on the stage. What takes taps says so itself (`pointer-events: auto`), as
+   * all others go through to the stage.
+   */
+  send(intent: I): void;
+  pending: I | null;
+  connected: boolean;
 }
 
 export interface ResultProps<V> {
@@ -138,7 +146,7 @@ export interface GameUi<V, I> {
    * platform's look.
    */
   Player?: {
-    view: ComponentType<PlayerProps<V>>;
+    view: ComponentType<PlayerProps<V, I>>;
     size(stage: StageSize): { width: number; height: number };
     /**
      * Where `count` others are drawn and how large, in stage coordinates and in
@@ -154,6 +162,6 @@ export interface GameUi<V, I> {
   Result?: ComponentType<ResultProps<V>>;
   /** A short how-to-play, shown in a sheet. */
   Rules?: ComponentType;
-  /** The game's own move history, from its view. */
-  log?(view: V): readonly LogEntry[];
+  /** The game's own move history, from its view. `nameOf` gives the name for a seat's id. */
+  log?(view: V, nameOf: (seatId: string) => string): readonly LogEntry[];
 }

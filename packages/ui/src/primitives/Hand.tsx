@@ -39,16 +39,17 @@ export interface HandProps {
   /** False for a second look at cards that are also somewhere else, such as a close-up of the hand. */
   flies?: boolean;
   /**
-   * The card that is lifted, for a game that decides it, such as one whose
-   * cards wait for a target. It then stays up until the game says otherwise.
-   * Without it, the hand keeps track by itself.
+   * The card that is lifted, or several, for a game that decides it, such as
+   * one whose cards wait for a target. It then stays up until the game says
+   * otherwise. Without it, the hand keeps track by itself.
    */
-  lifted?: string | null;
+  lifted?: string | readonly string[] | null;
   /**
    * A card was tapped or picked up, and wants to be lifted. Also cards that
-   * can't be played: a player may want to read them.
+   * can't be played: a player may want to read them, and when they choose such
+   * a card again it is `null`, to put it down.
    */
-  onLift?(id: string): void;
+  onLift?(id: string | null): void;
   /**
    * Lets a card be dragged anywhere, and says where it was let go, in px from
    * the top left of the window. Without it, dragging a card up plays it.
@@ -252,8 +253,10 @@ export function Hand({
   const [focus, setFocus] = useState(0);
   const [own, setOwn] = useState<string | null>(null);
   const lifted = decided === undefined ? own : decided;
+  const isUp = (id: string) =>
+    typeof lifted === 'string' ? lifted === id : (lifted?.includes(id) ?? false);
   const [peeked, setPeeked] = useState<number | null>(null);
-  const lift = (id: string) => {
+  const lift = (id: string | null) => {
     setOwn(id);
     onLift?.(id);
   };
@@ -289,6 +292,12 @@ export function Hand({
     onPlay(card.id);
   };
 
+  /** Plays a card that is up, or puts it down again if it can't be played. */
+  const chooseAgain = (card: HandCard) => {
+    if (playable(card)) play(card);
+    else lift(null);
+  };
+
   const target = cards[tabbable]?.id ?? null;
   useEffect(() => {
     if (disabled || !returnFocus.current || target === null) return;
@@ -319,7 +328,10 @@ export function Hand({
       move(index, -1);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      play(cards[index]);
+      const card = cards[index];
+      if (card === undefined || !reachable(card)) return;
+      if (playable(card) || isUp(card.id)) chooseAgain(card);
+      else lift(card.id);
     }
   };
 
@@ -372,7 +384,7 @@ export function Hand({
           order={Math.max(0, held.fresh.indexOf(card.id))}
           tilt={(index - middle) * fan}
           last={index === cards.length - 1}
-          lifted={lifted === card.id}
+          lifted={isUp(card.id)}
           peeked={peeked === index}
           from={dealFrom}
         >
@@ -389,13 +401,13 @@ export function Hand({
             {...(reachable(card) && !playable(card)
               ? { 'aria-disabled': true, className: 'brightness-[0.78]' }
               : {})}
-            selected={lifted === card.id}
+            selected={isUp(card.id)}
             tabIndex={index === tabbable ? 0 : -1}
             tilt={(index - middle) * fan}
             onFocus={() => setFocus(index)}
             onKeyDown={(event) => onKeyDown(event, index)}
             onPointerDown={({ clientX, clientY }) => {
-              press.current = { x: clientX, y: clientY, lifted: lifted === card.id };
+              press.current = { x: clientX, y: clientY, lifted: isUp(card.id) };
             }}
             onClick={({ clientX, clientY, detail }) => {
               // A screen reader clicks without a press.
@@ -404,7 +416,7 @@ export function Hand({
                 return;
               press.current = null;
               // A slip may have lifted the card already; what counts is how the tap found it.
-              if (from?.lifted ?? lifted === card.id) play(card);
+              if (from?.lifted ?? isUp(card.id)) chooseAgain(card);
               else lift(card.id);
             }}
             // Where the hand scrolls, a finger moves the hand.

@@ -102,3 +102,80 @@
     width: 36rem;
   }
 }
+
+/*
+ * The ending: the title is slammed down, everyone is pinned up one after
+ * another, their roles are stamped on, and the winners are lit up last.
+ */
+.title {
+  animation: slam 460ms ease-in backwards;
+}
+
+.person {
+  animation: pinned 360ms ease-in backwards;
+  animation-delay: calc(350ms + var(--i) * 110ms);
+}
+
+.role {
+  animation: stamped 420ms ease-in backwards;
+  animation-delay: calc(650ms + (var(--count) + var(--i)) * 150ms);
+}
+
+.won {
+  animation:
+    pinned 360ms ease-in backwards calc(350ms + var(--i) * 110ms),
+    hailed 900ms ease-out calc(900ms + var(--count) * 300ms);
+}
+
+@keyframes slam {
+  from {
+    opacity: 0;
+    scale: 2.2;
+  }
+
+  70% {
+    opacity: 1;
+    scale: 0.96;
+  }
+}
+
+@keyframes pinned {
+  from {
+    opacity: 0;
+    translate: 0 -40%;
+    rotate: -8deg;
+  }
+
+  65% {
+    opacity: 1;
+    rotate: 2deg;
+  }
+}
+
+@keyframes stamped {
+  from {
+    opacity: 0;
+    scale: 2.4;
+  }
+
+  70% {
+    opacity: 1;
+    scale: 0.94;
+  }
+}
+
+@keyframes hailed {
+  35% {
+    scale: 1.12;
+    box-shadow: 0 0 34px #e2a94f;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title,
+  .person,
+  .role,
+  .won {
+    animation: none;
+  }
+}

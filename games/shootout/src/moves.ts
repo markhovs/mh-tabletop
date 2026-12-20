@@ -103,10 +103,13 @@ function answer(s: ShootoutState, step: Step, { card }: Of<'answer'>) {
   if (!fits(s, step, card)) return 'wrong_card';
   return () => {
     throwAway(s, player, card);
-    log(s, step.t === 'dodge' ? 'dodges' : 'answers', player, { card });
     if (step.t === 'dodge') {
-      dodged(s);
-    } else if (step.t === 'last-chance') {
+      dodged(s, card);
+      return;
+    }
+    const at = step.t === 'duel' ? { target: step.against } : {};
+    log(s, 'answers', player, { card, ...at });
+    if (step.t === 'last-chance') {
       gain(s, player);
     } else {
       s.steps.pop();

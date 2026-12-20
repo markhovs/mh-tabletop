@@ -1,7 +1,7 @@
+import { shootout } from '@mh-tabletop/game-shootout';
 import { does, givesIn, plays } from '@mh-tabletop/game-shootout/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands, page } from 'vitest/browser';
-
 import { settled } from '../test/crowd';
 import { four, play, type State } from '../test/shootout';
 
@@ -98,41 +98,41 @@ describe('what others do', () => {
   });
 });
 
-describe('shots and dodges', () => {
-  /** Ana has shot at Ben, as Ben or someone else sees it. */
-  const shotAtBen = (you: 'ana' | 'ben' | 'cy' | 'dana', size?: [number, number]) =>
-    play(
-      does(four({ ana: { hand: ['shot'] }, ben: { hand: ['dodge'] } }), 'ana', {
-        type: 'play',
-        card: 'shot-0',
-        target: 'ben',
-      }),
-      you,
-      size,
-    );
-  const dodges = (s: State) => does(s, 'ben', { type: 'answer', card: 'dodge-0' });
-  const shout = () => {
-    const found = [...document.querySelectorAll('[data-scene] *')].find(
-      (el) => el.childElementCount === 0 && el.textContent === 'Dodged!',
-    );
-    if (found === undefined) throw new Error('someone dodged');
-    return found;
-  };
-  /** Stops everything that moves at a moment, in ms from its beginning. */
-  const stopAt = (time: number) => {
-    for (const animation of document.getAnimations()) {
-      animation.pause();
-      animation.currentTime = time;
-    }
-  };
-  const letGo = () => {
-    for (const animation of document.getAnimations()) animation.finish();
-  };
-  const middle = (el: Element) => {
-    const { left, top, width, height } = el.getBoundingClientRect();
-    return { x: left + width / 2, y: top + height / 2 };
-  };
+/** Ana has shot at Ben, as Ben or someone else sees it. */
+const shotAtBen = (you: 'ana' | 'ben' | 'cy' | 'dana', size?: [number, number]) =>
+  play(
+    does(four({ ana: { hand: ['shot'] }, ben: { hand: ['dodge'] } }), 'ana', {
+      type: 'play',
+      card: 'shot-0',
+      target: 'ben',
+    }),
+    you,
+    size,
+  );
+const dodges = (s: State) => does(s, 'ben', { type: 'answer', card: 'dodge-0' });
+const shout = () => {
+  const found = [...document.querySelectorAll('[data-scene] *')].find(
+    (el) => el.childElementCount === 0 && el.textContent === 'Dodged!',
+  );
+  if (found === undefined) throw new Error('someone dodged');
+  return found;
+};
+/** Stops everything that moves at a moment, in ms from its beginning. */
+const stopAt = (time: number) => {
+  for (const animation of document.getAnimations()) {
+    animation.pause();
+    animation.currentTime = time;
+  }
+};
+const letGo = () => {
+  for (const animation of document.getAnimations()) animation.finish();
+};
+const middle = (el: Element) => {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2 };
+};
 
+describe('shots and dodges', () => {
   // Ben sits below the table, to the left, across and to the right.
   it.each(['ben', 'ana', 'dana', 'cy'] as const)(
     'says it on the poster of who dodged, as %s sees it on a tall phone',
@@ -196,6 +196,128 @@ describe('shots and dodges', () => {
     expect(said.getAnimations()).toHaveLength(1);
     await settled();
     await expect.poll(() => document.querySelectorAll('[data-scene] > *').length).toBe(0);
+  });
+});
+
+describe('the moments of a game', () => {
+  const marks = (name: string) =>
+    document.querySelectorAll(`[data-scene] [data-mark="${name}"]`);
+
+  it('begins by putting up the posters, pinning on the star, and telling you who you are', async () => {
+    const ids = ['ana', 'ben', 'cy', 'dana'];
+    const start = shootout.create(ids, 'opening', {});
+    const { screen } = await play(start, 'cy', [390, 844], { settle: false });
+    const told = screen.getByText('You are the');
+    await expect.element(told).toBeInTheDocument();
+    for (const id of ['ben', 'dana']) expect(moving()).toContain(poster(id));
+    const sheriff = poster(start.turn.player).querySelector('[data-star]');
+    expect(moving()).toContain(sheriff);
+    await settled();
+    await expect.poll(() => props().length).toBe(0);
+    // The game goes on as soon as it is there.
+    expect(told.query()).toBeNull();
+  });
+
+  it('dims the room around a duel, for as long as it lasts', async () => {
+    const start = four({ ana: { hand: ['duel'] }, ben: { hand: ['shot'] } });
+    const { others } = await play(start, 'cy');
+    others((s) => plays(s, 'ana', 'duel', { target: 'ben' }));
+    expect(marks('shout')[0]?.textContent).toBe('Duel!');
+    await settled();
+    const shade = (id: string) => getComputedStyle(poster(id)).filter;
+    expect(shade('cy')).toContain('brightness');
+    expect(shade('ana')).not.toContain('brightness');
+    expect(shade('ben')).not.toContain('brightness');
+    others((s) => givesIn(s, 'ben'));
+    await settled();
+    expect(shade('cy')).not.toContain('brightness');
+  });
+
+  it('shuts the jail on whoever it is played on', async () => {
+    const start = four({ ana: { hand: ['jail'] } });
+    const { others } = await play(start, 'cy');
+    others((s) => plays(s, 'ana', 'jail', { target: 'ben' }));
+    stopAt(500);
+    const door = marks('bars')[0];
+    if (door === undefined) throw new Error('the jail has bars');
+    const [bars, ben] = [
+      door.getBoundingClientRect(),
+      poster('ben').getBoundingClientRect(),
+    ];
+    expect(Math.abs(bars.x - ben.x)).toBeLessThan(2);
+    expect(Math.abs(bars.width - ben.width)).toBeLessThan(2);
+    letGo();
+  });
+
+  it('lights the fuse of the dynamite', async () => {
+    const start = four({ ana: { hand: ['dynamite'] } });
+    const { others } = await play(start, 'cy');
+    others((s) => plays(s, 'ana', 'dynamite'));
+    expect(marks('ember')).toHaveLength(6);
+    stopAt(1000);
+    const card = document
+      .querySelector('[data-card="dynamite-0"]')
+      ?.getBoundingClientRect();
+    const spark = marks('burst')[0]?.getBoundingClientRect();
+    if (card === undefined || spark === undefined) throw new Error('the dynamite burns');
+    // At the top of the card.
+    expect(spark.y + spark.height / 2).toBeLessThan(card.y + card.height / 3);
+    letGo();
+  });
+
+  it('sprays a shotgun’s shot', async () => {
+    const start = four({
+      ana: { hand: ['shot', 'shot'], table: ['range3'] },
+      ben: { hand: ['dodge'] },
+    });
+    const { others } = await play(start, 'cy');
+    others((s) => plays(s, 'ana', 'shot', { target: 'ben' }));
+    expect(marks('trail')).toHaveLength(7);
+    letGo();
+  });
+
+  it('leaves a bullet hole beside whoever dodged', async () => {
+    const { others } = await shotAtBen('cy');
+    others(dodges);
+    stopAt(1200);
+    const hole = marks('hole')[0];
+    if (hole === undefined) throw new Error('the bullet went somewhere');
+    expect(getComputedStyle(hole).opacity).toBe('1');
+    const [at, ben] = [middle(hole), poster('ben').getBoundingClientRect()];
+    expect(at.x).toBeGreaterThan(ben.left - 4);
+    expect(at.x).toBeLessThan(ben.right + 4);
+    letGo();
+  });
+
+  it('turns everyone over at the end, and the winners last', async () => {
+    const start = four(
+      {
+        ana: { hand: ['shot'] },
+        ben: { out: true },
+        cy: { out: true },
+        dana: { lives: 1 },
+      },
+      {},
+    );
+    const { screen } = await play(start, 'ana');
+    await screen.getByRole('button', { name: /^Shot/ }).click();
+    await screen.getByRole('button', { name: 'Choose Dana' }).click();
+    const list = screen.getByRole('list', { name: 'Who was who' });
+    await expect.element(list).toBeVisible();
+    const people = [...list.element().children];
+    const ends = people.map((person) =>
+      Math.max(
+        ...person
+          .getAnimations({ subtree: true })
+          .map(({ effect }) => effect?.getComputedTiming().endTime ?? 0)
+          .map(Number),
+      ),
+    );
+    const won = people.map((person) => person.textContent?.includes('Won') ?? false);
+    expect(won.filter(Boolean)).toHaveLength(1);
+    const last = Math.max(...ends);
+    expect(ends[won.indexOf(true)]).toBe(last);
+    expect(ends.filter((end) => end === last)).toHaveLength(1);
   });
 });
 

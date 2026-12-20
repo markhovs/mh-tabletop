@@ -25,6 +25,7 @@ export async function play(
   start: State,
   you: keyof typeof NAMES | null = 'ana',
   [width, height]: readonly [number, number] = [390, 664],
+  { settle = true } = {},
 ) {
   await page.viewport(width, height);
   const sent: unknown[] = [];
@@ -60,7 +61,7 @@ export async function play(
   });
   await expect.element(screen.getByRole('region', { name: 'Deck' })).toBeVisible();
   await document.fonts.ready;
-  await settled();
+  if (settle) await settled();
   const button = (name: string | RegExp) => screen.getByRole('button', { name });
   const card = (name: string) =>
     screen

@@ -8,9 +8,10 @@
 }
 
 .card,
-.burst,
+.mark,
 .shout,
-.tracer {
+.trail,
+.ember {
   position: absolute;
   top: 0;
   left: 0;
@@ -29,13 +30,15 @@
 
 /* Until it is their turn. */
 .waiting,
-.burst,
+.role,
+.mark,
 .shout,
-.tracer {
+.trail,
+.ember {
   opacity: 0;
 }
 
-.burst,
+.mark,
 .shout {
   width: 100px;
   height: 100px;
@@ -52,10 +55,57 @@
   paint-order: stroke fill;
 }
 
-.tracer {
+.trail {
   width: 100px;
   height: 4px;
   margin-top: -2px;
   background: linear-gradient(90deg, #e2a94f00, #fff3d0);
   transform-origin: 0 50%;
+}
+
+.ember {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  background: #ffd98a;
+  border-radius: 50%;
+  box-shadow: 0 0 5px #ff9a3c;
+}
+
+/* Your role, in the middle of the table. */
+.middle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.role {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  width: min(15em, 62%);
+  padding: 0.9em 0.9em 1em;
+  font-family: 'Old Standard TT', Georgia, serif;
+  line-height: 1.25;
+  color: #21160f;
+  text-align: center;
+  background: radial-gradient(circle at 30% 15%, #ead5a8, #d2b680 75%, #b99a63);
+  border: 2px solid #21160f;
+  box-shadow: 0 14px 34px #000c;
+}
+
+.role img {
+  width: 100%;
+  border: 2px solid currentColor;
+}
+
+.role b {
+  padding: 0.3em 0 0.2em;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 400;
+  line-height: 1;
+  color: #f4e3ba;
+  background: #21160f;
 }

@@ -7,7 +7,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 
 import { cards } from '../content/cards';
 import { kindOf } from '../deck';
-import type { CardId, LogEntry } from '../types';
+import type { CardId, CardKind, LogEntry, Role, ShootoutView } from '../types';
 
 /** A place cards move between. */
 export type Spot =
@@ -18,13 +18,26 @@ export type Act =
   | { do: 'fly'; card: CardId | null; from: Spot; to: Spot }
   /** A card from the deck is held up for everyone, and then goes where it belongs. */
   | { do: 'show'; card: CardId; to: Spot }
-  /** Someone fires, at someone or into the room. */
-  | { do: 'shoot'; by: PlayerId; at: PlayerId | null }
-  | { do: 'dodge'; who: PlayerId }
+  /** Someone fires, at someone or into the room; without a weapon, with the first one. */
+  | { do: 'shoot'; by: PlayerId; at: PlayerId | null; gun: CardKind | null }
+  | { do: 'dodge'; who: PlayerId; by: PlayerId | null }
   | { do: 'hit'; who: PlayerId; lives: number }
   | { do: 'heal'; who: PlayerId }
   | { do: 'blast'; who: PlayerId }
-  | { do: 'out'; who: PlayerId };
+  | { do: 'out'; who: PlayerId }
+  | { do: 'duel'; by: PlayerId; at: PlayerId }
+  /** The bars of the jail fall shut, hold, or open. */
+  | { do: 'bars'; who: PlayerId; how: 'shut' | 'held' | 'open' }
+  /** The dynamite in front of someone burns. */
+  | { do: 'fuse'; who: PlayerId; card: CardId }
+  /** A poster goes up on the wall, and the sheriff's star on one. */
+  | { do: 'nail'; who: PlayerId }
+  | { do: 'star'; who: PlayerId }
+  /** You are told who you are. */
+  | { do: 'role'; who: PlayerId; role: Role };
+
+/** What happens to people, rather than to cards. */
+export type Performed = Exclude<Act, { do: 'fly' | 'show' | 'role' }>;
 
 export interface Cue {
   /** When it starts, in ms. */
@@ -33,7 +46,7 @@ export interface Cue {
 }
 
 /** How long a card is under way, and how long one is held up, in ms. */
-export const FLIGHT_TIME = 380;
+export const FLIGHT_TIME = 440;
 export const SHOW_TIME = 950;
 /** The last thing starts after this at the latest, in ms: the game goes on meanwhile. */
 export const LONGEST = 2600;
@@ -47,12 +60,29 @@ const TOGETHER = 4;
 export const newSince = (log: readonly LogEntry[], last: number | null) =>
   last === null ? [] : log.filter(({ id }) => id > last);
 
+/** What a scene needs to know besides the log: who you are, and who has which weapon. */
+type Seen = Pick<ShootoutView, 'you' | 'people'>;
+
+/** The dynamite moves on, still burning. */
+function passed(
+  from: PlayerId,
+  to: PlayerId,
+  laid: readonly CardId[] = [],
+): (readonly [Act, number])[] {
+  const card = laid.find((id) => kindOf(id) === 'dynamite');
+  if (card === undefined) return [];
+  return [
+    [{ do: 'fly', card, from: { table: from }, to: { table: to } }, 320],
+    [{ do: 'fuse', who: to, card }, 200],
+  ];
+}
+
 /** What an entry looks like, each act with the time until the next. */
 function acted(
   { what, player, target, card, count = 1 }: LogEntry,
-  you: PlayerId | null,
+  { you, people }: Seen,
 ): (readonly [Act, number])[] {
-  const fly = (from: Spot, to: Spot, known: CardId | null = null, then = 280) =>
+  const fly = (from: Spot, to: Spot, known: CardId | null = null, then = 320) =>
     // Cards that reach your hand are dealt there.
     typeof to === 'object' && 'hand' in to && to.hand === you
       ? []
@@ -63,18 +93,31 @@ function acted(
     ).flat();
   const hand: Spot = { hand: player };
   const played = card === undefined ? null : card;
+  const fires = (at: PlayerId | null): Act => {
+    const weapons = people[player]?.table.map(kindOf) ?? [];
+    const gun = weapons.find((kind) => cards[kind].range !== undefined) ?? null;
+    return { do: 'shoot', by: player, at, gun };
+  };
   switch (what) {
     case 'plays': {
       if (played === null) return [];
       const { stays } = cards[kindOf(played)];
       const lands = fly(hand, stays ? { table: target ?? player } : 'discard', played);
       const kind = kindOf(played);
-      if (stays) return lands;
-      if (target !== undefined && kind !== 'steal' && kind !== 'drop') {
-        return [...lands, [{ do: 'shoot', by: player, at: target }, 200]];
+      if (kind === 'dynamite') {
+        return [...lands, [{ do: 'fuse', who: player, card: played }, 200]];
+      }
+      if (kind === 'jail' && target !== undefined) {
+        return [...lands, [{ do: 'bars', who: target, how: 'shut' }, 300]];
+      }
+      if (kind === 'duel' && target !== undefined) {
+        return [...lands, [{ do: 'duel', by: player, at: target }, 700]];
+      }
+      if (!stays && target !== undefined && kind !== 'steal' && kind !== 'drop') {
+        return [...lands, [fires(target), 200]];
       }
       if (kind !== 'gatling') return lands;
-      const round = [{ do: 'shoot', by: player, at: null } as const, 170] as const;
+      const round = [fires(null), 170] as const;
       return [...lands, round, round, round];
     }
     case 'answers':
@@ -82,13 +125,13 @@ function acted(
         ...fly(hand, 'discard', played),
         // A beer is no answer to a duel.
         ...(played !== null && kindOf(played) !== 'beer'
-          ? [[{ do: 'shoot', by: player, at: null } as const, 200] as const]
+          ? [[fires(target ?? null), 200] as const]
           : []),
       ];
     case 'dodges':
       return [
         ...(played === null ? [] : fly(hand, 'discard', played, 200)),
-        [{ do: 'dodge', who: player }, 200],
+        [{ do: 'dodge', who: player, by: target ?? null }, 200],
       ];
     case 'draws':
       return several('deck', hand);
@@ -118,7 +161,11 @@ function acted(
     case 'explodes':
       return [[{ do: 'blast', who: player }, 320]];
     case 'passes':
-      return target === undefined ? [] : fly({ table: player }, { table: target });
+      return target === undefined ? [] : passed(player, target, people[target]?.table);
+    case 'locked':
+      return [[{ do: 'bars', who: player, how: 'held' }, 300]];
+    case 'free':
+      return [[{ do: 'bars', who: player, how: 'open' }, 300]];
     case 'out':
       return [[{ do: 'out', who: player }, 300]];
     case 'punished':
@@ -129,11 +176,11 @@ function acted(
 }
 
 /** Everything that can be seen of `entries`, and when. */
-export function script(entries: readonly LogEntry[], you: PlayerId | null): Cue[] {
+export function script(entries: readonly LogEntry[], seen: Seen): Cue[] {
   if (entries.length > TOO_MUCH) return [];
   let at = 0;
   const cues = entries
-    .flatMap((entry) => acted(entry, you))
+    .flatMap((entry) => acted(entry, seen))
     .map(([act, then]) => {
       const cue = { at, act };
       at += then;
@@ -142,6 +189,25 @@ export function script(entries: readonly LogEntry[], you: PlayerId | null): Cue[
   const last = cues.at(-1)?.at ?? 0;
   if (last <= LONGEST) return cues;
   return cues.map((cue) => ({ ...cue, at: Math.floor((cue.at * LONGEST) / last) }));
+}
+
+/** What can be in the log before anyone has played. */
+const BEFORE: ReadonlySet<LogEntry['what']> = new Set(['turn', 'draws', 'shows']);
+
+/** How a game begins, for whoever is there before the first move. */
+export function opening({ you, role, people, turn, log }: ShootoutView): Cue[] {
+  const fresh =
+    turn.number === 1 && log[0]?.id === 1 && log.every(({ what }) => BEFORE.has(what));
+  if (!fresh) return [];
+  const everyone = Object.keys(people);
+  const up = 200 + everyone.length * 110;
+  return [
+    ...everyone.map((who, i): Cue => ({ at: 200 + i * 110, act: { do: 'nail', who } })),
+    { at: up + 250, act: { do: 'star', who: turn.player } },
+    ...(you === null || role === null
+      ? []
+      : [{ at: up + 700, act: { do: 'role', who: you, role } } as const]),
+  ];
 }
 
 /** Where each card that is new in your hand came from, as they arrived in this order. */

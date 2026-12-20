@@ -8,10 +8,11 @@ import { kindOf } from '../deck';
 import type { Intent, ShootoutView } from '../types';
 import { CardFace } from './CardFace';
 import { CloseUp } from './CloseUp';
+import { cx } from './cx';
 import { useFocus } from './Focus';
 import { LaidCards } from './LaidCards';
 import { arrange, type Box } from './layout';
-import { choose, offer } from './play';
+import { choose, duelists, offer } from './play';
 import { Scene, useScene } from './Scene';
 import { Shelf } from './Shelf';
 import s from './table.module.css';
@@ -54,13 +55,14 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
   const looked = focus?.on === 'person' ? focus.id : null;
   const lookedAt = room.seats.find((seat) => seat.id === looked);
   return (
-    <div className="absolute inset-0">
+    <div data-table className="absolute inset-0">
       <img
         src={stage.width > stage.height ? saloon.wide : saloon.tall}
         alt=""
         draggable={false}
         className={s.saloon}
       />
+      <div className={cx(s.dusk, duelists(view) !== null && s.dark)} />
       <div className={s.lamp} data-lamp />
       {focus === null ? null : (
         // Anywhere else on the table, a tap puts down what you hold.

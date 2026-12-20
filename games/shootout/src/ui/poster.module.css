@@ -72,6 +72,10 @@
   filter: brightness(0.42) saturate(0.6);
 }
 
+.aside {
+  filter: brightness(0.5) saturate(0.7);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .seat {
     transition: none;

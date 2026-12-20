@@ -21,6 +21,7 @@ export const words = {
   inFrontOf: (name: string) => `In front of ${name}`,
   inFrontOfYou: 'In front of you',
   inFrontOfThem: 'In front of them',
+  youAre: 'You are the',
   secretRole: 'Their role is a secret.',
   weapon: (range: number) =>
     `The weapon everyone starts with. Reaches ${range} ${range === 1 ? 'place' : 'places'}.`,

@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import type { GameUi, LogEntry } from '@mh-tabletop/ui';
-import { useEffect, useState } from 'react';
+import { createContext, use, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, server, userEvent } from 'vitest/browser';
@@ -478,6 +478,39 @@ describe('the table shell', () => {
     await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
   });
 
+  it('gives the stage, the players and the tray one place to share things, also after a rematch', async () => {
+    const Shared = createContext({ taps: 0, tap: () => {} });
+    const Taps = ({ where }: { where: string }) => (
+      <span>
+        {where} sees {use(Shared).taps}
+      </span>
+    );
+    const sharing: typeof probe = {
+      ...probe,
+      Provider: ({ children }) => {
+        const [taps, setTaps] = useState(0);
+        return <Shared value={{ taps, tap: () => setTaps(taps + 1) }}>{children}</Shared>;
+      },
+      Table: () => <Taps where="the stage" />,
+      Player: {
+        size: () => ({ width: 90, height: 40 }),
+        view: ({ name }) => <Taps where={name} />,
+      },
+      Tray: () => (
+        <button type="button" onClick={use(Shared).tap}>
+          Tap
+        </button>
+      ),
+    };
+    const first = playingView();
+    const { screen, update } = await live({ view: first }, sharing);
+    await screen.getByRole('button', { name: 'Tap' }).click();
+    await expect.element(screen.getByText('the stage sees 1')).toBeVisible();
+    await expect.element(screen.getByText('You sees 1')).toBeVisible();
+    update({ view: { ...first, gameNumber: first.gameNumber + 1 } });
+    await expect.element(screen.getByText('the stage sees 1')).toBeVisible();
+  });
+
   it('starts a rematch on a fresh table', async () => {
     const { screen, update } = await live({
       view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
@@ -729,7 +762,7 @@ describe('seating', () => {
       await expect.poll(anchor).toEqual(middle());
     });
 
-    it('adds whose turn it is, the clock, the host and who is away', async () => {
+    it('adds whose turn it is, the clock and who is away', async () => {
       await page.viewport(1180, 820);
       const { screen } = await setup({ view: seven() }, 1180, drawn).rendered;
       await expect
@@ -745,7 +778,8 @@ describe('seating', () => {
       await expect
         .element(mine.getByTestId('drawn-seat_ana'))
         .toHaveTextContent('You waits');
-      await expect.element(mine.getByText('★')).toBeVisible();
+      // A game's own drawing may have stars of its own: the people panel says who is host.
+      expect(mine.getByText('★').elements()).toEqual([]);
       // The avatars are gone: the game draws everyone.
       expect(screen.getByRole('img', { name: /Cleo|Ana|Ben/ }).elements()).toEqual([]);
     });

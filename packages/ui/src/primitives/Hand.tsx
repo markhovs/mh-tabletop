@@ -1,3 +1,4 @@
+import * as m from 'motion/react-m';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -9,7 +10,7 @@ import {
 } from 'react';
 
 import { Card } from './Card';
-import { useReducedMotionSafe } from './motion';
+import { SPRING, useReducedMotionSafe } from './motion';
 
 export interface HandCard {
   /**
@@ -56,6 +57,10 @@ export interface HandProps {
 
 /** How far a card must be dragged up to be played, in px. */
 const PLAY_DISTANCE = 60;
+/** How far a lifted card is up, in px. */
+const LIFT = 16;
+/** How far a finger may slip and still have tapped the card, in px. */
+const TAP_SLIP = 10;
 /** Degrees between neighbouring cards in the fan. */
 const FAN = 6;
 /** Degrees between the outermost two, at most: where there is room, and where there isn't. */
@@ -97,7 +102,7 @@ function Dealt({
   order,
   tilt,
   last,
-  front,
+  lifted,
   from,
   children,
 }: {
@@ -107,8 +112,8 @@ function Dealt({
   tilt: number;
   /** Nothing lies over the last card, so it needs its whole width. */
   last: boolean;
-  /** Over its neighbours. */
-  front: boolean;
+  /** Up towards the player, over its neighbours. */
+  lifted: boolean;
   from: HandProps['dealFrom'];
   children: ReactNode;
 }) {
@@ -153,7 +158,7 @@ function Dealt({
       className={[
         'relative flex',
         last ? 'shrink-0' : 'shrink',
-        front ? 'z-10' : '',
+        lifted ? 'z-10' : '',
       ].join(' ')}
       style={{
         ...fanned(tilt),
@@ -161,7 +166,15 @@ function Dealt({
         minWidth: last ? undefined : SLIVER,
       }}
     >
-      {children}
+      {/* Apart from the card: a drag moves the card itself, and would end the lift halfway. */}
+      <m.span
+        initial={false}
+        animate={{ y: lifted && !calm ? -LIFT : 0 }}
+        transition={calm ? { duration: 0 } : SPRING}
+        className="flex shrink-0"
+      >
+        {children}
+      </m.span>
     </span>
   );
 }
@@ -236,10 +249,12 @@ export function Hand({
     setOwn(id);
     onLift?.(id);
   };
-  /** The card under the finger, until it is back in its place. */
-  const [dragged, setDragged] = useState<string | null>(null);
-  // A drag ends with a click on the card, which is not a tap.
-  const wasDragged = useRef(false);
+  /**
+   * The press that a tap or a drag begins with, until it turns out to be a tap.
+   * How far it went tells the two apart, not whether Motion has reported a
+   * drag: that comes a frame later, which can be after the click.
+   */
+  const press = useRef<{ x: number; y: number; lifted: boolean } | null>(null);
   // By card id: Motion keeps a card's first ref callback, so positions would go stale.
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const focusCard = (index: number) => {
@@ -333,7 +348,7 @@ export function Hand({
           order={Math.max(0, held.fresh.indexOf(card.id))}
           tilt={(index - middle) * fan}
           last={index === cards.length - 1}
-          front={lifted === card.id || dragged === card.id}
+          lifted={lifted === card.id}
           from={dealFrom}
         >
           <Card
@@ -349,18 +364,22 @@ export function Hand({
             {...(reachable(card) && !playable(card)
               ? { 'aria-disabled': true, className: 'brightness-[0.78]' }
               : {})}
-            // Its lift and the finger would both move a card that is dragged.
-            selected={lifted === card.id && dragged !== card.id}
+            selected={lifted === card.id}
             tabIndex={index === tabbable ? 0 : -1}
             tilt={(index - middle) * fan}
             onFocus={() => setFocus(index)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            onPointerDown={() => {
-              wasDragged.current = false;
+            onPointerDown={({ clientX, clientY }) => {
+              press.current = { x: clientX, y: clientY, lifted: lifted === card.id };
             }}
-            onClick={() => {
-              if (wasDragged.current) wasDragged.current = false;
-              else if (lifted === card.id) play(card);
+            onClick={({ clientX, clientY, detail }) => {
+              // A screen reader clicks without a press.
+              const from = detail === 0 ? null : press.current;
+              if (from && Math.hypot(clientX - from.x, clientY - from.y) > TAP_SLIP)
+                return;
+              press.current = null;
+              // A slip may have lifted the card already; what counts is how the tap found it.
+              if (from?.lifted ?? lifted === card.id) play(card);
               else lift(card.id);
             }}
             // Where the hand scrolls, a finger moves the hand.
@@ -370,11 +389,10 @@ export function Hand({
               : {})}
             dragSnapToOrigin
             onDragStart={() => {
-              wasDragged.current = true;
-              setDragged(card.id);
-              if (onDrop !== undefined) lift(card.id);
+              if (press.current !== null && onDrop !== undefined) lift(card.id);
             }}
             onDragEnd={(_event, info) => {
+              if (Math.hypot(info.offset.x, info.offset.y) <= TAP_SLIP) return;
               if (onDrop !== undefined) {
                 const { x, y } = info.point;
                 onDrop(card.id, { x: x - window.scrollX, y: y - window.scrollY });
@@ -382,7 +400,6 @@ export function Hand({
                 play(card);
               }
             }}
-            onDragTransitionEnd={() => setDragged(null)}
           />
         </Dealt>
       ))}

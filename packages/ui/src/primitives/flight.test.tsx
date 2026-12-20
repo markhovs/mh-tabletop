@@ -204,11 +204,12 @@ describe('the fan', () => {
 });
 
 describe('dealing', () => {
+  /** What deals a card: it moves the card's place, around the card and its lift. */
+  const dealOf = (card: Element) => card.parentElement?.parentElement?.getAnimations()[0];
   const deals = (container: Element) =>
-    [...container.querySelectorAll('button')].map((button) => {
-      const [animation] = button.parentElement?.getAnimations() ?? [];
-      return animation?.effect?.getComputedTiming().delay ?? null;
-    });
+    [...container.querySelectorAll('button')].map(
+      (card) => dealOf(card)?.effect?.getComputedTiming().delay ?? null,
+    );
 
   it('deals cards in one after another, from the point the game names', async () => {
     const from = { x: 20, y: 30 };
@@ -227,7 +228,7 @@ describe('dealing', () => {
     expect(delays).toEqual([0, 50, 100]);
     // Before it sets off, a card waits at the deck. Held there, however slow the test runs.
     const last = screen.getByRole('button', { name: 'Card c' }).element();
-    const [deal] = last.parentElement?.getAnimations() ?? [];
+    const deal = dealOf(last);
     if (deal === undefined) throw new Error('the last card is being dealt');
     deal.pause();
     deal.currentTime = 0;

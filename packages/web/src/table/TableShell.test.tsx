@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
-import type { GameUi, LogEntry } from '@mh-tabletop/ui';
+import type { GameUi, LogEntry, StageInsets, StageSize } from '@mh-tabletop/ui';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -689,17 +689,15 @@ describe('seating', () => {
       const w = width < 640 ? 78 : Math.round(Math.max(72, height * 0.155));
       return { width: w, height: Math.round(w * 1.27) };
     };
-    const drawn: typeof probe = {
-      ...probe,
-      Player: {
-        size,
-        view: ({ seatId, name, active }) => (
-          <div data-testid={`drawn-${seatId}`}>
-            {name} {active ? 'plays' : 'waits'}
-          </div>
-        ),
-      },
+    const player: NonNullable<(typeof probe)['Player']> = {
+      size,
+      view: ({ seatId, name, active }) => (
+        <div data-testid={`drawn-${seatId}`}>
+          {name} {active ? 'plays' : 'waits'}
+        </div>
+      ),
     };
+    const drawn: typeof probe = { ...probe, Player: player };
     const names = ['Ana', 'Ben', 'Cleo', 'Dev', 'Eve', 'Fay', 'Gus'];
     /** A full table of seven, Cleo to play, Ben away, seen by Ana. */
     const seven = () =>
@@ -758,6 +756,46 @@ describe('seating', () => {
         }
       });
     }
+
+    it('lets the game place the others, in turn order and each in its own size', async () => {
+      await page.viewport(1180, 820);
+      const places = vi.fn((count: number, _stage: StageSize, insets: StageInsets) =>
+        Array.from({ length: count }, (_, i) => ({
+          x: 20 + i * 100,
+          y: insets.top + i,
+          width: 80 + i,
+          height: 60,
+        })),
+      );
+      const placing: typeof probe = { ...drawn, Player: { ...player, places } };
+      const { screen } = await setup(
+        { view: { ...seven(), you: 'seat_cleo' } },
+        1180,
+        placing,
+        undefined,
+        820,
+      ).rendered;
+      await expect.element(screen.getByTestId('drawn-seat_gus')).toBeVisible();
+      const stage = screen.getByRole('main', { name: 'Table' }).element();
+      const header = document.querySelector('[data-frame-edge="top"]');
+      const at = (id: string) => {
+        const s = stage.getBoundingClientRect();
+        const r = document
+          .querySelector(`[data-seat-anchor="${id}"]`)
+          ?.getBoundingClientRect();
+        return r && [r.left - s.left, r.top - s.top, r.width, r.height].map(Math.round);
+      };
+      const top = Math.round(header?.getBoundingClientRect().height ?? 0);
+      const after = ['dev', 'eve', 'fay', 'gus', 'ana', 'ben'];
+      for (const [i, name] of after.entries()) {
+        await expect
+          .poll(() => at(`seat_${name}`), { message: name })
+          .toEqual([20 + i * 100, top + i, 80 + i, 60]);
+      }
+      expect(at('seat_cleo')?.slice(2)).toEqual(
+        Object.values(size({ width: 1180, height: 820 })),
+      );
+    });
 
     it('puts the seat’s anchor in the middle of the drawn player', async () => {
       await page.viewport(1180, 820);

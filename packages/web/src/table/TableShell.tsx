@@ -354,11 +354,11 @@ function Table({
                 ) : (
                   <DrawnPlayer
                     player={myself}
+                    size={myself.size(stage)}
                     seat={me}
                     name="You"
                     view={view}
                     layout={layout}
-                    stage={stage}
                     timeLeft={timeLeft}
                   />
                 )}

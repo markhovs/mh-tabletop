@@ -281,6 +281,20 @@ function rashMove(moves: readonly Intent[]): Intent {
 }
 const kind = (card: string) => card.replace(/-\d+$/, '');
 
+/** A little less than the server takes from one player in so much time. */
+const LIMIT = { messages: 16, window: 10_000 };
+const sent = new Map<Player, number[]>();
+
+async function pace(player: Player): Promise<void> {
+  const times = (sent.get(player) ?? []).slice(-LIMIT.messages);
+  const [oldest] = times;
+  if (times.length === LIMIT.messages && oldest !== undefined) {
+    const wait = oldest + LIMIT.window + 250 - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  sent.set(player, [...times, Date.now()]);
+}
+
 async function playShootout(): Promise<RoomView<GameView>> {
   for (let moves = 0; moves < 1_000; moves++) {
     const view = players[0]?.view;
@@ -288,6 +302,8 @@ async function playShootout(): Promise<RoomView<GameView>> {
     const [active] = view?.turn?.activeSeatIds ?? [];
     const player = players.find((p) => p.seatId === active);
     if (player === undefined) fail('nobody is active');
+    // One player can be asked again and again: no faster than the server takes it.
+    await pace(player);
     send(player, { t: 'intent', intent: rashMove(player.view?.game?.moves ?? []) });
     await everyoneSeesTheRoom();
   }

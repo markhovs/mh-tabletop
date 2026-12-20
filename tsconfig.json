@@ -8,5 +8,11 @@
     "vitest.config.ts",
     "vitest.browser.ts"
   ],
-  "exclude": ["packages/server", "packages/ui", "packages/web", "games/*/src/ui"]
+  "exclude": [
+    "packages/server",
+    "packages/ui",
+    "packages/web",
+    "games/*/src/ui",
+    "games/*/src/art"
+  ]
 }

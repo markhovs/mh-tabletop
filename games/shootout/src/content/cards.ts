@@ -134,14 +134,14 @@ export const cards: Record<CardKind, CardContent> = {
     copies: ['2♥'],
   },
   repeater: {
-    name: 'Repeater',
+    name: 'Volcanic',
     text: 'Play as many shots a turn as you like.',
     stays: true,
     range: 1,
     copies: ['10♠', '10♣'],
   },
   range2: {
-    name: 'Six-Shooter',
+    name: 'Revolver',
     text: 'Reaches 2 places.',
     stays: true,
     range: 2,

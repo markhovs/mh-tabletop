@@ -20,8 +20,10 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
   if (person === undefined) return null;
   const { character, lives, maxLives, cards, role, out, distance } = person;
   const you = seatId === view.you;
+  // Roles are what everyone looks at then, so nothing lies over them.
+  const over = view.won !== null;
   // The star already says who the sheriff is.
-  const told = role !== null && (role !== 'sheriff' || you || out || view.won !== null);
+  const told = role !== null && (role !== 'sheriff' || you || out || over);
   const near = distance !== null && view.reach !== null && distance <= view.reach;
   const size = titleSize(name, { room: 7, most: 1.15 });
   const inSight = targets(view, focus);
@@ -80,7 +82,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
           <Star />
         </span>
       ) : null}
-      {distance === null ? null : (
+      {distance === null || over ? null : (
         <span
           className={cx(s.mark, s.away, near && s.near)}
           role="img"
@@ -90,7 +92,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
           <b>{distance}</b>
         </span>
       )}
-      {you || out ? null : (
+      {you || out || over ? null : (
         <span className={cx(s.mark, s.count)} role="img" aria-label={words.inHand(cards)}>
           {cards}
         </span>

@@ -10,6 +10,9 @@ export const words = {
   aimAt: (name: string) => `Choose ${name}`,
   lookAt: (name: string) => `Look at ${name}`,
   out: 'Out of the game',
+  won: 'Won',
+  stillIn: 'Still in the game',
+  whoWasWho: 'Who was who',
   cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`,
   inHand: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} in hand`,
   away: (n: number, inReach: boolean) =>

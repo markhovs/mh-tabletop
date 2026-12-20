@@ -105,7 +105,7 @@ const person = (over: Partial<PersonView> = {}): PersonView => ({
 /** Ben as Ana sees them, or Ana's own poster. */
 async function poster(
   over: Partial<PersonView> = {},
-  { seatId = 'ben', name = 'Ben', width = 76, reach = 1 } = {},
+  { seatId = 'ben', name = 'Ben', width = 76, reach = 1, won = false } = {},
 ) {
   const view: ShootoutView = {
     you: 'ana',
@@ -121,7 +121,7 @@ async function poster(
     moves: [],
     stuck: {},
     log: [],
-    won: null,
+    won: won ? { side: 'outlaws', players: [] } : null,
   };
   const screen = await render(
     <div data-testid="poster" style={{ width, height: width * 1.28 }}>
@@ -225,6 +225,14 @@ describe('a poster', () => {
     const { screen, root } = await poster({ role: 'renegade' }, { seatId: 'ana' });
     await expect.element(screen.getByText('Renegade')).toBeVisible();
     expect(root.querySelector('[aria-label$="in hand"]')).toBeNull();
+  });
+
+  it('leaves everyone’s role uncovered once the game is over', async () => {
+    const { screen, root } = await poster({ role: 'outlaw', distance: 2 }, { won: true });
+    await expect.element(screen.getByText('Outlaw')).toBeVisible();
+    expect(
+      root.querySelector('[aria-label*="away"], [aria-label$="in hand"]'),
+    ).toBeNull();
   });
 
   it('crosses out whoever is out, and says who they were', async () => {

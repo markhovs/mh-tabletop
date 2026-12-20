@@ -7,7 +7,10 @@ import type { GameUi } from '@mh-tabletop/ui';
 import type { Intent, ShootoutView } from '../types';
 import { FocusProvider } from './Focus';
 import { arrange, yourPoster } from './layout';
+import { history } from './log';
 import { Poster } from './Poster';
+import { Result } from './Result';
+import { Rules } from './Rules';
 import { Table } from './Table';
 import { Tray } from './Tray';
 
@@ -21,6 +24,9 @@ export const shootoutUi: GameUi<ShootoutView, Intent> = {
     size: yourPoster,
     places: (count, stage, insets) => arrange(count, stage, insets).posters,
   },
+  Result,
+  Rules,
+  log: history,
 };
 
 export default shootoutUi;

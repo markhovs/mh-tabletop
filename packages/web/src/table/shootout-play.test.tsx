@@ -33,6 +33,8 @@ async function play(
     view: (state: State) =>
       playingView({
         gameId: 'shootout',
+        phase: state.won === null ? 'playing' : 'finished',
+        result: shootout.result(state),
         you,
         watcher: you === null ? 'watcher' : null,
         seats: Object.entries(NAMES).map(([id, name]) => ({
@@ -307,6 +309,7 @@ describe('a closer look', () => {
       'Everyone sees you one place further away.',
       'Colt.',
       'Their role is a secret.',
+      'Still in the game: Sheriff, 2 × Outlaw, Renegade',
     ]) {
       await expect.element(sheet.getByText(text, { exact: false })).toBeVisible();
     }
@@ -326,5 +329,82 @@ describe('a closer look', () => {
     await expect.element(screen.getByRole('dialog', { name: 'Ana' })).toBeVisible();
     expect(sent).toEqual([]);
     expect(held(start, 'ben', 'shot')).toBe('shot-0');
+  });
+});
+
+describe('around the table', () => {
+  it('reveals who someone was as soon as they are out, and tells so in the log', async () => {
+    const start = four({ ana: { hand: ['shot'] }, ben: { lives: 1 } });
+    const { screen, button, card, tap } = await play(start);
+    await expect
+      .element(screen.getByText('Outlaw', { exact: true }))
+      .not.toBeInTheDocument();
+    await tap(card('Shot'));
+    await tap(button('Choose Ben'));
+    await expect.element(screen.getByText('Outlaw', { exact: true })).toBeVisible();
+    await expect
+      .element(screen.getByRole('img', { name: 'Out of the game' }))
+      .toBeVisible();
+    await tap(button('Log'));
+    const lines = screen.getByRole('dialog').getByRole('listitem');
+    await expect
+      .poll(() => lines.elements().map((line) => line.textContent))
+      .toEqual([
+        'Ana plays Shot on Ben',
+        'Ben loses a life',
+        'Ben is out, thanks to Ana. Role: Outlaw',
+        'Ana draws 3 cards',
+      ]);
+  });
+
+  for (const size of [
+    [360, 640],
+    [844, 390],
+    [1180, 820],
+  ] as const) {
+    it(`turns everyone’s role over at the end, at ${size.join('×')}`, async () => {
+      const start = four({
+        ana: { hand: ['shot'] },
+        ben: { lives: 1 },
+        cy: { role: 'renegade', out: true },
+        dana: { role: 'deputy' },
+      });
+      const { screen, button, card, tap } = await play(start, 'ana', size);
+      await tap(card('Shot'));
+      await tap(button('Choose Ben'));
+      await expect
+        .element(screen.getByRole('heading', { name: 'The law wins' }))
+        .toBeVisible();
+      const people = screen
+        .getByRole('list', { name: 'Who was who' })
+        .getByRole('listitem');
+      await expect
+        .poll(() => people.elements().map((person) => person.textContent))
+        .toEqual([
+          'SheriffYouWon',
+          'OutlawBenOut of the game',
+          'RenegadeCyOut of the game',
+          'DeputyDanaWon',
+        ]);
+      const rematch = button('Rematch');
+      rematch.element().scrollIntoView();
+      await expect.element(rematch).toBeInViewport();
+    });
+  }
+
+  it('explains the game, with every card, character and role', async () => {
+    const { screen, button, tap } = await play(four({}));
+    await tap(button('Menu'));
+    await tap(button('How to play'));
+    const sheet = screen.getByRole('dialog');
+    await expect.element(sheet.getByText('You draw two cards.')).toBeVisible();
+    for (const [list, entry] of [
+      ['The roles', 'Keep the sheriff alive.'],
+      ['All cards', 'Shoot at everyone else.'],
+      ['All characters', 'Draws a card for every life lost.'],
+    ] as const) {
+      await sheet.getByText(list, { exact: true }).click();
+      await expect.element(sheet.getByText(entry, { exact: false })).toBeVisible();
+    }
   });
 });

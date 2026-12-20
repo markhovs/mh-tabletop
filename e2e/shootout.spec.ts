@@ -1,0 +1,150 @@
+import { errors, expect, type Locator, type Page } from '@playwright/test';
+
+import {
+  expectNoProblems,
+  hand,
+  hostTable,
+  join,
+  PHONE,
+  type Player,
+  start,
+  TABLET,
+  test,
+} from './players';
+
+const HARM = /^(Shot|Gatling|Duel|Ambush),/;
+/** Answers that bring the end nearer, as they stand on the sign. */
+const GIVING_IN = /^(Take the hit|Go down|From the deck)$/;
+const CHOOSING = /^(Take it|Put it back|This one|Discard it)$/;
+
+/** The table may move on just before a press: then there is nothing left to wait for. */
+const PATIENCE = { timeout: 2_000 };
+
+/** Where a card shows: those in a hand overlap, and are turned. `null` while it is on its way. */
+const visibleAt = (card: Locator) =>
+  card.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    for (let y = height / 2; y < height; y += 6) {
+      for (let x = 4; x < width; x += 6) {
+        // With a finger's room to the right of it.
+        const shows = [0, 10].every((more) =>
+          element.contains(document.elementFromPoint(left + x + more, top + y)),
+        );
+        if (shows) return { x: x + 5, y };
+      }
+    }
+    return null;
+  }, PATIENCE);
+
+async function press(card: Locator): Promise<void> {
+  let position = await visibleAt(card);
+  for (let tries = 0; position === null && tries < 20; tries++) {
+    await card.page().waitForTimeout(100);
+    position = await visibleAt(card);
+  }
+  if (position === null) throw new Error('the card is out of sight');
+  await card.click({ ...PATIENCE, position });
+}
+
+/**
+ * One thing a player does about what the table asks them, the way a person
+ * would: by what is lit, lifted and written there. False if it's not up to them.
+ */
+async function act(page: Page): Promise<boolean> {
+  // Not one that was just pressed, and waits for the answer.
+  const button = (name: string | RegExp) =>
+    page.getByRole('button', { name, disabled: false });
+  const giveIn = button(GIVING_IN);
+  if ((await giveIn.count()) > 0) {
+    await giveIn.click(PATIENCE);
+    return true;
+  }
+  const sign = page.getByText(
+    /^(Take a card|Put one back|Discard \d|Discard a|.*Pick one)/,
+  );
+  if ((await sign.count()) > 0) {
+    const offered = page
+      .getByRole('region', { name: 'Cards to choose from' })
+      .getByRole('button');
+    const open = (await offered.count()) > 0 ? offered : hand(page).getByRole('button');
+    await press(open.first());
+    await button(CHOOSING).click(PATIENCE);
+    return true;
+  }
+  const end = button('End turn');
+  if ((await end.count()) === 0) return false;
+  const harm = hand(page)
+    .getByRole('button', { name: HARM })
+    .and(page.locator(':not([aria-disabled])'));
+  if ((await harm.count()) === 0) {
+    await end.click(PATIENCE);
+    return true;
+  }
+  await press(harm.first());
+  // A card that hits everyone has a button; the others need someone to aim at.
+  await button(/^(Play it|Choose .*)$/)
+    .first()
+    .click(PATIENCE);
+  return true;
+}
+
+/** Plays to the end, or only so many moves. */
+async function play(players: readonly Player[], moves = Infinity): Promise<void> {
+  const [host] = players;
+  if (host === undefined) throw new Error('nobody plays');
+  const rematch = host.page.getByRole('button', { name: 'Rematch' });
+  let made = 0;
+  let missed = 0;
+  while (made < moves && (await rematch.count()) === 0) {
+    for (const { name, page } of players) {
+      try {
+        if (await act(page)) {
+          made++;
+          break;
+        }
+      } catch (error) {
+        // Now and then is bad luck. Again and again, something is in the way.
+        if (!(error instanceof errors.TimeoutError) || ++missed > 5) {
+          throw new Error(`${name} could not make a move`, { cause: error });
+        }
+      }
+    }
+  }
+}
+
+test('four friends play a shootout on their own devices, to the end', async ({
+  device,
+  browserName,
+}) => {
+  const ana = await device('Ana');
+  const ben = await device('Ben', PHONE);
+  const cy = await device('Cy', TABLET);
+  const dana = await device('Dana', {
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+  });
+  const players = [ana, ben, cy, dana];
+  const link = await hostTable(ana, { game: 'Shootout' });
+  for (const friend of [ben, cy, dana]) await join(friend, link);
+  await start(players);
+
+  // WebKit draws slowly here, without a graphics card: a whole game would take minutes.
+  if (browserName === 'webkit') {
+    await play(players, 12);
+    expectNoProblems(players);
+    return;
+  }
+  await play(players);
+  const endings = await Promise.all(
+    players.map(async ({ page }) => {
+      const title = page.getByRole('heading', { name: / wins?$/ });
+      await expect(title).toBeVisible();
+      await expect(
+        page.getByRole('list', { name: 'Who was who' }).getByRole('listitem'),
+      ).toHaveCount(4);
+      return title.textContent();
+    }),
+  );
+  expect(new Set(endings).size).toBe(1);
+  expectNoProblems(players);
+});

@@ -11,6 +11,7 @@ import { CardFace } from './CardFace';
 import s from './closeup.module.css';
 import { cx } from './cx';
 import { Bullet, Sight } from './Drawn';
+import { stillIn } from './still-in';
 
 /** Everything there is to know about a player: who they play, and what their cards do. */
 export function CloseUp({ view, id }: { view: ShootoutView; id: PlayerId }) {
@@ -52,6 +53,9 @@ export function CloseUp({ view, id }: { view: ShootoutView; id: PlayerId }) {
         ]
           .filter(Boolean)
           .join(', ')}
+      </p>
+      <p>
+        <b>{words.stillIn}:</b> {stillIn(view)}
       </p>
       <ul aria-label={you ? words.inFrontOfYou : words.inFrontOfThem} className={s.cards}>
         {table.map((card) => (

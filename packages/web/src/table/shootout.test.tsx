@@ -92,6 +92,43 @@ describe('aiming at a full table', () => {
   }
 });
 
+describe('the end of a full game', () => {
+  for (const [width, height] of SCREENS) {
+    it(`shows everyone and the way on at a glance at ${width}×${height}`, async () => {
+      await page.viewport(width, height);
+      const ids = crowd(7).map((seat) => seat.id);
+      const state = shootout.create(ids, 'crowded', {});
+      state.won = { side: 'renegade', players: ids.slice(0, 1) };
+      const { screen } = await renderTable(entry, {
+        ...seenByAna(state, ids),
+        phase: 'finished',
+        result: { winners: ids.slice(0, 1) },
+      });
+      const rematch = screen.getByRole('button', { name: 'Rematch' });
+      await expect.element(rematch).toBeVisible();
+      await document.fonts.ready;
+      await settled();
+      for (let box = rematch.element().parentElement; box; box = box.parentElement) {
+        expect(box.scrollHeight, 'nothing to scroll').toBeLessThanOrEqual(
+          box.clientHeight,
+        );
+        if (getComputedStyle(box).overflowY === 'auto') break;
+      }
+      const people = screen.getByRole('list', { name: 'Who was who' });
+      for (const person of people.getByRole('listitem').elements()) {
+        const card = person.getBoundingClientRect();
+        for (const text of person.querySelectorAll('span:not(.sr-only)')) {
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const { left, right } = range.getBoundingClientRect();
+          expect(left, text.textContent).toBeGreaterThanOrEqual(card.left);
+          expect(right, text.textContent).toBeLessThanOrEqual(card.right);
+        }
+      }
+    });
+  }
+});
+
 describe('a busy shootout', () => {
   for (const [width, height] of SCREENS) {
     for (const [players, laid] of [

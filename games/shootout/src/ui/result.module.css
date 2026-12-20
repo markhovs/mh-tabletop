@@ -1,0 +1,104 @@
+.result {
+  max-width: 36rem;
+  font-family: 'Old Standard TT', Georgia, serif;
+  font-size: 1.1rem;
+}
+
+.title {
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: clamp(1.6rem, min(7vw, 9vh), 2.6rem);
+  line-height: 1.15;
+  color: #e2a94f;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.person {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 7em;
+  padding: 0.35em;
+  font-size: 0.8rem;
+  color: #21160f;
+  text-align: center;
+  background: radial-gradient(circle at 30% 15%, #ead5a8, #d2b680 75%, #b99a63);
+}
+
+.person img {
+  width: 100%;
+  aspect-ratio: 1.05;
+  object-fit: cover;
+  border: 2px solid currentColor;
+}
+
+.role {
+  padding: 0.3em 0 0.2em;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: 0.8em;
+  line-height: 1;
+  color: #f4e3ba;
+  background: #21160f;
+}
+
+.name {
+  padding-top: 0.35em;
+  overflow: hidden;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.won {
+  outline: 3px solid #e2a94f;
+  box-shadow: 0 0 16px #e2a94f99;
+}
+
+.out img {
+  filter: grayscale(1) opacity(0.5);
+}
+
+/* On a phone: a line each, so that everyone and the buttons under them fit. */
+@media (max-width: 639px), (max-height: 499px) {
+  .people {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.2rem, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+  }
+
+  .person {
+    display: grid;
+    grid-template: 'face name' 'face role' / 2.9em 1fr;
+    column-gap: 0.5em;
+    align-items: center;
+    width: auto;
+    padding: 0.25em;
+  }
+
+  .person img {
+    grid-area: face;
+    aspect-ratio: 1;
+  }
+
+  .name {
+    grid-area: name;
+    padding: 0;
+  }
+
+  .role {
+    grid-area: role;
+  }
+}
+
+@media (max-height: 499px) and (min-width: 640px) {
+  .result {
+    width: 36rem;
+  }
+}

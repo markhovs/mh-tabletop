@@ -1,8 +1,9 @@
 /**
- * Plays the sandbox against a running server (`npm run dev`), using
- * only what each player is sent: first a game and a rematch, then a table with
- * a password where someone watches, a player is removed and replaced, another
- * reconnects, and one more joins between games. Fails if any message reaches
+ * Plays against a running server (`npm run dev`), using only what each player
+ * is sent: first the sandbox, a game and a rematch, then a table with a
+ * password where someone watches, a player is removed and replaced, another
+ * reconnects, and one more joins between games, and last a whole Shootout.
+ * Fails if any message reaches
  * someone carrying another player's hand or seat secret, or the password.
  *
  *   npm run smoke                      # against http://localhost:5173
@@ -13,6 +14,7 @@
  */
 
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
+import type { Intent, ShootoutView } from '@mh-tabletop/game-shootout';
 import type {
   ClientMessage,
   ErrorCode,
@@ -30,13 +32,15 @@ const SERVER = new URL(process.env.SMOKE_URL ?? 'http://localhost:5173').origin;
 const NAMES = ['Ana', 'Ben', 'Cy'];
 const PASSWORD = 'open-sesame';
 
+type GameView = Partial<SandboxView> & Partial<Omit<ShootoutView, keyof SandboxView>>;
+
 /** Someone at the table; a watcher has no seat and no secret. */
 interface Player {
   name: string;
   ws: WebSocket;
   seatId: string;
   secret: string;
-  view: RoomView<SandboxView> | null;
+  view: RoomView<GameView> | null;
   /** Messages received and not yet consumed. */
   inbox: ServerMessage[];
   /** Every message ever received, for the leak check. */
@@ -92,7 +96,7 @@ async function hear(player: Player): Promise<ServerMessage> {
     player.wake = null;
   }
   const msg = player.inbox.shift() as ServerMessage;
-  if (msg.t === 'room') player.view = msg.view as RoomView<SandboxView>;
+  if (msg.t === 'room') player.view = msg.view as RoomView<GameView>;
   return msg;
 }
 
@@ -141,10 +145,14 @@ async function everyoneCatchesUp() {
 const contains = (text: string, token: string) =>
   new RegExp(`(?<![A-Za-z0-9_-])${token}(?![A-Za-z0-9_-])`).test(text);
 
+/** A game's own log names cards that everyone saw, and that may be in a hand since. */
+const withoutHistory = (key: string, value: unknown) =>
+  key === 'log' ? undefined : value;
+
 /** Nobody's latest messages name the password, another player's secret or a card in their hand. */
 function checkLeaks() {
   for (const p of players) {
-    const text = JSON.stringify(p.log.slice(p.checked));
+    const text = JSON.stringify(p.log.slice(p.checked), withoutHistory);
     p.checked = p.log.length;
     if (contains(text, PASSWORD)) fail(`${p.name} was sent the password`);
     for (const other of players) {
@@ -178,7 +186,7 @@ async function playToTheEnd(everyoneHears: () => Promise<void>) {
 
 /** Opens a table and returns the host's seat secret. */
 async function createRoom(
-  extra: { settings?: RoomSettings; password?: string } = {},
+  extra: { gameId?: string; settings?: RoomSettings; password?: string } = {},
 ): Promise<string> {
   const created = await fetch(`${SERVER}/rooms`, {
     method: 'POST',
@@ -258,6 +266,32 @@ for (const round of ['game', 'rematch']) {
     send(host, { t: 'rematch' });
     await everyoneSeesTheRoom();
   }
+}
+
+/** Straight for a result: whoever can hurt someone does, and nobody defends themselves. */
+function rashMove(moves: readonly Intent[]): Intent {
+  const harm = ['shot', 'gatling', 'duel', 'ambush'];
+  const [any = fail('nobody can move')] = moves;
+  return (
+    moves.find((move) => move.type === 'give-in') ??
+    moves.find((move) => move.type === 'play' && harm.includes(kind(move.card))) ??
+    moves.find((move) => move.type === 'play' && kind(move.card).startsWith('range')) ??
+    any
+  );
+}
+const kind = (card: string) => card.replace(/-\d+$/, '');
+
+async function playShootout(): Promise<RoomView<GameView>> {
+  for (let moves = 0; moves < 1_000; moves++) {
+    const view = players[0]?.view;
+    if (view?.phase === 'finished') return view;
+    const [active] = view?.turn?.activeSeatIds ?? [];
+    const player = players.find((p) => p.seatId === active);
+    if (player === undefined) fail('nobody is active');
+    send(player, { t: 'intent', intent: rashMove(player.view?.game?.moves ?? []) });
+    await everyoneSeesTheRoom();
+  }
+  return fail('the shootout did not finish');
 }
 
 let total = 0;
@@ -359,4 +393,25 @@ await playToTheEnd(everyoneCatchesUp);
 console.log('Eve joined between games and played the next one');
 
 leaveTable();
+
+const shootoutSecret = await createRoom({ gameId: 'shootout' });
+for (const [i, name] of [...NAMES, 'Dana'].entries()) {
+  await sit(
+    await open(name),
+    i === 0
+      ? { t: 'rejoin', ...hello(name), seatSecret: shootoutSecret }
+      : { t: 'join', ...hello(name), name },
+  );
+  await everyoneSeesTheRoom();
+}
+for (const p of players) {
+  send(p, { t: 'ready', ready: true });
+  await everyoneSeesTheRoom();
+}
+send(players[0] as Player, { t: 'start' });
+await everyoneSeesTheRoom();
+const shootout = await playShootout();
+console.log(`shootout over: ${shootout.game?.won?.side} won`);
+leaveTable();
+
 console.log(`ok: ${total} messages, none carried another player's secret or hand`);

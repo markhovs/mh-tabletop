@@ -1,4 +1,5 @@
 import { playwright } from '@vitest/browser-playwright';
+import type { BrowserCommand } from 'vitest/node';
 
 /**
  * Bundled before a browser test run starts. Without this, Vite finds them
@@ -17,6 +18,12 @@ export const browserDeps = [
   '@tanstack/react-router',
 ];
 
+const reducedMotion: BrowserCommand<[on: boolean]> = async (context, on) => {
+  if (context.provider.name !== 'playwright')
+    throw new Error('Needs the Playwright provider.');
+  await context.page.emulateMedia({ reducedMotion: on ? 'reduce' : 'no-preference' });
+};
+
 /**
  * The browsers every browser test project runs in, headless through
  * Playwright: Chromium, and WebKit, the engine of every iPhone and iPad.
@@ -26,6 +33,8 @@ export const browsers = () => ({
   provider: playwright(),
   headless: true,
   instances: [{ browser: 'chromium' as const }, { browser: 'webkit' as const }],
+  // For tests to call; their types are in `browser-commands.d.ts`.
+  commands: { reducedMotion },
 });
 
 /** How long a test waits for something to happen, in ms. CI draws slowly, so one second is not enough. */

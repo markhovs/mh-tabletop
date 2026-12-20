@@ -6,6 +6,15 @@
   object-fit: cover;
 }
 
+/* The lamp's light on the room, when something makes it flare. */
+.lamp {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 12%, #ffd98a99, #ffb54a33 38%, #0000 68%);
+  opacity: 0;
+}
+
 .spot {
   position: absolute;
 }

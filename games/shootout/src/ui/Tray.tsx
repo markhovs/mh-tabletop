@@ -1,5 +1,5 @@
 import { Hand, type TableProps } from '@mh-tabletop/ui';
-import { type CSSProperties, useRef } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 
 import { cards } from '../content/cards';
 import { buttons } from '../content/signs';
@@ -13,7 +13,9 @@ import { playerAt } from './dropped';
 import { useFocus } from './Focus';
 import { handCard } from './layout';
 import { Press } from './Press';
+import { elementAt } from './places';
 import { ownMove, playable, tapCard, tapPlayer, targets, up } from './play';
+import { cameFrom, newSince, type Spot } from './script';
 import { bill, sign } from './sign';
 import s from './tray.module.css';
 
@@ -22,13 +24,35 @@ import s from './tray.module.css';
  * you, the sign grows into a bill with what you can do about it.
  */
 export function Tray(props: TableProps<ShootoutView, Intent>) {
-  const { view, room, stage } = props;
+  const { view, room, stage, you } = props;
   const { focus, busy, act } = useFocus(props);
   const holding = useRef<HTMLDivElement>(null);
   const nameOf = (id: string) => room.seats.find((seat) => seat.id === id)?.name ?? '';
   const upright = stage.width < 640;
   const short = stage.piece < 1;
   const open = bill(view, focus, nameOf);
+
+  // Where the cards that are new in your hand came from, for as long as they arrive.
+  const newest = view.log.at(-1)?.id ?? 0;
+  const [dealt, setDealt] = useState({
+    seen: newest,
+    hand: view.hand,
+    from: {} as Record<CardId, Spot>,
+  });
+  if (dealt.seen !== newest || dealt.hand.length !== view.hand.length) {
+    const fresh = view.hand.filter((card) => !dealt.hand.includes(card));
+    setDealt({
+      seen: newest,
+      hand: view.hand,
+      from: cameFrom(fresh, newSince(view.log, dealt.seen), you),
+    });
+  }
+  const dealFrom = (card: string) => {
+    const box = elementAt(dealt.from[card] ?? 'deck', card, you)?.getBoundingClientRect();
+    return box === undefined
+      ? null
+      : { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  };
 
   /** On a player, a card is aimed at them. Anywhere else on the table it is just played. */
   const drop = (card: CardId, at: { x: number; y: number }) => {
@@ -56,7 +80,7 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
   const said = <p className={s.sign}>{sign(view, focus, nameOf)}</p>;
   const grown = open === null ? null : <Bill bill={open} busy={busy} act={act} />;
   const hand = (
-    <div ref={holding} className="min-w-0 max-w-full">
+    <div ref={holding} data-spot="hand" className="min-w-0 max-w-full">
       <Hand
         label={words.hand}
         cards={view.hand.map((card) => {
@@ -64,7 +88,11 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
           return {
             id: card,
             label: `${cards[kindOf(card)].name}, ${value}${suit}`,
-            face: <CardFace card={card} />,
+            face: (
+              <span data-held={card} className="block size-full">
+                <CardFace card={card} />
+              </span>
+            ),
             disabled: !playable(view, focus, card),
           };
         })}
@@ -75,6 +103,7 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
         }
         onPlay={(card) => act(tapCard(view, focus, card))}
         onDrop={drop}
+        dealFrom={dealFrom}
       />
     </div>
   );

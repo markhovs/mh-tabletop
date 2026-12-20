@@ -1,5 +1,6 @@
 import type { RoomView } from '@mh-tabletop/platform';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { expect } from 'vitest';
 
 import type { GameEntry } from '../games';
@@ -72,8 +73,17 @@ export interface Played<S> {
   move(state: S, intent: unknown): S;
 }
 
-function PlayedTable<S>({ entry, game }: { entry: GameEntry; game: Played<S> }) {
+function PlayedTable<S>({
+  entry,
+  game,
+  onReady,
+}: {
+  entry: GameEntry;
+  game: Played<S>;
+  onReady(change: (how: (state: S) => S) => void): void;
+}) {
   const [state, setState] = useState(game.start);
+  useEffect(() => onReady(setState), [onReady]);
   return (
     <QuietTable
       entry={entry}
@@ -83,8 +93,17 @@ function PlayedTable<S>({ entry, game }: { entry: GameEntry; game: Played<S> }) 
   );
 }
 
-export const playTable = <S,>(entry: GameEntry, game: Played<S>) =>
-  renderWithRouter(<PlayedTable entry={entry} game={game} />);
+/** With `others`, someone else at the table makes a move. */
+export async function playTable<S>(entry: GameEntry, game: Played<S>) {
+  let change = (_: (state: S) => S) => {};
+  const onReady = (how: typeof change) => {
+    change = how;
+  };
+  const { screen } = await renderWithRouter(
+    <PlayedTable entry={entry} game={game} onReady={onReady} />,
+  );
+  return { screen, others: (how: (state: S) => S) => flushSync(() => change(how)) };
+}
 
 /** Once nothing moves any more. */
 export const settled = async () => {

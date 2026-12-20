@@ -5,5 +5,11 @@
     "jsx": "react-jsx",
     "types": ["vite/client", "vitest/browser"]
   },
-  "include": ["src", "vite.app.ts", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "vite.app.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "../../browser-commands.d.ts"
+  ]
 }

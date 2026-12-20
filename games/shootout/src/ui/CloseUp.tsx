@@ -10,7 +10,7 @@ import type { ShootoutView } from '../types';
 import { CardFace } from './CardFace';
 import s from './closeup.module.css';
 import { cx } from './cx';
-import { Bullet, Sight } from './Drawn';
+import { Bullets, Sight } from './Drawn';
 import { stillIn } from './still-in';
 
 /** Everything there is to know about a player: who they play, and what their cards do. */
@@ -30,10 +30,7 @@ export function CloseUp({ view, id }: { view: ShootoutView; id: PlayerId }) {
           <h3 className={s.name}>{name}</h3>
           <p>{text}</p>
           <p className={s.lives} role="img" aria-label={words.lives(lives, maxLives)}>
-            {Array.from({ length: maxLives }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lives are alike, and only their number changes
-              <Bullet key={i} className={cx(s.life, i >= lives && s.gone)} />
-            ))}
+            <Bullets lives={lives} of={maxLives} className={s.life} gone={s.gone} />
           </p>
         </div>
         <p className={s.role}>

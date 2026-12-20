@@ -54,6 +54,11 @@ export const hints = {
   anyFromHand: (n: number) => `Any of ${n}, and nobody sees which.`,
 };
 
+/** What stands over a poster for a moment. */
+export const shouts = {
+  dodged: 'Dodged!',
+};
+
 export const buttons = {
   endTurn: 'End turn',
   play: 'Play it',

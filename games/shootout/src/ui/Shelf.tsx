@@ -31,6 +31,7 @@ export function Shelf({
   return (
     <section
       aria-label={words.onOffer}
+      data-spot="shelf"
       className={s.place}
       style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
     >
@@ -38,8 +39,8 @@ export function Shelf({
         className={s.shelf}
         style={{ gridTemplateColumns: `repeat(${columns}, ${width}px)` }}
       >
-        {offered.map((take) => (
-          <li key={take}>
+        {offered.map((take, i) => (
+          <li key={take} style={{ animationDelay: `${i * 60}ms` }}>
             <button
               type="button"
               aria-label={take === 'hand' ? hints.fromHand : cards[kindOf(take)].name}

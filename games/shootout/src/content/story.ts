@@ -24,6 +24,7 @@ export const story = {
   plays: ({ card, target }: Told) =>
     target === null ? `plays ${card}` : `plays ${card} on ${target}`,
   answers: ({ card }: Told) => `answers with ${card}`,
+  dodges: ({ card }: Told) => (card === null ? 'dodges' : `dodges with ${card}`),
   draws: ({ count }: Told) => `draws ${some(count, 'a card', 'cards')}`,
   shows: ({ card, face }: Told) => `shows ${card}, ${face}`,
   flips: ({ face }: Told) => `flips ${face}`,

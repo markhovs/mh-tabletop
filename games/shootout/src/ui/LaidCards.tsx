@@ -17,6 +17,7 @@ export function LaidCards({
   label,
   player,
   laid,
+  arriving,
   box,
   width,
   stageWidth,
@@ -25,6 +26,8 @@ export function LaidCards({
   /** Whose they are: what is dropped here is dropped on them. */
   player: string;
   laid: readonly CardId[];
+  /** Those still on their way here: their place is kept free. */
+  arriving: ReadonlySet<CardId>;
   /** Their place on the stage. */
   box: Box;
   /** How wide a card is. */
@@ -51,6 +54,7 @@ export function LaidCards({
   return (
     <ul
       aria-label={label}
+      data-laid={player}
       className={s.row}
       data-open={at !== null || undefined}
       style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
@@ -71,8 +75,10 @@ export function LaidCards({
         return (
           <li
             key={card}
+            data-card={card}
             className={s.card}
             style={{
+              opacity: arriving.has(card) ? 0 : undefined,
               left: (still[i] ?? 0) - width / 2 - box.x,
               width,
               height: width * CARD_RATIO,

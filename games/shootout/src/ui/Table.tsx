@@ -1,5 +1,5 @@
 import { Sheet, type TableProps } from '@mh-tabletop/ui';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { back, room as saloon } from '../art';
 import { cards } from '../content/cards';
@@ -12,6 +12,7 @@ import { useFocus } from './Focus';
 import { LaidCards } from './LaidCards';
 import { arrange, type Box } from './layout';
 import { choose, offer } from './play';
+import { Scene, useScene } from './Scene';
 import { Shelf } from './Shelf';
 import s from './table.module.css';
 
@@ -33,7 +34,12 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
     insets,
     you === null ? undefined : seats[you]?.x,
   );
+  const scene = useScene(view);
   const { discard } = view;
+  // The pile as it looked before, for as long as its new card is on the way.
+  const [pile, setPile] = useState({ top: discard, under: discard });
+  if (pile.top !== discard) setPile({ top: discard, under: pile.top });
+  const lying = discard !== null && scene.arriving.has(discard) ? pile.under : discard;
   // A sheet closes by itself.
   const holding = focus !== null && focus.on !== 'person';
   useEffect(() => {
@@ -55,6 +61,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
         draggable={false}
         className={s.saloon}
       />
+      <div className={s.lamp} data-lamp />
       {focus === null ? null : (
         // Anywhere else on the table, a tap puts down what you hold.
         <button
@@ -64,7 +71,12 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           onClick={() => act({ focus: null })}
         />
       )}
-      <section aria-label={words.deck} className={s.spot} style={at(places.deck)}>
+      <section
+        aria-label={words.deck}
+        data-spot="deck"
+        className={s.spot}
+        style={at(places.deck)}
+      >
         <div className={`${s.deck} size-full`}>
           <img src={back} alt="" draggable={false} className={s.back} />
         </div>
@@ -79,17 +91,18 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
       </section>
       <section
         aria-label={words.discardPile}
+        data-spot="discard"
         className={s.spot}
         style={at(places.discard)}
       >
-        {discard === null ? (
+        {lying === null ? (
           <div className={s.empty}>
             <span className="sr-only">{words.nothingDiscarded}</span>
           </div>
         ) : (
           <div className={`${s.card} size-full`}>
-            <span className="sr-only">{cards[kindOf(discard)].name}</span>
-            <CardFace card={discard} />
+            <span className="sr-only">{cards[kindOf(lying)].name}</span>
+            <CardFace card={lying} />
           </div>
         )}
       </section>
@@ -102,6 +115,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             label={words.inFrontOf(seat.name)}
             player={seat.id}
             laid={person.table}
+            arriving={scene.arriving}
             box={box}
             width={places.mini}
             stageWidth={stage.width}
@@ -113,6 +127,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           label={words.inFrontOfYou}
           player={you}
           laid={view.people[you]?.table ?? []}
+          arriving={scene.arriving}
           box={places.yours}
           width={places.mini}
           stageWidth={stage.width}
@@ -131,6 +146,13 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           onTap={(take) => act(choose(view, focus, take))}
         />
       )}
+      <Scene
+        key={scene.number}
+        cues={scene.cues}
+        you={view.you}
+        width={places.pile}
+        land={scene.land}
+      />
       <Sheet
         open={looked !== null}
         onClose={() => act({ focus: null })}

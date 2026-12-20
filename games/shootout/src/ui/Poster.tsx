@@ -6,7 +6,7 @@ import { roles } from '../content/roles';
 import { words } from '../content/table';
 import type { Intent, ShootoutView } from '../types';
 import { cx } from './cx';
-import { Bullet, Sight, Star } from './Drawn';
+import { Bullets, Sight, Star } from './Drawn';
 import { useFocus } from './Focus';
 import { titleSize } from './fit';
 import { tapPlayer, targets } from './play';
@@ -31,6 +31,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
   const faded = inSight.size > 0 && !lit && !you;
   return (
     <div
+      data-poster={seatId}
       className={cx(
         s.seat,
         active && s.active,
@@ -55,6 +56,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
           ) : null}
           {told ? (
             <span
+              data-role
               className={s.role}
               style={{
                 fontSize: `${titleSize(roles[role].name, { room: 6.4, most: 1 })}em`,
@@ -71,10 +73,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
           {name}
         </span>
         <span className={s.lives} role="img" aria-label={words.lives(lives, maxLives)}>
-          {Array.from({ length: maxLives }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: lives are alike, and only their number changes
-            <Bullet key={i} className={cx(s.life, i >= lives && s.gone)} />
-          ))}
+          <Bullets lives={lives} of={maxLives} className={s.life} gone={s.gone} />
         </span>
       </div>
       {role === 'sheriff' ? (

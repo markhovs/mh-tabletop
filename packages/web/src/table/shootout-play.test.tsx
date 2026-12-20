@@ -1,77 +1,9 @@
 import { shootout } from '@mh-tabletop/game-shootout';
-import { does, held, type TestSeat, table } from '@mh-tabletop/game-shootout/testing';
+import { does, held, type TestSeat } from '@mh-tabletop/game-shootout/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
-import { gameEntry } from '../games';
-import { playTable, settled } from '../test/crowd';
-import { playingView } from '../test/fixtures';
-
-const found = gameEntry('shootout');
-if (found === undefined) throw new Error('the game is registered');
-const entry = found;
-
-type State = ReturnType<typeof table>;
-const NAMES = { ana: 'Ana', ben: 'Ben', cy: 'Cy', dana: 'Dana' } as const;
-
-/** Four at the table, Ana first, who is also the sheriff. */
-const four = (
-  seats: Partial<Record<keyof typeof NAMES, TestSeat>>,
-  more: Parameters<typeof table>[1] = {},
-) => table({ ana: {}, ben: {}, cy: {}, dana: {}, ...seats }, more);
-
-/** The real page for `you`, with the real rules behind it. */
-async function play(
-  start: State,
-  you: keyof typeof NAMES | null = 'ana',
-  [width, height]: readonly [number, number] = [390, 664],
-) {
-  await page.viewport(width, height);
-  const sent: unknown[] = [];
-  const { screen } = await playTable(entry, {
-    start,
-    view: (state: State) =>
-      playingView({
-        gameId: 'shootout',
-        phase: state.won === null ? 'playing' : 'finished',
-        result: shootout.result(state),
-        you,
-        watcher: you === null ? 'watcher' : null,
-        seats: Object.entries(NAMES).map(([id, name]) => ({
-          id,
-          name,
-          connected: true,
-          ready: true,
-          open: false,
-        })),
-        players: Object.keys(NAMES),
-        hostSeatId: 'ana',
-        turn: {
-          activeSeatIds: [...shootout.activePlayers(state)],
-          deadline: null,
-          seconds: null,
-        },
-        game: shootout.viewFor(state, you),
-      }),
-    move: (state: State, intent) => {
-      sent.push(intent);
-      return does(state, you ?? '', intent as Parameters<typeof does>[2]);
-    },
-  });
-  await expect.element(screen.getByRole('region', { name: 'Deck' })).toBeVisible();
-  await document.fonts.ready;
-  await settled();
-  const button = (name: string | RegExp) => screen.getByRole('button', { name });
-  const card = (name: string) =>
-    screen
-      .getByRole('group', { name: 'Your hand' })
-      .getByRole('button', { name: `${name},`, exact: false });
-  const tap = async (it: ReturnType<typeof button>) => {
-    await it.click();
-    await settled();
-  };
-  return { screen, sent, button, card, tap };
-}
+import { four, play } from '../test/shootout';
 
 afterEach(() => page.viewport(414, 896));
 

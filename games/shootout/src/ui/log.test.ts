@@ -36,6 +36,28 @@ describe('the table log', () => {
     ]);
   });
 
+  it('tells a dodge, with a card or behind a barrel', () => {
+    const shot = (deck: string[]) =>
+      plays(
+        table(
+          {
+            ana: { hand: ['shot'] },
+            ben: { hand: ['dodge'], table: ['barrel'] },
+            cy: {},
+            dana: {},
+          },
+          { deck },
+        ),
+        'ana',
+        'shot',
+        { target: 'ben' },
+      );
+    const ducked = does(shot(['5♥']), 'ben', { type: 'barrel' });
+    expect(told(ducked).slice(1)).toEqual(['Ben flips 5♥', 'Ben dodges']);
+    const played = does(shot([]), 'ben', { type: 'answer', card: 'dodge-0' });
+    expect(told(played).slice(1)).toEqual(['Ben dodges with Dodge']);
+  });
+
   it('names a taken card only if everyone saw it', () => {
     const s = table({
       ana: { hand: ['steal', 'steal'] },

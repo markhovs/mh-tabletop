@@ -1,0 +1,36 @@
+.sign {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45em 0.9em 0.4em;
+  font-family: 'Old Standard TT', Georgia, serif;
+  line-height: 1.15;
+  color: #f1dfb6;
+  text-align: center;
+  background: linear-gradient(#6d4424, #55331a);
+  border: 2px solid #21160f;
+  border-radius: 3px;
+  box-shadow: 0 3px 0 #0007;
+}
+
+.button {
+  min-height: 44px;
+  padding: 0.4em 0.9em;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  line-height: 1;
+  color: #f4e3ba;
+  white-space: nowrap;
+  cursor: pointer;
+  background: #b3301f;
+  border: 2px solid #21160f;
+  outline: 2px solid #dfc796;
+  box-shadow: 0 4px 0 3px #0007;
+}
+
+.button:focus-visible {
+  outline: 4px solid #e2a94f;
+}
+
+.button:disabled {
+  cursor: default;
+  filter: grayscale(0.7) brightness(0.65);
+}

@@ -1,0 +1,74 @@
+import type { PlayerProps } from '@mh-tabletop/ui';
+
+import { characterArt } from '../art';
+import { characters } from '../content/characters';
+import { roles } from '../content/roles';
+import { words } from '../content/table';
+import type { ShootoutView } from '../types';
+import { cx } from './cx';
+import { Bullet, Star } from './Drawn';
+import { titleSize } from './fit';
+import s from './poster.module.css';
+
+/** A player: a wanted poster with their face, lives, cards and what is known of them. */
+export function Poster({ seatId, name, view, active }: PlayerProps<ShootoutView>) {
+  const person = view.people[seatId];
+  if (person === undefined) return null;
+  const { character, lives, maxLives, cards, role, out } = person;
+  const you = seatId === view.you;
+  // The star already says who the sheriff is.
+  const told = role !== null && (role !== 'sheriff' || you || out || view.won !== null);
+  const size = titleSize(name, { room: 7, most: 1.15 });
+  return (
+    <div className={cx(s.seat, active && s.active, out && s.out)}>
+      <div className={s.paper}>
+        <span className={s.nail} />
+        <span className={s.mug}>
+          <img
+            src={characterArt[character]}
+            alt={characters[character].name}
+            draggable={false}
+          />
+          {out ? (
+            <svg viewBox="0 0 10 10" preserveAspectRatio="none" className={s.cross}>
+              <title>{words.out}</title>
+              <path d="M1 1 9 9M9 1 1 9" stroke="currentColor" strokeWidth="1.1" />
+            </svg>
+          ) : null}
+          {told ? (
+            <span
+              className={s.role}
+              style={{
+                fontSize: `${titleSize(roles[role].name, { room: 6.4, most: 1 })}em`,
+              }}
+            >
+              {roles[role].name}
+            </span>
+          ) : null}
+        </span>
+        <span
+          className={cx(s.name, size < 0.9 && s.long)}
+          style={size < 0.9 ? undefined : { fontSize: `${size}em` }}
+        >
+          {name}
+        </span>
+        <span className={s.lives} role="img" aria-label={words.lives(lives, maxLives)}>
+          {Array.from({ length: maxLives }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lives are alike, and only their number changes
+            <Bullet key={i} className={cx(s.life, i >= lives && s.gone)} />
+          ))}
+        </span>
+      </div>
+      {role === 'sheriff' ? (
+        <span className={s.star} role="img" aria-label={roles.sheriff.name}>
+          <Star />
+        </span>
+      ) : null}
+      {you || out ? null : (
+        <span className={s.count} role="img" aria-label={words.inHand(cards)}>
+          {cards}
+        </span>
+      )}
+    </div>
+  );
+}

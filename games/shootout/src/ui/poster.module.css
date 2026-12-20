@@ -1,0 +1,155 @@
+.seat {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  color: #21160f;
+  user-select: none;
+}
+
+.paper {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.5em 0.42em 0.4em;
+  font-family: 'Old Standard TT', Georgia, serif;
+  font-size: calc(100cqw / 8);
+  line-height: 1;
+  background: radial-gradient(circle at 30% 15%, #ead5a8, #d2b680 75%, #b99a63);
+  clip-path: polygon(
+    0 1%,
+    22% 0,
+    48% 1.2%,
+    100% 0,
+    99% 34%,
+    100% 70%,
+    98.5% 100%,
+    60% 98.8%,
+    31% 100%,
+    1% 99%,
+    0 60%,
+    1% 30%
+  );
+}
+
+.active {
+  filter: drop-shadow(0 0 3px #e2a94f) drop-shadow(0 0 7px #e2a94f);
+}
+
+.nail {
+  position: absolute;
+  top: 0.12em;
+  z-index: 1;
+  width: 0.42em;
+  height: 0.42em;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.mug {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 0.13em solid currentColor;
+}
+
+.mug img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.name {
+  max-width: 100%;
+  flex: none;
+  margin-top: 0.15em;
+  overflow: hidden;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Too long for the title font, which is very wide. */
+.long {
+  font-family: 'Old Standard TT', Georgia, serif;
+  font-size: 1.2em;
+  font-weight: 700;
+}
+
+.lives {
+  display: flex;
+  gap: 0.14em;
+  color: #b3301f;
+}
+
+.life {
+  width: 0.58em;
+  height: 1.4em;
+}
+
+.gone {
+  color: #21160f38;
+}
+
+.star {
+  position: absolute;
+  top: -9%;
+  left: -9%;
+  width: 46%;
+  filter: drop-shadow(0 2px 2px #0009);
+}
+
+.count {
+  position: absolute;
+  top: 46%;
+  right: -8%;
+  display: grid;
+  place-items: center;
+  width: 25%;
+  height: 25%;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: 13cqw;
+  line-height: 1;
+  color: #f4e3ba;
+  background: #b3301f;
+  border: 1.5px solid #dfc796;
+  outline: 1.5px solid #21160f;
+  rotate: 7deg;
+}
+
+.role {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0.22em 0 0.16em;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  line-height: 1;
+  color: #f4e3ba;
+  text-align: center;
+  background: #21160f;
+}
+
+.out .mug img {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.out .paper {
+  filter: brightness(0.72);
+}
+
+.cross {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #b3301f;
+}

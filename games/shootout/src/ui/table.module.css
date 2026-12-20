@@ -1,0 +1,52 @@
+.saloon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.spot {
+  position: absolute;
+}
+
+.card {
+  position: absolute;
+  top: 0;
+  filter: drop-shadow(0 2px 3px #0009);
+}
+
+.deck {
+  filter: drop-shadow(0 2px 0 #7a1f14) drop-shadow(0 3px 0 #21160f)
+    drop-shadow(0 5px 5px #000a);
+}
+
+.back {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 4%;
+}
+
+.left {
+  position: absolute;
+  right: 0;
+  bottom: 8%;
+  left: 0;
+  width: max-content;
+  padding: 0.15em 0.5em 0.1em;
+  margin-inline: auto;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  line-height: 1.1;
+  color: #21160f;
+  background: #dfc796;
+  border: 1.5px solid #21160f;
+}
+
+.empty {
+  width: 100%;
+  height: 100%;
+  border: 2px dashed #f1dfb655;
+  border-radius: 4%;
+}

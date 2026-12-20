@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+
+import { arrange, type Box, yourPoster } from './layout';
+
+/** Screens as the frame leaves them: its header on top, your hand and poster below. */
+const SCREENS = {
+  'an upright phone': [390, 844, 16, 1, 56, 296],
+  'an upright phone with the browser’s bars': [390, 700, 16, 1, 56, 272],
+  'a small upright phone': [360, 640, 16, 1, 56, 272],
+  'a phone on its side': [844, 390, 16, 0.75, 52, 128],
+  'a small phone on its side': [740, 340, 16, 0.75, 52, 128],
+  'an upright tablet': [820, 1180, 19, 1, 64, 250],
+  'a tablet on its side': [1180, 820, 19, 1, 64, 220],
+  'a laptop': [1600, 900, 20, 1, 64, 230],
+  'a large screen': [3200, 1340, 25, 1, 80, 300],
+} as const;
+
+const screens = Object.entries(SCREENS).map(
+  ([name, [width, height, unit, piece, top, bottom]]) => ({
+    name,
+    stage: { width, height, unit, piece },
+    insets: { top, right: 0, bottom, left: 0 },
+  }),
+);
+type Screen = (typeof screens)[number];
+
+const place = ({ stage, insets }: Screen, others: number) =>
+  arrange(others, stage, insets);
+
+/** Everything on the table that must stay clear of everything else. */
+function things({ posters, laid, yours, deck, discard }: ReturnType<typeof arrange>) {
+  return [
+    ...posters.map((box, i): [string, Box] => [`poster ${i}`, box]),
+    ...laid.map((box, i): [string, Box] => [`cards of ${i}`, box]),
+    ['your cards', yours] as [string, Box],
+    ['the deck', deck] as [string, Box],
+    ['the discard pile', discard] as [string, Box],
+  ];
+}
+
+const overlap = (a: Box, b: Box) =>
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;
+
+const within = (outer: Box, b: Box) =>
+  b.x >= outer.x &&
+  b.y >= outer.y &&
+  b.x + b.width <= outer.x + outer.width &&
+  b.y + b.height <= outer.y + outer.height;
+
+describe.each(screens)('the table on $name', (screen) => {
+  const { stage, insets } = screen;
+  const open: Box = {
+    x: insets.left,
+    y: insets.top,
+    width: stage.width - insets.left - insets.right,
+    height: stage.height - insets.top - insets.bottom,
+  };
+
+  // Three to six opponents, or all seven for someone who watches.
+  it.each([3, 4, 5, 6, 7])('keeps everything clear with %s others', (others) => {
+    const all = things(place(screen, others));
+    expect(all).toHaveLength(others * 2 + 3);
+    expect(all.filter(([, box]) => !within(open, box)).map(([name]) => name)).toEqual([]);
+    const clashes = all.flatMap(([a, boxA], i) =>
+      all
+        .slice(i + 1)
+        .filter(([, boxB]) => overlap(boxA, boxB))
+        .map(([b]) => `${a} × ${b}`),
+    );
+    expect(clashes).toEqual([]);
+  });
+
+  it.each([3, 4, 5, 6])('draws posters large enough to read with %s others', (others) => {
+    const { posters, pile } = place(screen, others);
+    for (const { width, height } of posters) {
+      expect(width).toBeGreaterThanOrEqual(64);
+      expect(height).toBeGreaterThan(width);
+    }
+    expect(pile).toBeGreaterThanOrEqual(44);
+  });
+
+  it.each([3, 4, 5, 6])('seats %s others clockwise, from your left', (others) => {
+    const { posters } = place(screen, others);
+    const left = posters[0];
+    const right = posters.at(-1);
+    if (left === undefined || right === undefined) throw new Error('nobody there');
+    expect(left.x).toBe(Math.min(...posters.map((p) => p.x)));
+    expect(right.x).toBe(Math.max(...posters.map((p) => p.x)));
+    // Both sides mirror each other.
+    for (const [i, box] of posters.entries()) {
+      const other = posters.at(-1 - i);
+      expect(box.y).toBeCloseTo(other?.y ?? -1, 0);
+    }
+  });
+
+  it('has the piles and your cards in the open middle', () => {
+    const { middle, deck, discard, yours } = place(screen, 6);
+    expect(within(open, middle)).toBe(true);
+    for (const box of [deck, discard, yours]) expect(within(middle, box)).toBe(true);
+  });
+});
+
+describe('the table', () => {
+  it('holds still while nothing is measured yet', () => {
+    const nothing = { top: 0, right: 0, bottom: 0, left: 0 };
+    const stage = { width: 0, height: 0, unit: 16, piece: 1 };
+    for (const [, box] of things(arrange(6, stage, nothing))) {
+      expect(Object.values(box).every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it('sizes your own poster by the screen alone', () => {
+    for (const { stage } of screens) {
+      const { width, height } = yourPoster(stage);
+      expect(width).toBeGreaterThanOrEqual(64);
+      expect(height).toBeGreaterThan(width);
+      expect(height).toBeLessThan(stage.height / 3);
+    }
+  });
+});

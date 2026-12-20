@@ -4,44 +4,13 @@ import { back, room as saloon } from '../art';
 import { cards } from '../content/cards';
 import { words } from '../content/table';
 import { kindOf } from '../deck';
-import type { CardId, Intent, ShootoutView } from '../types';
+import type { Intent, ShootoutView } from '../types';
 import { CardFace } from './CardFace';
-import { arrange, type Box, CARD_RATIO } from './layout';
+import { LaidCards } from './LaidCards';
+import { arrange, type Box } from './layout';
 import s from './table.module.css';
 
 const at = ({ x, y, width, height }: Box) => ({ left: x, top: y, width, height });
-
-/** The cards in front of someone, side by side, overlapping once they don't fit. */
-function LaidCards({
-  label,
-  laid,
-  box,
-  width,
-}: {
-  label: string;
-  laid: readonly CardId[];
-  box: Box;
-  width: number;
-}) {
-  if (laid.length === 0) return null;
-  const gaps = laid.length - 1;
-  const pitch = gaps === 0 ? 0 : Math.min(width * 1.1, (box.width - width) / gaps);
-  const start = (box.width - width - pitch * gaps) / 2;
-  return (
-    <ul aria-label={label} className={s.spot} style={at(box)}>
-      {laid.map((card, i) => (
-        <li
-          key={card}
-          className={s.card}
-          style={{ left: start + pitch * i, width, height: width * CARD_RATIO }}
-        >
-          <span className="sr-only">{cards[kindOf(card)].name}</span>
-          <CardFace card={card} size="laid" />
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /** The saloon, with the piles in the middle and everyone's cards in front of them. */
 export function Table({
@@ -50,6 +19,7 @@ export function Table({
   you,
   stage,
   insets,
+  seats,
 }: TableProps<ShootoutView, Intent>) {
   // Everyone in turn order from the player after you, as the frame seats them.
   const mine = room.seats.findIndex((seat) => seat.id === room.you);
@@ -57,7 +27,12 @@ export function Table({
     ...room.seats.slice(mine + 1),
     ...room.seats.slice(0, Math.max(0, mine)),
   ];
-  const places = arrange(others.length, stage, insets);
+  const places = arrange(
+    others.length,
+    stage,
+    insets,
+    you === null ? undefined : seats[you]?.x,
+  );
   const { discard } = view;
   return (
     <div className="absolute inset-0">
@@ -106,6 +81,7 @@ export function Table({
             laid={person.table}
             box={box}
             width={places.mini}
+            stageWidth={stage.width}
           />
         );
       })}
@@ -115,6 +91,7 @@ export function Table({
           laid={view.people[you]?.table ?? []}
           box={places.yours}
           width={places.mini}
+          stageWidth={stage.width}
         />
       )}
     </div>

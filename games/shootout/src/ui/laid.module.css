@@ -1,0 +1,29 @@
+.row {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Over the posters and other cards while someone looks through it. */
+.row[data-open] {
+  z-index: 5;
+}
+
+.card {
+  position: absolute;
+  top: 0;
+  filter: drop-shadow(0 2px 3px #0009);
+  transform-origin: 50% 100%;
+  transition: transform 110ms ease-out;
+}
+
+/* What the pointer is on: the row as it lies, with a little around it. */
+.feel {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  z-index: 1000;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}

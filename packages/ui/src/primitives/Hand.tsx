@@ -1,6 +1,7 @@
 import * as m from 'motion/react-m';
 import {
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -59,6 +60,8 @@ export interface HandProps {
 const PLAY_DISTANCE = 60;
 /** How far a lifted card is up, in px. */
 const LIFT = 16;
+/** How far a card pops up under the mouse, in px. */
+const PEEK = 10;
 /** How far a finger may slip and still have tapped the card, in px. */
 const TAP_SLIP = 10;
 /** Degrees between neighbouring cards in the fan. */
@@ -103,6 +106,7 @@ function Dealt({
   tilt,
   last,
   lifted,
+  peeked,
   from,
   children,
 }: {
@@ -114,6 +118,8 @@ function Dealt({
   last: boolean;
   /** Up towards the player, over its neighbours. */
   lifted: boolean;
+  /** Under the mouse: up a little, and whole, over the next card. */
+  peeked: boolean;
   from: HandProps['dealFrom'];
   children: ReactNode;
 }) {
@@ -154,11 +160,12 @@ function Dealt({
     // The fan's arc is layout, not a transform origin: Motion sets its own origin on cards it moves.
     <span
       ref={place}
+      data-place
       // Cards share what room there is: each place gives way, down to a sliver, under the next.
       className={[
         'relative flex',
         last ? 'shrink-0' : 'shrink',
-        lifted ? 'z-10' : '',
+        peeked ? 'z-20' : lifted ? 'z-10' : '',
       ].join(' ')}
       style={{
         ...fanned(tilt),
@@ -169,7 +176,7 @@ function Dealt({
       {/* Apart from the card: a drag moves the card itself, and would end the lift halfway. */}
       <m.span
         initial={false}
-        animate={{ y: lifted && !calm ? -LIFT : 0 }}
+        animate={{ y: calm ? 0 : lifted ? -LIFT : peeked ? -PEEK : 0 }}
         transition={calm ? { duration: 0 } : SPRING}
         className="flex shrink-0"
       >
@@ -215,8 +222,8 @@ function useRoom(hand: RefObject<HTMLElement | null>, count: number): Room {
 
 /**
  * The player's cards, fanned. They overlap as much as it takes to fit, and
- * scroll sideways once that is not enough. Tap a card to lift it and tap again (or drag it
- * up) to play it. With a keyboard, the arrow keys move between cards and
+ * scroll sideways once that is not enough. Under the mouse they pop up one by one. Tap a
+ * card to lift it and tap again (or drag it up) to play it. With a keyboard, the arrow keys move between cards and
  * Enter or Space plays the one in focus.
  */
 export function Hand({
@@ -245,6 +252,7 @@ export function Hand({
   const [focus, setFocus] = useState(0);
   const [own, setOwn] = useState<string | null>(null);
   const lifted = decided === undefined ? own : decided;
+  const [peeked, setPeeked] = useState<number | null>(null);
   const lift = (id: string) => {
     setOwn(id);
     onLift?.(id);
@@ -315,6 +323,20 @@ export function Hand({
     }
   };
 
+  /**
+   * The card whose own part of the row the mouse is on. Which card it touches
+   * would not do: the one that popped up covers the next, so moving along the
+   * hand would skip it.
+   */
+  const peek = ({ pointerType, buttons: held, clientX, currentTarget }: PointerEvent) => {
+    if (pointerType !== 'mouse' || held !== 0) return;
+    const places = currentTarget.querySelectorAll('[data-place]');
+    const at = [...places].findLastIndex(
+      (place) => place.getBoundingClientRect().left <= clientX,
+    );
+    setPeeked(at === -1 ? null : at);
+  };
+
   const middle = (cards.length - 1) / 2;
   const gaps = Math.max(1, cards.length - 1);
   const fan = Math.min(FAN, (room === 'wide' ? WIDE_FAN : FLAT_FAN) / gaps);
@@ -332,6 +354,8 @@ export function Hand({
       ref={hand}
       aria-label={label}
       disabled={disabled}
+      onPointerMove={peek}
+      onPointerLeave={() => setPeeked(null)}
       style={{ paddingInline: `calc(var(--og-step) * ${FLAT_LEAN})` }}
       className={[
         'm-0 flex min-w-0 max-w-full items-end border-0 pb-2',
@@ -349,6 +373,7 @@ export function Hand({
           tilt={(index - middle) * fan}
           last={index === cards.length - 1}
           lifted={lifted === card.id}
+          peeked={peeked === index}
           from={dealFrom}
         >
           <Card

@@ -93,14 +93,23 @@ describe('Hand', () => {
       })
       .toBe(lift);
   };
-  /** Presses a card, moves `by` px up, and lets go. */
-  const slide = async (card: Locator, by: number) =>
-    userEvent.dragAndDrop(card, card, {
-      sourcePosition: { x: 25, y: 60 },
-      targetPosition: { x: 25, y: 60 - by },
+  /**
+   * Presses a card, moves `by` px up, and lets go. Measured on the hand: the
+   * card itself pops up on the way, and would make the slide longer.
+   */
+  const slide = async (card: Locator, by: number) => {
+    const hand = card.element().closest('fieldset');
+    if (hand === null) throw new Error('the card is in no hand');
+    const [from, box] = [hand, card.element()].map((el) => el.getBoundingClientRect());
+    const x = (box?.left ?? 0) - (from?.left ?? 0) + 25;
+    const y = (box?.top ?? 0) - (from?.top ?? 0) + 60;
+    await userEvent.dragAndDrop(hand, hand, {
+      sourcePosition: { x, y },
+      targetPosition: { x, y: y - by },
       steps: 3,
       force: true,
     });
+  };
 
   it('takes a tap as a tap when the finger slips a little', async () => {
     const onPlay = vi.fn();
@@ -125,7 +134,8 @@ describe('Hand', () => {
     await settled();
     const two = screen.getByRole('button', { name: 'Two' });
     await slide(two, 30);
-    await atRest(two, 0);
+    // Back in its place, popped up a little under the mouse.
+    await atRest(two, -10);
     await expect.element(two).toHaveAttribute('aria-pressed', 'false');
     await two.click();
     await expect.element(two).toHaveAttribute('aria-pressed', 'true');
@@ -139,7 +149,8 @@ describe('Hand', () => {
     await settled();
     const two = screen.getByRole('button', { name: 'Two' });
     await slide(two, 30);
-    await atRest(two, 0);
+    // Back in its place, popped up a little under the mouse.
+    await atRest(two, -10);
     (two.element() as HTMLElement).click();
     await expect.element(two).toHaveAttribute('aria-pressed', 'true');
   });
@@ -444,6 +455,79 @@ describe('Hand', () => {
     await frame();
     await frame();
     expect(onDrop).toHaveBeenCalledTimes(1);
+  });
+
+  describe('under the mouse', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({
+      id: `h${i}`,
+      label: `Card ${i}`,
+      face: String(i),
+    }));
+    /** Moves the mouse onto the part of card `i` that shows, 40 px below its top. */
+    const pointAt = (i: number) => {
+      const card = document.querySelector(`[aria-label="Card ${i}"]`);
+      const place = card?.closest('fieldset > span')?.getBoundingClientRect();
+      if (!place) throw new Error(`no card ${i}`);
+      return userEvent.hover(document.querySelector('fieldset') ?? document.body, {
+        position: {
+          x:
+            place.left +
+            8 -
+            (document.querySelector('fieldset')?.getBoundingClientRect().left ?? 0),
+          y: 40,
+        },
+      });
+    };
+    /** The card that shows 40 px to the right of where card `i` begins: its neighbour covers it there. */
+    const coverOf = (i: number) => {
+      const card = document.querySelector(`[aria-label="Card ${i}"]`);
+      const place = card?.closest('fieldset > span')?.getBoundingClientRect();
+      if (!place) throw new Error(`no card ${i}`);
+      return document
+        .elementFromPoint(place.left + 44, place.top + 50)
+        ?.closest('button')
+        ?.getAttribute('aria-label');
+    };
+
+    for (const disabled of [false, true]) {
+      it(`pops up each card in turn, over the next${disabled ? ', also when it isn’t your turn' : ''}`, async () => {
+        const screen = await renderUi(
+          <div style={{ width: 390 }}>
+            <Hand label="Your hand" cards={ten} onPlay={() => {}} disabled={disabled} />
+          </div>,
+        );
+        await settled();
+        expect(coverOf(4)).not.toBe('Card 4');
+        for (const i of [4, 5, 6, 3]) {
+          await pointAt(i);
+          const card = screen.getByRole('button', { name: `Card ${i}` }).element();
+          await expect
+            .poll(() => liftOf(card), { message: `card ${i}` })
+            .toBeLessThan(-5);
+          if (!disabled) expect(coverOf(i)).toBe(`Card ${i}`);
+        }
+        await expect
+          .poll(() => liftOf(screen.getByRole('button', { name: 'Card 4' }).element()))
+          .toBe(0);
+        await userEvent.unhover(screen.getByRole('group', { name: 'Your hand' }));
+        await expect
+          .poll(() => liftOf(screen.getByRole('button', { name: 'Card 3' }).element()))
+          .toBe(0);
+      });
+    }
+
+    it('only brings the card to the front when motion is reduced', async () => {
+      await commands.reducedMotion(true);
+      const screen = await renderUi(
+        <div style={{ width: 390 }}>
+          <Hand label="Your hand" cards={ten} onPlay={() => {}} />
+        </div>,
+      );
+      await settled();
+      await pointAt(4);
+      await expect.poll(() => coverOf(4)).toBe('Card 4');
+      expect(liftOf(screen.getByRole('button', { name: 'Card 4' }).element())).toBe(0);
+    });
   });
 
   it('gives every card at least a 44 px target', async () => {

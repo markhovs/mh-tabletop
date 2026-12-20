@@ -24,8 +24,9 @@ const screens = Object.entries(SCREENS).map(
 );
 type Screen = (typeof screens)[number];
 
+/** On wider screens your poster stands to the left of your hand. */
 const place = ({ stage, insets }: Screen, others: number) =>
-  arrange(others, stage, insets);
+  arrange(others, stage, insets, stage.width < 640 ? undefined : stage.width * 0.28);
 
 /** Everything on the table that must stay clear of everything else. */
 function things({ posters, laid, yours, deck, discard }: ReturnType<typeof arrange>) {
@@ -95,6 +96,30 @@ describe.each(screens)('the table on $name', (screen) => {
       expect(box.y).toBeCloseTo(other?.y ?? -1, 0);
     }
   });
+
+  it('has your cards in front of you, between the piles and your hand', () => {
+    const { deck, yours, mini } = place(screen, 4);
+    expect(yours.y).toBeGreaterThanOrEqual(deck.y + deck.height);
+    expect(open.y + open.height - (yours.y + yours.height)).toBeLessThan(mini);
+  });
+
+  it.each([3, 4, 5, 6])(
+    'keeps your cards apart from those beside them, of %s',
+    (others) => {
+      const { laid, yours, mini } = place(screen, others);
+      // A row right next to yours, at the same height, would look like a part of it.
+      const level = laid.filter(
+        (box) => box.y < yours.y + yours.height && yours.y < box.y + box.height,
+      );
+      for (const box of level) {
+        const between = Math.max(
+          yours.x - box.x - box.width,
+          box.x - yours.x - yours.width,
+        );
+        expect(between).toBeGreaterThanOrEqual(stage.width < 900 ? 0 : mini);
+      }
+    },
+  );
 
   it('has the piles and your cards in the open middle', () => {
     const { middle, deck, discard, yours } = place(screen, 6);

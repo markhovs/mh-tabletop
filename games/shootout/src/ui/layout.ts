@@ -32,7 +32,7 @@ const POSTER_RATIO = 1.28;
 const CELL = 1.16;
 const MINI = 0.44;
 const PILE = 0.7;
-/** How wide your laid cards get at least, in laid cards: the rest overlap. */
+/** How wide your own row of cards is at least, in cards: they overlap to fit. */
 const YOURS = 3;
 
 /** Posters are never smaller than this, in px: a name on one would no longer be readable. */
@@ -100,20 +100,13 @@ function sizesFor(width: number, unit: number): Sizes {
   };
 }
 
-/** What the middle holds: the two piles, with your cards under or beside them. */
+/** What the middle holds: the two piles, and below them your cards. */
 function middleNeeds({ pile, mini, gap }: Sizes) {
   const piles = { width: pile * 2 + gap * 1.5, height: pile * CARD_RATIO };
   const yours = { width: mini * YOURS, height: mini * CARD_RATIO };
   return {
-    stacked: {
-      width: Math.max(piles.width, yours.width),
-      height: piles.height + gap + yours.height,
-    },
-    level: {
-      // The piles stay in the centre, so the room is needed on both sides.
-      width: piles.width + (yours.width + gap * 2) * 2,
-      height: piles.height,
-    },
+    width: Math.max(piles.width, yours.width),
+    height: piles.height + gap * 2 + yours.height,
     piles,
     yours,
   };
@@ -150,10 +143,8 @@ function middleOf(plan: Plan, count: number, sizes: Sizes, open: Box): Box | nul
 function largest(plan: Plan, count: number, open: Box, unit: number) {
   for (let width = Math.round(unit * LARGEST); width >= SMALLEST; width--) {
     const sizes = sizesFor(width, unit);
-    const needs = middleNeeds(sizes);
     const middle = middleOf(plan, count, sizes, open);
-    if (middle === null) continue;
-    if (fitsIn(needs.stacked, middle) || fitsIn(needs.level, middle)) {
+    if (middle !== null && fitsIn(middleNeeds(sizes), middle)) {
       return { plan, sizes, middle };
     }
   }
@@ -236,35 +227,47 @@ function rounded({ x, y, width, height }: Box): Box {
 /**
  * Where everything on the table goes, for `count` people besides you. Their
  * posters are as large as they can be with their cards under them, and the
- * piles and your own cards in the middle.
+ * piles in the middle. Your own cards lie in front of you: at the table's lower
+ * edge, above your poster if `you` says where that is, or else in the middle.
  */
-export function arrange(count: number, stage: StageSize, insets: StageInsets): Places {
+export function arrange(
+  count: number,
+  stage: StageSize,
+  insets: StageInsets,
+  you?: number,
+): Places {
   const open: Box = {
     x: insets.left,
     y: insets.top,
     width: Math.max(0, stage.width - insets.left - insets.right),
     height: Math.max(0, stage.height - insets.top - insets.bottom),
   };
-  const { plan, sizes, middle } = choose(count, open, stage.unit);
+  const { plan, sizes, middle: room } = choose(count, open, stage.unit);
   const { cell, under, gap, mini, pile } = sizes;
   const seats = seatsOf(plan, count, sizes, open);
-  const { stacked, piles, yours } = middleNeeds(sizes);
+  // Where the sides come closer on a wide screen, the middle is what is left between them.
+  const inward =
+    plan === 'beside' || plan.rows === 1
+      ? 0
+      : Math.max(0, (seats[0]?.x ?? 0) + cell.width / 2 + gap - room.x);
+  const middle = { ...room, x: room.x + inward, width: room.width - inward * 2 };
+  const { piles, yours } = middleNeeds(sizes);
 
-  const isStacked = fitsIn(stacked, middle);
-  const centre = { x: middle.x + middle.width / 2, y: middle.y + middle.height / 2 };
-  const top = centre.y - (isStacked ? stacked.height : piles.height) / 2;
+  // Your cards along the lower edge, the piles in the middle of what is left.
+  const yoursTop = middle.y + middle.height - yours.height - gap / 2;
+  const yoursWidth = Math.min(mini * 6 + gap * 2.5, middle.width);
+  // Well away from the cards at the sides, or they would all look like one row.
+  const clear = Math.min(mini * 1.1, (middle.width - yoursWidth) / 2);
+  const farLeft = middle.x + clear + yoursWidth / 2;
+  const farRight = middle.x + middle.width - clear - yoursWidth / 2;
+  const centre = middle.x + middle.width / 2;
+  const left = centre - piles.width / 2;
   const pileAt = (x: number) => ({
     x,
-    y: top,
+    y: middle.y + (yoursTop - gap - middle.y - piles.height) / 2,
     width: pile,
-    height: pile * CARD_RATIO,
+    height: piles.height,
   });
-  const left = centre.x - piles.width / 2;
-  const wanted = mini * 6 + gap * 2.5;
-  const yoursWidth = Math.min(
-    wanted,
-    isStacked ? middle.width : left - gap * 2 - middle.x,
-  );
   return {
     posters: seats.map(({ x, y }) =>
       rounded({ x: x - sizes.poster.width / 2, y, ...sizes.poster }),
@@ -278,8 +281,8 @@ export function arrange(count: number, stage: StageSize, insets: StageInsets): P
       }),
     ),
     yours: rounded({
-      x: isStacked ? centre.x - yoursWidth / 2 : left - gap * 2 - yoursWidth,
-      y: isStacked ? top + piles.height + gap : centre.y - yours.height / 2,
+      x: Math.min(farRight, Math.max(farLeft, you ?? centre)) - yoursWidth / 2,
+      y: yoursTop,
       width: yoursWidth,
       height: yours.height,
     }),

@@ -127,6 +127,13 @@ test('four friends play a shootout on their own devices, to the end', async ({
   const link = await hostTable(ana, { game: 'Shootout' });
   for (const friend of [ben, cy, dana]) await join(friend, link);
   await start(players);
+  // The first picture of a table can take a while where several share one machine.
+  for (const { name, page } of players) {
+    const card = hand(page).getByRole('button').first();
+    await expect
+      .poll(() => visibleAt(card), { message: `${name} has cards`, timeout: 30_000 })
+      .not.toBeNull();
+  }
 
   // WebKit draws slowly here, without a graphics card: a whole game would take minutes.
   if (browserName === 'webkit') {

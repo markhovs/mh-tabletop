@@ -1,5 +1,4 @@
 import {
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -57,9 +56,14 @@ export interface HandProps {
 
 /** How far a card must be dragged up to be played, in px. */
 const PLAY_DISTANCE = 60;
-/** Degrees between neighbouring cards in the fan, and between the outermost two. */
+/** Degrees between neighbouring cards in the fan. */
 const FAN = 6;
-const WIDEST_FAN = 20;
+/** Degrees between the outermost two, at most: where there is room, and where there isn't. */
+const WIDE_FAN = 60;
+const FLAT_FAN = 20;
+/** How far the outermost cards lean out of the row in each, in piece steps. */
+const WIDE_LEAN = 14;
+const FLAT_LEAN = 5;
 /** A card's width in piece steps, and how much of one shows beside the next. */
 const CARD = 16;
 const PITCH = `max(var(--og-step) * ${CARD - 4}, 44px)`;
@@ -162,27 +166,38 @@ function Dealt({
   );
 }
 
-/** Whether the cards don't fit beside each other, even with only a sliver of each showing. */
-function useTooMany(hand: RefObject<HTMLElement | null>, count: number): boolean {
-  const [tooMany, setTooMany] = useState(false);
+type Room = 'wide' | 'flat' | 'scroll';
+
+/**
+ * How the cards fit: in a wide fan, in a flat one, or not even with only a
+ * sliver of each showing, so that they scroll.
+ */
+function useRoom(hand: RefObject<HTMLElement | null>, count: number): Room {
+  const [room, setRoom] = useState<Room>('flat');
   useLayoutEffect(() => {
     const element = hand.current;
     if (element === null) return;
     const measure = () => {
-      const { paddingLeft, paddingRight } = getComputedStyle(element);
       const card = element.querySelector('button')?.offsetWidth ?? 0;
-      const room =
-        element.clientWidth -
-        Number.parseFloat(paddingLeft) -
-        Number.parseFloat(paddingRight);
-      setTooMany((count - 1) * SLIVER + card > room + 1);
+      const step = card / CARD;
+      const pitch = Math.max(step * (CARD - 4), 44);
+      const row = (each: number, lean: number) =>
+        (count - 1) * each + card + lean * step * 2;
+      const { clientWidth } = element;
+      setRoom(
+        row(SLIVER, FLAT_LEAN) > clientWidth + 1
+          ? 'scroll'
+          : row(pitch, WIDE_LEAN) > clientWidth + 1
+            ? 'flat'
+            : 'wide',
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, [hand, count]);
-  return tooMany;
+  return room;
 }
 
 /**
@@ -203,7 +218,8 @@ export function Hand({
   onDrop,
 }: HandProps) {
   const hand = useRef<HTMLFieldSetElement>(null);
-  const scrolls = useTooMany(hand, cards.length);
+  const room = useRoom(hand, cards.length);
+  const scrolls = room === 'scroll';
   // The cards as of the last change, to tell which are new and number them.
   const [held, setHeld] = useState<{ ids: readonly string[]; fresh: readonly string[] }>({
     ids: [],
@@ -285,15 +301,23 @@ export function Hand({
   };
 
   const middle = (cards.length - 1) / 2;
-  const fan = Math.min(FAN, WIDEST_FAN / Math.max(1, cards.length - 1));
-  // Room for the outermost cards, which lean out of the row.
-  const padding: CSSProperties = { paddingInline: 'calc(var(--og-step) * 5)' };
+  const gaps = Math.max(1, cards.length - 1);
+  const fan = Math.min(FAN, (room === 'wide' ? WIDE_FAN : FLAT_FAN) / gaps);
+  // Asks for the room a wide fan leans into, and is the first to give way.
+  const lean =
+    FAN * gaps > FLAT_FAN ? (
+      <span
+        aria-hidden="true"
+        className="shrink-[1000]"
+        style={{ width: `calc(var(--og-step) * ${WIDE_LEAN - FLAT_LEAN})` }}
+      />
+    ) : null;
   return (
     <fieldset
       ref={hand}
       aria-label={label}
       disabled={disabled}
-      style={padding}
+      style={{ paddingInline: `calc(var(--og-step) * ${FLAT_LEAN})` }}
       className={[
         'm-0 flex min-w-0 max-w-full items-end border-0 pb-2',
         // What scrolls is also clipped, so leave room for a lifted card.
@@ -302,6 +326,7 @@ export function Hand({
           : 'justify-center pt-0',
       ].join(' ')}
     >
+      {lean}
       {cards.map((card, index) => (
         <Dealt
           key={card.id}
@@ -361,6 +386,7 @@ export function Hand({
           />
         </Dealt>
       ))}
+      {lean}
     </fieldset>
   );
 }

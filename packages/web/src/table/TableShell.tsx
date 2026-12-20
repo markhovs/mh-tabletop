@@ -146,7 +146,7 @@ function Watching({
   const name = watcherName(view);
   const empty = view.phase === 'playing' ? view.seats.filter((s) => s.open) : [];
   return (
-    <div className="pointer-events-auto flex min-w-0 flex-col items-center gap-2 pb-1">
+    <div className="pointer-events-auto col-start-2 row-start-2 flex min-w-0 flex-col items-center gap-2 pb-1">
       {name === undefined
         ? null
         : empty.map((seat) => (
@@ -304,9 +304,15 @@ function Table({
         ) : null}
         <footer
           data-frame-edge="bottom"
-          className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-safe pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className={[
+            'pointer-events-none absolute inset-x-0 bottom-0 items-end gap-3 px-safe pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+            // On a phone your tray gets the whole width, and you sit under it, between Chat and Log.
+            layout === 'compact'
+              ? 'grid grid-cols-[1fr_auto_1fr]'
+              : 'flex justify-between',
+          ].join(' ')}
         >
-          <div className="pointer-events-auto">
+          <div className="pointer-events-auto col-start-1 row-start-2 justify-self-start">
             <Chat
               chat={snapshot.chat}
               me={view.you ?? view.watcher}
@@ -321,9 +327,10 @@ function Table({
               aria-label="Your seat"
               data-seat={me.id}
               className={[
-                'pointer-events-auto flex min-w-0',
-                // On a phone you sit above your tray, leaving the corners to Chat and Log.
-                layout === 'compact' ? 'flex-col items-center gap-2' : 'items-end gap-4',
+                'flex min-w-0 *:pointer-events-auto',
+                layout === 'compact'
+                  ? 'col-span-3 col-start-1 row-span-2 row-start-1 flex-col-reverse items-center gap-2 *:max-w-full'
+                  : 'items-end gap-4',
               ].join(' ')}
             >
               <span
@@ -375,7 +382,7 @@ function Table({
               onClaim={(seat, as) => client.claim(seat, as)}
             />
           )}
-          <div className="pointer-events-auto flex items-center gap-3">
+          <div className="pointer-events-auto col-start-3 row-start-2 flex flex-wrap-reverse items-center justify-end gap-3 justify-self-end">
             <ConnectionBanner since={snapshot.disconnectedSince} />
             <Button variant="quiet" onClick={() => setLogOpen(true)}>
               Log

@@ -107,7 +107,7 @@ const person = (over: Partial<PersonView> = {}): PersonView => ({
 /** Ben as Ana sees them, or Ana's own poster. */
 async function poster(
   over: Partial<PersonView> = {},
-  { seatId = 'ben', name = 'Ben', width = 76 } = {},
+  { seatId = 'ben', name = 'Ben', width = 76, reach = 1 } = {},
 ) {
   const view: ShootoutView = {
     you: 'ana',
@@ -118,6 +118,7 @@ async function poster(
     deckCount: 40,
     discard: null,
     asking: null,
+    reach,
     private: [],
     moves: [],
     log: [],
@@ -143,6 +144,62 @@ describe('a poster', () => {
     await expect
       .element(screen.getByRole('img', { name: '5 cards in hand' }))
       .toBeVisible();
+  });
+
+  it('shows how far away they are, and whether you can hit them from here', async () => {
+    const near = await poster({ distance: 2 }, { reach: 2 });
+    await expect
+      .element(near.screen.getByRole('img', { name: '2 places away, within your reach' }))
+      .toHaveTextContent('2');
+    await cleanup();
+    const far = await poster({ distance: 3 }, { reach: 2 });
+    await expect
+      .element(far.screen.getByRole('img', { name: '3 places away, out of reach' }))
+      .toHaveTextContent('3');
+    await cleanup();
+    const next = await poster({ distance: 1 });
+    await expect
+      .element(next.screen.getByRole('img', { name: '1 place away, within your reach' }))
+      .toBeVisible();
+  });
+
+  it('has no distance for yourself, for someone out or for a watcher', async () => {
+    for (const [over, where] of [
+      [{ distance: null }, { seatId: 'ana' }],
+      [{ distance: null, out: true }, {}],
+      [{ distance: null }, {}],
+    ] as const) {
+      const { root } = await poster(over, where);
+      expect(root.querySelector('[aria-label*="away"]')).toBeNull();
+      await cleanup();
+    }
+  });
+
+  it('keeps its numbers readable and apart from each other, however small it is', async () => {
+    for (const width of [56, 76, 148]) {
+      const { screen } = await poster(
+        { distance: 4, role: 'sheriff', cards: 12 },
+        { width },
+      );
+      const marks = ['12 cards in hand', '4 places away, out of reach'].map((name) =>
+        screen.getByRole('img', { name }).element(),
+      );
+      const star = screen.getByRole('img', { name: 'Sheriff' }).element();
+      for (const mark of marks) {
+        const { fontSize } = getComputedStyle(mark);
+        expect(Number.parseFloat(fontSize), `${width}`).toBeGreaterThanOrEqual(11);
+      }
+      const name = screen.getByText('Ben').element().getBoundingClientRect();
+      for (const mark of marks) {
+        expect(mark.getBoundingClientRect().bottom, `${width}`).toBeLessThan(
+          name.top + 2,
+        );
+      }
+      const [count, far] = marks.map((mark) => mark.getBoundingClientRect());
+      expect(far?.right).toBeLessThan(count?.left ?? 0);
+      expect(far?.top).toBeGreaterThanOrEqual(star.getBoundingClientRect().bottom - 1);
+      await cleanup();
+    }
   });
 
   it('keeps a role to itself until it is known', async () => {

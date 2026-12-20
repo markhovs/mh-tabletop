@@ -205,6 +205,8 @@ export interface ShootoutView {
   you: PlayerId | null;
   hand: CardId[];
   role: Role | null;
+  /** How far their weapon reaches, while they are in the game. */
+  reach: number | null;
   people: Record<PlayerId, PersonView>;
   turn: { player: PlayerId; number: number };
   deckCount: number;

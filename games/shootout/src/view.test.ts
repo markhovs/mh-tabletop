@@ -62,6 +62,22 @@ describe('what a player sees', () => {
     expect(far(null)).toEqual([null, null, null, null, null]);
   });
 
+  it('has how far their own weapon reaches, while they are in', () => {
+    const armed = table({
+      ana: { table: ['range3'] },
+      ben: { table: ['barrel'] },
+      cy: { out: true },
+      dana: {},
+    });
+    const reach = (id: string | null) => seen(armed, id).reach;
+    expect([reach('ana'), reach('ben'), reach('cy'), reach(null)]).toEqual([
+      3,
+      1,
+      null,
+      null,
+    ]);
+  });
+
   it('counts the deck, and shows only the top of the discard pile', () => {
     const thrown = table(
       { ana: {}, ben: {}, cy: {}, dana: {} },

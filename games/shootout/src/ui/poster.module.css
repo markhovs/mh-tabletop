@@ -106,22 +106,57 @@
   filter: drop-shadow(0 2px 2px #0009);
 }
 
-.count {
+/* What hangs over the poster's edges: numbers you need at a glance, so never too small. */
+.mark {
   position: absolute;
-  top: 46%;
-  right: -8%;
+  bottom: 37%;
   display: grid;
   place-items: center;
-  width: 25%;
-  height: 25%;
   font-family: 'Holtwood One SC', Georgia, serif;
-  font-size: 13cqw;
+  font-size: max(11px, 13cqw);
   line-height: 1;
+}
+
+.count {
+  right: -8%;
+  width: 1.75em;
+  height: 2.35em;
   color: #f4e3ba;
   background: #b3301f;
   border: 1.5px solid #dfc796;
   outline: 1.5px solid #21160f;
   rotate: 7deg;
+}
+
+/* A scope's sight. It lights up for whoever you can hit. */
+.away {
+  left: -8%;
+  width: 2.4em;
+  height: 2.4em;
+  color: #cbb384;
+  background: #21160fe6;
+  border-radius: 50%;
+}
+
+.near {
+  color: #b3301f;
+  background: #f1dfb6;
+  box-shadow: 0 0 0 1.5px #21160f;
+}
+
+.away svg {
+  position: absolute;
+  inset: 0;
+}
+
+.away b {
+  position: relative;
+  font-weight: 400;
+  color: #dfc796;
+}
+
+.near b {
+  color: #21160f;
 }
 
 .role {

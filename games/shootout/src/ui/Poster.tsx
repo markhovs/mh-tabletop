@@ -6,7 +6,7 @@ import { roles } from '../content/roles';
 import { words } from '../content/table';
 import type { ShootoutView } from '../types';
 import { cx } from './cx';
-import { Bullet, Star } from './Drawn';
+import { Bullet, Sight, Star } from './Drawn';
 import { titleSize } from './fit';
 import s from './poster.module.css';
 
@@ -14,10 +14,11 @@ import s from './poster.module.css';
 export function Poster({ seatId, name, view, active }: PlayerProps<ShootoutView>) {
   const person = view.people[seatId];
   if (person === undefined) return null;
-  const { character, lives, maxLives, cards, role, out } = person;
+  const { character, lives, maxLives, cards, role, out, distance } = person;
   const you = seatId === view.you;
   // The star already says who the sheriff is.
   const told = role !== null && (role !== 'sheriff' || you || out || view.won !== null);
+  const near = distance !== null && view.reach !== null && distance <= view.reach;
   const size = titleSize(name, { room: 7, most: 1.15 });
   return (
     <div className={cx(s.seat, active && s.active, out && s.out)}>
@@ -64,8 +65,18 @@ export function Poster({ seatId, name, view, active }: PlayerProps<ShootoutView>
           <Star />
         </span>
       ) : null}
+      {distance === null ? null : (
+        <span
+          className={cx(s.mark, s.away, near && s.near)}
+          role="img"
+          aria-label={words.away(distance, near)}
+        >
+          <Sight />
+          <b>{distance}</b>
+        </span>
+      )}
       {you || out ? null : (
-        <span className={s.count} role="img" aria-label={words.inHand(cards)}>
+        <span className={cx(s.mark, s.count)} role="img" aria-label={words.inHand(cards)}>
           {cards}
         </span>
       )}

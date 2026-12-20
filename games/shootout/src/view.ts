@@ -1,6 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { distance } from './distance';
+import { distance, reach } from './distance';
 import { legalIntents } from './legal';
 import { person } from './state';
 import type { CardId, PersonView, ShootoutState, ShootoutView, Step } from './types';
@@ -60,6 +60,7 @@ export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView
     you: me === undefined ? null : viewer,
     hand: [...(me?.hand ?? [])],
     role: me?.role ?? null,
+    reach: viewer === null || me === undefined || me.out ? null : reach(s, viewer),
     people,
     turn: { player: s.turn.player, number: s.turn.number },
     deckCount: s.deck.length,

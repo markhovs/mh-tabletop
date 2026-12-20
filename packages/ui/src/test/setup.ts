@@ -1,4 +1,6 @@
 import './setup.css';
+// Loaded on demand in the app. Until it is there nothing flies, so tests wait for it.
+import '../primitives/features';
 
 import { gameNightTheme, themeStyle } from '../theme';
 

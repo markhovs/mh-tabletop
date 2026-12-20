@@ -1,6 +1,7 @@
 import type { ZodType } from 'zod';
 
 import type { GameOption, GameOptions } from './options';
+import type { RoomSettings } from './protocol';
 
 export type PlayerId = string;
 
@@ -15,7 +16,7 @@ export type ApplyResult<S> =
  * Members are method signatures so a concrete game is assignable to
  * `GameModule<unknown, unknown, unknown>`, which is how rooms hold any game.
  */
-export interface GameModule<S, I, V> {
+export interface GameModule<S, I, V, C = unknown> {
   readonly id: string;
   readonly title: string;
   readonly minPlayers: number;
@@ -29,8 +30,24 @@ export interface GameModule<S, I, V> {
   readonly intentSchema: ZodType<I>;
   /** What the host may choose before a game; nothing when left out. */
   readonly options?: readonly GameOption[];
-  /** `options` is what the host chose: read it with `readOptions`, which fills in the rest. */
-  create(players: readonly PlayerId[], seed: string, options: GameOptions): S;
+  /** What a new table begins with, where that isn't the platform's own default. */
+  readonly defaults?: Partial<RoomSettings>;
+  /**
+   * `options` is what the host chose: read it with `readOptions`, which fills in
+   * the rest. `carried` is what the games before it at this table passed on.
+   */
+  create(
+    players: readonly PlayerId[],
+    seed: string,
+    options: GameOptions,
+    carried?: C | null,
+  ): S;
+  /**
+   * What a finished game passes on to the next one at its table, given what it
+   * was passed itself. Kept by the room, so it must be JSON-serialisable, and
+   * the rules must still understand it after an update.
+   */
+  carryOver?(state: S, before: C | null): C;
   apply(state: S, player: PlayerId, intent: I): ApplyResult<S>;
   /** What one player, or a spectator (`null`), may see. Never another player's secrets. */
   viewFor(state: S, viewer: PlayerId | null): V;

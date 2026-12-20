@@ -60,6 +60,14 @@ describe('NewTable', () => {
     expect(body.settings).toEqual({ ...DEFAULT_SETTINGS, options: { rounds: 5 } });
   });
 
+  it('begins with the settings the game suggests', async () => {
+    const { screen } = await renderWithRouter(<NewTable gameId="shootout" />);
+    const order = screen.getByRole('combobox', { name: 'Seat order' });
+    await expect.element(order).toHaveValue('random');
+    const timer = screen.getByRole('combobox', { name: 'Turn timer' });
+    await expect.element(timer).toHaveValue('0');
+  });
+
   it('sets a password from the start, if wanted', async () => {
     const fetch = vi
       .spyOn(globalThis, 'fetch')

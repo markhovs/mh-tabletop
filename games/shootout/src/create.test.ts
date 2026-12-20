@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-
+import { carryOver } from './carry';
 import { characters } from './content/characters';
 import { deal } from './content/roles';
 import { create } from './create';
 import { buildDeck, faceOf, kindOf, takeFromDeck } from './deck';
+import { options } from './options';
+import { table } from './testing';
 
 const names = ['ana', 'ben', 'cy', 'dana', 'eve', 'fay', 'gus'];
 
@@ -76,5 +78,92 @@ describe('the deal', () => {
 
   it('refuses a table it has no roles for', () => {
     expect(() => create(names.slice(0, 3), 'few', {})).toThrow(/3 players/);
+  });
+});
+
+describe('what one game passes on to the next', () => {
+  const five = names.slice(0, 5);
+  const seeds = Array.from({ length: 30 }, (_, i) => `next-${i}`);
+  const sheriffOf = (s: ReturnType<typeof create>) =>
+    s.players.find((id) => s.people[id]?.role === 'sheriff');
+
+  it('is nothing, unless the host wants it', () => {
+    const carried = carryOver(create(five, 'first', {}), null);
+    expect(create(five, 'second', {}, carried)).toEqual(create(five, 'second', {}));
+  });
+
+  it('lets survivors keep their character, and gives everyone else a new one', () => {
+    const last = table({
+      ana: { character: 'two-draws' },
+      ben: { character: 'last-card', out: true },
+      cy: { character: 'heal' },
+      dana: { character: 'best-of-three', out: true },
+    });
+    const carried = carryOver(last, null);
+    for (const seed of seeds) {
+      // Ben stays, Cy left, and Eve is new.
+      const { people } = create(
+        ['eve', 'dana', 'ana', 'ben'],
+        seed,
+        { keep: true },
+        carried,
+      );
+      expect(people.ana?.character).toBe('two-draws');
+      expect(people.ben?.character).not.toBe('last-card');
+      expect(people.dana?.character).not.toBe('best-of-three');
+      const cast = Object.values(people).map((p) => p.character);
+      expect(new Set(cast).size).toBe(4);
+      for (const p of Object.values(people)) {
+        const extra = p.role === 'sheriff' ? 1 : 0;
+        expect(p.lives).toBe(characters[p.character].lives + extra);
+      }
+    }
+  });
+
+  it('passes the sheriff around the table, however people are seated', () => {
+    for (const seed of seeds) {
+      let carried: ReturnType<typeof carryOver> | null = null;
+      const been: unknown[] = [];
+      for (let game = 0; game < 10; game++) {
+        const turned = game % 2 === 0 ? five : [...five].reverse();
+        const s = create(turned, `${seed}-${game}`, { around: true }, carried);
+        expect(s.turn.player).toBe(sheriffOf(s));
+        been.push(sheriffOf(s));
+        carried = carryOver(s, carried);
+      }
+      expect(new Set(been.slice(0, 5)).size).toBe(5);
+      // Then around again, in the same order.
+      expect(been.slice(5)).toEqual(been.slice(0, 5));
+    }
+  });
+
+  it('gives a newcomer one turn as the sheriff, and no more than that', () => {
+    let carried = carryOver(create(five, 'a', { around: true }), null);
+    for (const seed of ['b', 'c', 'd', 'e']) {
+      carried = carryOver(create(five, seed, { around: true }, carried), carried);
+    }
+    const six = [...five, 'fay'];
+    const s = create(six, 'f', { around: true }, carried);
+    expect(sheriffOf(s)).toBe('fay');
+    const next = create(six, 'g', { around: true }, carryOver(s, carried));
+    expect(sheriffOf(next)).not.toBe('fay');
+  });
+
+  it('still deals the other roles by chance', () => {
+    const carried = carryOver(create(five, 'roles', { around: true }), null);
+    const renegades = seeds.map((seed) => {
+      const s = create(five, seed, { around: true }, carried);
+      return s.players.find((id) => s.people[id]?.role === 'renegade');
+    });
+    expect(new Set(renegades).size).toBe(4);
+  });
+});
+
+describe('the options', () => {
+  it('say what the simple deck leaves out, by the names on the cards', () => {
+    const simple = options.find(({ key }) => key === 'simple');
+    expect(simple?.hint).toBe(
+      'Leaves out General Store, Ambush, Duel, Jail and Dynamite.',
+    );
   });
 });

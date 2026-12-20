@@ -1,9 +1,12 @@
 import { options as sandboxOptions } from '@mh-tabletop/game-sandbox/options';
 import { theme as sandboxTheme } from '@mh-tabletop/game-sandbox/theme';
 import { game as shootout } from '@mh-tabletop/game-shootout/about';
-import { options as shootoutOptions } from '@mh-tabletop/game-shootout/options';
+import {
+  defaults as shootoutDefaults,
+  options as shootoutOptions,
+} from '@mh-tabletop/game-shootout/options';
 import { theme as shootoutTheme } from '@mh-tabletop/game-shootout/theme';
-import type { GameOption } from '@mh-tabletop/platform';
+import type { GameOption, RoomSettings } from '@mh-tabletop/platform';
 import type { GameUi } from '@mh-tabletop/ui';
 import type { GameTheme } from '@mh-tabletop/ui/theme';
 
@@ -25,6 +28,8 @@ export interface GameEntry {
   timers: boolean;
   /** What the host can choose: the rules' own list. */
   options: readonly GameOption[];
+  /** What a new table begins with, as the rules suggest. */
+  defaults?: Partial<RoomSettings>;
   /** Shown on the shelf only in development builds. */
   devOnly: boolean;
   load(): Promise<{ default: GameUi<unknown, unknown> }>;
@@ -51,6 +56,7 @@ export const GAMES: readonly GameEntry[] = [
     theme: shootoutTheme,
     timers: true,
     options: shootoutOptions,
+    defaults: shootoutDefaults,
     devOnly: false,
     load: () => import('@mh-tabletop/game-shootout/ui'),
   }),

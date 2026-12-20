@@ -7,7 +7,7 @@ import {
   TURN_TIMERS,
 } from '@mh-tabletop/platform';
 
-import { Field, Select, Toggle } from './form';
+import { Field, hintOf, Select, Toggle } from './form';
 
 const GRACE_LABELS: Record<(typeof DISCONNECT_GRACE)[number], string> = {
   0: 'Wait for them',
@@ -115,6 +115,7 @@ function OptionField({
     return (
       <Toggle
         label={option.label}
+        hint={option.hint}
         checked={value === true}
         onChange={onChange}
         disabled={disabled}
@@ -122,11 +123,12 @@ function OptionField({
     );
   }
   return (
-    <Field label={option.label}>
+    <Field label={option.label} hint={option.hint}>
       {(id) => (
         <Select
           id={id}
           value={String(value)}
+          describedBy={option.hint === undefined ? undefined : hintOf(id)}
           disabled={disabled}
           onChange={(chosen) => {
             const choice = option.choices.find((c) => String(c.value) === chosen);

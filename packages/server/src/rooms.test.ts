@@ -88,6 +88,20 @@ describe('creating a room', () => {
     }
   });
 
+  it('begins with the settings the game suggests, unless others are chosen', async () => {
+    const seatOrder = async (settings?: unknown) => {
+      const response = await createRoom({
+        gameId: 'shootout',
+        hostName: 'Host',
+        settings,
+      });
+      const { code } = (await response.json()) as { code: string };
+      return (await stored(code))?.settings.seatOrder;
+    };
+    expect(await seatOrder()).toBe('random');
+    expect(await seatOrder(DEFAULT_SETTINGS)).toBe('joined');
+  });
+
   it('refuses an unknown game', async () => {
     for (const gameId of ['chess', 'constructor', '__proto__', 'toString']) {
       expect((await createRoom({ gameId, hostName: 'Host' })).status, gameId).toBe(400);

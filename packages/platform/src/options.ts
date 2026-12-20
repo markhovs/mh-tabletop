@@ -1,15 +1,22 @@
 export type OptionValue = string | number | boolean;
 
+interface Choosable {
+  key: string;
+  label: string;
+  /** What it means, in a short sentence, where the label alone doesn't say. */
+  hint?: string;
+}
+
 /** Something about a game the host may choose before it starts. */
-export type GameOption =
-  | {
-      key: string;
-      label: string;
-      kind: 'choice';
-      choices: ReadonlyArray<{ value: string | number; label: string }>;
-      default: string | number;
-    }
-  | { key: string; label: string; kind: 'toggle'; default: boolean };
+export type GameOption = Choosable &
+  (
+    | {
+        kind: 'choice';
+        choices: ReadonlyArray<{ value: string | number; label: string }>;
+        default: string | number;
+      }
+    | { kind: 'toggle'; default: boolean }
+  );
 
 /** What was chosen, by option key. An option that isn't there has its default. */
 export type GameOptions = Readonly<Record<string, OptionValue>>;

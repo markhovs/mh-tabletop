@@ -20,7 +20,10 @@ export function NewTable({ gameId }: { gameId: string }) {
   const entry = gameEntry(gameId);
   const navigate = useNavigate();
   const [name, setName] = useState(() => localSeatStore(localStorage).lastName() ?? '');
-  const [settings, setSettings] = useState<RoomSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<RoomSettings>({
+    ...DEFAULT_SETTINGS,
+    ...entry?.defaults,
+  });
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   /** Why the last try failed: too many new tables, or anything else. */

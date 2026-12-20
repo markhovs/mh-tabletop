@@ -1,7 +1,6 @@
 .row {
   position: absolute;
   pointer-events: none;
-  user-select: none;
 }
 
 /* Over the posters and other cards while someone looks through it. */
@@ -25,5 +24,4 @@
   z-index: 1000;
   pointer-events: auto;
   touch-action: none;
-  -webkit-touch-callout: none;
 }

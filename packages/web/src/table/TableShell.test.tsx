@@ -7,7 +7,7 @@ import { page, server, userEvent } from 'vitest/browser';
 
 import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
-import { playingView } from '../test/fixtures';
+import { chatMessage, playingView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { browserPans } from '../test/touch';
 import { TableShell } from './TableShell';
@@ -82,6 +82,20 @@ function ScrollingTable() {
   return (
     <div data-testid="scroller" style={{ height: 500, overflowY: 'auto' }}>
       <div style={{ height: 2000 }} />
+    </div>
+  );
+}
+
+const PICTURE = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E';
+
+/** A game with words and a picture to press. */
+function PictureTable() {
+  return (
+    <div style={{ paddingTop: 100 }}>
+      <p>Somebody shoots</p>
+      <button type="button">
+        <img src={PICTURE} alt="A poster" width={80} height={80} />
+      </button>
     </div>
   );
 }
@@ -1105,6 +1119,41 @@ describe('touch', () => {
       },
     );
   }
+
+  it('selects neither text nor pictures, whatever is held or dragged over', async () => {
+    const { screen } = await setup({}, 390, {
+      ...probe,
+      Table: PictureTable,
+    }).rendered;
+    for (const text of ['Somebody shoots', 'tray content', 'Probe']) {
+      const words = screen.getByText(text, { exact: true });
+      await expect.element(words).toBeVisible();
+      await words.tripleClick();
+      expect(getSelection()?.toString(), text).toBe('');
+    }
+    // A long press would open the phone's menu for the picture it lands on.
+    const picture = screen.getByRole('img', { name: 'A poster' }).element();
+    const { left, top } = picture.getBoundingClientRect();
+    expect(document.elementFromPoint(left + 40, top + 40)?.tagName).toBe('BUTTON');
+  });
+
+  it('still lets you copy a chat message and the table code, and edit what you type', async () => {
+    const { screen } = await setup({
+      chat: [chatMessage({ text: 'bring snacks' })],
+    }).rendered;
+    await screen.getByRole('button', { name: /^Chat/ }).click();
+    await screen.getByText('bring snacks').tripleClick();
+    expect(getSelection()?.toString()).toContain('bring snacks');
+    const input = screen.getByRole('textbox', { name: 'Message' });
+    await input.fill('hello');
+    await input.tripleClick();
+    await userEvent.keyboard('bye');
+    await expect.element(input).toHaveValue('bye');
+    await screen.getByRole('button', { name: 'Close' }).click();
+    await screen.getByRole('button', { name: 'Menu' }).click();
+    await screen.getByRole('dialog').getByText('ABCD 2345').tripleClick();
+    expect(getSelection()?.toString()).toContain('ABCD 2345');
+  });
 
   it.runIf(fingers)('still lets a game scroll a part of its own', async () => {
     const { screen } = await setup({}, 390, {

@@ -4,7 +4,6 @@
   height: 100%;
   container-type: inline-size;
   color: #21160f;
-  user-select: none;
   transition:
     filter 160ms,
     scale 160ms ease-out;

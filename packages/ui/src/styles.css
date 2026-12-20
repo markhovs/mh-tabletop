@@ -64,8 +64,25 @@
   initial-value: 4px;
 }
 
+/*
+ * Fingers move things on a table, so nothing there is selected, and a long press
+ * opens no menu for a picture: the press goes to what the picture is part of.
+ * What is worth copying says so itself (`select-text`).
+ */
 @utility og-frame {
   container-type: size;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+
+  & :where(input, textarea) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  & :where(img) {
+    pointer-events: none;
+  }
 }
 
 @utility og-scale {

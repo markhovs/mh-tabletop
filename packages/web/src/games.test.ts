@@ -1,4 +1,5 @@
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
+import { shootout } from '@mh-tabletop/game-shootout';
 import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import { themeProblems } from '@mh-tabletop/ui';
 import { createElement } from 'react';
@@ -19,8 +20,11 @@ describe('the game registry', () => {
     expect(sandbox?.timers).toBe(true);
   });
 
-  it('offers exactly the options each game’s rules know', () => {
-    expect(gameEntry('sandbox')?.options).toBe(sandboxGame.options);
+  it('offers exactly the options each game’s rules know, and begins as they suggest', () => {
+    for (const rules of [sandboxGame, shootout]) {
+      expect(gameEntry(rules.id)?.options).toBe(rules.options);
+      expect(gameEntry(rules.id)?.defaults).toBe(rules.defaults);
+    }
   });
 
   it('offers the sandbox in every build until the first real game', () => {

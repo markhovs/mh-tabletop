@@ -48,6 +48,7 @@ export function createRoom(p: {
       settings: p.settings,
       password: p.password ?? null,
       game: null,
+      carried: null,
       seed: null,
       intents: [],
       turn: null,
@@ -78,6 +79,7 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
     hostDeadline: saved.hostDeadline ?? null,
     moves: saved.moves ?? [],
+    carried: saved.carried ?? null,
   };
 }
 
@@ -768,7 +770,9 @@ function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
   const seats = state.settings.seatOrder === 'random' ? rng.shuffle(here) : here;
   const players = seats.map((s) => s.id);
   const seed = seedFrom(rng);
-  const game = ctx.game.create(players, seed, state.settings.options);
+  const { game: last, carried: before } = state;
+  const carried = last === null ? before : (ctx.game.carryOver?.(last, before) ?? before);
+  const game = ctx.game.create(players, seed, state.settings.options, carried);
   // Whoever still waits for a seat that isn't in this game waits for nothing.
   const inVain = state.claims.filter((c) => !players.includes(c.seatId));
   const result = changed(state, ctx, {
@@ -777,6 +781,7 @@ function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
     players,
     seed,
     game,
+    carried,
     intents: [],
     phase: 'playing',
     gameNumber: state.gameNumber + 1,

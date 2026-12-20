@@ -83,6 +83,33 @@ describe('between games', () => {
     expect(t.state().game).toMatchObject({ options: { target: 20 } });
   });
 
+  it('hands a game what the ones before it passed on, across an update of the rules', () => {
+    /** Counts how many games were finished, and is told by the next. */
+    const counting = {
+      ...counterGame,
+      create: (
+        players: readonly string[],
+        _seed: string,
+        _options: object,
+        carried?: number | null,
+      ) => ({ ...counterGame.create(players, '', {}), carried }),
+      carryOver: (_: CounterState, before: number | null) => (before ?? 0) + 1,
+    } as unknown as AnyGame;
+    const t = testTable({ game: counting });
+    const carried = () => (t.state().game as { carried: unknown }).carried;
+    expect(carried()).toBeNull();
+    t.playOut();
+    t.from('Host', { t: 'rematch' });
+    expect(carried()).toBe(1);
+    t.playOut();
+    t.from('Host', { t: 'rematch' });
+    expect(carried()).toBe(2);
+    // A game that an update ended passes nothing on; what was there before stays.
+    t.update({ ...counting, version: 2 });
+    t.from('Host', { t: 'rematch' });
+    expect(carried()).toBe(2);
+  });
+
   it('keeps the seat order for a rematch, with newcomers last', () => {
     const t = testTable();
     t.playOut();

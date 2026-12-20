@@ -90,9 +90,10 @@ async function createRoom(request: Request, ctx: ExecutionContext): Promise<Resp
   }
   const parsed = zCreate.safeParse(body);
   if (!parsed.success) return status(400);
-  const { gameId, hostName, settings = DEFAULT_SETTINGS, password } = parsed.data;
+  const { gameId, hostName, password } = parsed.data;
   const game = gameById(gameId);
   if (game === undefined) return status(400);
+  const settings = parsed.data.settings ?? { ...DEFAULT_SETTINGS, ...game.defaults };
   if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400);
   if (!optionsAllowed(game.options ?? [], settings.options)) return status(400);
 

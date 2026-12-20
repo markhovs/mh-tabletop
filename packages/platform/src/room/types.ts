@@ -75,6 +75,8 @@ export interface RoomState<S = unknown> {
   /** What the table's password hashes to, or `null` without one; never part of a view. */
   password: { salt: string; hash: string } | null;
   game: S | null;
+  /** What the finished games passed on to the next, or `null`; never part of a view. */
+  carried: unknown;
   seed: string | null;
   /** Every accepted intent since the game started, so the game can be replayed. */
   intents: Array<{ seatId: string; intent: unknown }>;
@@ -107,7 +109,8 @@ type LaterFields =
   | 'moves'
   | 'ownerSeatId'
   | 'hostDeadline'
-  | 'players';
+  | 'players'
+  | 'carried';
 
 /** What the room decides on. A password is hashed first, so it comes as an input of its own. */
 export type RoomMessage = Exclude<ClientMessage, { t: 'password' }>;

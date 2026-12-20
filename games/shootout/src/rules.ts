@@ -2,13 +2,14 @@ import type { GameModule } from '@mh-tabletop/platform';
 import { z } from 'zod';
 
 import { autoMove, stepSeconds } from './auto';
+import { type Carried, carryOver } from './carry';
 import { game } from './content/game';
 import { refusals } from './content/messages';
 import { deal } from './content/roles';
 import { create } from './create';
 import { legalIntents, optionalPlayers } from './legal';
 import { move } from './moves';
-import { options } from './options';
+import { defaults, options } from './options';
 import { run } from './steps';
 import type { Intent, ShootoutState, ShootoutView } from './types';
 import { secretsOf, viewFor } from './view';
@@ -50,7 +51,7 @@ function copy(s: ShootoutState): ShootoutState {
 
 const counts = Object.keys(deal).map(Number);
 
-export const shootout: GameModule<ShootoutState, Intent, ShootoutView> = {
+export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> = {
   id: 'shootout',
   title: game.title,
   version: 1,
@@ -58,11 +59,13 @@ export const shootout: GameModule<ShootoutState, Intent, ShootoutView> = {
   maxPlayers: Math.max(...counts),
   intentSchema,
   options,
-  create(players, seed, chosen) {
-    const s = create(players, seed, chosen);
+  defaults,
+  create(players, seed, chosen, carried) {
+    const s = create(players, seed, chosen, carried);
     run(s);
     return s;
   },
+  carryOver,
   apply(state, player, intent) {
     const s = copy(state);
     const result = move(s, player, intent);

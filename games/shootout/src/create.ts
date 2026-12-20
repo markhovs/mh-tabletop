@@ -5,6 +5,7 @@ import {
   readOptions,
 } from '@mh-tabletop/platform';
 
+import { type Carried, nextSheriff } from './carry';
 import { characters } from './content/characters';
 import { deal } from './content/roles';
 import { buildDeck } from './deck';
@@ -13,11 +14,15 @@ import type { CharacterId, Person, Role, ShootoutState } from './types';
 
 const isDealt = (count: number): count is keyof typeof deal => Object.hasOwn(deal, count);
 
-/** Deals roles, characters and hands. The sheriff has one life more, and begins. */
+/**
+ * Deals roles, characters and hands. The sheriff has one life more, and begins.
+ * Who was who in the game before only matters if the host wants it to.
+ */
 export function create(
   players: readonly PlayerId[],
   seed: string,
   chosen: GameOptions,
+  carried: Carried | null = null,
 ): ShootoutState {
   if (!isDealt(players.length)) throw new Error(`no roles for ${players.length} players`);
   const rng = createRng(seed);
@@ -27,13 +32,32 @@ export function create(
       Array.from({ length: counts[role] }, () => role),
     ),
   );
-  const cast = rng.shuffle(Object.keys(characters) as CharacterId[]);
-  const deck = rng.shuffle(buildDeck(readOptions(options, chosen).simple));
+  const { simple, keep, around } = readOptions(options, chosen);
+  const turn = around && carried !== null ? nextSheriff(players, carried) : null;
+  if (turn !== null) {
+    // They swap with whoever was dealt it, so the rest is still up to chance.
+    const [from, to] = [roles.indexOf('sheriff'), players.indexOf(turn)];
+    roles[from] = roles[to] ?? 'sheriff';
+    roles[to] = 'sheriff';
+  }
+  const last = keep ? carried : null;
+  const stays = (id: PlayerId) =>
+    last?.survivors.includes(id) ? last.characters[id] : undefined;
+  const kept = players.map(stays);
+  const cast = rng
+    .shuffle(Object.keys(characters) as CharacterId[])
+    .filter((character) => !kept.includes(character));
+  const deck = rng.shuffle(buildDeck(simple));
+  /** A character nobody has, and not the one they just had. */
+  const drawn = (id: PlayerId) => {
+    const index = cast.findIndex((character) => character !== last?.characters[id]);
+    return cast.splice(index, 1)[0];
+  };
 
   const people: Record<PlayerId, Person> = {};
   for (const [i, id] of players.entries()) {
     const role = roles[i];
-    const character = cast[i];
+    const character = kept[i] ?? drawn(id);
     if (role === undefined || character === undefined) throw new Error('dealt too few');
     const maxLives = characters[character].lives + (role === 'sheriff' ? 1 : 0);
     people[id] = {

@@ -18,6 +18,8 @@ export interface Seat {
   conn: string | null;
   /** When the seat last lost its connection; `null` while connected. */
   disconnectedAt: number | null;
+  /** The game has moved for them since they left: nobody waits that long for them again. */
+  stoodIn: boolean;
   ready: boolean;
   joinedAt: number;
   /** The page that holds the seat, so another page can be kept from taking it by itself. */
@@ -91,7 +93,7 @@ export interface RoomState<S = unknown> {
 export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
   Partial<Omit<Pick<RoomState, LaterFields>, 'claims'>> & {
     settings: Partial<RoomSettings>;
-    seats: Array<Later<Seat, 'open'>>;
+    seats: Array<Later<Seat, 'open' | 'stoodIn'>>;
     claims?: Array<Later<Claim, 'name'>>;
   };
 type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;

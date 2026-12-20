@@ -2,7 +2,7 @@ import type { ClientMessage, RoomView } from '@mh-tabletop/platform';
 import { Button, type GameUi, type LogEntry, Sheet, useToasts } from '@mh-tabletop/ui';
 import { themeStyle } from '@mh-tabletop/ui/theme';
 import { CatchBoundary } from '@tanstack/react-router';
-import { Suspense, use, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, use, useEffect, useRef, useState } from 'react';
 
 import type { GameEntry } from '../games';
 import type { AwaySeat } from '../room/api';
@@ -146,7 +146,7 @@ function Watching({
   const name = watcherName(view);
   const empty = view.phase === 'playing' ? view.seats.filter((s) => s.open) : [];
   return (
-    <div className="pointer-events-auto flex min-w-0 flex-col items-center gap-2 pb-1">
+    <div className="pointer-events-auto col-start-2 row-start-2 flex min-w-0 flex-col items-center gap-2 pb-1">
       {name === undefined
         ? null
         : empty.map((seat) => (
@@ -201,7 +201,7 @@ function Table({
     if (yours) buzz(20);
   }, [yours]);
 
-  const { Table: GameTable, Tray } = ui;
+  const { Table: GameTable, Tray, Provider = Fragment } = ui;
   const gameLog = view.game !== null && ui.log !== undefined ? ui.log(view.game) : [];
   const history = useHistory(tableLog, gameLog).map((e) => ({
     id: e.id,
@@ -247,148 +247,157 @@ function Table({
 
   return (
     <div ref={root} className="relative h-full">
-      {/* The stage: the whole table, the game's to draw. The frame floats over it. */}
-      <main
-        ref={stageRef}
-        aria-label="Table"
-        className="absolute inset-0 overflow-hidden"
-      >
-        {/* A rematch starts on a fresh table; until then the last one stays, under the result. */}
-        {tableProps !== null ? (
-          <CatchBoundary
-            getResetKey={() => `${view.gameNumber}:${attempt}`}
-            errorComponent={() => (
-              <TableTrouble onRetry={() => setAttempt(attempt + 1)} />
-            )}
-          >
-            <GameTable key={view.gameNumber} {...tableProps} />
-          </CatchBoundary>
-        ) : null}
-      </main>
-      <TurnAnnouncer yours={yours} />
-      <header
-        data-frame-edge="top"
-        className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-safe pt-[max(0.5rem,env(safe-area-inset-top))]"
-      >
-        <TopBar
-          entry={entry}
-          view={view}
-          ui={ui}
-          layout={layout}
-          status={snapshot.status}
-          connected={snapshot.synced}
-          panel={panel}
-          onPanel={setPanel}
-          send={(msg) => client.send(msg)}
-        />
-        {across ? seatsHere : null}
-      </header>
-      {across ? null : seatsHere}
-      {resultShown ? (
-        // The result sits over the table, above the seats, in reach of every player.
-        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
-          <div className="pointer-events-auto max-h-full max-w-full overflow-y-auto rounded-3xl border border-ink/10 bg-felt-3/85 shadow-2xl backdrop-blur-md">
-            <Finished
-              view={view}
-              ui={ui}
-              send={(msg) => client.send(msg)}
-              minPlayers={entry.minPlayers}
-              onSettings={() => setPanel('settings')}
-              onSit={sitDown(view, entry, client)}
-              waiting={snapshot.waiting === 'rematch'}
-              connected={snapshot.synced}
-            />
-          </div>
-        </div>
-      ) : null}
-      <footer
-        data-frame-edge="bottom"
-        className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-safe pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-      >
-        <div className="pointer-events-auto">
-          <Chat
-            chat={snapshot.chat}
-            me={view.you ?? view.watcher}
-            seenAt={snapshot.chatSeenAt}
-            onRead={client.readChat}
+      <Provider>
+        {/* The stage: the whole table, the game's to draw. The frame floats over it. */}
+        <main
+          ref={stageRef}
+          aria-label="Table"
+          className="absolute inset-0 overflow-hidden"
+        >
+          {/* A rematch starts on a fresh table; until then the last one stays, under the result. */}
+          {tableProps !== null ? (
+            <CatchBoundary
+              getResetKey={() => `${view.gameNumber}:${attempt}`}
+              errorComponent={() => (
+                <TableTrouble onRetry={() => setAttempt(attempt + 1)} />
+              )}
+            >
+              <GameTable key={view.gameNumber} {...tableProps} />
+            </CatchBoundary>
+          ) : null}
+        </main>
+        <TurnAnnouncer yours={yours} />
+        <header
+          data-frame-edge="top"
+          className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-safe pt-[max(0.5rem,env(safe-area-inset-top))]"
+        >
+          <TopBar
+            entry={entry}
+            view={view}
+            ui={ui}
             layout={layout}
+            status={snapshot.status}
+            connected={snapshot.synced}
+            panel={panel}
+            onPanel={setPanel}
             send={(msg) => client.send(msg)}
           />
-        </div>
-        {me !== undefined ? (
-          <section
-            aria-label="Your seat"
-            data-seat={me.id}
-            className={[
-              'pointer-events-auto flex min-w-0',
-              // On a phone you sit above your tray, leaving the corners to Chat and Log.
-              layout === 'compact' ? 'flex-col items-center gap-2' : 'items-end gap-4',
-            ].join(' ')}
-          >
-            <span
+          {across ? seatsHere : null}
+        </header>
+        {across ? null : seatsHere}
+        {resultShown ? (
+          // The result sits over the table, above the seats, in reach of every player.
+          <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
+            <div className="pointer-events-auto max-h-full max-w-full overflow-y-auto rounded-3xl border border-ink/10 bg-felt-3/85 shadow-2xl backdrop-blur-md">
+              <Finished
+                view={view}
+                ui={ui}
+                send={(msg) => client.send(msg)}
+                minPlayers={entry.minPlayers}
+                onSettings={() => setPanel('settings')}
+                onSit={sitDown(view, entry, client)}
+                waiting={snapshot.waiting === 'rematch'}
+                connected={snapshot.synced}
+              />
+            </div>
+          </div>
+        ) : null}
+        <footer
+          data-frame-edge="bottom"
+          className={[
+            'pointer-events-none absolute inset-x-0 bottom-0 items-end gap-3 px-safe pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+            // On a phone your tray gets the whole width, and you sit under it, between Chat and Log.
+            layout === 'compact'
+              ? 'grid grid-cols-[1fr_auto_1fr]'
+              : 'flex justify-between',
+          ].join(' ')}
+        >
+          <div className="pointer-events-auto col-start-1 row-start-2 justify-self-start">
+            <Chat
+              chat={snapshot.chat}
+              me={view.you ?? view.watcher}
+              seenAt={snapshot.chatSeenAt}
+              onRead={client.readChat}
+              layout={layout}
+              send={(msg) => client.send(msg)}
+            />
+          </div>
+          {me !== undefined ? (
+            <section
+              aria-label="Your seat"
+              data-seat={me.id}
               className={[
-                'flex shrink-0 items-center gap-2',
-                layout === 'compact' ? 'flex-row' : 'flex-col gap-1 pb-1',
+                'flex min-w-0 *:pointer-events-auto',
+                layout === 'compact'
+                  ? 'col-span-3 col-start-1 row-span-2 row-start-1 flex-col-reverse items-center gap-2 *:max-w-full'
+                  : 'items-end gap-4',
               ].join(' ')}
             >
-              {myself === undefined ? (
-                <>
-                  <SeatAvatar
+              <span
+                className={[
+                  'flex shrink-0 items-center gap-2',
+                  layout === 'compact' ? 'flex-row' : 'flex-col gap-1 pb-1',
+                ].join(' ')}
+              >
+                {myself === undefined ? (
+                  <>
+                    <SeatAvatar
+                      seat={me}
+                      view={view}
+                      you
+                      // With a rail, your row there is your seat's anchor.
+                      anchor={ui.seating !== 'rail'}
+                      timeLeft={timeLeft}
+                    />
+                    <span className="text-sm font-semibold">You</span>
+                  </>
+                ) : (
+                  <DrawnPlayer
+                    player={myself}
                     seat={me}
+                    name="You"
                     view={view}
-                    you
-                    // With a rail, your row there is your seat's anchor.
-                    anchor={ui.seating !== 'rail'}
+                    layout={layout}
+                    stage={stage}
                     timeLeft={timeLeft}
                   />
-                  <span className="text-sm font-semibold">You</span>
-                </>
-              ) : (
-                <DrawnPlayer
-                  player={myself}
-                  seat={me}
-                  name="You"
-                  view={view}
-                  layout={layout}
-                  stage={stage}
-                  timeLeft={timeLeft}
-                />
-              )}
-              {yours && deadline !== null ? (
-                <TurnTimer deadline={deadline} timeLeft={timeLeft} />
+                )}
+                {yours && deadline !== null ? (
+                  <TurnTimer deadline={deadline} timeLeft={timeLeft} />
+                ) : null}
+              </span>
+              {Tray !== undefined && tableProps !== null && player !== null ? (
+                <CatchBoundary
+                  getResetKey={() => `${view.gameNumber}:${attempt}`}
+                  errorComponent={() => null}
+                >
+                  <Tray key={view.gameNumber} {...tableProps} />
+                </CatchBoundary>
               ) : null}
-            </span>
-            {Tray !== undefined && tableProps !== null && player !== null ? (
-              <CatchBoundary
-                getResetKey={() => `${view.gameNumber}:${attempt}`}
-                errorComponent={() => null}
-              >
-                <Tray key={view.gameNumber} {...tableProps} />
-              </CatchBoundary>
-            ) : null}
-          </section>
-        ) : (
-          <Watching
-            view={view}
-            connected={snapshot.synced}
-            onClaim={(seat, as) => client.claim(seat, as)}
-          />
-        )}
-        <div className="pointer-events-auto flex items-center gap-3">
-          <ConnectionBanner since={snapshot.disconnectedSince} />
-          <Button variant="quiet" onClick={() => setLogOpen(true)}>
-            Log
-          </Button>
-        </div>
-        <Sheet
-          open={logOpen}
-          onClose={() => setLogOpen(false)}
-          title="Table log"
-          side={layout === 'compact' ? 'bottom' : 'right'}
-        >
-          <Log entries={history} />
-        </Sheet>
-      </footer>
+            </section>
+          ) : (
+            <Watching
+              view={view}
+              connected={snapshot.synced}
+              onClaim={(seat, as) => client.claim(seat, as)}
+            />
+          )}
+          <div className="pointer-events-auto col-start-3 row-start-2 flex flex-wrap-reverse items-center justify-end gap-3 justify-self-end">
+            <ConnectionBanner since={snapshot.disconnectedSince} />
+            <Button variant="quiet" onClick={() => setLogOpen(true)}>
+              Log
+            </Button>
+          </div>
+          <Sheet
+            open={logOpen}
+            onClose={() => setLogOpen(false)}
+            title="Table log"
+            side={layout === 'compact' ? 'bottom' : 'right'}
+          >
+            <Log entries={history} />
+          </Sheet>
+        </footer>
+      </Provider>
     </div>
   );
 }

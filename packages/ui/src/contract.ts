@@ -1,5 +1,5 @@
 import type { ErrorCode, RoomView } from '@mh-tabletop/platform';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 /** How much room the table has, measured on its stage: under 640 px, under 1024 px, or more. */
 export type Layout = 'compact' | 'regular' | 'wide';
@@ -116,6 +116,13 @@ export interface GameUi<V, I> {
    * rematch starts a new one.
    */
   Table: ComponentType<TableProps<V, I>>;
+  /**
+   * Wraps the stage, the players and the tray, for what they share in the
+   * browser, such as a card that was lifted and waits for a target. It stays up
+   * from one game to the next, so it holds nothing that a new game would not
+   * make meaningless by itself.
+   */
+  Provider?: ComponentType<{ children: ReactNode }>;
   /** Defaults to `around`. */
   seating?: Seating;
   /**
@@ -127,8 +134,8 @@ export interface GameUi<V, I> {
   /**
    * Draws each player of the game in a box of `size`, in place of the
    * platform's avatar and name. The platform still places them, yours beside
-   * your tray, and adds the clock, the host's star and who is away. Players in
-   * a `rail` keep the platform's look.
+   * your tray, and adds the clock and who is away. Players in a `rail` keep the
+   * platform's look.
    */
   Player?: {
     view: ComponentType<PlayerProps<V>>;

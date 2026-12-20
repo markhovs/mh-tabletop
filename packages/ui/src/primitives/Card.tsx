@@ -10,13 +10,13 @@ export interface CardProps extends Omit<HTMLMotionProps<'button'>, 'children'> {
   face: ReactNode;
   back?: ReactNode;
   faceDown?: boolean;
-  /** Lifted towards the player, ready to play. */
+  /** Chosen, ready to play. */
   selected?: boolean;
   /** How it is turned, in degrees, as in a fanned hand. */
   tilt?: number;
 }
 
-/** A playing card with weight: it lifts when chosen and presses when tapped. */
+/** A playing card with weight: it presses when tapped. */
 export function Card({
   label,
   face,
@@ -34,13 +34,13 @@ export function Card({
       aria-label={faceDown ? 'Face-down card' : label}
       aria-pressed={selected}
       initial={false}
-      animate={{ y: selected && !calm ? -16 : 0, rotate: tilt }}
+      animate={{ rotate: tilt }}
       // Motion reads its own reduced-motion setting only once per card.
       transition={calm ? { duration: 0 } : SPRING}
       className={[
         'relative grid h-[calc(var(--og-step)*24)] w-[calc(var(--og-step)*16)] shrink-0 select-none place-items-center rounded-xl',
         'border font-display text-[calc(var(--og-step)*6)] font-extrabold',
-        // Pressing dims the card a touch; Motion's tap scale would fight the lift animation.
+        // Pressing dims the card a touch; Motion's tap scale would fight its flight.
         'shadow-[0_8px_18px_rgb(0_0_0/0.45)] outline-none transition-[box-shadow,filter] active:brightness-95',
         'focus-visible:ring-4 focus-visible:ring-accent/70',
         // Dimmed by brightness: Motion owns a flying card's opacity, and fanned cards stay solid.

@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
 import type { GameUi, LogEntry } from '@mh-tabletop/ui';
-import { useEffect, useState } from 'react';
+import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, server, userEvent } from 'vitest/browser';
@@ -35,6 +35,46 @@ const probe: GameUi<ProbeView, ProbeIntent> = {
   Seat: ({ seatId }) => <span>extra for {seatId}</span>,
   Tray: () => <div style={{ height: 80, width: 200 }}>tray content</div>,
   Rules: () => <p>How the probe is played</p>,
+};
+
+const Shared = createContext({ taps: 0, tap: () => {} });
+
+function CountsTaps({ children }: { children: ReactNode }) {
+  const [taps, setTaps] = useState(0);
+  return <Shared value={{ taps, tap: () => setTaps(taps + 1) }}>{children}</Shared>;
+}
+
+function Taps({ where }: { where: string }) {
+  return (
+    <span>
+      {where} sees {use(Shared).taps}
+    </span>
+  );
+}
+
+function TapButton() {
+  return (
+    <button type="button" onClick={use(Shared).tap}>
+      Tap
+    </button>
+  );
+}
+
+/** A game whose stage and players show what was tapped in the tray. */
+const sharing: typeof probe = {
+  ...probe,
+  Provider: CountsTaps,
+  Table: () => <Taps where="the stage" />,
+  Player: {
+    size: () => ({ width: 90, height: 40 }),
+    view: ({ name }) => <Taps where={name} />,
+  },
+  Tray: TapButton,
+};
+
+const wideTray: typeof probe = {
+  ...probe,
+  Tray: () => <div style={{ height: 80, width: '100%' }}>tray content</div>,
 };
 
 /** A game with a scrolling part of its own. */
@@ -205,7 +245,9 @@ describe('the table shell', () => {
       const { screen } = await setup({}, width).rendered;
       const tray = screen.getByRole('region', { name: 'Your seat' });
       await expect.element(tray).toMatchTextContent('tray content');
-      const seat = tray.element().getBoundingClientRect();
+      // On a phone your seat spans the frame: what counts is what's in it.
+      const parts = [...tray.element().children].map((el) => el.getBoundingClientRect());
+      expect(parts).toHaveLength(2);
       const frame = tray.element().closest('.og-frame')?.getBoundingClientRect();
       if (frame === undefined) throw new Error('the tray sits in the frame');
       for (const name of ['Menu', /^Chat/, 'Log']) {
@@ -217,11 +259,13 @@ describe('the table shell', () => {
         expect(box.top).toBeGreaterThanOrEqual(frame.top);
         expect(box.right).toBeLessThanOrEqual(frame.right);
         expect(box.bottom).toBeLessThanOrEqual(frame.bottom);
-        const overlaps =
-          box.left < seat.right &&
-          seat.left < box.right &&
-          box.top < seat.bottom &&
-          seat.top < box.bottom;
+        const overlaps = parts.some(
+          (part) =>
+            box.left < part.right &&
+            part.left < box.right &&
+            box.top < part.bottom &&
+            part.top < box.bottom,
+        );
         expect(overlaps, String(name)).toBe(false);
       }
     });
@@ -478,6 +522,16 @@ describe('the table shell', () => {
     await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
   });
 
+  it('gives the stage, the players and the tray one place to share things, also after a rematch', async () => {
+    const first = playingView();
+    const { screen, update } = await live({ view: first }, sharing);
+    await screen.getByRole('button', { name: 'Tap' }).click();
+    await expect.element(screen.getByText('the stage sees 1')).toBeVisible();
+    await expect.element(screen.getByText('You sees 1')).toBeVisible();
+    update({ view: { ...first, gameNumber: first.gameNumber + 1 } });
+    await expect.element(screen.getByText('the stage sees 1')).toBeVisible();
+  });
+
   it('starts a rematch on a fresh table', async () => {
     const { screen, update } = await live({
       view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
@@ -729,7 +783,7 @@ describe('seating', () => {
       await expect.poll(anchor).toEqual(middle());
     });
 
-    it('adds whose turn it is, the clock, the host and who is away', async () => {
+    it('adds whose turn it is, the clock and who is away', async () => {
       await page.viewport(1180, 820);
       const { screen } = await setup({ view: seven() }, 1180, drawn).rendered;
       await expect
@@ -745,7 +799,8 @@ describe('seating', () => {
       await expect
         .element(mine.getByTestId('drawn-seat_ana'))
         .toHaveTextContent('You waits');
-      await expect.element(mine.getByText('★')).toBeVisible();
+      // A game's own drawing may have stars of its own: the people panel says who is host.
+      expect(mine.getByText('★').elements()).toEqual([]);
       // The avatars are gone: the game draws everyone.
       expect(screen.getByRole('img', { name: /Cleo|Ana|Ben/ }).elements()).toEqual([]);
     });
@@ -890,6 +945,27 @@ describe('seating', () => {
     await expect.element(screen.getByText('table for an onlooker')).toBeVisible();
     await expect.element(screen.getByText(/tray for/)).not.toBeInTheDocument();
     await expect.element(screen.getByText('You’re in the next game.')).toBeVisible();
+  });
+
+  it('gives the tray the whole width of a phone, with you between Chat and Log below it', async () => {
+    await page.viewport(390, 844);
+    const { screen } = await setup({ view: five() }, 390, wideTray, undefined, 844)
+      .rendered;
+    const box = (el: Element) => el.getBoundingClientRect();
+    const tray = box(screen.getByText('tray content').element());
+    expect(tray.width).toBeGreaterThanOrEqual(350);
+    const you = box(
+      document.querySelector('[data-seat-anchor="seat_ana"]') ?? document.body,
+    );
+    const chat = box(screen.getByRole('button', { name: /^Chat/ }).element());
+    const log = box(screen.getByRole('button', { name: 'Log' }).element());
+    for (const low of [you, chat, log])
+      expect(low.top).toBeGreaterThanOrEqual(tray.bottom);
+    expect(you.left).toBeGreaterThan(chat.right);
+    expect(you.right).toBeLessThan(log.left);
+    // The buttons under the edges of your seat still take a tap.
+    await screen.getByRole('button', { name: 'Log' }).click();
+    await expect.element(screen.getByRole('dialog', { name: 'Table log' })).toBeVisible();
   });
 
   it('drains a ring around the player whose turn it is', async () => {

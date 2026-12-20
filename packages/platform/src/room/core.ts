@@ -72,7 +72,7 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     endedByUpdate: saved.endedByUpdate ?? false,
     password: saved.password ?? null,
     players: saved.players ?? (saved.game === null ? [] : saved.seats.map((s) => s.id)),
-    seats: saved.seats.map((seat) => ({ open: false, ...seat })),
+    seats: saved.seats.map((seat) => ({ open: false, stoodIn: false, ...seat })),
     watchers: saved.watchers ?? [],
     claims: (saved.claims ?? []).map((claim) => ({ name: null, ...claim })),
     ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
@@ -182,6 +182,7 @@ function newSeat(
     connected: conn !== null,
     conn,
     disconnectedAt: conn === null ? now : null,
+    stoodIn: false,
     ready: false,
     joinedAt: now,
     holder,
@@ -201,6 +202,7 @@ const sitDown = (seat: Seat, conn: string, page: string): Seat => ({
   connected: true,
   conn,
   disconnectedAt: null,
+  stoodIn: false,
   holder: page,
 });
 
@@ -243,8 +245,18 @@ function seedFrom(rng: Rng): string {
   ).join('');
 }
 
-/** How long an open seat seems to think, so the others can follow the game. */
-const OPEN_SEAT_PACE_MS = 2_000;
+/** How long a seat nobody is waited for seems to think, so the others can follow the game. */
+const STAND_IN_PACE_MS = 2_000;
+
+/** Whether a player has been away for all the time the table gives them to come back. */
+const awayTooLong = (
+  { disconnectedAt }: Seat,
+  { settings: { disconnectGraceSec } }: RoomState,
+  ctx: RoomCtx,
+) =>
+  disconnectedAt !== null &&
+  disconnectGraceSec > 0 &&
+  ctx.now >= disconnectedAt + disconnectGraceSec * 1000;
 
 /** When each active seat's automatic move falls due, or `null` if it never does. */
 function dueAt(
@@ -253,18 +265,15 @@ function dueAt(
   startedAt: number,
   ctx: RoomCtx,
 ): number | null {
-  if (seat.open) {
-    return Math.max(seat.disconnectedAt ?? startedAt, startedAt) + OPEN_SEAT_PACE_MS;
-  }
+  const since = Math.max(seat.disconnectedAt ?? startedAt, startedAt);
+  if (seat.open) return since + STAND_IN_PACE_MS;
   if (ctx.game.autoMove === undefined) return null;
   const { disconnectGraceSec } = state.settings;
   const clock = stepSeconds(state, ctx);
   const times: number[] = [];
   if (clock > 0) times.push(startedAt + clock * 1000);
   if (!seat.connected && disconnectGraceSec > 0) {
-    times.push(
-      Math.max(seat.disconnectedAt ?? startedAt, startedAt) + disconnectGraceSec * 1000,
-    );
+    times.push(since + (seat.stoodIn ? STAND_IN_PACE_MS : disconnectGraceSec * 1000));
   }
   return times.length > 0 ? Math.min(...times) : null;
 }
@@ -858,6 +867,11 @@ function moveForTheLate(
       const result = applyIntent(next, seat.id, intent, ctx);
       if (result.ok) {
         next = { ...next, ...result.patch };
+        if (awayTooLong(seat, state, ctx)) {
+          next.seats = next.seats.map((s) =>
+            s.id === seat.id ? { ...s, stoodIn: true } : s,
+          );
+        }
         break;
       }
     }

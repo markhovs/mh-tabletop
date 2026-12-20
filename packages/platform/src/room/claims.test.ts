@@ -136,6 +136,7 @@ describe('answering', () => {
       conn: 'tablet',
       holder: 'page-tablet',
       disconnectedAt: null,
+      stoodIn: false,
     });
     expect(now.secret).not.toBe(old.secret);
     expect(allowed.out[0]).toEqual({

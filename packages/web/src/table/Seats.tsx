@@ -130,7 +130,7 @@ export function SeatAvatar({
   );
 }
 
-/** A player as the game draws them, with the clock, the host's star and who is away. */
+/** A player as the game draws them, with the clock and who is away. */
 export function DrawnPlayer({
   player: { view: Player, size },
   seat,
@@ -161,12 +161,6 @@ export function DrawnPlayer({
           active={active}
         />
       </div>
-      {seat.id === view.hostSeatId ? (
-        <span className="absolute -top-1.5 -right-1 text-accent text-sm [text-shadow:0_1px_2px_#000]">
-          <span aria-hidden="true">★</span>
-          <span className="sr-only">Host</span>
-        </span>
-      ) : null}
       {seat.connected || seat.open ? null : (
         <span className="absolute inset-x-0 top-1/2 mx-auto w-max -translate-y-1/2 rounded-full bg-black/75 px-2 py-0.5 font-semibold text-xs">
           Away

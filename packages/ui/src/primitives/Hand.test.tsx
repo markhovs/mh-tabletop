@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commands, userEvent } from 'vitest/browser';
-import { renderUi } from '../test/render';
+import { commands, type Locator, userEvent } from 'vitest/browser';
+import { clearTable, frame, renderUi, settled } from '../test/render';
 import { Hand, type HandCard } from './Hand';
 
 const cards: HandCard[] = [
@@ -12,13 +12,21 @@ const cards: HandCard[] = [
 
 afterEach(() => commands.reducedMotion(false));
 // Each test tabs in from the top of the page, not from where the last one left focus.
-beforeEach(() => {
+beforeEach(async () => {
+  await clearTable();
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 });
 
-/** How far up an element is moved by its transform, in px (negative is up). */
-function liftOf(element: Element): number {
-  return new DOMMatrixReadOnly(getComputedStyle(element).transform).f;
+/** How far a card is from its place in the hand, in px (negative is up), lifted or dragged. */
+function liftOf(card: Element): number {
+  let y = 0;
+  for (
+    let at: Element | null = card;
+    at && at.tagName !== 'FIELDSET';
+    at = at.parentElement
+  )
+    y += new DOMMatrixReadOnly(getComputedStyle(at).transform).f;
+  return Math.round(y * 10) / 10;
 }
 
 describe('Hand', () => {
@@ -52,6 +60,7 @@ describe('Hand', () => {
     const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={onPlay} />,
     );
+    await settled();
     await screen.getByRole('button', { name: 'Three' }).click({ force: true });
     await userEvent.keyboard('{Enter}');
     expect(onPlay).not.toHaveBeenCalled();
@@ -62,6 +71,7 @@ describe('Hand', () => {
     const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={onPlay} />,
     );
+    await settled();
     const two = screen.getByRole('button', { name: 'Two' });
     await two.click();
     expect(onPlay).not.toHaveBeenCalled();
@@ -70,11 +80,112 @@ describe('Hand', () => {
     expect(onPlay).toHaveBeenCalledWith('c02');
   });
 
+  /** Once a card has stopped, `lift` px from its place: a slide is measured on the card. */
+  const atRest = async (card: Locator, lift: number) => {
+    let before = Number.NaN;
+    await expect
+      .poll(async () => {
+        await frame();
+        const now = liftOf(card.element());
+        const still = now === before;
+        before = now;
+        return still ? now : null;
+      })
+      .toBe(lift);
+  };
+  /** Presses a card, moves `by` px up, and lets go. */
+  const slide = async (card: Locator, by: number) =>
+    userEvent.dragAndDrop(card, card, {
+      sourcePosition: { x: 25, y: 60 },
+      targetPosition: { x: 25, y: 60 - by },
+      steps: 3,
+      force: true,
+    });
+
+  it('takes a tap as a tap when the finger slips a little', async () => {
+    const onPlay = vi.fn();
+    const screen = await renderUi(
+      <Hand label="Your hand" cards={cards} onPlay={onPlay} />,
+    );
+    await settled();
+    const two = screen.getByRole('button', { name: 'Two' });
+    await slide(two, 6);
+    await expect.element(two).toHaveAttribute('aria-pressed', 'true');
+    expect(onPlay).not.toHaveBeenCalled();
+    await atRest(two, -16);
+    await slide(two, 6);
+    await expect.poll(() => onPlay.mock.calls).toEqual([['c02']]);
+  });
+
+  it('takes a card that is pulled a little way and let go as neither tapped nor played', async () => {
+    const onPlay = vi.fn();
+    const screen = await renderUi(
+      <Hand label="Your hand" cards={cards} onPlay={onPlay} />,
+    );
+    await settled();
+    const two = screen.getByRole('button', { name: 'Two' });
+    await slide(two, 30);
+    await atRest(two, 0);
+    await expect.element(two).toHaveAttribute('aria-pressed', 'false');
+    await two.click();
+    await expect.element(two).toHaveAttribute('aria-pressed', 'true');
+    expect(onPlay).not.toHaveBeenCalled();
+  });
+
+  it('takes a click without a press, as a screen reader makes one, also after a drag', async () => {
+    const screen = await renderUi(
+      <Hand label="Your hand" cards={cards} onPlay={() => {}} />,
+    );
+    await settled();
+    const two = screen.getByRole('button', { name: 'Two' });
+    await slide(two, 30);
+    await atRest(two, 0);
+    (two.element() as HTMLElement).click();
+    await expect.element(two).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps a lifted card up after a flick, however quick', async () => {
+    const onDrop = vi.fn();
+    const screen = await renderUi(
+      <Hand
+        label="Your hand"
+        cards={cards}
+        onPlay={() => {}}
+        lifted="c02"
+        onLift={() => {}}
+        onDrop={onDrop}
+      />,
+    );
+    await settled();
+    const two = screen.getByRole('button', { name: 'Two' });
+    await atRest(two, -16);
+    const { left, top } = two.element().getBoundingClientRect();
+    const send = (type: string, by: number) =>
+      two.element().dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          isPrimary: true,
+          pointerId: 1,
+          buttons: type === 'pointerup' ? 0 : 1,
+          clientX: left + 25,
+          clientY: top + 60 - by,
+        }),
+      );
+    // All within one frame.
+    send('pointerdown', 0);
+    send('pointermove', 20);
+    send('pointermove', 40);
+    send('pointerup', 40);
+    await frame();
+    await atRest(two, -16);
+  });
+
   it('plays nothing while disabled as a whole', async () => {
     const onPlay = vi.fn();
     const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={onPlay} disabled />,
     );
+    await settled();
     const one = screen.getByRole('button', { name: 'One' });
     await one.click({ force: true });
     await one.click({ force: true });
@@ -85,8 +196,10 @@ describe('Hand', () => {
     const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={() => {}} />,
     );
+    await settled();
     const two = screen.getByRole('button', { name: 'Two' });
     await two.click();
+    await expect.element(two).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => liftOf(two.element())).toBeLessThan(-5);
   });
 
@@ -95,6 +208,7 @@ describe('Hand', () => {
     const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={() => {}} />,
     );
+    await settled();
     const two = screen.getByRole('button', { name: 'Two' });
     await two.click();
     await expect.element(two).toHaveAttribute('aria-pressed', 'true');
@@ -146,6 +260,190 @@ describe('Hand', () => {
       <Hand label="Your hand" cards={cards.slice(1)} onPlay={() => {}} />,
     );
     await expect.element(screen.getByRole('button', { name: 'Two' })).toHaveFocus();
+  });
+
+  describe('in the width there is', () => {
+    const many = (count: number): HandCard[] =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `m${i}`,
+        label: `Card ${i + 1}`,
+        face: String(i + 1),
+      }));
+    const held = async (count: number, width: number) => {
+      const screen = await renderUi(
+        <div style={{ width, display: 'flex', justifyContent: 'center' }}>
+          <Hand label="Your hand" cards={many(count)} onPlay={() => {}} />
+        </div>,
+      );
+      await settled();
+      const hand = screen.getByRole('group', { name: 'Your hand' }).element();
+      const boxes = screen
+        .getByRole('button')
+        .elements()
+        .map((card) => card.getBoundingClientRect());
+      const between = boxes
+        .slice(1)
+        .map((box, i) => box.left + box.width / 2 - (boxes[i]?.left ?? 0))
+        .map((x, i) => x - (boxes[i]?.width ?? 0) / 2);
+      return { screen, hand, boxes, between };
+    };
+
+    it.each([
+      [1, 300],
+      [5, 300],
+      [7, 300],
+      [5, 900],
+      [15, 900],
+    ])(
+      'holds %i cards in %i px, each with enough showing to tap',
+      async (count, width) => {
+        const { hand, boxes, between } = await held(count, width);
+        const space = hand.parentElement?.getBoundingClientRect();
+        expect(Math.min(...boxes.map((b) => b.left))).toBeGreaterThanOrEqual(
+          (space?.left ?? 0) - 1,
+        );
+        expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(
+          (space?.right ?? 0) + 1,
+        );
+        for (const gap of between) expect(gap).toBeGreaterThanOrEqual(31);
+        expect(hand.scrollWidth).toBe(hand.clientWidth);
+      },
+    );
+
+    it('keeps the cards apart as before where there is room', async () => {
+      const { between } = await held(5, 900);
+      for (const gap of between) expect(gap).toBeGreaterThan(44);
+    });
+
+    it('scrolls sideways once even that is too much, and shows the card in focus', async () => {
+      const { screen, hand, between } = await held(15, 300);
+      for (const gap of between) expect(gap).toBeGreaterThanOrEqual(31);
+      expect(hand.scrollWidth).toBeGreaterThan(hand.clientWidth);
+      const last = screen.getByRole('button', { name: 'Card 15' });
+      await userEvent.tab();
+      await userEvent.keyboard('{ArrowLeft}');
+      await expect.element(last).toHaveFocus();
+      await expect
+        .poll(() => last.element().getBoundingClientRect().right)
+        .toBeLessThanOrEqual(hand.getBoundingClientRect().right + 1);
+    });
+  });
+
+  describe('when the game decides what is lifted', () => {
+    it('tells the game about a tap, and plays the lifted card on the next one', async () => {
+      const onPlay = vi.fn();
+      const onLift = vi.fn();
+      const hand = (lifted: string | null) => (
+        <Hand
+          label="Your hand"
+          cards={cards}
+          onPlay={onPlay}
+          lifted={lifted}
+          onLift={onLift}
+        />
+      );
+      const screen = await renderUi(hand(null));
+      await settled();
+      const two = screen.getByRole('button', { name: 'Two' });
+      await two.click();
+      expect(onLift).toHaveBeenCalledWith('c02');
+      await expect.element(two).toHaveAttribute('aria-pressed', 'false');
+      await screen.rerender(hand('c02'));
+      await expect.element(two).toHaveAttribute('aria-pressed', 'true');
+      await two.click();
+      expect(onPlay).toHaveBeenCalledWith('c02');
+      // Still up: a card may wait for its target.
+      await expect.element(two).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('lets a card be lifted to look at, even one that can’t be played', async () => {
+      const onPlay = vi.fn();
+      const onLift = vi.fn();
+      const hand = (lifted: string | null) => (
+        <Hand
+          label="Your hand"
+          cards={cards}
+          onPlay={onPlay}
+          lifted={lifted}
+          onLift={onLift}
+        />
+      );
+      const screen = await renderUi(hand(null));
+      await settled();
+      const three = screen.getByRole('button', { name: 'Three' });
+      await expect.element(three).toHaveAttribute('aria-disabled', 'true');
+      await three.click({ force: true });
+      expect(onLift).toHaveBeenCalledWith('c03');
+      await screen.rerender(hand('c03'));
+      await three.click({ force: true });
+      await userEvent.keyboard('{Enter}');
+      expect(onPlay).not.toHaveBeenCalled();
+      await userEvent.keyboard('{ArrowLeft}');
+      await userEvent.keyboard('{ArrowRight}');
+      await expect.element(three).toHaveFocus();
+    });
+
+    it('lifts a card that is dragged, and says where it is dropped', async () => {
+      const onLift = vi.fn();
+      const onDrop = vi.fn();
+      const onPlay = vi.fn();
+      const screen = await renderUi(
+        <div style={{ paddingTop: 300, width: 400 }}>
+          <div data-testid="target" style={{ width: 80, height: 80 }} />
+          <Hand
+            label="Your hand"
+            cards={cards}
+            onPlay={onPlay}
+            lifted={null}
+            onLift={onLift}
+            onDrop={onDrop}
+          />
+        </div>,
+      );
+      await settled();
+      const target = screen.getByTestId('target');
+      await userEvent.dragAndDrop(screen.getByRole('button', { name: 'Two' }), target, {
+        steps: 10,
+      });
+      // Motion reports a drag on the frame after it.
+      await expect.poll(() => onDrop.mock.calls.length).toBe(1);
+      expect(onLift).toHaveBeenCalledWith('c02');
+      const [id, at] = onDrop.mock.calls[0] ?? [];
+      const box = target.element().getBoundingClientRect();
+      expect(id).toBe('c02');
+      expect(at.x).toBeGreaterThan(box.left);
+      expect(at.x).toBeLessThan(box.right);
+      expect(at.y).toBeGreaterThan(box.top);
+      expect(at.y).toBeLessThan(box.bottom);
+      expect(onPlay).not.toHaveBeenCalled();
+    });
+  });
+
+  it('drops a lifted card where it is let go, and doesn’t play it too', async () => {
+    const onDrop = vi.fn();
+    const onPlay = vi.fn();
+    const screen = await renderUi(
+      <Hand
+        label="Your hand"
+        cards={cards}
+        onPlay={onPlay}
+        lifted="c02"
+        onLift={() => {}}
+        onDrop={onDrop}
+      />,
+    );
+    await settled();
+    const two = screen.getByRole('button', { name: 'Two' });
+    await slide(two, 30);
+    await expect.poll(() => onDrop.mock.calls.length).toBe(1);
+    expect(onPlay).not.toHaveBeenCalled();
+    // A slip is a tap, so nothing was dropped anywhere.
+    await atRest(two, -16);
+    await slide(two, 6);
+    await expect.poll(() => onPlay.mock.calls).toEqual([['c02']]);
+    await frame();
+    await frame();
+    expect(onDrop).toHaveBeenCalledTimes(1);
   });
 
   it('gives every card at least a 44 px target', async () => {

@@ -8,7 +8,9 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
-  # Not in search results until the first real game is here.
+
+# Test addresses stay out of search results.
+https://:version.:subdomain.workers.dev/*
   X-Robots-Tag: noindex
 
 # Named after their contents, so they never change.

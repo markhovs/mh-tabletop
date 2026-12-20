@@ -70,8 +70,8 @@ export const GAMES: readonly GameEntry[] = [
     theme: sandboxTheme,
     timers: true,
     options: sandboxOptions,
-    // Offered until the first real game arrives, to try the platform with.
-    devOnly: false,
+    // The tests play it too, at its own address.
+    devOnly: true,
     load: () => import('@mh-tabletop/game-sandbox/ui'),
   }),
 ];

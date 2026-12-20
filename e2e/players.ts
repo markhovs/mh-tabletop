@@ -64,14 +64,13 @@ export function expectNoProblems(players: readonly Player[]): void {
 export async function hostTable(
   host: Player,
   {
-    game = 'Sandbox',
+    game = 'sandbox',
     password,
     rounds,
   }: { game?: string; password?: string; rounds?: string } = {},
 ): Promise<string> {
   const { page } = host;
-  await page.goto('/');
-  await page.getByRole('link', { name: new RegExp(game) }).click();
+  await page.goto(`/new/${game}`);
   await page.getByRole('textbox', { name: 'Your name' }).fill(host.name);
   if (rounds !== undefined) {
     await page.getByRole('combobox', { name: 'Rounds' }).selectOption(rounds);

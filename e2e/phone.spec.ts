@@ -47,7 +47,7 @@ test('on a mid-range phone, pages are quick to use and taps quick to answer', as
   await slowPhone(ana.page);
   const started = Date.now();
   await ana.page.goto('/');
-  await expect(ana.page.getByRole('link', { name: /Sandbox/ })).toBeVisible();
+  await expect(ana.page.getByRole('link', { name: /Shootout/ })).toBeVisible();
   const home = Date.now() - started;
 
   const ben = await device('Ben', PHONE);

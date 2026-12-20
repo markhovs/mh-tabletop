@@ -163,8 +163,9 @@ function Dealt({
       ref={place}
       data-place
       // Cards share what room there is: each place gives way, down to a sliver, under the next.
+      // Its box and the next one stay straight while the cards in them turn, so only cards take taps.
       className={[
-        'relative flex',
+        'pointer-events-none relative flex',
         last ? 'shrink-0' : 'shrink',
         peeked ? 'z-20' : lifted ? 'z-10' : '',
       ].join(' ')}
@@ -179,7 +180,7 @@ function Dealt({
         initial={false}
         animate={{ y: calm ? 0 : lifted ? -LIFT : peeked ? -PEEK : 0 }}
         transition={calm ? { duration: 0 } : SPRING}
-        className="flex shrink-0"
+        className="flex shrink-0 *:pointer-events-auto"
       >
         {children}
       </m.span>

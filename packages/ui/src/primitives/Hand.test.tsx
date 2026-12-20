@@ -580,6 +580,33 @@ describe('Hand', () => {
     });
   });
 
+  it('takes a tap wherever a card shows, however the next one is turned', async () => {
+    const many = Array.from({ length: 7 }, (_, i) => ({
+      id: `w${i}`,
+      label: `Wide ${i}`,
+      face: String(i),
+    }));
+    const screen = await renderUi(
+      <div style={{ width: 360 }}>
+        <Hand label="Your hand" cards={many} onPlay={() => {}} />
+      </div>,
+    );
+    await settled();
+    const hand = screen.getByRole('group').element();
+    const { left, right, top, bottom } = hand.getBoundingClientRect();
+    const dead: string[] = [];
+    for (let x = left + 2; x < right; x += 4) {
+      for (let y = top + 2; y < bottom; y += 4) {
+        const [first, ...under] = document.elementsFromPoint(x, y);
+        // Nothing unseen lies over a card.
+        const seen = first === hand || first?.closest('button') != null;
+        const card = under.some((el) => el.closest('button') !== null);
+        if (!seen && card) dead.push(`${Math.round(x)}, ${Math.round(y)}`);
+      }
+    }
+    expect(dead).toEqual([]);
+  });
+
   it('gives every card at least a 44 px target', async () => {
     const screen = await renderUi(
       <Hand label="Your hand" cards={cards} onPlay={() => {}} />,

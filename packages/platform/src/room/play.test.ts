@@ -13,7 +13,7 @@ import {
   type CounterState,
   counterGame,
 } from '../testing/counter-game';
-import { createRoom, nextDeadline, reduceRoom } from './core';
+import { createRoom, nextDeadline, reduceRoom, restoreRoom } from './core';
 import type { Outgoing, RoomMessage, RoomState } from './types';
 import { roomViewFor } from './views';
 
@@ -193,6 +193,78 @@ describe('turn timers', () => {
       ctx(65_000),
     );
     expect(due.state.intents).toEqual([{ seatId: active(state), intent: { add: 1 } }]);
+  });
+});
+
+describe('a player who is away for longer', () => {
+  const grace = { ...DEFAULT_SETTINGS, disconnectGraceSec: 60 as const };
+  const add = { t: 'intent' as const, intent: { add: 1 } };
+  /** The guest is away from 5 s on, and their first turn has just been played for them. */
+  const absent = (settings: RoomSettings = grace) => {
+    const h = harness(autoCounter as AnyGame, settings);
+    let state =
+      h.active(h.state) === h.other ? h.state : h.send(h.state, h.host, add).state;
+    state = h.away(state, h.other, 5_000);
+    const ring = (s: RoomState) => {
+      const now = s.turn?.deadline ?? 0;
+      const turnKey = s.turn?.key ?? '';
+      return reduceRoom(s, { kind: 'timer', turnKey }, h.ctx(now)).state;
+    };
+    return { ...h, state: ring(state), ring };
+  };
+
+  it('is waited for once: their next turns are played for them at a steady pace', () => {
+    const h = absent();
+    expect(h.active(h.state)).toBe(h.host);
+    const next = h.send(h.state, h.host, add, 100_000).state;
+    expect(next.turn?.deadline).toBe(102_000);
+    const after = h.ring(next);
+    expect(after.intents.at(-1)?.seatId).toBe(h.other);
+    expect(h.send(after, h.host, add, 200_000).state.turn?.deadline).toBe(202_000);
+  });
+
+  it('is waited for again once they have been back', () => {
+    const h = absent();
+    const seatSecret = h.state.seats.find((s) => s.id === h.other)?.secret ?? '';
+    const back = h.send(
+      h.state,
+      null,
+      { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret },
+      90_000,
+      'conn-back',
+    ).state;
+    const theirs = h.send(back, h.host, add, 100_000).state;
+    expect(theirs.turn?.deadline).toBeNull();
+    expect(h.away(theirs, h.other, 101_000).turn?.deadline).toBe(161_000);
+  });
+
+  it('only counts absence: at a table that waits for the absent, the clock stays whole', () => {
+    const h = absent({ ...grace, disconnectGraceSec: 0, turnTimerSec: 30 });
+    const next = h.send(h.state, h.host, add, 100_000).state;
+    expect(next.turn?.deadline).toBe(130_000);
+  });
+
+  it('is not somebody who was gone for a moment when their clock ran out', () => {
+    const h = absent({ ...grace, turnTimerSec: 30 });
+    expect(h.state.turn?.startedAt).toBeLessThan(65_000);
+    const next = h.send(h.state, h.host, add, 40_000).state;
+    expect(next.turn?.deadline).toBe(70_000);
+  });
+
+  it('is nobody who is here but slow', () => {
+    const h = harness(autoCounter as AnyGame, { ...grace, turnTimerSec: 30 });
+    const late = h.active(h.state);
+    const turnKey = h.state.turn?.key ?? '';
+    const moved = reduceRoom(h.state, { kind: 'timer', turnKey }, h.ctx(31_000)).state;
+    const gone = h.away(moved, late, 32_000);
+    const theirs = h.send(gone, h.active(gone), add, 40_000).state;
+    expect(theirs.turn?.deadline).toBe(70_000);
+  });
+
+  it('is waited for as before in a room saved by an older version', () => {
+    const { state } = absent();
+    const older = { ...state, seats: state.seats.map(({ stoodIn: _, ...seat }) => seat) };
+    expect(restoreRoom(older).seats.map((s) => s.stoodIn)).toEqual([false, false]);
   });
 });
 

@@ -9,6 +9,8 @@
     color-scheme: dark;
     background: var(--og-felt-3);
     -webkit-tap-highlight-color: transparent;
+    /* A game's display font may come in one weight: show that, not a smeared copy. */
+    font-synthesis-weight: none;
   }
 
   /* A table stays put: no bounce at the edges, no pull to refresh mid-game. */

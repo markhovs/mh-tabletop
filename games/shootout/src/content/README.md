@@ -2,13 +2,18 @@
 
 Everything in this folder can be changed without knowing the rules' code. Nothing else in the game repeats a name or a number from here, so one change shows everywhere.
 
-| File            | What it holds                                                                       |
-| --------------- | ----------------------------------------------------------------------------------- |
-| `game.ts`       | The title and the line under it                                                     |
-| `cards.ts`      | Each card: its name, its text, how far a weapon reaches, and its copies in the deck |
-| `characters.ts` | Each character: name, ability text and lives                                        |
-| `roles.ts`      | The roles, what they are after, and how many are dealt                              |
-| `messages.ts`   | What players are told when a move isn't allowed                                     |
+| File             | What it holds                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------- |
+| `game.ts`        | The title and the line under it                                                     |
+| `cards.ts`       | Each card: its name, its text, how far a weapon reaches, and its copies in the deck |
+| `characters.ts`  | Each character: name, ability text and lives                                        |
+| `roles.ts`       | The roles, what they are after, and how many are dealt                              |
+| `weapon.ts`      | The weapon everyone starts with: its name and how far it reaches                    |
+| `signs.ts`       | What the sign above your hand says, its buttons, and the hints under a card         |
+| `story.ts`       | The lines of the table log, and who won and why                                     |
+| `how-to-play.ts` | The rules sheet. Cards, characters and roles are listed under it by themselves      |
+| `table.ts`       | The other words on the table, most of them for screen readers                       |
+| `messages.ts`    | What players are told when a move isn't allowed                                     |
 
 - The word before each entry (`dodge`, `two-draws`) is how the rules find it. Change what is inside the entry, not that word.
 - `text` only describes a card or an ability. Changing it doesn't change what the card does.

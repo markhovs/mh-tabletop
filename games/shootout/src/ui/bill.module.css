@@ -1,0 +1,63 @@
+/* It covers the sign and grows upwards, so the table doesn't move when it opens. */
+.bill {
+  position: absolute;
+  right: 0;
+  bottom: var(--bill-lift, 0);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 0.9em;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 34rem;
+  padding: 0.5em 0.75em 0.65em;
+  margin-inline: auto;
+  font-family: 'Old Standard TT', Georgia, serif;
+  line-height: 1.2;
+  color: #21160f;
+  background: radial-gradient(circle at 30% 15%, #ead5a8, #d2b680 75%, #c2a36c);
+  border: 2px solid #21160f;
+  border-radius: 3px;
+  box-shadow: 0 4px 14px #000b;
+}
+
+.question {
+  color: #f1dfb6;
+  background: linear-gradient(#6d4424, #55331a);
+}
+
+.words {
+  flex: 1 1 8em;
+}
+
+.question .words {
+  text-align: center;
+}
+
+.title {
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: 1.05em;
+  line-height: 1.25;
+}
+
+.question .title {
+  font-size: 1em;
+}
+
+.hint {
+  font-weight: 700;
+  color: #8f2417;
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  justify-content: center;
+  max-width: 100%;
+  /* Two of them fit side by side on a small phone. */
+  font-size: clamp(0.78em, 3.4vw, 0.9em);
+}

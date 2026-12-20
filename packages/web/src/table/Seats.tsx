@@ -3,6 +3,7 @@ import {
   Avatar,
   type GameUi,
   type Layout,
+  type PlayerProps,
   type Seating,
   type StageInsets,
   type StageSize,
@@ -11,6 +12,8 @@ import {
 import { TurnBar, TurnRing } from './TurnTimer';
 
 type Seat = RoomView<unknown>['seats'][number];
+/** What a drawn player needs to make moves. */
+type Moves = Pick<PlayerProps<unknown, unknown>, 'send' | 'pending' | 'connected'>;
 
 /** The game's own way to draw this seat, if it has one and the player is in the game. */
 export function drawnBy(
@@ -132,26 +135,28 @@ export function SeatAvatar({
 
 /** A player as the game draws them, with the clock and who is away. */
 export function DrawnPlayer({
-  player: { view: Player, size },
+  player: { view: Player },
+  size,
   seat,
   name,
   view,
   layout,
-  stage,
+  moves,
   timeLeft,
 }: {
   player: NonNullable<GameUi<unknown, unknown>['Player']>;
+  size: { width: number; height: number };
   seat: Seat;
   name: string;
   view: RoomView<unknown>;
   layout: Layout;
-  stage: StageSize;
+  moves: Moves;
   timeLeft(deadline: number): number;
 }) {
   const active = view.turn?.activeSeatIds.includes(seat.id) ?? false;
   const deadline = view.turn?.deadline ?? null;
   return (
-    <div data-seat-anchor={seat.id} className="relative shrink-0" style={size(stage)}>
+    <div data-seat-anchor={seat.id} className="relative shrink-0" style={size}>
       <div className={`size-full ${seat.connected ? '' : 'opacity-45 grayscale'}`}>
         <Player
           seatId={seat.id}
@@ -159,6 +164,7 @@ export function DrawnPlayer({
           view={view.game}
           layout={layout}
           active={active}
+          {...moves}
         />
       </div>
       {seat.connected || seat.open ? null : (
@@ -198,6 +204,7 @@ export function Seats({
   layout,
   stage,
   insets,
+  moves,
   timeLeft,
 }: {
   view: RoomView<unknown>;
@@ -205,6 +212,7 @@ export function Seats({
   layout: Layout;
   stage: StageSize;
   insets: StageInsets;
+  moves: Moves;
   timeLeft(deadline: number): number;
 }) {
   const seating: Seating = ui.seating ?? 'around';
@@ -275,8 +283,15 @@ export function Seats({
     box === undefined
       ? { x: stage.unit * 3.5, y: avatar + stage.unit * 0.375 }
       : { x: box.width / 2, y: box.height / 2 };
-  const places = aroundPositions(others.length, stage, insets.top, half);
-  // Seats hold nothing to press, so taps go through them to the game's stage.
+  const places =
+    ui.Player?.places?.(others.length, stage, insets) ??
+    aroundPositions(others.length, stage, insets.top, half).map(({ x, y }) => ({
+      x: x - half.x,
+      y: y - half.y,
+      width: half.x * 2,
+      height: half.y * 2,
+    }));
+  // Taps go through the seats to the game's stage, except where a game takes them.
   return (
     <ul aria-label="Seats" className="pointer-events-none absolute inset-0">
       {others.map((seat, k) => {
@@ -289,15 +304,16 @@ export function Seats({
               key={seat.id}
               data-seat={seat.id}
               className="absolute"
-              style={{ left: at.x - half.x, top: at.y - half.y }}
+              style={{ left: at.x, top: at.y }}
             >
               <DrawnPlayer
                 player={player}
+                size={{ width: at.width, height: at.height }}
                 seat={seat}
                 name={nameOf(seat)}
                 view={view}
                 layout={layout}
-                stage={stage}
+                moves={moves}
                 timeLeft={timeLeft}
               />
               {extra(seat.id)}
@@ -310,7 +326,7 @@ export function Seats({
             data-seat={seat.id}
             className="absolute flex w-max max-w-28 -translate-x-1/2 flex-col items-center gap-1 text-center [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]"
             // The avatar's centre sits on the seat's place.
-            style={{ left: at.x, top: at.y - avatar }}
+            style={{ left: at.x + at.width / 2, top: at.y + at.height / 2 - avatar }}
           >
             <SeatAvatar seat={seat} view={view} timeLeft={timeLeft} />
             <span className="max-w-full truncate text-sm font-semibold">

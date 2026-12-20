@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
-import type { GameUi, LogEntry } from '@mh-tabletop/ui';
+import type { GameUi, LogEntry, StageInsets, StageSize } from '@mh-tabletop/ui';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { page, server, userEvent } from 'vitest/browser';
 
 import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
-import { playingView } from '../test/fixtures';
+import { chatMessage, playingView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { browserPans } from '../test/touch';
 import { TableShell } from './TableShell';
@@ -82,6 +82,20 @@ function ScrollingTable() {
   return (
     <div data-testid="scroller" style={{ height: 500, overflowY: 'auto' }}>
       <div style={{ height: 2000 }} />
+    </div>
+  );
+}
+
+const PICTURE = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E';
+
+/** A game with words and a picture to press. */
+function PictureTable() {
+  return (
+    <div style={{ paddingTop: 100 }}>
+      <p>Somebody shoots</p>
+      <button type="button">
+        <img src={PICTURE} alt="A poster" width={80} height={80} />
+      </button>
     </div>
   );
 }
@@ -559,8 +573,11 @@ describe('the table shell', () => {
   it('lists what happened in order, the platform’s lines among the game’s', async () => {
     const ui = {
       ...probe,
-      log: (game: ProbeView) =>
-        Array.from({ length: game.n }, (_, i) => ({ id: `m${i}`, text: `move ${i}` })),
+      log: (game: ProbeView, nameOf: (seatId: string) => string) =>
+        Array.from({ length: game.n }, (_, i) => ({
+          id: `m${i}`,
+          text: `move ${i} on ${nameOf('seat_ben')}`,
+        })),
     };
     const { screen, update } = await live({ view: playingView({ game: { n: 1 } }) }, ui);
     await expect.element(screen.getByTestId('metrics')).toBeVisible();
@@ -574,7 +591,13 @@ describe('the table shell', () => {
     const lines = screen.getByRole('dialog').getByRole('listitem');
     await expect
       .poll(() => lines.elements().map((line) => line.textContent))
-      .toEqual(['move 0', 'Ben left', 'move 1', 'move 2', 'Ana won']);
+      .toEqual([
+        'move 0 on Ben',
+        'Ben left',
+        'move 1 on Ben',
+        'move 2 on Ben',
+        'Ana won',
+      ]);
   });
 });
 
@@ -689,17 +712,15 @@ describe('seating', () => {
       const w = width < 640 ? 78 : Math.round(Math.max(72, height * 0.155));
       return { width: w, height: Math.round(w * 1.27) };
     };
-    const drawn: typeof probe = {
-      ...probe,
-      Player: {
-        size,
-        view: ({ seatId, name, active }) => (
-          <div data-testid={`drawn-${seatId}`}>
-            {name} {active ? 'plays' : 'waits'}
-          </div>
-        ),
-      },
+    const player: NonNullable<(typeof probe)['Player']> = {
+      size,
+      view: ({ seatId, name, active }) => (
+        <div data-testid={`drawn-${seatId}`}>
+          {name} {active ? 'plays' : 'waits'}
+        </div>
+      ),
     };
+    const drawn: typeof probe = { ...probe, Player: player };
     const names = ['Ana', 'Ben', 'Cleo', 'Dev', 'Eve', 'Fay', 'Gus'];
     /** A full table of seven, Cleo to play, Ben away, seen by Ana. */
     const seven = () =>
@@ -758,6 +779,77 @@ describe('seating', () => {
         }
       });
     }
+
+    it('lets a player be tapped to make a move, unless one is under way', async () => {
+      const tapped: typeof probe = {
+        ...probe,
+        Player: {
+          ...player,
+          view: ({ name, send, pending, connected }) => (
+            <button
+              type="button"
+              className="pointer-events-auto"
+              disabled={pending !== null || !connected}
+              onClick={() => send({ go: true })}
+            >
+              Aim at {name}
+            </button>
+          ),
+        },
+      };
+      const { client, rendered } = setup({ view: seven() }, 390, tapped);
+      const { screen } = await rendered;
+      await screen.getByRole('button', { name: 'Aim at Cleo' }).click();
+      expect(client.act).toHaveBeenCalledWith({ go: true });
+      await screen.unmount();
+      for (const busy of [{ pending: { go: true } }, { synced: false }]) {
+        const later = await setup({ view: seven(), ...busy }, 390, tapped).rendered;
+        for (const name of ['Aim at Cleo', 'Aim at You']) {
+          await expect.element(later.screen.getByRole('button', { name })).toBeDisabled();
+        }
+        await later.screen.unmount();
+      }
+    });
+
+    it('lets the game place the others, in turn order and each in its own size', async () => {
+      await page.viewport(1180, 820);
+      const places = vi.fn((count: number, _stage: StageSize, insets: StageInsets) =>
+        Array.from({ length: count }, (_, i) => ({
+          x: 20 + i * 100,
+          y: insets.top + i,
+          width: 80 + i,
+          height: 60,
+        })),
+      );
+      const placing: typeof probe = { ...drawn, Player: { ...player, places } };
+      const { screen } = await setup(
+        { view: { ...seven(), you: 'seat_cleo' } },
+        1180,
+        placing,
+        undefined,
+        820,
+      ).rendered;
+      await expect.element(screen.getByTestId('drawn-seat_gus')).toBeVisible();
+      const stage = screen.getByRole('main', { name: 'Table' }).element();
+      const header = document.querySelector('[data-frame-edge="top"]');
+      const at = (id: string) => {
+        const s = stage.getBoundingClientRect();
+        const r = document
+          .querySelector(`[data-seat-anchor="${id}"]`)
+          ?.getBoundingClientRect();
+        return r && [r.left - s.left, r.top - s.top, r.width, r.height].map(Math.round);
+      };
+      const top = Math.round(header?.getBoundingClientRect().height ?? 0);
+      const after = ['dev', 'eve', 'fay', 'gus', 'ana', 'ben'];
+      for (const [i, name] of after.entries()) {
+        await expect
+          .poll(() => at(`seat_${name}`), { message: name })
+          .toEqual([20 + i * 100, top + i, 80 + i, 60]);
+      }
+      expect(at('seat_cleo')?.slice(2)).toEqual(
+        Object.values(size({ width: 1180, height: 820 })),
+      );
+    });
 
     it('puts the seat’s anchor in the middle of the drawn player', async () => {
       await page.viewport(1180, 820);
@@ -1027,6 +1119,41 @@ describe('touch', () => {
       },
     );
   }
+
+  it('selects neither text nor pictures, whatever is held or dragged over', async () => {
+    const { screen } = await setup({}, 390, {
+      ...probe,
+      Table: PictureTable,
+    }).rendered;
+    for (const text of ['Somebody shoots', 'tray content', 'Probe']) {
+      const words = screen.getByText(text, { exact: true });
+      await expect.element(words).toBeVisible();
+      await words.tripleClick();
+      expect(getSelection()?.toString(), text).toBe('');
+    }
+    // A long press would open the phone's menu for the picture it lands on.
+    const picture = screen.getByRole('img', { name: 'A poster' }).element();
+    const { left, top } = picture.getBoundingClientRect();
+    expect(document.elementFromPoint(left + 40, top + 40)?.tagName).toBe('BUTTON');
+  });
+
+  it('still lets you copy a chat message and the table code, and edit what you type', async () => {
+    const { screen } = await setup({
+      chat: [chatMessage({ text: 'bring snacks' })],
+    }).rendered;
+    await screen.getByRole('button', { name: /^Chat/ }).click();
+    await screen.getByText('bring snacks').tripleClick();
+    expect(getSelection()?.toString()).toContain('bring snacks');
+    const input = screen.getByRole('textbox', { name: 'Message' });
+    await input.fill('hello');
+    await input.tripleClick();
+    await userEvent.keyboard('bye');
+    await expect.element(input).toHaveValue('bye');
+    await screen.getByRole('button', { name: 'Close' }).click();
+    await screen.getByRole('button', { name: 'Menu' }).click();
+    await screen.getByRole('dialog').getByText('ABCD 2345').tripleClick();
+    expect(getSelection()?.toString()).toContain('ABCD 2345');
+  });
 
   it.runIf(fingers)('still lets a game scroll a part of its own', async () => {
     const { screen } = await setup({}, 390, {

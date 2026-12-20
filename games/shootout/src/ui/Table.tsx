@@ -1,0 +1,144 @@
+import { Sheet, type TableProps } from '@mh-tabletop/ui';
+import { useEffect } from 'react';
+
+import { back, room as saloon } from '../art';
+import { cards } from '../content/cards';
+import { words } from '../content/table';
+import { kindOf } from '../deck';
+import type { Intent, ShootoutView } from '../types';
+import { CardFace } from './CardFace';
+import { CloseUp } from './CloseUp';
+import { useFocus } from './Focus';
+import { LaidCards } from './LaidCards';
+import { arrange, type Box } from './layout';
+import { choose, offer } from './play';
+import { Shelf } from './Shelf';
+import s from './table.module.css';
+
+const at = ({ x, y, width, height }: Box) => ({ left: x, top: y, width, height });
+
+/** The saloon, with the piles in the middle and everyone's cards in front of them. */
+export function Table(props: TableProps<ShootoutView, Intent>) {
+  const { view, room, you, stage, insets, seats, layout } = props;
+  const { focus, setFocus, busy, act } = useFocus(props);
+  // Everyone in turn order from the player after you, as the frame seats them.
+  const mine = room.seats.findIndex((seat) => seat.id === room.you);
+  const others = [
+    ...room.seats.slice(mine + 1),
+    ...room.seats.slice(0, Math.max(0, mine)),
+  ];
+  const places = arrange(
+    others.length,
+    stage,
+    insets,
+    you === null ? undefined : seats[you]?.x,
+  );
+  const { discard } = view;
+  // A sheet closes by itself.
+  const holding = focus !== null && focus.on !== 'person';
+  useEffect(() => {
+    if (!holding) return;
+    const letGo = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFocus(null);
+    };
+    window.addEventListener('keydown', letGo);
+    return () => window.removeEventListener('keydown', letGo);
+  }, [holding, setFocus]);
+  const offered = offer(view, focus);
+  const looked = focus?.on === 'person' ? focus.id : null;
+  const lookedAt = room.seats.find((seat) => seat.id === looked);
+  return (
+    <div className="absolute inset-0">
+      <img
+        src={stage.width > stage.height ? saloon.wide : saloon.tall}
+        alt=""
+        draggable={false}
+        className={s.saloon}
+      />
+      {focus === null ? null : (
+        // Anywhere else on the table, a tap puts down what you hold.
+        <button
+          type="button"
+          aria-label={words.putDown}
+          className={s.saloon}
+          onClick={() => act({ focus: null })}
+        />
+      )}
+      <section aria-label={words.deck} className={s.spot} style={at(places.deck)}>
+        <div className={`${s.deck} size-full`}>
+          <img src={back} alt="" draggable={false} className={s.back} />
+        </div>
+        <span
+          className={s.left}
+          style={{ fontSize: Math.max(11, places.pile * 0.2) }}
+          role="img"
+          aria-label={words.cardsLeft(view.deckCount)}
+        >
+          {view.deckCount}
+        </span>
+      </section>
+      <section
+        aria-label={words.discardPile}
+        className={s.spot}
+        style={at(places.discard)}
+      >
+        {discard === null ? (
+          <div className={s.empty}>
+            <span className="sr-only">{words.nothingDiscarded}</span>
+          </div>
+        ) : (
+          <div className={`${s.card} size-full`}>
+            <span className="sr-only">{cards[kindOf(discard)].name}</span>
+            <CardFace card={discard} />
+          </div>
+        )}
+      </section>
+      {others.map((seat, i) => {
+        const box = places.laid[i];
+        const person = view.people[seat.id];
+        return box === undefined || person === undefined ? null : (
+          <LaidCards
+            key={seat.id}
+            label={words.inFrontOf(seat.name)}
+            player={seat.id}
+            laid={person.table}
+            box={box}
+            width={places.mini}
+            stageWidth={stage.width}
+          />
+        );
+      })}
+      {you === null ? null : (
+        <LaidCards
+          label={words.inFrontOfYou}
+          player={you}
+          laid={view.people[you]?.table ?? []}
+          box={places.yours}
+          width={places.mini}
+          stageWidth={stage.width}
+        />
+      )}
+      {offered === null ? null : (
+        <Shelf
+          offered={offered.cards}
+          chosen={
+            focus?.on === 'take' ? focus.take : focus?.on === 'card' ? focus.card : null
+          }
+          box={places.shelf}
+          largest={Math.round(Math.min(150, places.pile * 1.3))}
+          // Someone who only watches sees them, too, but has no sign to read them on.
+          disabled={you === null || (busy && offered.yours)}
+          onTap={(take) => act(choose(view, focus, take))}
+        />
+      )}
+      <Sheet
+        open={looked !== null}
+        onClose={() => act({ focus: null })}
+        title={looked === you ? words.you : (lookedAt?.name ?? '')}
+        side={layout === 'compact' ? 'bottom' : 'right'}
+      >
+        {looked === null ? null : <CloseUp view={view} id={looked} />}
+      </Sheet>
+    </div>
+  );
+}

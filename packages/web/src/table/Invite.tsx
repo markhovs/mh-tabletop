@@ -48,7 +48,7 @@ export function Invite({
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col">
           <span className="text-xs text-ink-muted">Table code</span>
-          <span className="font-display text-xl font-bold tracking-[0.15em]">
+          <span className="select-text font-display text-xl font-bold tracking-[0.15em]">
             {spacedCode(code)}
           </span>
         </div>

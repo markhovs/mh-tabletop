@@ -1,0 +1,50 @@
+.sign {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.2em 0.7em 0.15em;
+  font-family: 'Old Standard TT', Georgia, serif;
+  line-height: 1.15;
+  color: #f1dfb6;
+  text-align: center;
+  background: linear-gradient(#6d4424, #55331a);
+  border: 2px solid #21160f;
+  border-radius: 3px;
+  box-shadow: 0 3px 0 #0007;
+}
+
+/* As wide whatever it says, or everything beside it would move. */
+.wide {
+  font-size: clamp(1rem, 1.25vw, 1.3rem);
+  width: 26em;
+  max-width: 100%;
+}
+
+.low .sign {
+  flex: none;
+  font-size: 0.9em;
+}
+
+/* Clear of the card that is up. */
+.narrow {
+  --bill-lift: 10px;
+}
+
+/* On a phone on its side there is only room over the table, and little of it. */
+.above {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: max(100%, 30rem);
+  font-size: 0.92rem;
+}
+
+.above p {
+  display: inline;
+}
+
+.above p + p::before {
+  content: ' ';
+}

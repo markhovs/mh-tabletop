@@ -205,6 +205,8 @@ export interface ShootoutView {
   you: PlayerId | null;
   hand: CardId[];
   role: Role | null;
+  /** How far their weapon reaches, while they are in the game. */
+  reach: number | null;
   people: Record<PlayerId, PersonView>;
   turn: { player: PlayerId; number: number };
   deckCount: number;
@@ -218,11 +220,15 @@ export interface ShootoutView {
     needs: number;
     /** Cards that lie face up to choose from. */
     open: CardId[];
+    /** What those were flipped for, if they were. */
+    why: Flip | null;
   } | null;
   /** Cards only the viewer is looking at. */
   private: CardId[];
   /** Every move the viewer can make. */
   moves: Intent[];
+  /** On the viewer's turn: why a card of theirs can't be played. */
+  stuck: Partial<Record<CardId, Refusal>>;
   log: LogEntry[];
   won: ShootoutState['won'];
 }

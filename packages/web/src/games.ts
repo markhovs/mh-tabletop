@@ -1,5 +1,8 @@
 import { options as sandboxOptions } from '@mh-tabletop/game-sandbox/options';
 import { theme as sandboxTheme } from '@mh-tabletop/game-sandbox/theme';
+import { game as shootout } from '@mh-tabletop/game-shootout/about';
+import { options as shootoutOptions } from '@mh-tabletop/game-shootout/options';
+import { theme as shootoutTheme } from '@mh-tabletop/game-shootout/theme';
 import type { GameOption } from '@mh-tabletop/platform';
 import type { GameUi } from '@mh-tabletop/ui';
 import type { GameTheme } from '@mh-tabletop/ui/theme';
@@ -38,6 +41,19 @@ export function game<V, I>(
 }
 
 export const GAMES: readonly GameEntry[] = [
+  game({
+    id: 'shootout',
+    title: shootout.title,
+    tagline: shootout.tagline,
+    minPlayers: 4,
+    maxPlayers: 7,
+    minutes: '30 min',
+    theme: shootoutTheme,
+    timers: true,
+    options: shootoutOptions,
+    devOnly: false,
+    load: () => import('@mh-tabletop/game-shootout/ui'),
+  }),
   game({
     id: 'sandbox',
     title: 'Sandbox',

@@ -55,16 +55,16 @@ export function TopBar({
     <div className="flex items-center gap-3">
       <div className="pointer-events-auto flex min-w-0 items-center gap-2.5 rounded-full bg-black/30 px-4 py-1 backdrop-blur-md">
         <ConnectionDot status={status} />
-        <h1 className="min-w-0 truncate font-display text-xl font-extrabold">{title}</h1>
-        {/* The name goes first where there's no room for both: the menu has the code too. */}
-        <span
-          className={`shrink-0 text-xs tracking-[0.12em] text-ink-muted ${
-            watching > 0 ? '@max-[30rem]:hidden' : '@max-[24rem]:hidden'
-          }`}
-        >
-          <span className="sr-only">Table code </span>
-          <span>{spacedCode(view.code)}</span>
-        </span>
+        {/* One line high: where there's no room for both, the code wraps out of sight. The menu has it too. */}
+        <div className="flex h-7 min-w-0 flex-wrap items-center gap-x-2.5 overflow-hidden">
+          <h1 className="max-w-full truncate font-display text-xl leading-7 font-extrabold">
+            {title}
+          </h1>
+          <span className="text-xs leading-7 tracking-[0.12em] text-ink-muted">
+            <span className="sr-only">Table code </span>
+            <span>{spacedCode(view.code)}</span>
+          </span>
+        </div>
       </div>
       <span className="flex-1" />
       <span className="pointer-events-auto flex shrink-0 gap-2">

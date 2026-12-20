@@ -1,6 +1,7 @@
 import * as m from 'motion/react-m';
 import {
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -38,16 +39,17 @@ export interface HandProps {
   /** False for a second look at cards that are also somewhere else, such as a close-up of the hand. */
   flies?: boolean;
   /**
-   * The card that is lifted, for a game that decides it, such as one whose
-   * cards wait for a target. It then stays up until the game says otherwise.
-   * Without it, the hand keeps track by itself.
+   * The card that is lifted, or several, for a game that decides it, such as
+   * one whose cards wait for a target. It then stays up until the game says
+   * otherwise. Without it, the hand keeps track by itself.
    */
-  lifted?: string | null;
+  lifted?: string | readonly string[] | null;
   /**
    * A card was tapped or picked up, and wants to be lifted. Also cards that
-   * can't be played: a player may want to read them.
+   * can't be played: a player may want to read them, and when they choose such
+   * a card again it is `null`, to put it down.
    */
-  onLift?(id: string): void;
+  onLift?(id: string | null): void;
   /**
    * Lets a card be dragged anywhere, and says where it was let go, in px from
    * the top left of the window. Without it, dragging a card up plays it.
@@ -59,6 +61,8 @@ export interface HandProps {
 const PLAY_DISTANCE = 60;
 /** How far a lifted card is up, in px. */
 const LIFT = 16;
+/** How far a card pops up under the mouse, in px. */
+const PEEK = 10;
 /** How far a finger may slip and still have tapped the card, in px. */
 const TAP_SLIP = 10;
 /** Degrees between neighbouring cards in the fan. */
@@ -103,6 +107,7 @@ function Dealt({
   tilt,
   last,
   lifted,
+  peeked,
   from,
   children,
 }: {
@@ -114,6 +119,8 @@ function Dealt({
   last: boolean;
   /** Up towards the player, over its neighbours. */
   lifted: boolean;
+  /** Under the mouse: up a little, and whole, over the next card. */
+  peeked: boolean;
   from: HandProps['dealFrom'];
   children: ReactNode;
 }) {
@@ -154,11 +161,13 @@ function Dealt({
     // The fan's arc is layout, not a transform origin: Motion sets its own origin on cards it moves.
     <span
       ref={place}
+      data-place
       // Cards share what room there is: each place gives way, down to a sliver, under the next.
+      // Its box and the next one stay straight while the cards in them turn, so only cards take taps.
       className={[
-        'relative flex',
+        'pointer-events-none relative flex',
         last ? 'shrink-0' : 'shrink',
-        lifted ? 'z-10' : '',
+        peeked ? 'z-20' : lifted ? 'z-10' : '',
       ].join(' ')}
       style={{
         ...fanned(tilt),
@@ -169,9 +178,9 @@ function Dealt({
       {/* Apart from the card: a drag moves the card itself, and would end the lift halfway. */}
       <m.span
         initial={false}
-        animate={{ y: lifted && !calm ? -LIFT : 0 }}
+        animate={{ y: calm ? 0 : lifted ? -LIFT : peeked ? -PEEK : 0 }}
         transition={calm ? { duration: 0 } : SPRING}
-        className="flex shrink-0"
+        className="flex shrink-0 *:pointer-events-auto"
       >
         {children}
       </m.span>
@@ -215,8 +224,8 @@ function useRoom(hand: RefObject<HTMLElement | null>, count: number): Room {
 
 /**
  * The player's cards, fanned. They overlap as much as it takes to fit, and
- * scroll sideways once that is not enough. Tap a card to lift it and tap again (or drag it
- * up) to play it. With a keyboard, the arrow keys move between cards and
+ * scroll sideways once that is not enough. Under the mouse they pop up one by one. Tap a
+ * card to lift it and tap again (or drag it up) to play it. With a keyboard, the arrow keys move between cards and
  * Enter or Space plays the one in focus.
  */
 export function Hand({
@@ -245,7 +254,10 @@ export function Hand({
   const [focus, setFocus] = useState(0);
   const [own, setOwn] = useState<string | null>(null);
   const lifted = decided === undefined ? own : decided;
-  const lift = (id: string) => {
+  const isUp = (id: string) =>
+    typeof lifted === 'string' ? lifted === id : (lifted?.includes(id) ?? false);
+  const [peeked, setPeeked] = useState<number | null>(null);
+  const lift = (id: string | null) => {
     setOwn(id);
     onLift?.(id);
   };
@@ -281,6 +293,12 @@ export function Hand({
     onPlay(card.id);
   };
 
+  /** Plays a card that is up, or puts it down again if it can't be played. */
+  const chooseAgain = (card: HandCard) => {
+    if (playable(card)) play(card);
+    else lift(null);
+  };
+
   const target = cards[tabbable]?.id ?? null;
   useEffect(() => {
     if (disabled || !returnFocus.current || target === null) return;
@@ -311,8 +329,25 @@ export function Hand({
       move(index, -1);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      play(cards[index]);
+      const card = cards[index];
+      if (card === undefined || !reachable(card)) return;
+      if (playable(card) || isUp(card.id)) chooseAgain(card);
+      else lift(card.id);
     }
+  };
+
+  /**
+   * The card whose own part of the row the mouse is on. Which card it touches
+   * would not do: the one that popped up covers the next, so moving along the
+   * hand would skip it.
+   */
+  const peek = ({ pointerType, buttons: held, clientX, currentTarget }: PointerEvent) => {
+    if (pointerType !== 'mouse' || held !== 0) return;
+    const places = currentTarget.querySelectorAll('[data-place]');
+    const at = [...places].findLastIndex(
+      (place) => place.getBoundingClientRect().left <= clientX,
+    );
+    setPeeked(at === -1 ? null : at);
   };
 
   const middle = (cards.length - 1) / 2;
@@ -332,6 +367,8 @@ export function Hand({
       ref={hand}
       aria-label={label}
       disabled={disabled}
+      onPointerMove={peek}
+      onPointerLeave={() => setPeeked(null)}
       style={{ paddingInline: `calc(var(--og-step) * ${FLAT_LEAN})` }}
       className={[
         'm-0 flex min-w-0 max-w-full items-end border-0 pb-2',
@@ -348,7 +385,8 @@ export function Hand({
           order={Math.max(0, held.fresh.indexOf(card.id))}
           tilt={(index - middle) * fan}
           last={index === cards.length - 1}
-          lifted={lifted === card.id}
+          lifted={isUp(card.id)}
+          peeked={peeked === index}
           from={dealFrom}
         >
           <Card
@@ -364,13 +402,13 @@ export function Hand({
             {...(reachable(card) && !playable(card)
               ? { 'aria-disabled': true, className: 'brightness-[0.78]' }
               : {})}
-            selected={lifted === card.id}
+            selected={isUp(card.id)}
             tabIndex={index === tabbable ? 0 : -1}
             tilt={(index - middle) * fan}
             onFocus={() => setFocus(index)}
             onKeyDown={(event) => onKeyDown(event, index)}
             onPointerDown={({ clientX, clientY }) => {
-              press.current = { x: clientX, y: clientY, lifted: lifted === card.id };
+              press.current = { x: clientX, y: clientY, lifted: isUp(card.id) };
             }}
             onClick={({ clientX, clientY, detail }) => {
               // A screen reader clicks without a press.
@@ -379,7 +417,7 @@ export function Hand({
                 return;
               press.current = null;
               // A slip may have lifted the card already; what counts is how the tap found it.
-              if (from?.lifted ?? lifted === card.id) play(card);
+              if (from?.lifted ?? isUp(card.id)) chooseAgain(card);
               else lift(card.id);
             }}
             // Where the hand scrolls, a finger moves the hand.

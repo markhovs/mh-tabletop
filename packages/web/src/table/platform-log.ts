@@ -81,9 +81,9 @@ export function platformLog(
   return entries;
 }
 
+export const nameIn = (seats: readonly Seat[]) => (seatId: string) =>
+  seats.find((s) => s.id === seatId)?.name ?? 'Someone';
+
 /** An entry as a sentence: the seat's name, then what it did. */
-export function describeEntry(entry: LogEntry, seats: readonly Seat[]): string {
-  if (entry.seatId === undefined) return entry.text;
-  const name = seats.find((s) => s.id === entry.seatId)?.name ?? 'Someone';
-  return `${name} ${entry.text}`;
-}
+export const describeEntry = ({ seatId, text }: LogEntry, seats: readonly Seat[]) =>
+  seatId === undefined ? text : `${nameIn(seats)(seatId)} ${text}`;

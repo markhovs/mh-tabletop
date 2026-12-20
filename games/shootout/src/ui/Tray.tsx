@@ -1,0 +1,124 @@
+import { Hand, type TableProps } from '@mh-tabletop/ui';
+import { type CSSProperties, useRef } from 'react';
+
+import { cards } from '../content/cards';
+import { buttons } from '../content/signs';
+import { words } from '../content/table';
+import { faceOf, kindOf } from '../deck';
+import type { CardId, Intent, ShootoutView } from '../types';
+import { Bill } from './Bill';
+import { CardFace } from './CardFace';
+import { cx } from './cx';
+import { playerAt } from './dropped';
+import { useFocus } from './Focus';
+import { handCard } from './layout';
+import { Press } from './Press';
+import { ownMove, playable, tapCard, tapPlayer, targets, up } from './play';
+import { bill, sign } from './sign';
+import s from './tray.module.css';
+
+/**
+ * Your hand, with a sign that says what is going on. When something is up to
+ * you, the sign grows into a bill with what you can do about it.
+ */
+export function Tray(props: TableProps<ShootoutView, Intent>) {
+  const { view, room, stage } = props;
+  const { focus, busy, act } = useFocus(props);
+  const holding = useRef<HTMLDivElement>(null);
+  const nameOf = (id: string) => room.seats.find((seat) => seat.id === id)?.name ?? '';
+  const upright = stage.width < 640;
+  const short = stage.piece < 1;
+  const open = bill(view, focus, nameOf);
+
+  /** On a player, a card is aimed at them. Anywhere else on the table it is just played. */
+  const drop = (card: CardId, at: { x: number; y: number }) => {
+    const aim = { on: 'card', card } as const;
+    const player = playerAt(at);
+    const move = ownMove(view, card);
+    if (player !== null && targets(view, aim).has(player)) {
+      act(tapPlayer(view, aim, player));
+    } else if (
+      move !== null &&
+      at.y < (holding.current?.getBoundingClientRect().top ?? 0)
+    ) {
+      act({ send: move });
+    }
+  };
+
+  const end = (
+    <Press
+      disabled={busy || !view.moves.some((move) => move.type === 'end')}
+      onClick={() => act({ send: { type: 'end' } })}
+    >
+      {buttons.endTurn}
+    </Press>
+  );
+  const said = <p className={s.sign}>{sign(view, focus, nameOf)}</p>;
+  const grown = open === null ? null : <Bill bill={open} busy={busy} act={act} />;
+  const hand = (
+    <div ref={holding} className="min-w-0 max-w-full">
+      <Hand
+        label={words.hand}
+        cards={view.hand.map((card) => {
+          const { value, suit } = faceOf(card);
+          return {
+            id: card,
+            label: `${cards[kindOf(card)].name}, ${value}${suit}`,
+            face: <CardFace card={card} />,
+            disabled: !playable(view, focus, card),
+          };
+        })}
+        disabled={busy}
+        lifted={up(view, focus)}
+        onLift={(card) =>
+          act(card === null ? { focus: null } : tapCard(view, focus, card))
+        }
+        onPlay={(card) => act(tapCard(view, focus, card))}
+        onDrop={drop}
+      />
+    </div>
+  );
+  // The hand sizes itself from one step of the frame: a card is 16 of them wide.
+  const style = { '--og-step': `${handCard(stage) / 16}px` } as CSSProperties;
+  if (upright) {
+    return (
+      <div className="flex w-full flex-col items-center gap-2" style={style}>
+        {/* Ending the turn is out of the way of the bill's own button. */}
+        <div className={cx('relative flex w-full', s.narrow)}>
+          <div
+            className={cx(
+              'flex w-full items-stretch gap-3',
+              grown !== null && 'invisible',
+            )}
+          >
+            {end}
+            {said}
+          </div>
+          {grown}
+        </div>
+        {hand}
+      </div>
+    );
+  }
+  return short ? (
+    <div className="relative flex min-w-0 items-end gap-3" style={style}>
+      {hand}
+      <div className={cx('flex w-44 shrink-0 flex-col gap-2 pb-2', s.low)}>
+        {said}
+        {end}
+      </div>
+      {grown === null ? null : <div className={s.above}>{grown}</div>}
+    </div>
+  ) : (
+    <div className="flex min-w-0 items-end gap-5" style={style}>
+      <div className="flex min-w-0 flex-col items-center gap-3">
+        <div className={cx('relative', s.wide)}>
+          {said}
+          {grown}
+        </div>
+        {hand}
+      </div>
+      <div className="pb-4">{end}</div>
+    </div>
+  );
+}

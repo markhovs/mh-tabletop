@@ -1,0 +1,108 @@
+import type { RoomView } from '@mh-tabletop/platform';
+import { useState } from 'react';
+import { expect } from 'vitest';
+
+import type { GameEntry } from '../games';
+import { TableShell } from '../table/TableShell';
+import { renderWithRouter } from './router';
+
+const NAMES = ['Ana', 'Bartholomew', 'Cleo', 'Dev', 'Eve', 'Finn', 'Gus', 'Hana'];
+
+/** As many seats as asked for, everyone at the table. */
+export const crowd = (players: number) =>
+  NAMES.slice(0, players).map((name) => ({
+    id: `seat_${name.toLowerCase()}`,
+    name,
+    connected: true,
+    ready: true,
+    open: false,
+  }));
+
+/** A whole table as the page shows it, with nothing going on but the game. */
+function QuietTable({
+  entry,
+  view,
+  act = () => {},
+}: {
+  entry: GameEntry;
+  view: RoomView<unknown>;
+  act?(intent: unknown): void;
+}) {
+  return (
+    <TableShell
+      entry={entry}
+      view={view}
+      snapshot={{
+        status: { kind: 'open' },
+        view: null,
+        chat: [],
+        refusal: null,
+        pending: null,
+        clockOffset: 0,
+        outdated: false,
+        chatSeenAt: 0,
+        disconnectedSince: null,
+        synced: true,
+        claiming: null,
+        watching: false,
+        waiting: null,
+      }}
+      client={{
+        act: (intent) => {
+          act(intent);
+          return true;
+        },
+        send: () => true,
+        timeLeft: (deadline) => Math.max(0, deadline - Date.now()),
+        readChat: () => {},
+        connect: () => {},
+        claim: () => {},
+      }}
+    />
+  );
+}
+
+export const renderTable = (entry: GameEntry, view: RoomView<unknown>) =>
+  renderWithRouter(<QuietTable entry={entry} view={view} />);
+
+/** A game as one player sees it, whose moves are carried out on the spot. */
+export interface Played<S> {
+  start: S;
+  view(state: S): RoomView<unknown>;
+  move(state: S, intent: unknown): S;
+}
+
+function PlayedTable<S>({ entry, game }: { entry: GameEntry; game: Played<S> }) {
+  const [state, setState] = useState(game.start);
+  return (
+    <QuietTable
+      entry={entry}
+      view={game.view(state)}
+      act={(intent) => setState(game.move(state, intent))}
+    />
+  );
+}
+
+export const playTable = <S,>(entry: GameEntry, game: Played<S>) =>
+  renderWithRouter(<PlayedTable entry={entry} game={game} />);
+
+/** Once nothing moves any more. */
+export const settled = async () => {
+  await new Promise((done) => requestAnimationFrame(done));
+  await expect.poll(() => document.getAnimations().length).toBe(0);
+};
+
+const overlap = (a: DOMRect, b: DOMRect) => {
+  const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return x > 1 && y > 1;
+};
+
+/** Every two of these things that cover each other, by name. */
+export const clashes = (things: readonly (readonly [string, DOMRect])[]) =>
+  things.flatMap(([a, boxA], i) =>
+    things
+      .slice(i + 1)
+      .filter(([, boxB]) => overlap(boxA, boxB))
+      .map(([b]) => `${a} × ${b}`),
+  );

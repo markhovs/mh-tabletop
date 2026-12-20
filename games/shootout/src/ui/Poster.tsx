@@ -1,0 +1,110 @@
+import type { PlayerProps } from '@mh-tabletop/ui';
+
+import { characterArt } from '../art';
+import { characters } from '../content/characters';
+import { roles } from '../content/roles';
+import { words } from '../content/table';
+import type { Intent, ShootoutView } from '../types';
+import { cx } from './cx';
+import { Bullet, Sight, Star } from './Drawn';
+import { useFocus } from './Focus';
+import { titleSize } from './fit';
+import { tapPlayer, targets } from './play';
+import s from './poster.module.css';
+
+/** A player: a wanted poster with their face, lives, cards and what is known of them. */
+export function Poster(props: PlayerProps<ShootoutView, Intent>) {
+  const { seatId, name, view, active } = props;
+  const { focus, act } = useFocus(props);
+  const person = view.people[seatId];
+  if (person === undefined) return null;
+  const { character, lives, maxLives, cards, role, out, distance } = person;
+  const you = seatId === view.you;
+  // Roles are what everyone looks at then, so nothing lies over them.
+  const over = view.won !== null;
+  // The star already says who the sheriff is.
+  const told = role !== null && (role !== 'sheriff' || you || out || over);
+  const near = distance !== null && view.reach !== null && distance <= view.reach;
+  const size = titleSize(name, { room: 7, most: 1.15 });
+  const inSight = targets(view, focus);
+  const lit = inSight.has(seatId);
+  const faded = inSight.size > 0 && !lit && !you;
+  return (
+    <div
+      className={cx(
+        s.seat,
+        active && s.active,
+        out && s.out,
+        lit && s.lit,
+        faded && s.faded,
+      )}
+    >
+      <div className={s.paper}>
+        <span className={s.nail} />
+        <span className={s.mug}>
+          <img
+            src={characterArt[character]}
+            alt={characters[character].name}
+            draggable={false}
+          />
+          {out ? (
+            <svg viewBox="0 0 10 10" preserveAspectRatio="none" className={s.cross}>
+              <title>{words.out}</title>
+              <path d="M1 1 9 9M9 1 1 9" stroke="currentColor" strokeWidth="1.1" />
+            </svg>
+          ) : null}
+          {told ? (
+            <span
+              className={s.role}
+              style={{
+                fontSize: `${titleSize(roles[role].name, { room: 6.4, most: 1 })}em`,
+              }}
+            >
+              {roles[role].name}
+            </span>
+          ) : null}
+        </span>
+        <span
+          className={cx(s.name, size < 0.9 && s.long)}
+          style={size < 0.9 ? undefined : { fontSize: `${size}em` }}
+        >
+          {name}
+        </span>
+        <span className={s.lives} role="img" aria-label={words.lives(lives, maxLives)}>
+          {Array.from({ length: maxLives }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lives are alike, and only their number changes
+            <Bullet key={i} className={cx(s.life, i >= lives && s.gone)} />
+          ))}
+        </span>
+      </div>
+      {role === 'sheriff' ? (
+        <span className={s.star} role="img" aria-label={roles.sheriff.name}>
+          <Star />
+        </span>
+      ) : null}
+      {distance === null || over ? null : (
+        <span
+          className={cx(s.mark, s.away, near && s.near)}
+          role="img"
+          aria-label={words.away(distance, near)}
+        >
+          <Sight />
+          <b>{distance}</b>
+        </span>
+      )}
+      {you || out || over ? null : (
+        <span className={cx(s.mark, s.count)} role="img" aria-label={words.inHand(cards)}>
+          {cards}
+        </span>
+      )}
+      <button
+        type="button"
+        data-player={seatId}
+        aria-label={lit ? words.aimAt(name) : words.lookAt(name)}
+        disabled={faded}
+        className={s.touch}
+        onClick={() => act(tapPlayer(view, focus, seatId))}
+      />
+    </div>
+  );
+}

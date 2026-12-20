@@ -75,7 +75,7 @@ export function Chat({
                     </span>
                     {m.watching ? <span className="text-ink-muted">watching</span> : null}
                   </span>
-                  <span className="break-words">{m.text}</span>
+                  <span className="select-text break-words">{m.text}</span>
                 </li>
               ))}
             </ol>

@@ -60,14 +60,18 @@ export function expectNoProblems(players: readonly Player[]): void {
   );
 }
 
-/** Opens a sandbox table and returns its link. */
+/** Opens a table, for the sandbox unless told otherwise, and returns its link. */
 export async function hostTable(
   host: Player,
-  { password, rounds }: { password?: string; rounds?: string } = {},
+  {
+    game = 'Sandbox',
+    password,
+    rounds,
+  }: { game?: string; password?: string; rounds?: string } = {},
 ): Promise<string> {
   const { page } = host;
   await page.goto('/');
-  await page.getByRole('link', { name: /Sandbox/ }).click();
+  await page.getByRole('link', { name: new RegExp(game) }).click();
   await page.getByRole('textbox', { name: 'Your name' }).fill(host.name);
   if (rounds !== undefined) {
     await page.getByRole('combobox', { name: 'Rounds' }).selectOption(rounds);

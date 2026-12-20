@@ -146,13 +146,16 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           onTap={(take) => act(choose(view, focus, take))}
         />
       )}
-      <Scene
-        key={scene.number}
-        cues={scene.cues}
-        you={view.you}
-        width={places.pile}
-        land={scene.land}
-      />
+      {[scene, ...scene.past].map(({ number, cues }, i) => (
+        <Scene
+          key={number}
+          cues={cues}
+          past={i > 0}
+          you={view.you}
+          width={places.pile}
+          land={scene.land}
+        />
+      ))}
       <Sheet
         open={looked !== null}
         onClose={() => act({ focus: null })}

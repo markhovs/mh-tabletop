@@ -26,7 +26,7 @@ export const characters: Record<CharacterId, Character> = {
   },
   'take-from-attacker': {
     name: 'Grudge Mateo',
-    text: 'Takes a card from the hand of whoever costs him a life.',
+    text: 'For every life another player’s card costs him, takes a random card from their hand.',
     lives: 3,
   },
   'first-from-hand': {
@@ -44,9 +44,9 @@ export const characters: Record<CharacterId, Character> = {
     text: 'Looks at the top three cards each turn, and keeps two.',
     lives: 4,
   },
-  'two-draws': {
+  'two-flips': {
     name: 'Two-Card Tess',
-    text: 'Flips two cards instead of one, and picks the better.',
+    text: 'Whenever she has to flip a card, she flips two and chooses which one counts.',
     lives: 4,
   },
   'own-mustang': {

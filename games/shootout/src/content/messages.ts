@@ -15,4 +15,5 @@ export const refusals: Record<Refusal, string> = {
   not_the_sheriff: 'Nobody locks up the sheriff.',
   wrong_card: 'That card doesn’t help here.',
   healthy: 'You have all your lives.',
+  too_many: 'That is more than you need to discard.',
 };

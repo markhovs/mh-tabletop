@@ -6,7 +6,7 @@ import { refusals } from '../content/messages';
 import { buttons, hints, signs } from '../content/signs';
 import { kindOf } from '../deck';
 import type { CardId, Intent, ShootoutView } from '../types';
-import { type Focus, heals, type Outcome, ownMove, targets } from './play';
+import { type Focus, heals, type Outcome, ownMove, targets, tooMany } from './play';
 
 type NameOf = (id: PlayerId) => string;
 
@@ -30,6 +30,9 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
   if (won !== null || asking === null) return signs.over;
   if (focus?.on === 'take') return signs.takeFrom(nameOf(focus.target));
   if (focus?.on === 'heal') return signs.payForLife;
+  const extra = tooMany(view);
+  const chosen = focus?.on === 'discard' ? focus.cards.length : 0;
+  if (chosen > 0 && chosen < extra) return signs.discardMore(extra - chosen);
   const name = (id: PlayerId | null) =>
     id === null || id === view.you ? null : nameOf(id);
   const at = name(asking.player);
@@ -176,6 +179,22 @@ export function bill(
           to: ready ? { send: { type: 'heal', cards: [one, two] } } : null,
         },
         { label: buttons.neverMind, to: { focus: null } },
+      ],
+    };
+  }
+  const extra = tooMany(view);
+  if (extra > 0 && (focus === null || focus.on === 'discard')) {
+    const cards = focus?.cards ?? [];
+    return {
+      ...question,
+      buttons: [
+        {
+          label: extra === 1 ? buttons.discard : buttons.discardThem,
+          to:
+            cards.length === extra
+              ? { send: { type: 'discard', cards: [...cards] } }
+              : null,
+        },
       ],
     };
   }

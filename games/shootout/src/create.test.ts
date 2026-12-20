@@ -94,7 +94,7 @@ describe('what one game passes on to the next', () => {
 
   it('lets survivors keep their character, and gives everyone else a new one', () => {
     const last = table({
-      ana: { character: 'two-draws' },
+      ana: { character: 'two-flips' },
       ben: { character: 'last-card', out: true },
       cy: { character: 'heal' },
       dana: { character: 'best-of-three', out: true },
@@ -108,7 +108,7 @@ describe('what one game passes on to the next', () => {
         { keep: true },
         carried,
       );
-      expect(people.ana?.character).toBe('two-draws');
+      expect(people.ana?.character).toBe('two-flips');
       expect(people.ben?.character).not.toBe('last-card');
       expect(people.dana?.character).not.toBe('best-of-three');
       const cast = Object.values(people).map((p) => p.character);
@@ -118,6 +118,13 @@ describe('what one game passes on to the next', () => {
         expect(p.lives).toBe(characters[p.character].lives + extra);
       }
     }
+  });
+
+  it('deals a new character to a survivor whose own is no longer in the game', () => {
+    const last = carryOver(create(five, 'before', {}), null);
+    const gone = { ...last, characters: { ...last.characters, ana: 'retired' } };
+    const { people } = create(five, 'after', { keep: true }, gone as typeof last);
+    expect(Object.keys(characters)).toContain(people.ana?.character);
   });
 
   it('passes the sheriff around the table, however people are seated', () => {

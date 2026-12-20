@@ -41,8 +41,13 @@ export function create(
     roles[to] = 'sheriff';
   }
   const last = keep ? carried : null;
-  const stays = (id: PlayerId) =>
-    last?.survivors.includes(id) ? last.characters[id] : undefined;
+  // A character that is no longer in the game, after an update, can't be kept.
+  const stays = (id: PlayerId) => {
+    const character = last?.survivors.includes(id) ? last.characters[id] : undefined;
+    return character !== undefined && Object.hasOwn(characters, character)
+      ? character
+      : undefined;
+  };
   const kept = players.map(stays);
   const cast = rng
     .shuffle(Object.keys(characters) as CharacterId[])

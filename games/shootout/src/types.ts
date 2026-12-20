@@ -41,7 +41,7 @@ export type CharacterId =
   | 'first-from-hand'
   | 'own-barrel'
   | 'best-of-three'
-  | 'two-draws'
+  | 'two-flips'
   | 'own-mustang'
   | 'first-from-discard'
   | 'own-scope'
@@ -111,7 +111,8 @@ export type Intent =
   /** Choose one of the cards on offer. */
   | { type: 'pick'; card: CardId }
   | { type: 'heal'; cards: [CardId, CardId] }
-  | { type: 'discard'; card: CardId }
+  /** Some of the cards that are too many, or all of them at once. */
+  | { type: 'discard'; cards: CardId[] }
   | { type: 'end' };
 
 export type Refusal =
@@ -127,7 +128,8 @@ export type Refusal =
   | 'jailed_already'
   | 'not_the_sheriff'
   | 'wrong_card'
-  | 'healthy';
+  | 'healthy'
+  | 'too_many';
 
 export type LogWhat =
   | 'turn'

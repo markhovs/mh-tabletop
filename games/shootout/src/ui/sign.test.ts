@@ -61,9 +61,32 @@ describe('the sign', () => {
     expect(says(hit, 'cy')).toBe('Ben is going down');
   });
 
+  it('discards what was chosen, once it is as many as there are too many', () => {
+    const s = does(four({ lives: 1, hand: ['shot', 'duel', 'beer'] }), 'ana', {
+      type: 'end',
+    });
+    const none = shows(s, 'ana', null);
+    expect(none?.title).toBe('Discard 2 cards');
+    expect(none?.buttons).toEqual([{ label: buttons.discardThem, to: null }]);
+    const one = shows(s, 'ana', { on: 'discard', cards: ['beer-0'] });
+    expect(one?.title).toBe('Discard 1 more');
+    expect(one?.buttons[0]?.to).toBeNull();
+    const two = shows(s, 'ana', { on: 'discard', cards: ['beer-0', 'duel-0'] });
+    expect(two?.title).toBe('Discard 2 cards');
+    expect(two?.buttons[0]).toEqual({
+      label: buttons.discardThem,
+      to: { send: { type: 'discard', cards: ['beer-0', 'duel-0'] } },
+    });
+    const last = does(four({ lives: 1, hand: ['shot', 'beer'] }), 'ana', { type: 'end' });
+    expect(shows(last, 'ana', { on: 'discard', cards: ['beer-0'] })?.buttons[0]).toEqual({
+      label: buttons.discard,
+      to: { send: { type: 'discard', cards: ['beer-0'] } },
+    });
+  });
+
   it('says what a flipped card has to be', () => {
     const s = table(
-      { ana: { character: 'two-draws', table: ['dynamite'] }, ben: {}, cy: {}, dana: {} },
+      { ana: { character: 'two-flips', table: ['dynamite'] }, ben: {}, cy: {}, dana: {} },
       { at: 'begin' },
     );
     expect(says(s, 'ana')).toBe(signs.flipped.dynamite(null));

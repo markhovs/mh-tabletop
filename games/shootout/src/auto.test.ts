@@ -86,7 +86,7 @@ describe('a player who is away', () => {
       moves.push(move.type);
       s = does(s, 'ana', move);
     }
-    expect(moves).toEqual(['end', 'discard', 'discard']);
+    expect(moves).toEqual(['end', 'discard']);
     expect(who(s, 'ana').hand).toHaveLength(1);
   });
 

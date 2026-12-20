@@ -176,7 +176,7 @@ describe('what the table waits for', () => {
   it('says what a card is flipped for while its player chooses', () => {
     const s = table(
       {
-        ana: { character: 'two-draws', table: ['jail'] },
+        ana: { character: 'two-flips', table: ['jail'] },
         ben: {},
         cy: {},
         dana: {},

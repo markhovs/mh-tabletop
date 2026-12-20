@@ -120,16 +120,19 @@ describe('your turn', () => {
     const start = four({ ana: { lives: 1, hand: ['shot', 'beer', 'duel'] } });
     const { screen, sent, button, card, tap } = await play(start);
     await tap(button('End turn'));
-    await expect.element(screen.getByText('Discard 2 cards')).toBeVisible();
+    await expect
+      .element(screen.getByRole('heading', { name: 'Discard 2 cards' }))
+      .toBeVisible();
+    await expect.element(button('Discard them')).toBeDisabled();
     await tap(card('Beer'));
-    await tap(button('Discard it'));
-    await expect.element(screen.getByText('Discard a card')).toBeVisible();
+    await expect
+      .element(screen.getByRole('heading', { name: 'Discard 1 more' }))
+      .toBeVisible();
     await tap(card('Duel'));
-    await tap(card('Duel'));
+    await tap(button('Discard them'));
     expect(sent).toEqual([
       { type: 'end' },
-      { type: 'discard', card: 'beer-0' },
-      { type: 'discard', card: 'duel-0' },
+      { type: 'discard', cards: ['beer-0', 'duel-0'] },
     ]);
   });
 });

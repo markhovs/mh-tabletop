@@ -212,12 +212,15 @@ async function sit(player: Player, msg: ClientMessage) {
   players.push(player);
 }
 
-/** Waits until the server answers with `version`, several times in a row. */
+/**
+ * Waits until the server answers with `version`, several times in a row. A new
+ * address can take minutes to get its certificate.
+ */
 async function awaitVersion(version: string): Promise<void> {
-  const deadline = Date.now() + 120_000;
+  const deadline = Date.now() + 300_000;
   let inARow = 0;
   while (inARow < 5) {
-    if (Date.now() > deadline) fail(`version ${version} wasn't live after two minutes`);
+    if (Date.now() > deadline) fail(`version ${version} wasn't live after five minutes`);
     const health = await fetch(`${SERVER}/health`, { cache: 'no-store' }).catch(
       () => null,
     );

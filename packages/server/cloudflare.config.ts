@@ -8,6 +8,10 @@ export default defineConfig({
     name: 'owlgames',
     compatibilityDate: '2026-12-08',
     entrypoint,
+    // The only live address. Pull requests still get test addresses on workers.dev.
+    domains: ['games.markhovs.com'],
+    workersDev: false,
+    previewUrls: true,
     // Files that exist, and pages at any address, are served without running the
     // Worker, which keeps them free. It answers the rest: see `src/index.ts`.
     assets: { notFoundHandling: 'single-page-application' },

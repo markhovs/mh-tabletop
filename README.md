@@ -1,6 +1,6 @@
 # mh-tabletop
 
-OwlGames: card and board games to play online with friends, in the browser.
+OwlGames: card and board games to play online with friends, in the browser, at [games.markhovs.com](https://games.markhovs.com).
 
 ## Development
 
@@ -31,7 +31,7 @@ npm run e2e       # browser tests against the build (E2E_URL to use another addr
 
 ## Deployment
 
-Every push to `main` runs the checks and the browser tests. When both pass, the build they tested goes live on Cloudflare and plays a game there. Pull requests from this repository also get a test address with rooms of their own, linked from the pull request and removed when it closes. CI needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the variable `APP_URL`: the live address.
+Every push to `main` runs the checks and the browser tests. When both pass, the build they tested goes live on Cloudflare and plays a game there. Pull requests from this repository also get a test address with rooms of their own, linked from the pull request and removed when it closes. CI needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the variable `APP_URL`: the live address, which `packages/server/cloudflare.config.ts` sets. To change that address, the token also needs to edit Workers Routes for the domain.
 
 To go back to an earlier version, in `packages/web`:
 

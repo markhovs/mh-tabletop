@@ -23,10 +23,9 @@ describe('the game registry', () => {
     expect(gameEntry('sandbox')?.options).toBe(sandboxGame.options);
   });
 
-  it('offers the sandbox in every build until the first real game', () => {
-    // Offered everywhere until the first real game arrives.
-    expect(shelf(false).map((g) => g.id)).toContain('sandbox');
-    expect(shelf(true).map((g) => g.id)).toContain('sandbox');
+  it('offers the sandbox only in development', () => {
+    expect(shelf(false).map((g) => g.id)).toEqual(['shootout']);
+    expect(shelf(true).map((g) => g.id)).toEqual(['shootout', 'sandbox']);
   });
 
   it('loads a game’s table view on demand', async () => {

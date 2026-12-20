@@ -124,7 +124,7 @@ test('four friends play a shootout on their own devices, to the end', async ({
     hasTouch: true,
   });
   const players = [ana, ben, cy, dana];
-  const link = await hostTable(ana, { game: 'Shootout' });
+  const link = await hostTable(ana, { game: 'shootout' });
   for (const friend of [ben, cy, dana]) await join(friend, link);
   await start(players);
   // The first picture of a table can take a while where several share one machine.

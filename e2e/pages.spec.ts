@@ -34,7 +34,8 @@ test('files that never change are kept, and pages carry their security headers',
   const headers = response?.headers() ?? {};
   expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(headers['x-content-type-options']).toBe('nosniff');
-  expect(headers['x-robots-tag']).toBe('noindex');
+  // Search engines are welcome at the real address; see `_headers` for the others.
+  expect(headers['x-robots-tag']).toBeUndefined();
   const script = await page.locator('script[type=module]').first().getAttribute('src');
   const file = await request.get(script ?? '');
   expect(file.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
@@ -61,6 +62,10 @@ test('the rooms answer only this app’s own pages', async ({ request, baseURL }
 test('the home page runs without anything going wrong', async ({ device }) => {
   const visitor = await device('Visitor');
   await visitor.page.goto('/');
-  await expect(visitor.page.getByRole('link', { name: /Sandbox/ })).toBeVisible();
+  await expect(visitor.page.getByRole('link', { name: /Shootout/ })).toBeVisible();
+  // For development and these tests, at its own address.
+  await expect(visitor.page.getByRole('link', { name: /Sandbox/ })).toHaveCount(0);
+  await visitor.page.getByRole('link', { name: /Shootout/ }).click();
+  await expect(visitor.page.getByRole('button', { name: 'Create table' })).toBeVisible();
   expectNoProblems([visitor]);
 });

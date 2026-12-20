@@ -22,5 +22,11 @@
       "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" },
       "style": { "useImportType": "error" }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.svg"],
+      "linter": { "rules": { "a11y": { "noSvgWithoutTitle": "off" } } }
+    }
+  ]
 }

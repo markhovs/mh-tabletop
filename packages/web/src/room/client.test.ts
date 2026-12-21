@@ -67,6 +67,7 @@ const view = (
       deadline === null ? null : { activeSeatIds: ['seat_me'], deadline, seconds: 30 },
     game: null,
     result: null,
+    scores: [],
     gameNumber: 1,
     endedByUpdate: false,
     claims: [],

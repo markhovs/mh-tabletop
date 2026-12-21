@@ -5,6 +5,7 @@ import {
   type ClientMessage,
   DEFAULT_SETTINGS,
   type ErrorCode,
+  type FinishedGame,
   type RoomSettings,
 } from '../protocol';
 import { createRng, newSeed, type Rng } from '../rng';
@@ -52,6 +53,7 @@ export function createRoom(p: {
       password: p.password ?? null,
       game: null,
       carried: null,
+      scores: [],
       seed: null,
       intents: [],
       turn: null,
@@ -83,6 +85,7 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     hostDeadline: saved.hostDeadline ?? null,
     moves: saved.moves ?? [],
     carried: saved.carried ?? null,
+    scores: saved.scores ?? [],
   };
 }
 
@@ -854,13 +857,40 @@ function applyIntent(state: RoomState, seatId: string, intent: unknown, ctx: Roo
     };
   }
   const game = applied.state;
+  const result = ctx.game.result(game);
   return {
     ok: true as const,
     patch: {
       game,
       intents: [...state.intents, { seatId, intent: parsed.data }],
-      phase: ctx.game.result(game) === null ? state.phase : ('finished' as const),
+      ...(result === null
+        ? {}
+        : {
+            phase: 'finished' as const,
+            scores: [...state.scores, finished(state, game, result.winners, ctx)].slice(
+              -MAX_SCORES,
+            ),
+          }),
     },
+  };
+}
+
+/** How many finished games a table keeps for its score, the latest. */
+export const MAX_SCORES = 100;
+
+/** The record of a game that just ended, for the score. */
+function finished(
+  state: RoomState,
+  game: unknown,
+  winners: string[],
+  ctx: RoomCtx,
+): FinishedGame {
+  const nameOf = (id: string) => state.seats.find((s) => s.id === id)?.name ?? '';
+  return {
+    number: state.gameNumber,
+    players: state.players.map((id) => ({ id, name: nameOf(id) })),
+    winners,
+    summary: ctx.game.summarize?.(game) ?? null,
   };
 }
 

@@ -60,6 +60,7 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
       : { activeSeatIds: [view.active], deadline: null, seconds: null },
   game: view,
   result: view.winners === null ? null : { winners: view.winners },
+  scores: [],
 });
 
 /** A seat whose avatar is centred at `x`, `y`, as large as the frame draws one. */

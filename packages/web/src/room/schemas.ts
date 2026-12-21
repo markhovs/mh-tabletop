@@ -52,6 +52,15 @@ const zRoomView = z.object({
   // Each game reads its own view.
   game: z.unknown(),
   result: z.nullable(z.object({ winners: z.array(z.string()) })),
+  scores: z.array(
+    z.object({
+      number: z.number(),
+      players: z.array(z.object({ id: z.string(), name: z.string() })),
+      winners: z.array(z.string()),
+      // The game reads its own: the platform only carries it.
+      summary: z.unknown(),
+    }),
+  ),
   claims: z.array(
     z.object({ id: z.string(), seatId: z.string(), name: z.nullable(z.string()) }),
   ),

@@ -17,6 +17,7 @@ export {
   DEFAULT_SETTINGS,
   DISCONNECT_GRACE,
   type ErrorCode,
+  type FinishedGame,
   MAX_MESSAGE_LENGTH,
   type Move,
   type ParseResult,
@@ -31,9 +32,11 @@ export {
   zRoomSettings,
 } from './protocol';
 export { createRng, newSeed, type Rng } from './rng';
+export { type TallyRow, tallyOf } from './score';
 export {
   createRoom,
   errorMessage,
+  MAX_SCORES,
   MAX_WATCHERS,
   nextDeadline,
   reduceRoom,

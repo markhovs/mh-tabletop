@@ -2,6 +2,7 @@ import type { GameModule } from '../game';
 import type { Owl } from '../owl';
 import type {
   ClientMessage,
+  FinishedGame,
   Move,
   Phase,
   RoomSettings,
@@ -82,6 +83,8 @@ export interface RoomState<S = unknown> {
   game: S | null;
   /** What the finished games passed on to the next, or `null`; never part of a view. */
   carried: unknown;
+  /** The games finished here, oldest first, at most `MAX_SCORES` of them. */
+  scores: FinishedGame[];
   seed: string | null;
   /** Every accepted intent since the game started, so the game can be replayed. */
   intents: Array<{ seatId: string; intent: unknown }>;
@@ -115,7 +118,8 @@ type LaterFields =
   | 'ownerSeatId'
   | 'hostDeadline'
   | 'players'
-  | 'carried';
+  | 'carried'
+  | 'scores';
 
 /** What the room decides on. A password is hashed first, so it comes as an input of its own. */
 export type RoomMessage = Exclude<ClientMessage, { t: 'password' }>;

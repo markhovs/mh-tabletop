@@ -8,6 +8,7 @@ import type { Refusal } from '@mh-tabletop/ui';
 
 import type { AwaySeat, RoomInfo } from './api';
 import type { ChatSeen } from './chat-seen';
+import type { DeployWatch } from './deploys';
 import type { Page } from './page';
 import { parseServerMessage } from './schemas';
 import type { SeatStore } from './seats';
@@ -71,6 +72,10 @@ export interface RoomClientDeps {
   online(): boolean;
   /** Calls `listener` when the device loses its network. */
   onOffline(listener: () => void): () => void;
+  /** The deploy this page was made for. */
+  deploys: DeployWatch;
+  /** The page's code is older than the server's: reload to the new version, if that may help now. */
+  updated(): void;
 }
 
 const CHAT_CAP = 100;
@@ -150,6 +155,8 @@ export class RoomClient {
   private readonly stopWake: () => void;
   private readonly stopOffline: () => void;
   private disposed = false;
+  /** A newer deploy answered: no table it sends is for this page's code. */
+  private superseded = false;
 
   constructor(
     readonly code: string,
@@ -361,6 +368,16 @@ export class RoomClient {
     this.scheduleTick();
   };
 
+  /**
+   * This page's code is older than what the server sends: only a reload helps.
+   * For good when a newer deploy answered; a table it couldn't read may yet be followed by one it can.
+   */
+  private outdated({ forGood = false } = {}): void {
+    if (forGood) this.superseded = true;
+    this.update({ outdated: true, pending: null });
+    this.deps.updated();
+  }
+
   private readonly onMessage = (event: MessageEvent): void => {
     this.lastHeard = this.deps.now();
     if (event.data === 'pong' || typeof event.data !== 'string') return;
@@ -374,10 +391,13 @@ export class RoomClient {
     if (msg === null) {
       // A newer server may say things this page can do without, but not show it
       // a table it can't read: then only a reload helps.
-      if (isRoomMessage(data)) this.update({ outdated: true, pending: null });
+      if (isRoomMessage(data)) this.outdated();
       return;
     }
     switch (msg.t) {
+      case 'hello':
+        if (this.deps.deploys.isNew(msg.version)) this.outdated({ forGood: true });
+        return;
       case 'welcome': {
         const known = this.deps.seats.get(this.code);
         const name = this.entrant?.name ?? null;
@@ -397,6 +417,7 @@ export class RoomClient {
         return;
       }
       case 'room': {
+        if (this.superseded) return;
         const now = this.deps.now();
         const steady = this.deps.steady();
         const sample = msg.now - now;
@@ -453,7 +474,7 @@ export class RoomClient {
         } else if (msg.code === 'replaced') {
           this.finish('elsewhere');
         } else if (msg.code === 'version') {
-          this.update({ outdated: true, pending: null });
+          this.outdated({ forGood: true });
         } else if (
           msg.of === 'join' ||
           msg.of === 'claim' ||

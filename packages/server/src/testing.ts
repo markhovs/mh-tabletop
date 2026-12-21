@@ -48,6 +48,8 @@ export function upgrade(code: string, origin: string | null = ORIGIN) {
 /** A test client: every message it receives, plus a way to wait for the next one. */
 export interface Client {
   ws: WebSocket;
+  /** What the room said first, before anything was asked of it. */
+  hello: ServerMessage;
   received: ServerMessage[];
   send(msg: ClientMessage | string | ArrayBuffer): void;
   next(): Promise<ServerMessage>;
@@ -62,9 +64,19 @@ export async function connect(code: string): Promise<Client> {
   const received: ServerMessage[] = [];
   const waiting: Array<(msg: ServerMessage) => void> = [];
   let read = 0;
+  let greet: ((msg: ServerMessage) => void) | null = null;
+  const greeted = new Promise<ServerMessage>((resolve) => {
+    greet = resolve;
+  });
   ws.addEventListener('message', (event) => {
     if (event.data === 'pong') return;
     const msg = JSON.parse(String(event.data)) as ServerMessage;
+    // The greeting is kept apart: what a test reads begins after it.
+    if (greet !== null) {
+      greet(msg);
+      greet = null;
+      return;
+    }
     received.push(msg);
     waiting.shift()?.(msg);
   });
@@ -73,8 +85,11 @@ export async function connect(code: string): Promise<Client> {
       resolve({ code: event.code, reason: event.reason }),
     ),
   );
+  const hello = await greeted;
+  if (hello.t !== 'hello') throw new Error(`the room spoke first with ${hello.t}`);
   return {
     ws,
+    hello,
     received,
     closed,
     send(msg) {

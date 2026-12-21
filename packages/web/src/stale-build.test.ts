@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { reloadOnStaleBuild } from './stale-build';
+import { reloadForUpdate, reloadOnStaleBuild } from './stale-build';
 
 /** A page whose code is out of date: loading the next part of it fails. */
 function page(now: () => number) {
@@ -36,5 +36,19 @@ describe('a page left open during an update', () => {
     now += 60_000;
     expect(again.missPart()).toBe(true);
     expect(again.reload).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a page that learns of an update another way', () => {
+  it('reloads under the same rule: once, then the trouble shows', () => {
+    let now = 1_000;
+    const reload = vi.fn();
+    const reloader = { storage: sessionStorage, reload, now: () => now };
+    expect(reloadForUpdate(reloader)).toBe(true);
+    now += 5_000;
+    expect(reloadForUpdate(reloader)).toBe(false);
+    expect(reload).toHaveBeenCalledOnce();
+    now += 60_000;
+    expect(reloadForUpdate(reloader)).toBe(true);
   });
 });

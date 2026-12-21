@@ -1,10 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-
+import { browserReloader, reloadForUpdate } from '../stale-build';
 import { roomInfo, socketUrl } from './api';
 import { chatSeen } from './chat-seen';
 import { RoomClient, type RoomClientDeps, type RoomSnapshot } from './client';
+import { deployWatch } from './deploys';
 import { type PageStore, pageStore } from './page';
 import { localSeatStore } from './seats';
+
+/** The deploy this page was made for, the same for every table it opens. */
+const deploys = deployWatch();
 
 /** One page store for the life of the page; made on first use. */
 let store: PageStore | undefined;
@@ -39,6 +43,10 @@ export function browserDeps(code: string): RoomClientDeps {
     onOffline(listener) {
       window.addEventListener('offline', listener);
       return () => window.removeEventListener('offline', listener);
+    },
+    deploys,
+    updated: () => {
+      reloadForUpdate(browserReloader);
     },
     onWake(listener) {
       const onVisible = () => {

@@ -157,6 +157,7 @@ export class Room extends DurableObject<Env> {
       seatId: null,
       openedAt: Date.now(),
     } satisfies Attachment);
+    send(server, { t: 'hello', version: this.env.VERSION.id });
     return new Response(null, { status: 101, webSocket: client });
   }
 

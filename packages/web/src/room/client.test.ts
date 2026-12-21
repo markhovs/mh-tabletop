@@ -5,6 +5,7 @@ import { FakeSocket } from '../test/fake-socket';
 import { chatMessage, roomInfo } from '../test/fixtures';
 import type { RoomInfo } from './api';
 import { RoomClient, type RoomClientDeps } from './client';
+import { deployWatch } from './deploys';
 import type { SeatStore, StoredSeat } from './seats';
 
 const CODE = 'ABCD2345';
@@ -77,6 +78,7 @@ function setup(
   } = {},
 ) {
   const seats = memorySeats(opts.seat === false ? [] : [stored]);
+  const updated = vi.fn();
   let seen = opts.chatSeen ?? null;
   let wake: () => void = () => {};
   let offline: () => void = () => {};
@@ -101,6 +103,8 @@ function setup(
     },
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
+    deploys: deployWatch(),
+    updated,
     online: opts.online ?? (() => true),
     onOffline: (listener) => {
       offline = listener;
@@ -116,7 +120,7 @@ function setup(
     },
   };
   const client = new RoomClient(CODE, deps);
-  return { client, seats, info, wake: () => wake(), offline: () => offline() };
+  return { client, seats, info, updated, wake: () => wake(), offline: () => offline() };
 }
 
 /** Connects, opens, and receives the room's view: ready to play. */
@@ -472,12 +476,13 @@ describe('joining', () => {
     expect(FakeSocket.last.readyState).toBe(FakeSocket.CLOSED);
   });
 
-  it('marks the page outdated when the server speaks a newer protocol', () => {
-    const { client } = setup();
+  it('marks the page outdated when the server speaks a newer protocol, and reloads it', () => {
+    const { client, updated } = setup();
     client.connect();
     FakeSocket.last.open();
     FakeSocket.last.receive({ t: 'error', code: 'version', message: 'x', of: null });
     expect(client.getSnapshot().outdated).toBe(true);
+    expect(updated).toHaveBeenCalledOnce();
   });
 });
 
@@ -565,6 +570,44 @@ describe('the server clock', () => {
     vi.advanceTimersByTime(3_000);
     FakeSocket.last.receive(room(server));
     expect(client.getSnapshot().clockOffset).toBeCloseTo(1_000 - 0.2 * 3_000, 5);
+  });
+});
+
+describe('a deploy while the page is open', () => {
+  /** Drops the connection, and opens the next one to a room run by `version`. */
+  async function comeBack(version: string) {
+    FakeSocket.last.drop();
+    // Longer than any wait before the next attempt.
+    await vi.advanceTimersByTimeAsync(15_000);
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'hello', version });
+  }
+
+  it('reloads when a connection reaches a newer deploy, and never shows it the new table', async () => {
+    const { client, updated } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'hello', version: 'first' });
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot()).toMatchObject({ outdated: false, synced: true });
+
+    await comeBack('second');
+    expect(client.getSnapshot().outdated).toBe(true);
+    expect(updated).toHaveBeenCalledOnce();
+    // The new server's table is not for this page's code.
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot().outdated).toBe(true);
+  });
+
+  it('plays on when it reaches the same deploy again', async () => {
+    const { client, updated } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'hello', version: 'first' });
+    await comeBack('first');
+    FakeSocket.last.receive(room(Date.now(), 'playing'));
+    expect(client.getSnapshot()).toMatchObject({ outdated: false, synced: true });
+    expect(updated).not.toHaveBeenCalled();
   });
 });
 

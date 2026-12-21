@@ -76,10 +76,11 @@ async function act(page: Page): Promise<boolean> {
     while ((await button(DISCARDING).count()) === 0 && (await unchosen.count()) > 0) {
       const card = unchosen.first();
       const name = (await card.getAttribute('aria-label')) ?? '';
+      // The deck has twins, alike in every corner: one more of them is chosen, not only one.
+      const chosen = hand(page).getByRole('button', { name, exact: true, pressed: true });
+      const before = await chosen.count();
       await press(card);
-      await expect(
-        hand(page).getByRole('button', { name, exact: true, pressed: true }),
-      ).toHaveCount(1, PATIENCE);
+      await expect(chosen).toHaveCount(before + 1, PATIENCE);
     }
     await button(DISCARDING).click(PATIENCE);
     return true;

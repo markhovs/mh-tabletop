@@ -22,7 +22,7 @@ import {
   type Spot,
   script,
 } from './script';
-import { useSceneSound, useSoundFiles } from './sound/play';
+import { useMomentSound, usePiano, useSceneSound, useSoundFiles } from './sound/play';
 import { useOnce } from './use-once';
 
 interface Played {
@@ -64,6 +64,8 @@ export function useScene(view: ShootoutView) {
   }
   useSoundFiles();
   useSceneSound(scene.heard);
+  useMomentSound(view, scene.heard);
+  usePiano(view.won === null);
   const arriving = new Set(
     scene.cues.flatMap(({ act }) =>
       !calm &&

@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { FILES, type FileName, soundFiles } from './files';
-import { perform } from './recipes';
+import { notesOf, TUNES } from './music';
+import { perform, playTune } from './recipes';
 import type { Note } from './score';
 
 /** Web Audio is missing from some test browsers (WebKit on Windows); real ones have it. */
@@ -26,6 +27,11 @@ const LASTS: Record<Note['sound'], number> = {
   nail: 1,
   star: 1.2,
   shot: 3,
+  door: 2.4,
+  chime: 1.8,
+  law: 4.5,
+  outlaws: 4.5,
+  renegade: 6,
 };
 
 const notes: Note[] = [
@@ -52,12 +58,38 @@ const notes: Note[] = [
       'open',
       'nail',
       'star',
+      'door',
+      'chime',
+      'law',
+      'outlaws',
+      'renegade',
     ] as const
   ).map((sound): Note => ({ at: 0, sound, who: 'p1' })),
 ];
 
+/** How loud a rendering is until `lasts` seconds, its loudest moment, and the loudest after. */
+function measure(rendered: AudioBuffer, lasts: number) {
+  const [left, right] = [rendered.getChannelData(0), rendered.getChannelData(1)];
+  const end = Math.floor(rendered.sampleRate * lasts);
+  let peak = 0;
+  let energy = 0;
+  let after = 0;
+  for (let i = 0; i < left.length; i++) {
+    const sample = Math.max(Math.abs(left[i] ?? 0), Math.abs(right[i] ?? 0));
+    peak = Math.max(peak, sample);
+    if (i < end) energy += sample * sample;
+    else after = Math.max(after, sample);
+  }
+  return { loudness: Math.sqrt(energy / end), peak, after };
+}
+
 describe.runIf(audible)('every sound', () => {
   const decoded = new Map<FileName, AudioBuffer>();
+  const mixerOf = (context: BaseAudioContext) => ({
+    context,
+    out: context.destination,
+    file: (name: FileName) => decoded.get(name) ?? null,
+  });
   beforeAll(async () => {
     const context = new OfflineAudioContext(2, RATE, RATE);
     for (const name of FILES) {
@@ -79,23 +111,39 @@ describe.runIf(audible)('every sound', () => {
       0,
       0.3,
     );
+    const heard = measure(await context.startRendering(), lasts);
+    expect(heard.loudness).toBeGreaterThan(0.002);
+    expect(heard.peak).toBeLessThanOrEqual(1);
+    expect(heard.after).toBeLessThan(0.01);
+  });
+
+  it.each(TUNES.map((tune, i) => [i + 1, tune] as const))(
+    'piano tune %i is heard, never clips, and is over soon after its last note',
+    async (_, tune) => {
+      const length = Math.max(...notesOf(tune).map(({ at, length }) => at + length));
+      const context = new OfflineAudioContext(2, Math.ceil(RATE * (length + 2.5)), RATE);
+      const playing = playTune(tune, mixerOf(context), 0);
+      expect(playing.length).toBeCloseTo(length, 0);
+      const heard = measure(await context.startRendering(), length + 1.5);
+      expect(heard.loudness).toBeGreaterThan(0.002);
+      expect(heard.peak).toBeLessThanOrEqual(1);
+      expect(heard.after).toBeLessThan(0.01);
+    },
+  );
+
+  it('fades a tune at once when it is stopped', async () => {
+    const context = new OfflineAudioContext(2, RATE * 6, RATE);
+    const [tune] = TUNES;
+    if (tune === undefined) throw new Error('a tune');
+    const playing = playTune(tune, mixerOf(context), 0);
+    const stopAt = context.suspend(2).then(() => {
+      playing.stop();
+      return context.resume();
+    });
     const rendered = await context.startRendering();
-    const [left = new Float32Array(), right = new Float32Array()] = [0, 1].map(
-      (channel) => rendered.getChannelData(channel),
-    );
-    const end = Math.floor(RATE * lasts);
-    let peak = 0;
-    let energy = 0;
-    let after = 0;
-    for (let i = 0; i < left.length; i++) {
-      const sample = Math.max(Math.abs(left[i] ?? 0), Math.abs(right[i] ?? 0));
-      peak = Math.max(peak, sample);
-      if (i < end) energy += sample * sample;
-      else after = Math.max(after, sample);
-    }
-    expect(Math.sqrt(energy / end)).toBeGreaterThan(0.002);
-    expect(peak).toBeLessThanOrEqual(1);
-    expect(after).toBeLessThan(0.01);
+    await stopAt;
+    expect(measure(rendered, 2).loudness).toBeGreaterThan(0.002);
+    expect(measure(rendered, 4).after).toBeLessThan(0.01);
   });
 
   it('comes from the side it is played on', async () => {

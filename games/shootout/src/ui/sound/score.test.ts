@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { shootout } from '../../rules';
+import { does, table } from '../../testing';
+import type { ShootoutState } from '../../types';
 import { FLIGHT_TIME } from '../script';
-import { score } from './score';
+import { changes, score } from './score';
 
 describe('the sound of a scene', () => {
   it('deals a card from the deck and lets it land on the table', () => {
@@ -65,8 +68,10 @@ describe('the sound of a scene', () => {
         { at: 9, act: { do: 'nail', who } },
         { at: 10, act: { do: 'star', who } },
       ]).map(({ sound, who: from }) => `${sound} ${from}`),
-    ).toEqual(
-      [
+    ).toEqual([
+      // A nail means the game is opening: the doors swing first.
+      'door null',
+      ...[
         'whiz',
         'thud',
         'clink',
@@ -79,7 +84,19 @@ describe('the sound of a scene', () => {
         'nail',
         'star',
       ].map((sound) => `${sound} p3`),
-    );
+    ]);
+  });
+
+  it('opens a game with the saloon doors swinging, before the posters go up', () => {
+    const notes = score([
+      { at: 200, act: { do: 'nail', who: 'p1' } },
+      { at: 310, act: { do: 'nail', who: 'p2' } },
+    ]);
+    expect(notes[0]).toEqual({ at: 0, sound: 'door', who: null });
+    expect(notes.filter(({ sound }) => sound === 'door')).toHaveLength(1);
+    expect(score([{ at: 0, act: { do: 'star', who: 'p1' } }])).toEqual([
+      { at: 0, sound: 'star', who: 'p1' },
+    ]);
   });
 
   it('hears a duel from whoever calls it', () => {
@@ -103,5 +120,46 @@ describe('the sound of a scene', () => {
       { at: 200, act: { do: 'shoot', by: 'p1', at: 'p2', gun: null } },
     ]);
     expect(notes.map(({ at }) => at)).toEqual([0, 200, FLIGHT_TIME]);
+  });
+});
+
+describe('the sound of how the game stands', () => {
+  const start = table({ ana: { role: 'sheriff' }, ben: {}, cy: {}, dana: {} });
+  const view = (s: ShootoutState, id: string) => shootout.viewFor(s, id);
+  const won = (
+    s: ShootoutState,
+    side: 'law' | 'outlaws' | 'renegade',
+  ): ShootoutState => ({
+    ...s,
+    won: { side, players: [] },
+  });
+
+  it('rings for you when the turn comes to you, once the scene is over', () => {
+    const next = does(start, 'ana', { type: 'end' });
+    expect(changes(view(start, 'ben'), view(next, 'ben'), 900)).toEqual([
+      { at: 900, sound: 'chime', who: null },
+    ]);
+    expect(changes(view(start, 'cy'), view(next, 'cy'), 900)).toEqual([]);
+    expect(changes(view(next, 'ben'), view(next, 'ben'), 900)).toEqual([]);
+  });
+
+  it('plays the winning side’s tune as the game ends, for everyone, and nothing else', () => {
+    for (const side of ['law', 'outlaws', 'renegade'] as const) {
+      const over = won(does(start, 'ana', { type: 'end' }), side);
+      for (const id of ['ana', 'ben']) {
+        expect(changes(view(start, id), view(over, id), 1200)).toEqual([
+          { at: 1200 + 400, sound: side, who: null },
+        ]);
+      }
+    }
+    const over = won(start, 'law');
+    expect(changes(view(over, 'ana'), view(over, 'ana'), 0)).toEqual([]);
+  });
+
+  it('is silent for someone watching, whose turn never comes', () => {
+    const next = does(start, 'ana', { type: 'end' });
+    expect(
+      changes(shootout.viewFor(start, null), shootout.viewFor(next, null), 0),
+    ).toEqual([]);
   });
 });

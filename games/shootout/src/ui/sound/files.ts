@@ -16,6 +16,8 @@ export const FILES = [
   'rattle',
   'door-knock-1',
   'door-knock-2',
+  'door-creak',
+  'creak-short',
 ] as const;
 
 export type FileName = (typeof FILES)[number];

@@ -1,3 +1,4 @@
+import type { ShootoutState } from '@mh-tabletop/game-shootout';
 import { answers, does, plays } from '@mh-tabletop/game-shootout/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
@@ -54,6 +55,34 @@ describe.runIf(typeof AudioContext !== 'undefined')('the sound of a table', () =
     const heard = listen();
     others((s) => does(s, 'ana', { type: 'draw', from: 'deck' }));
     await expect.poll(heard).toBeGreaterThan(0);
+  });
+
+  it('plays the winning side’s tune as the game ends', async () => {
+    const start = four({});
+    const { others } = await play(start, 'cy');
+    await tap();
+    const heard = listen();
+    // Over without a scene of its own, so only the ending is heard.
+    others((s) => ({ ...s, won: { side: 'outlaws', players: ['ben'] } }));
+    await expect.poll(heard, { timeout: 3000 }).toBeGreaterThan(0);
+  });
+
+  it('is silent when it opens on a game that is already over', async () => {
+    const over: ShootoutState = { ...four({}), won: { side: 'law', players: ['ana'] } };
+    await play(over, 'cy');
+    await tap();
+    const heard = listen();
+    await new Promise((done) => setTimeout(done, 800));
+    expect(heard()).toBe(0);
+  });
+
+  it('rings when the turn comes to you', async () => {
+    const start = four({});
+    const { others } = await play(start, 'cy');
+    await tap();
+    const heard = listen();
+    others((s) => ({ ...s, turn: { ...s.turn, player: 'cy' } }));
+    await expect.poll(heard, { timeout: 3000 }).toBeGreaterThan(0);
   });
 
   it('plays each scene once', async () => {

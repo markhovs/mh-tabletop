@@ -41,6 +41,7 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
       // One at a time: several of them can also go together, as one move.
       return [
         ...hand.map((card): Intent => ({ type: 'discard', cards: [card] })),
+        ...(step.begun === true ? [] : [{ type: 'keep-playing' } as const]),
         ...heals,
       ];
     case 'draw':

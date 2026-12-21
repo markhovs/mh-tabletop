@@ -135,6 +135,18 @@ describe('your turn', () => {
       { type: 'discard', cards: ['beer-0', 'duel-0'] },
     ]);
   });
+
+  it('keeps playing instead, for someone who ended too soon', async () => {
+    const start = four({ ana: { lives: 1, hand: ['shot', 'beer', 'duel'] } });
+    const { screen, sent, button, tap } = await play(start);
+    await tap(button('End turn'));
+    await tap(button('Keep playing'));
+    expect(sent).toEqual([{ type: 'end' }, { type: 'keep-playing' }]);
+    await expect.element(button('End turn')).toBeEnabled();
+    await expect
+      .element(screen.getByRole('heading', { name: /^Discard/ }))
+      .not.toBeInTheDocument();
+  });
 });
 
 describe('when you are shot at', () => {
@@ -333,6 +345,11 @@ describe('around the table', () => {
     await tap(button('How to play'));
     const sheet = screen.getByRole('dialog');
     await expect.element(sheet.getByText('You draw two cards.')).toBeVisible();
+    await expect
+      .element(
+        sheet.getByText('Until you discard, you can keep playing', { exact: false }),
+      )
+      .toBeVisible();
     await expect
       .element(sheet.getByRole('heading', { name: 'Flipping a card' }))
       .toBeVisible();

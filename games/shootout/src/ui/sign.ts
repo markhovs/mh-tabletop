@@ -195,6 +195,15 @@ export function bill(
               ? { send: { type: 'discard', cards: [...cards] } }
               : null,
         },
+        // Until a card has gone, ending the turn can still be taken back.
+        ...(view.moves.some(({ type }) => type === 'keep-playing')
+          ? [
+              {
+                label: buttons.keepPlaying,
+                to: { send: { type: 'keep-playing' } },
+              } as const,
+            ]
+          : []),
       ],
     };
   }

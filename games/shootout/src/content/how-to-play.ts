@@ -19,6 +19,7 @@ export const howToPlay: readonly { title: string; lines: readonly string[] }[] =
       'You draw two cards.',
       `Play as many cards as you like, but only one ${shot.name}.`,
       'Then you discard until you hold no more cards than you have lives.',
+      'Ended too soon? Until you discard, you can keep playing.',
     ],
   },
   {

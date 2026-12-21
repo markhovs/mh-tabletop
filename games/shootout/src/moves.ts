@@ -30,6 +30,10 @@ export function move(
       return play(s, step, intent);
     case 'end':
       return step.t === 'play' ? () => void s.steps.pop() : 'not_now';
+    case 'keep-playing':
+      return step.t === 'discard' && step.begun !== true
+        ? () => void s.steps.push({ t: 'play', player })
+        : 'not_now';
     case 'discard':
       return discard(s, step, intent);
     case 'answer':
@@ -77,6 +81,7 @@ function discard(s: ShootoutState, step: Step, { cards: chosen }: Of<'discard'>)
   if (!chosen.every((card) => holds(s, step.player, card))) return 'not_in_hand';
   if (chosen.length > hand.length - lives) return 'too_many';
   return () => {
+    step.begun = true;
     for (const card of chosen) {
       throwAway(s, step.player, card);
       log(s, 'discards', step.player, { card });

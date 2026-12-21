@@ -15,6 +15,15 @@ const withResult: GameUi<unknown, unknown> = {
   Result: ({ you }) => <p>Game result for {you}</p>,
 };
 
+const scoring: GameUi<unknown, unknown> = {
+  Table: () => null,
+  Score: ({ games, you }) => (
+    <p>
+      {games.length} games for {you}
+    </p>
+  ),
+};
+
 const idle = { send: vi.fn(), minPlayers: 2, onSettings: vi.fn(), onSit: null };
 
 describe('Finished', () => {
@@ -125,6 +134,49 @@ describe('Finished', () => {
       .toBeVisible();
     await expect.element(screen.getByText(/Nobody won/)).not.toBeInTheDocument();
     await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
+  });
+
+  describe('the score at the table', () => {
+    const game = (number: number, winner: string) => ({
+      number,
+      players: [
+        { id: 'seat_ana', name: 'Ana' },
+        { id: 'seat_ben', name: 'Ben' },
+      ],
+      winners: [winner],
+      summary: null,
+    });
+    const twice = { ...done, scores: [game(1, 'seat_ana'), game(2, 'seat_ben')] };
+
+    it('isn’t shown after the first game, whose result says it all', async () => {
+      const once = { ...done, scores: [game(1, 'seat_ben')] };
+      const { screen } = await renderWithRouter(
+        <Finished view={once} ui={plain} {...idle} />,
+      );
+      await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
+      await expect
+        .element(screen.getByRole('table', { name: 'Score at this table' }))
+        .not.toBeInTheDocument();
+    });
+
+    it('shows how everyone has done from the second game on', async () => {
+      const { screen } = await renderWithRouter(
+        <Finished view={twice} ui={plain} {...idle} />,
+      );
+      await expect
+        .element(screen.getByRole('table', { name: 'Score at this table' }))
+        .toBeVisible();
+    });
+
+    it('is the game’s own score when it keeps one', async () => {
+      const { screen } = await renderWithRouter(
+        <Finished view={twice} ui={scoring} {...idle} />,
+      );
+      await expect.element(screen.getByText('2 games for seat_ana')).toBeVisible();
+      await expect
+        .element(screen.getByRole('table', { name: 'Score at this table' }))
+        .not.toBeInTheDocument();
+    });
   });
 });
 

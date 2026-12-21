@@ -1,4 +1,4 @@
-import type { ErrorCode, RoomView } from '@mh-tabletop/platform';
+import type { ErrorCode, FinishedGame, RoomView } from '@mh-tabletop/platform';
 import type { ComponentType, ReactNode } from 'react';
 
 /** How much room the table has, measured on its stage: under 640 px, under 1024 px, or more. */
@@ -107,6 +107,13 @@ export interface ResultProps<V> {
   you: string | null;
 }
 
+/** What a game's own score is drawn from: the finished games at the table, oldest first. */
+export interface ScoreProps<V> {
+  games: readonly FinishedGame[];
+  room: RoomView<V>;
+  you: string | null;
+}
+
 /** One line of history. With `seatId`, the platform shows the seat's name before `text`. */
 export interface LogEntry {
   /** The same for the same event in every view, even after older ones are dropped. */
@@ -160,6 +167,12 @@ export interface GameUi<V, I> {
     ): readonly { x: number; y: number; width: number; height: number }[];
   };
   Result?: ComponentType<ResultProps<V>>;
+  /**
+   * The score at the table, under the result, in place of the platform's
+   * `Tally` of games won and played: for a game that keeps points, sides or
+   * anything else in its `summarize`.
+   */
+  Score?: ComponentType<ScoreProps<V>>;
   /** A short how-to-play, shown in a sheet. */
   Rules?: ComponentType;
   /** The game's own move history, from its view. `nameOf` gives the name for a seat's id. */

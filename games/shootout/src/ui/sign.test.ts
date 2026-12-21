@@ -67,7 +67,11 @@ describe('the sign', () => {
     });
     const none = shows(s, 'ana', null);
     expect(none?.title).toBe('Discard 2 cards');
-    expect(none?.buttons).toEqual([{ label: buttons.discardThem, to: null }]);
+    // Ending too soon can be taken back, quietly beside the answer that matters.
+    expect(none?.buttons).toEqual([
+      { label: buttons.discardThem, to: null },
+      { label: buttons.keepPlaying, to: { send: { type: 'keep-playing' } }, quiet: true },
+    ]);
     const one = shows(s, 'ana', { on: 'discard', cards: ['beer-0'] });
     expect(one?.title).toBe('Discard 1 more');
     expect(one?.buttons[0]?.to).toBeNull();
@@ -222,7 +226,7 @@ describe('the bill when you are asked something', () => {
     expect(none).toMatchObject({ title: signs.payForLife });
     expect(none?.buttons).toEqual([
       { label: buttons.gainLife, to: null },
-      { label: buttons.neverMind, to: { focus: null } },
+      { label: buttons.neverMind, to: { focus: null }, quiet: true },
     ]);
     expect(
       shows(s, 'ana', { on: 'heal', cards: ['dodge-0', 'shot-0'] })?.buttons[0],

@@ -80,6 +80,13 @@ async function open(name: string): Promise<Player> {
       once: true,
     });
   });
+  // Every room says first which deploy answers: after one, it must be the new one.
+  const greeting = await hear(player);
+  if (greeting.t !== 'hello') fail(`${name} was greeted with ${greeting.t}`);
+  const deployed = process.env.SMOKE_VERSION;
+  if (deployed !== undefined && greeting.version !== deployed) {
+    fail(`${name} reached version ${greeting.version}, not ${deployed}`);
+  }
   return player;
 }
 

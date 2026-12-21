@@ -14,11 +14,25 @@ export async function clearTable() {
   await frame();
 }
 
-/** Once everything that moves has arrived. Dealing starts a frame after the cards are there. */
+/**
+ * Once everything that moves has arrived. Dealing starts a frame after the cards
+ * are there. What is on its way is sent straight to where it ends, as if the
+ * seconds had passed; what never ends is waited out.
+ */
 export async function settled() {
   await frame();
   await frame();
-  await expect.poll(() => document.getAnimations().length).toBe(0);
+  await expect
+    .poll(async () => {
+      for (const animation of document.getAnimations()) {
+        if (animation.effect?.getComputedTiming().endTime !== Infinity)
+          animation.finish();
+      }
+      // What ended may start the next thing.
+      await frame();
+      return document.getAnimations().length;
+    })
+    .toBe(0);
 }
 
 /** Renders `ui` the way the app does: inside the motion provider. Rerenders keep the wrapper. */

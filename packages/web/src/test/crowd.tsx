@@ -106,10 +106,25 @@ export async function playTable<S>(entry: GameEntry, game: Played<S>) {
   return { screen, others: (how: (state: S) => S) => flushSync(() => change(how)) };
 }
 
-/** Once nothing moves any more. */
+const frame = () => new Promise((done) => requestAnimationFrame(done));
+
+/**
+ * Once nothing moves any more. What is on its way is sent straight to where it
+ * ends, as if the seconds had passed; what never ends is waited out.
+ */
 export const settled = async () => {
-  await new Promise((done) => requestAnimationFrame(done));
-  await expect.poll(() => document.getAnimations().length).toBe(0);
+  await frame();
+  await expect
+    .poll(async () => {
+      for (const animation of document.getAnimations()) {
+        if (animation.effect?.getComputedTiming().endTime !== Infinity)
+          animation.finish();
+      }
+      // What ended may start the next thing.
+      await frame();
+      return document.getAnimations().length;
+    })
+    .toBe(0);
 };
 
 const overlap = (a: DOMRect, b: DOMRect) => {

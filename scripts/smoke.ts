@@ -56,8 +56,9 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-async function open(name: string): Promise<Player> {
-  const url = `${SERVER.replace(/^http/, 'ws')}/rooms/${code}/ws`;
+/** Comes to a table and hears which deploy answers there. */
+async function connect(name: string, table: string): Promise<[Player, string]> {
+  const url = `${SERVER.replace(/^http/, 'ws')}/rooms/${table}/ws`;
   const ws = new WebSocket(url, { headers: { Origin: SERVER } });
   const player: Player = {
     name,
@@ -82,12 +83,18 @@ async function open(name: string): Promise<Player> {
       once: true,
     });
   });
-  // Every room says first which deploy answers: after one, it must be the new one.
+  // Every room says first which deploy answers.
   const greeting = await hear(player);
   if (greeting.t !== 'hello') fail(`${name} was greeted with ${greeting.t}`);
+  return [player, greeting.version];
+}
+
+async function open(name: string): Promise<Player> {
+  const [player, version] = await connect(name, code);
+  // After a deploy, it must be the new one.
   const deployed = process.env.SMOKE_VERSION;
-  if (deployed !== undefined && greeting.version !== deployed) {
-    fail(`${name} reached version ${greeting.version}, not ${deployed}`);
+  if (deployed !== undefined && version !== deployed) {
+    fail(`${name} reached version ${version}, not ${deployed}`);
   }
   return player;
 }
@@ -139,16 +146,32 @@ async function everyoneSeesTheRoom() {
   checkLeaks();
 }
 
-/** Everyone reads all they were sent, once the table has gone quiet. */
-async function everyoneCatchesUp() {
+/**
+ * Everyone reads all they were sent, once the table has gone quiet and what was
+ * awaited has come. A quiet moment alone proves nothing: far from the server,
+ * an answer can take longer than the pause.
+ */
+async function everyoneCatchesUp(awaited: string, come: () => boolean) {
+  const deadline = Date.now() + 5_000;
   const heard = () => players.reduce((n, p) => n + p.log.length, 0);
-  for (let before = -1; before !== heard(); ) {
-    before = heard();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+  for (;;) {
+    for (let before = -1; before !== heard(); ) {
+      before = heard();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    for (const p of players) while (p.inbox.length > 0) await next(p);
+    if (come()) break;
+    if (Date.now() > deadline) fail(`${awaited}: not after 5 s`);
   }
-  for (const p of players) while (p.inbox.length > 0) await next(p);
   checkLeaks();
 }
+
+/** Everyone has heard of the table since `before`, the lengths of their logs then. */
+const heardSince = (before: ReadonlyMap<Player, number>) => () =>
+  players.every((p) => p.log.slice(before.get(p) ?? 0).some((msg) => msg.t === 'room'));
+
+/** What each player has heard so far, to tell what comes after. */
+const logged = () => new Map(players.map((p) => [p, p.log.length]));
 
 /** Whole-token match, so a card id inside a longer identifier is not a false alarm. */
 const contains = (text: string, token: string) =>
@@ -175,7 +198,9 @@ function checkLeaks() {
   }
 }
 
-async function playToTheEnd(everyoneHears: () => Promise<void>) {
+async function playToTheEnd(
+  everyoneHears: (before: Map<Player, number>) => Promise<void>,
+) {
   for (let moves = 0; ; moves++) {
     if (moves > 500) fail('the game did not finish');
     const view = players[0]?.view;
@@ -185,18 +210,25 @@ async function playToTheEnd(everyoneHears: () => Promise<void>) {
     const hand = active.view?.game?.hand ?? [];
     const choice = Math.floor(Math.random() * (hand.length + 1));
     const card = hand[choice];
+    const before = logged();
     send(active, {
       t: 'intent',
       intent: card ? { type: 'play', card } : { type: 'pass' },
     });
-    await everyoneHears();
+    await everyoneHears(before);
   }
 }
 
-/** Opens a table and returns the host's seat secret. */
-async function createRoom(
-  extra: { gameId?: string; settings?: RoomSettings; password?: string } = {},
-): Promise<string> {
+/** For a table where more than the room can come: until everyone has heard the move. */
+const everyoneHearsTheMove = (before: Map<Player, number>) =>
+  everyoneCatchesUp('the move', heardSince(before));
+
+type TableOptions = { gameId?: string; settings?: RoomSettings; password?: string };
+
+/** Opens a table: its code and the host's seat secret. */
+async function newTable(
+  extra: TableOptions,
+): Promise<{ code: string; seatSecret: string }> {
   const created = await fetch(`${SERVER}/rooms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: SERVER },
@@ -208,7 +240,12 @@ async function createRoom(
     }),
   }).catch(() => fail(`no server at ${SERVER}; start it with npm run dev`));
   if (created.status !== 201) fail(`creating a room answered ${created.status}`);
-  const room = (await created.json()) as { code: string; seatSecret: string };
+  return (await created.json()) as { code: string; seatSecret: string };
+}
+
+/** Opens the table played next and returns the host's seat secret. */
+async function createRoom(extra: TableOptions = {}): Promise<string> {
+  const room = await newTable(extra);
   code = room.code;
   console.log(`room ${code}`);
   return room.seatSecret;
@@ -226,23 +263,38 @@ async function sit(player: Player, msg: ClientMessage) {
   players.push(player);
 }
 
-/**
- * Waits until the server answers with `version`, several times in a row. A new
- * address can take minutes to get its certificate.
- */
-async function awaitVersion(version: string): Promise<void> {
+/** True once `answers` has said yes five times in a row; fails after five minutes. */
+async function steadily(answers: () => Promise<boolean>, what: string): Promise<void> {
   const deadline = Date.now() + 300_000;
   let inARow = 0;
   while (inARow < 5) {
-    if (Date.now() > deadline) fail(`version ${version} wasn't live after five minutes`);
+    if (Date.now() > deadline) fail(`${what} not after five minutes`);
+    inARow = (await answers()) ? inARow + 1 : 0;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+}
+
+/**
+ * Waits until the server answers with `version`, and then new tables too: a
+ * table's code reaches each machine a little after the server's. A new address
+ * can take minutes to get its certificate.
+ */
+async function awaitVersion(version: string): Promise<void> {
+  await steadily(async () => {
     const health = await fetch(`${SERVER}/health`, { cache: 'no-store' }).catch(
       () => null,
     );
     const body = health?.ok ? ((await health.json()) as { version?: string }) : {};
-    inARow = body.version === version ? inARow + 1 : 0;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-  }
+    return body.version === version;
+  }, `version ${version} live`);
   console.log(`version ${version} is live`);
+  await steadily(async () => {
+    const { code: table } = await newTable({});
+    const [player, answered] = await connect('Probe', table);
+    player.ws.close(1000);
+    return answered === version;
+  }, `new tables on version ${version}`);
+  console.log('new tables open on it');
 }
 
 /** Everyone has a page of their own, as in a browser. */
@@ -373,14 +425,18 @@ await sit(cy, { t: 'join', ...hello('Cy'), name: 'Cy', password: PASSWORD });
 const wim = await open('Wim');
 send(wim, { t: 'watch', ...hello('Wim'), name: 'Wim', password: PASSWORD });
 players.push(wim);
-await everyoneCatchesUp();
+await everyoneCatchesUp('Wim watching', () => wim.view !== null);
 if (wim.view?.watcher == null || wim.view.you !== null) fail('Wim is not watching');
 console.log('only those with the password came in, one of them to watch');
 
 for (const p of [ana, ben, cy]) send(p, { t: 'ready', ready: true });
-await everyoneCatchesUp();
+await everyoneCatchesUp('everyone ready', () =>
+  players.every((p) => p.view?.seats.every((s) => s.ready)),
+);
 send(ana, { t: 'start' });
-await everyoneCatchesUp();
+await everyoneCatchesUp('the start', () =>
+  players.every((p) => p.view?.phase === 'playing'),
+);
 
 send(ana, { t: 'remove', id: cy.seatId });
 players = players.filter((p) => p !== cy);
@@ -397,7 +453,7 @@ send(dana, {
   name: 'Dana',
   password: PASSWORD,
 });
-await everyoneCatchesUp();
+await everyoneCatchesUp('Dana asking', () => (ana.view?.claims.length ?? 0) > 0);
 const claim = ana.view?.claims[0];
 if (claim?.name !== 'Dana') fail('Ana was not asked about Dana');
 send(ana, { t: 'admit', claim: claim.id, allow: true });
@@ -406,34 +462,42 @@ if (welcome.t !== 'welcome' || welcome.seatId !== cy.seatId) fail('Dana has no s
 dana.seatId = welcome.seatId;
 dana.secret = welcome.seatSecret;
 players.push(dana);
-await everyoneCatchesUp();
+await everyoneCatchesUp('Dana seated', () =>
+  players.every((p) => p.view?.seats.some((s) => s.name === 'Dana')),
+);
 console.log('Cy was removed, and Dana plays on in the seat');
 
 send(wim, { t: 'chat', text: 'good luck' });
-await everyoneCatchesUp();
+await everyoneCatchesUp('the chat', () =>
+  players.every((p) => p.log.some((msg) => msg.t === 'chat')),
+);
 total += ben.log.length;
 ben.ws.close(1000);
 players = players.filter((p) => p !== ben);
 const benAgain = await open('Ben');
 await sit(benAgain, { t: 'rejoin', ...hello('Ben'), seatSecret: ben.secret });
-await everyoneCatchesUp();
+await everyoneCatchesUp('the chat for Ben', () =>
+  benAgain.log.some((msg) => msg.t === 'chat_log'),
+);
 const lines = benAgain.log.flatMap((msg) => (msg.t === 'chat_log' ? msg.lines : []));
 if (lines.length !== 1 || lines[0]?.text !== 'good luck' || !lines[0].watching) {
   fail('Ben did not get the chat back');
 }
 console.log('Ben reconnected, and the chat was still there');
 
-const short = await playToTheEnd(everyoneCatchesUp);
+const short = await playToTheEnd(everyoneHearsTheMove);
 if (short.game?.round !== 1) fail('the game was to have one round');
 const eve = await open('Eve');
 await sit(eve, { t: 'join', ...hello('Eve'), name: 'Eve', password: PASSWORD });
-await everyoneCatchesUp();
+await everyoneCatchesUp('Eve seated', () =>
+  players.every((p) => p.view?.seats.some((s) => s.name === 'Eve')),
+);
 send(ana, { t: 'rematch' });
-await everyoneCatchesUp();
+await everyoneCatchesUp('the rematch', () => (eve.view?.game?.hand?.length ?? 0) > 0);
 if (eve.view?.players.length !== 4 || !eve.view.game?.hand?.length) {
   fail('Eve was not dealt in');
 }
-await playToTheEnd(everyoneCatchesUp);
+await playToTheEnd(everyoneHearsTheMove);
 console.log('Eve joined between games and played the next one');
 
 leaveTable();

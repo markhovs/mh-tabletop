@@ -21,21 +21,28 @@ const DISCARDING = /^Discard (it|them)$/;
 /** The table may move on just before a press: then there is nothing left to wait for. */
 const PATIENCE = { timeout: 2_000 };
 
-/** Where a card shows: those in a hand overlap, and are turned. `null` while it is on its way. */
+/**
+ * Where a card shows: those in a hand overlap, and are turned. `null` while it is on its way.
+ * Gives up like a press does, should the card be gone: options come after the argument.
+ */
 const visibleAt = (card: Locator) =>
-  card.evaluate((element) => {
-    const { left, top, width, height } = element.getBoundingClientRect();
-    for (let y = height / 2; y < height; y += 6) {
-      for (let x = 4; x < width; x += 6) {
-        // With a finger's room to the right of it.
-        const shows = [0, 10].every((more) =>
-          element.contains(document.elementFromPoint(left + x + more, top + y)),
-        );
-        if (shows) return { x: x + 5, y };
+  card.evaluate(
+    (element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      for (let y = height / 2; y < height; y += 6) {
+        for (let x = 4; x < width; x += 6) {
+          // With a finger's room to the right of it.
+          const shows = [0, 10].every((more) =>
+            element.contains(document.elementFromPoint(left + x + more, top + y)),
+          );
+          if (shows) return { x: x + 5, y };
+        }
       }
-    }
-    return null;
-  }, PATIENCE);
+      return null;
+    },
+    undefined,
+    PATIENCE,
+  );
 
 /** Presses a card where it shows; if the hand moved meanwhile, looks again and presses where it is now. */
 async function press(card: Locator): Promise<void> {
@@ -76,10 +83,11 @@ async function act(page: Page): Promise<boolean> {
     while ((await button(DISCARDING).count()) === 0 && (await unchosen.count()) > 0) {
       const card = unchosen.first();
       const name = (await card.getAttribute('aria-label')) ?? '';
+      // The deck has twins, alike in every corner: one more of them is chosen, not only one.
+      const chosen = hand(page).getByRole('button', { name, exact: true, pressed: true });
+      const before = await chosen.count();
       await press(card);
-      await expect(
-        hand(page).getByRole('button', { name, exact: true, pressed: true }),
-      ).toHaveCount(1, PATIENCE);
+      await expect(chosen).toHaveCount(before + 1, PATIENCE);
     }
     await button(DISCARDING).click(PATIENCE);
     return true;

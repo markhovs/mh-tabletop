@@ -8,14 +8,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { router } from './router';
-import { reloadOnStaleBuild } from './stale-build';
+import { browserReloader, reloadOnStaleBuild } from './stale-build';
 
-reloadOnStaleBuild({
-  target: window,
-  storage: sessionStorage,
-  reload: () => location.reload(),
-  now: () => Date.now(),
-});
+reloadOnStaleBuild({ target: window, ...browserReloader });
 
 for (const [name, value] of Object.entries(themeStyle(gameNightTheme))) {
   document.documentElement.style.setProperty(name, value);

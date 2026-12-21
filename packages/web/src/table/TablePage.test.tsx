@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vit
 import { page, userEvent } from 'vitest/browser';
 import type { RoomInfo } from '../room/api';
 import type { RoomClientDeps } from '../room/client';
+import { deployWatch } from '../room/deploys';
 import { localSeatStore } from '../room/seats';
 import { FakeSocket } from '../test/fake-socket';
 import { lobbyView, playingView, roomInfo } from '../test/fixtures';
@@ -28,6 +29,8 @@ function deps(info: RoomInfo | null = roomInfo()) {
     onWake: () => () => {},
     online: () => true,
     onOffline: () => () => {},
+    deploys: deployWatch(),
+    updated: () => {},
   });
 }
 

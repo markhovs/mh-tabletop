@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { FakeSocket } from '../test/fake-socket';
 import type { RoomClientDeps } from './client';
+import { deployWatch } from './deploys';
 import { localSeatStore } from './seats';
 import { useRoom } from './use-room';
 
@@ -22,6 +23,8 @@ const testDeps = (): RoomClientDeps => ({
   onWake: () => () => {},
   online: () => true,
   onOffline: () => () => {},
+  deploys: deployWatch(),
+  updated: () => {},
 });
 
 function Probe() {

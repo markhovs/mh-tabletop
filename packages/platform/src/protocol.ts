@@ -213,6 +213,11 @@ export interface ChatMessage extends ChatLine {
 }
 
 export type ServerMessage =
+  /**
+   * The first thing a room says on every connection: which deploy answers. A page
+   * that reached another one before was built for it, and must reload.
+   */
+  | { t: 'hello'; version: string }
   | { t: 'welcome'; seatId: string; seatSecret: string }
   /** `now` is the server's clock when the view was sent, so clients can correct their own. */
   | { t: 'room'; view: RoomView<unknown>; now: number }

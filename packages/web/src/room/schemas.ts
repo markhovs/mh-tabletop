@@ -60,6 +60,7 @@ const zChatLine = z.object({
 
 /** Every message a room sends; its type must match the protocol's `ServerMessage` exactly. */
 export const zServerMessage = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('hello'), version: z.string() }),
   z.object({
     t: z.literal('welcome'),
     seatId: z.string(),

@@ -8,6 +8,7 @@ import {
   MAX_WATCHERS,
   nextDeadline,
   type Outgoing,
+  type Owl,
   parseClientMessage,
   type RoomInput,
   type RoomSettings,
@@ -93,6 +94,7 @@ export class Room extends DurableObject<Env> {
     code: string;
     gameId: string;
     hostName: string;
+    hostOwl?: Owl | undefined;
     settings: RoomSettings;
     password?: string | undefined;
   }): Promise<{ seatId: string; seatSecret: string } | null> {

@@ -4,6 +4,7 @@ import {
   newRoomCode,
   optionsAllowed,
   zName,
+  zOwl,
   zPassword,
   zRoomSettings,
 } from '@mh-tabletop/platform';
@@ -20,6 +21,7 @@ const MAX_CREATE_BODY = 2_048;
 const zCreate = z.strictObject({
   gameId: z.string().max(40),
   hostName: zName,
+  hostOwl: zOwl.optional(),
   settings: zRoomSettings.optional(),
   password: zPassword.optional(),
 });
@@ -90,7 +92,7 @@ async function createRoom(request: Request, ctx: ExecutionContext): Promise<Resp
   }
   const parsed = zCreate.safeParse(body);
   if (!parsed.success) return status(400);
-  const { gameId, hostName, password } = parsed.data;
+  const { gameId, hostName, hostOwl, password } = parsed.data;
   const game = gameById(gameId);
   if (game === undefined) return status(400);
   const settings = parsed.data.settings ?? { ...DEFAULT_SETTINGS, ...game.defaults };
@@ -104,6 +106,7 @@ async function createRoom(request: Request, ctx: ExecutionContext): Promise<Resp
       code,
       gameId,
       hostName,
+      hostOwl,
       settings,
       password,
     });

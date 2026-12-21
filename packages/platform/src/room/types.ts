@@ -1,4 +1,5 @@
 import type { GameModule } from '../game';
+import type { Owl } from '../owl';
 import type {
   ClientMessage,
   Move,
@@ -13,6 +14,8 @@ export interface Seat {
   /** Proves ownership of the seat on rejoin. Never leaves the server except in its own welcome. */
   secret: string;
   name: string;
+  /** No other seat that is sat in has its colour. */
+  owl: Owl;
   connected: boolean;
   /** The seat's current connection, for the adapter only; never part of a view. */
   conn: string | null;
@@ -37,6 +40,8 @@ export interface Claim {
   page: string;
   /** The newcomer's name, for an open seat. */
   name: string | null;
+  /** The newcomer's owl, for an open seat, if they chose one. */
+  owl: Owl | null;
 }
 
 /** Someone following the table without a seat, for as long as they are connected. */
@@ -95,8 +100,8 @@ export interface RoomState<S = unknown> {
 export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
   Partial<Omit<Pick<RoomState, LaterFields>, 'claims'>> & {
     settings: Partial<RoomSettings>;
-    seats: Array<Later<Seat, 'open' | 'stoodIn'>>;
-    claims?: Array<Later<Claim, 'name'>>;
+    seats: Array<Later<Seat, 'open' | 'stoodIn' | 'owl'>>;
+    claims?: Array<Later<Claim, 'name' | 'owl'>>;
   };
 type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 type LaterFields =

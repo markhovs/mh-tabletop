@@ -9,6 +9,7 @@ export {
   optionValue,
   readOptions,
 } from './options';
+export { freeOwl, OWL_PARTS, type Owl, owlFor, randomOwl, zOwl } from './owl';
 export {
   type ChatLine,
   type ChatMessage,

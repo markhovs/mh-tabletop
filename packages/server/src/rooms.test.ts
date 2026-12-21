@@ -46,6 +46,18 @@ describe('creating a room', () => {
     expect(room?.seats[0]?.secret).toBe(body.seatSecret);
   });
 
+  it('gives the host the owl they chose', async () => {
+    const owl = { colour: 6, tufts: 2, eyes: 1, extra: 4 };
+    const response = await createRoom({
+      gameId: 'sandbox',
+      hostName: 'Host',
+      hostOwl: owl,
+    });
+    expect(response.status).toBe(201);
+    const { code } = (await response.json()) as { code: string };
+    expect((await stored(code))?.seats[0]?.owl).toEqual(owl);
+  });
+
   it('needs no permission for other sites, and gives none', async () => {
     const response = await createRoom();
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
@@ -65,6 +77,11 @@ describe('creating a room', () => {
       { gameId: 'sandbox' },
       { gameId: 'sandbox', hostName: '' },
       { gameId: 'sandbox', hostName: 'Host', extra: 1 },
+      {
+        gameId: 'sandbox',
+        hostName: 'Host',
+        hostOwl: { colour: 10, tufts: 0, eyes: 0, extra: 0 },
+      },
       { gameId: 'sandbox', hostName: 'Host', settings: { turnTimerSec: 7 } },
       'not json',
     ]) {

@@ -69,12 +69,18 @@ function play(s: ShootoutState, step: Step, intent: Of<'play'>) {
   };
 }
 
-function discard(s: ShootoutState, step: Step, { card }: Of<'discard'>) {
+function discard(s: ShootoutState, step: Step, { cards: chosen }: Of<'discard'>) {
   if (step.t !== 'discard') return 'not_now';
-  if (!holds(s, step.player, card)) return 'not_in_hand';
+  const { hand, lives } = person(s, step.player);
+  const each = new Set(chosen);
+  if (each.size === 0 || each.size < chosen.length) return 'not_in_hand';
+  if (!chosen.every((card) => holds(s, step.player, card))) return 'not_in_hand';
+  if (chosen.length > hand.length - lives) return 'too_many';
   return () => {
-    throwAway(s, step.player, card);
-    log(s, 'discards', step.player, { card });
+    for (const card of chosen) {
+      throwAway(s, step.player, card);
+      log(s, 'discards', step.player, { card });
+    }
   };
 }
 

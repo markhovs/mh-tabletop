@@ -73,11 +73,27 @@ describe('a card in your hand', () => {
     });
   });
 
-  it('discards when there are too many', () => {
-    const s = does(four({ lives: 1, hand: ['shot', 'beer'] }), 'ana', { type: 'end' });
-    expect(tapCard(see(s), { on: 'card', card: 'beer-0' }, 'beer-0')).toEqual({
-      send: { type: 'discard', card: 'beer-0' },
+  it('chooses what to discard when there are too many, as many as there are', () => {
+    const s = does(four({ lives: 1, hand: ['shot', 'beer', 'duel'] }), 'ana', {
+      type: 'end',
     });
+    const dropping = (...cards: string[]): Focus => ({ on: 'discard', cards });
+    expect(tapCard(see(s), null, 'beer-0')).toEqual({ focus: dropping('beer-0') });
+    expect(tapCard(see(s), dropping('beer-0'), 'duel-0')).toEqual({
+      focus: dropping('beer-0', 'duel-0'),
+    });
+    // Two are too many: the first one chosen goes back.
+    expect(tapCard(see(s), dropping('beer-0', 'duel-0'), 'shot-0')).toEqual({
+      focus: dropping('duel-0', 'shot-0'),
+    });
+    expect(tapCard(see(s), dropping('beer-0', 'duel-0'), 'beer-0')).toEqual({
+      focus: dropping('duel-0'),
+    });
+    expect(up(see(s), dropping('beer-0', 'duel-0'))).toEqual(['beer-0', 'duel-0']);
+    // Dropping one card on the table discards just that one.
+    expect(ownMove(see(s), 'beer-0')).toEqual({ type: 'discard', cards: ['beer-0'] });
+    const played = does(s, 'ana', { type: 'discard', cards: ['beer-0', 'duel-0'] });
+    expect(live(see(played), dropping('shot-0'))).toBeNull();
   });
 
   it('is already up when it answers what you are asked, so one tap plays it', () => {

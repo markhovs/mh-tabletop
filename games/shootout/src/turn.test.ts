@@ -24,16 +24,37 @@ describe('a turn', () => {
     expect(who(next, 'cy').hand).toHaveLength(2);
   });
 
-  it('ends with a hand of one card per life left, one discard at a time', () => {
+  it('ends with a hand of one card per life left, discarding them all at once', () => {
     const hand = ['beer', 'shot', 'shot', 'dodge'];
     let s = table({ ana: { lives: 2, hand }, ben: plain, cy: {}, dana: {} });
     s = does(s, 'ana', { type: 'end' });
     expect(waits(s)).toBe('discard ana');
-    s = does(s, 'ana', { type: 'discard', card: held(s, 'ana', 'beer') });
-    expect(waits(s)).toBe('discard ana');
-    s = does(s, 'ana', { type: 'discard', card: held(s, 'ana', 'dodge') });
+    const cards = [held(s, 'ana', 'beer'), held(s, 'ana', 'dodge')];
+    s = does(s, 'ana', { type: 'discard', cards });
     expect(kinds(who(s, 'ana').hand)).toEqual(['shot', 'shot']);
     expect(kinds(s.discard)).toEqual(['beer', 'dodge']);
+    expect(s.log.filter(({ what }) => what === 'discards')).toHaveLength(2);
+    expect(waits(s)).toBe('play ben');
+  });
+
+  it('also takes them one at a time, and never more than too many', () => {
+    const hand = ['beer', 'shot', 'shot', 'dodge'];
+    let s = table({ ana: { lives: 2, hand }, ben: plain, cy: {}, dana: {} });
+    s = does(s, 'ana', { type: 'end' });
+    const [beer, shot, other, dodge] = who(s, 'ana').hand;
+    if (beer === undefined || shot === undefined || other === undefined) {
+      throw new Error('ana holds four cards');
+    }
+    expect(refused(s, 'ana', { type: 'discard', cards: [beer, shot, other] })).toBe(
+      'too_many',
+    );
+    expect(refused(s, 'ana', { type: 'discard', cards: [beer, beer] })).toBe(
+      'not_in_hand',
+    );
+    expect(refused(s, 'ana', { type: 'discard', cards: [] })).toBe('not_in_hand');
+    s = does(s, 'ana', { type: 'discard', cards: [beer] });
+    expect(waits(s)).toBe('discard ana');
+    s = does(s, 'ana', { type: 'discard', cards: [dodge ?? ''] });
     expect(waits(s)).toBe('play ben');
   });
 
@@ -45,7 +66,7 @@ describe('a turn', () => {
       dana: {},
     });
     const beer = held(s, 'ana', 'beer');
-    expect(refused(s, 'ana', { type: 'discard', card: beer })).toBe('not_now');
+    expect(refused(s, 'ana', { type: 'discard', cards: [beer] })).toBe('not_now');
     expect(refused(s, 'ben', { type: 'end' })).toBe('not_now');
     const shot = held(s, 'ben', 'shot');
     expect(refused(s, 'ana', { type: 'play', card: shot, target: 'ben' })).toBe(

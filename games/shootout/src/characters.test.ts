@@ -204,12 +204,12 @@ describe('best-of-three', () => {
   });
 });
 
-describe('two-draws', () => {
+describe('two-flips', () => {
   const picks = (s: ShootoutState, id: string, card: string) =>
     does(s, id, { type: 'pick', card });
 
   it('flips two cards and picks one, for a barrel', () => {
-    const behind = shot({}, as('two-draws', { table: ['barrel'] }), ['6♠', '7♥']);
+    const behind = shot({}, as('two-flips', { table: ['barrel'] }), ['6♠', '7♥']);
     const s = does(behind, 'ben', { type: 'barrel' });
     expect(waits(s)).toBe('choose ben');
     const lucky = picks(s, 'ben', 'beer-1');
@@ -219,10 +219,10 @@ describe('two-draws', () => {
   });
 
   it('does so for jail and dynamite', () => {
-    const jail = begins(as('two-draws', { table: ['jail'] }), ['6♠', '6♥']);
+    const jail = begins(as('two-flips', { table: ['jail'] }), ['6♠', '6♥']);
     expect(waits(picks(jail, 'ana', 'beer-0'))).toBe('play ana');
     expect(picks(jail, 'ana', 'dodge-4').turn.player).toBe('ben');
-    const tnt = begins(as('two-draws', { table: ['dynamite'] }), ['6♠', '6♥']);
+    const tnt = begins(as('two-flips', { table: ['dynamite'] }), ['6♠', '6♥']);
     expect(who(picks(tnt, 'ana', 'dodge-4'), 'ana').lives).toBe(1);
     expect(who(picks(tnt, 'ana', 'beer-0'), 'ana').lives).toBe(4);
   });

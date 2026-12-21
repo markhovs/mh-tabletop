@@ -40,8 +40,11 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
       return { type: 'end' };
     case 'draw':
       return { type: 'draw', from: 'deck' };
-    case 'discard':
-      return { type: 'discard', card: any(hand) };
+    case 'discard': {
+      const rng = createRng(`${s.seed}:auto:${step.n}:discard`);
+      const { lives } = person(s, player);
+      return { type: 'discard', cards: rng.shuffle([...hand]).slice(lives) };
+    }
     case 'pick':
     case 'choose':
     case 'put-back':

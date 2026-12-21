@@ -211,7 +211,7 @@ describe('the opening', () => {
     let s = does(start, sheriff, { type: 'end' });
     const [card] = who(s, sheriff).hand;
     if (card === undefined) throw new Error('the sheriff holds more than they may keep');
-    s = does(s, sheriff, { type: 'discard', card });
+    s = does(s, sheriff, { type: 'discard', cards: [card] });
     expect(opening(shootout.viewFor(s, 'cy'))).toEqual([]);
     expect(opening(shootout.viewFor(four({}), 'cy'))).toEqual([]);
   });

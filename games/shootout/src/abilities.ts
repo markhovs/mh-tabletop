@@ -47,4 +47,4 @@ export const dodgesNeeded = (s: ShootoutState, id: PlayerId) =>
 
 /** How many cards they flip when a card is flipped for them. */
 export const flipsOf = (s: ShootoutState, id: PlayerId) =>
-  is(s, id, 'two-draws') ? 2 : 1;
+  is(s, id, 'two-flips') ? 2 : 1;

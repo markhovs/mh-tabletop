@@ -15,7 +15,7 @@ Everything in this folder can be changed without knowing the rules' code. Nothin
 | `table.ts`       | The other words on the table, most of them for screen readers                       |
 | `messages.ts`    | What players are told when a move isn't allowed                                     |
 
-- The word before each entry (`dodge`, `two-draws`) is how the rules find it. Change what is inside the entry, not that word.
+- The word before each entry (`dodge`, `two-flips`) is how the rules find it. Change what is inside the entry, not that word.
 - `text` only describes a card or an ability. Changing it doesn't change what the card does.
 - `copies` lists one value and suit per card in the deck, such as `'10♣'`. Add or remove entries to change how many there are. The suits matter: some cards flip the top of the deck and look at them.
 - Numbers that change how a running game plays, such as lives, ranges or copies, also need a higher `version` in `src/rules.ts`. Tables that are in the middle of a game then end it cleanly.
@@ -24,7 +24,7 @@ What the host can choose for a game, and how it is worded, is in `src/options.ts
 
 ## Pictures
 
-They are in `src/art`, one file each, named after the entry they belong to: `cards/dodge.svg`, `characters/two-draws.svg`, `roles/sheriff.svg`. `back.svg` is the back of every card, and `room` holds the saloon for wide screens and for upright phones. To change a picture, replace its file. SVG, PNG and WebP all work, as long as there is only one file per name.
+They are in `src/art`, one file each, named after the entry they belong to: `cards/dodge.svg`, `characters/two-flips.svg`, `roles/sheriff.svg`. `back.svg` is the back of every card, and `room` holds the saloon for wide screens and for upright phones. To change a picture, replace its file. SVG, PNG and WebP all work, as long as there is only one file per name.
 
 - Cards, characters and roles are 240 wide and 200 high. Narrow cards cut off the sides, so keep what matters in the middle.
 - They are shown as small as 40 pixels wide: a clear outline matters more than detail.

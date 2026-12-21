@@ -12,6 +12,8 @@ export const signs = {
   turn: (name: Name) => (name === null ? 'Your turn' : `${name} is playing`),
   tooMany: (name: Name, n: number) =>
     name === null ? `Discard ${times(n, 'a card', 'cards')}` : `${name} discards`,
+  /** While you choose what to discard: how many are still to choose. */
+  discardMore: (n: number) => `Discard ${n} more`,
   shot: (by: Name, at: Name, dodges: number) => {
     const shot = by === null ? `You shoot at ${who(at)}` : `${by} shoots at ${who(at)}`;
     return dodges === 1 ? shot : `${shot}. It takes ${dodges} dodges`;
@@ -66,6 +68,7 @@ export const buttons = {
   endTurn: 'End turn',
   play: 'Play it',
   discard: 'Discard it',
+  discardThem: 'Discard them',
   take: 'Take it',
   putBack: 'Put it back',
   thisOne: 'This one',

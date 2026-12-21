@@ -17,6 +17,8 @@ export type Focus =
   | { on: 'take'; card: CardId; target: PlayerId; take: Take | null }
   /** Choosing the two cards to pay for a life. */
   | { on: 'heal'; cards: readonly CardId[] }
+  /** Choosing the cards to discard, when you hold too many. */
+  | { on: 'discard'; cards: readonly CardId[] }
   /** Looking at someone closely. */
   | { on: 'person'; id: PlayerId };
 
@@ -47,12 +49,19 @@ export const heals = (view: ShootoutView, card: CardId) =>
 
 /** The move a card makes by itself, without anyone to aim it at. */
 export const ownMove = (view: ShootoutView, card: CardId): Intent | null =>
-  view.moves.find(
-    (move) =>
-      'card' in move &&
-      move.card === card &&
-      (move.type !== 'play' || move.target === undefined),
+  view.moves.find((move) =>
+    move.type === 'discard'
+      ? move.cards.length === 1 && move.cards[0] === card
+      : 'card' in move &&
+        move.card === card &&
+        (move.type !== 'play' || move.target === undefined),
   ) ?? null;
+
+/** How many cards you still have to discard, or 0. */
+export const tooMany = ({ asking, hand, you, people }: ShootoutView): number =>
+  asking?.t === 'discard' && asking.player === you
+    ? hand.length - (people[you ?? '']?.lives ?? hand.length)
+    : 0;
 
 /** Cards lying open, and whether it is you who chooses one. */
 export function offer(
@@ -85,6 +94,10 @@ export function live(view: ShootoutView, focus: Focus | null): Focus | null {
         focus.cards.every((card) => view.hand.includes(card))
         ? focus
         : null;
+    case 'discard':
+      return tooMany(view) > 0 && focus.cards.every((card) => view.hand.includes(card))
+        ? focus
+        : null;
     case 'person':
       return view.people[focus.id] === undefined ? null : focus;
     default:
@@ -106,13 +119,16 @@ export function targets(view: ShootoutView, focus: Focus | null): ReadonlySet<Pl
 /** The cards in your hand that are up. */
 export function up(view: ShootoutView, focus: Focus | null): readonly CardId[] {
   if (focus?.on === 'card' || focus?.on === 'take') return [focus.card];
-  if (focus?.on === 'heal') return focus.cards;
+  if (focus?.on === 'heal' || focus?.on === 'discard') return focus.cards;
   return all(view, 'answer').map(({ card }) => card);
 }
 
 /** Whether a tap on a card in your hand can lead to a move. */
 export const playable = (view: ShootoutView, focus: Focus | null, card: CardId) =>
-  focus?.on === 'heal' || ownMove(view, card) !== null || aims(view, card).length > 0;
+  focus?.on === 'heal' ||
+  focus?.on === 'discard' ||
+  ownMove(view, card) !== null ||
+  aims(view, card).length > 0;
 
 /** A tap on a card in your hand. */
 export function tapCard(view: ShootoutView, focus: Focus | null, card: CardId): Outcome {
@@ -121,6 +137,14 @@ export function tapCard(view: ShootoutView, focus: Focus | null, card: CardId): 
       ? focus.cards.filter((c) => c !== card)
       : [...focus.cards, card].slice(-2);
     return { focus: { on: 'heal', cards } };
+  }
+  const extra = tooMany(view);
+  if (extra > 0 && (focus === null || focus.on === 'discard')) {
+    const chosen = focus?.cards ?? [];
+    const cards = chosen.includes(card)
+      ? chosen.filter((c) => c !== card)
+      : [...chosen, card].slice(-extra);
+    return { focus: { on: 'discard', cards } };
   }
   if (!up(view, focus).includes(card)) return { focus: { on: 'card', card } };
   const send = ownMove(view, card);

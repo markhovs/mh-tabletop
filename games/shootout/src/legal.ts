@@ -38,7 +38,11 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
         ...heals,
       ];
     case 'discard':
-      return [...hand.map((card): Intent => ({ type: 'discard', card })), ...heals];
+      // One at a time: several of them can also go together, as one move.
+      return [
+        ...hand.map((card): Intent => ({ type: 'discard', cards: [card] })),
+        ...heals,
+      ];
     case 'draw':
       return (['deck', ...drawChoices(s, player)] as const).map((from) => ({
         type: 'draw',

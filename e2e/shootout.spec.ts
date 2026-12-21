@@ -15,7 +15,8 @@ import {
 const HARM = /^(Shot|Gatling|Duel|Ambush),/;
 /** Answers that bring the end nearer, as they stand on the sign. */
 const GIVING_IN = /^(Take the hit|Go down|From the deck)$/;
-const CHOOSING = /^(Take it|Put it back|This one|Discard it)$/;
+const CHOOSING = /^(Take it|Put it back|This one)$/;
+const DISCARDING = /^Discard (it|them)$/;
 
 /** The table may move on just before a press: then there is nothing left to wait for. */
 const PATIENCE = { timeout: 2_000 };
@@ -59,9 +60,18 @@ async function act(page: Page): Promise<boolean> {
     await giveIn.click(PATIENCE);
     return true;
   }
-  const sign = page.getByText(
-    /^(Take a card|Put one back|Discard \d|Discard a|.*Pick one)/,
-  );
+  const discarding = page.getByRole('button', { name: DISCARDING });
+  if ((await discarding.count()) > 0) {
+    // One card after another, until there are as many as there have to be.
+    const cards = hand(page).getByRole('button');
+    for (let i = 0; i < (await cards.count()); i++) {
+      await press(cards.nth(i));
+      if ((await button(DISCARDING).count()) > 0) break;
+    }
+    await button(DISCARDING).click(PATIENCE);
+    return true;
+  }
+  const sign = page.getByText(/^(Take a card|Put one back|.*Pick one)/);
   if ((await sign.count()) > 0) {
     const offered = page
       .getByRole('region', { name: 'Cards to choose from' })

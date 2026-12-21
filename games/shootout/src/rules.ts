@@ -29,7 +29,7 @@ export const intentSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('draw'), from: zId }),
   z.strictObject({ type: z.literal('pick'), card: zId }),
   z.strictObject({ type: z.literal('heal'), cards: z.tuple([zId, zId]) }),
-  z.strictObject({ type: z.literal('discard'), card: zId }),
+  z.strictObject({ type: z.literal('discard'), cards: z.array(zId).max(80) }),
   z.strictObject({ type: z.literal('end') }),
 ]);
 
@@ -54,7 +54,7 @@ const counts = Object.keys(deal).map(Number);
 export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> = {
   id: 'shootout',
   title: game.title,
-  version: 1,
+  version: 2,
   minPlayers: Math.min(...counts),
   maxPlayers: Math.max(...counts),
   intentSchema,

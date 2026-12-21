@@ -146,16 +146,32 @@ async function everyoneSeesTheRoom() {
   checkLeaks();
 }
 
-/** Everyone reads all they were sent, once the table has gone quiet. */
-async function everyoneCatchesUp() {
+/**
+ * Everyone reads all they were sent, once the table has gone quiet and what was
+ * awaited has come. A quiet moment alone proves nothing: far from the server,
+ * an answer can take longer than the pause.
+ */
+async function everyoneCatchesUp(awaited: string, come: () => boolean) {
+  const deadline = Date.now() + 5_000;
   const heard = () => players.reduce((n, p) => n + p.log.length, 0);
-  for (let before = -1; before !== heard(); ) {
-    before = heard();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+  for (;;) {
+    for (let before = -1; before !== heard(); ) {
+      before = heard();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    for (const p of players) while (p.inbox.length > 0) await next(p);
+    if (come()) break;
+    if (Date.now() > deadline) fail(`${awaited}: not after 5 s`);
   }
-  for (const p of players) while (p.inbox.length > 0) await next(p);
   checkLeaks();
 }
+
+/** Everyone has heard of the table since `before`, the lengths of their logs then. */
+const heardSince = (before: ReadonlyMap<Player, number>) => () =>
+  players.every((p) => p.log.slice(before.get(p) ?? 0).some((msg) => msg.t === 'room'));
+
+/** What each player has heard so far, to tell what comes after. */
+const logged = () => new Map(players.map((p) => [p, p.log.length]));
 
 /** Whole-token match, so a card id inside a longer identifier is not a false alarm. */
 const contains = (text: string, token: string) =>
@@ -182,7 +198,9 @@ function checkLeaks() {
   }
 }
 
-async function playToTheEnd(everyoneHears: () => Promise<void>) {
+async function playToTheEnd(
+  everyoneHears: (before: Map<Player, number>) => Promise<void>,
+) {
   for (let moves = 0; ; moves++) {
     if (moves > 500) fail('the game did not finish');
     const view = players[0]?.view;
@@ -192,13 +210,18 @@ async function playToTheEnd(everyoneHears: () => Promise<void>) {
     const hand = active.view?.game?.hand ?? [];
     const choice = Math.floor(Math.random() * (hand.length + 1));
     const card = hand[choice];
+    const before = logged();
     send(active, {
       t: 'intent',
       intent: card ? { type: 'play', card } : { type: 'pass' },
     });
-    await everyoneHears();
+    await everyoneHears(before);
   }
 }
+
+/** For a table where more than the room can come: until everyone has heard the move. */
+const everyoneHearsTheMove = (before: Map<Player, number>) =>
+  everyoneCatchesUp('the move', heardSince(before));
 
 type TableOptions = { gameId?: string; settings?: RoomSettings; password?: string };
 
@@ -402,14 +425,18 @@ await sit(cy, { t: 'join', ...hello('Cy'), name: 'Cy', password: PASSWORD });
 const wim = await open('Wim');
 send(wim, { t: 'watch', ...hello('Wim'), name: 'Wim', password: PASSWORD });
 players.push(wim);
-await everyoneCatchesUp();
+await everyoneCatchesUp('Wim watching', () => wim.view !== null);
 if (wim.view?.watcher == null || wim.view.you !== null) fail('Wim is not watching');
 console.log('only those with the password came in, one of them to watch');
 
 for (const p of [ana, ben, cy]) send(p, { t: 'ready', ready: true });
-await everyoneCatchesUp();
+await everyoneCatchesUp('everyone ready', () =>
+  players.every((p) => p.view?.seats.every((s) => s.ready)),
+);
 send(ana, { t: 'start' });
-await everyoneCatchesUp();
+await everyoneCatchesUp('the start', () =>
+  players.every((p) => p.view?.phase === 'playing'),
+);
 
 send(ana, { t: 'remove', id: cy.seatId });
 players = players.filter((p) => p !== cy);
@@ -426,7 +453,7 @@ send(dana, {
   name: 'Dana',
   password: PASSWORD,
 });
-await everyoneCatchesUp();
+await everyoneCatchesUp('Dana asking', () => (ana.view?.claims.length ?? 0) > 0);
 const claim = ana.view?.claims[0];
 if (claim?.name !== 'Dana') fail('Ana was not asked about Dana');
 send(ana, { t: 'admit', claim: claim.id, allow: true });
@@ -435,34 +462,42 @@ if (welcome.t !== 'welcome' || welcome.seatId !== cy.seatId) fail('Dana has no s
 dana.seatId = welcome.seatId;
 dana.secret = welcome.seatSecret;
 players.push(dana);
-await everyoneCatchesUp();
+await everyoneCatchesUp('Dana seated', () =>
+  players.every((p) => p.view?.seats.some((s) => s.name === 'Dana')),
+);
 console.log('Cy was removed, and Dana plays on in the seat');
 
 send(wim, { t: 'chat', text: 'good luck' });
-await everyoneCatchesUp();
+await everyoneCatchesUp('the chat', () =>
+  players.every((p) => p.log.some((msg) => msg.t === 'chat')),
+);
 total += ben.log.length;
 ben.ws.close(1000);
 players = players.filter((p) => p !== ben);
 const benAgain = await open('Ben');
 await sit(benAgain, { t: 'rejoin', ...hello('Ben'), seatSecret: ben.secret });
-await everyoneCatchesUp();
+await everyoneCatchesUp('the chat for Ben', () =>
+  benAgain.log.some((msg) => msg.t === 'chat_log'),
+);
 const lines = benAgain.log.flatMap((msg) => (msg.t === 'chat_log' ? msg.lines : []));
 if (lines.length !== 1 || lines[0]?.text !== 'good luck' || !lines[0].watching) {
   fail('Ben did not get the chat back');
 }
 console.log('Ben reconnected, and the chat was still there');
 
-const short = await playToTheEnd(everyoneCatchesUp);
+const short = await playToTheEnd(everyoneHearsTheMove);
 if (short.game?.round !== 1) fail('the game was to have one round');
 const eve = await open('Eve');
 await sit(eve, { t: 'join', ...hello('Eve'), name: 'Eve', password: PASSWORD });
-await everyoneCatchesUp();
+await everyoneCatchesUp('Eve seated', () =>
+  players.every((p) => p.view?.seats.some((s) => s.name === 'Eve')),
+);
 send(ana, { t: 'rematch' });
-await everyoneCatchesUp();
+await everyoneCatchesUp('the rematch', () => (eve.view?.game?.hand?.length ?? 0) > 0);
 if (eve.view?.players.length !== 4 || !eve.view.game?.hand?.length) {
   fail('Eve was not dealt in');
 }
-await playToTheEnd(everyoneCatchesUp);
+await playToTheEnd(everyoneHearsTheMove);
 console.log('Eve joined between games and played the next one');
 
 leaveTable();

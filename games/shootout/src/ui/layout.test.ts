@@ -138,6 +138,30 @@ describe('the table', () => {
     }
   });
 
+  it.each([2, 3, 4, 5, 6])(
+    'seats %i in one even row where the screen is short and wide',
+    (others) => {
+      // A browser window on a laptop, a little short, as the frame leaves it.
+      const stage = { width: 1280, height: 480, unit: 20, piece: 1 };
+      const insets = { top: 64, right: 0, bottom: 160, left: 0 };
+      const { posters, laid, deck, discard } = arrange(others, stage, insets, 360);
+      expect(new Set(posters.map(({ y }) => y)).size).toBe(1);
+      // What the eye sees in the row: each player with the cards in front of them, and the piles.
+      const seats = posters.map((poster, i) => {
+        const cards = laid[i] ?? poster;
+        const x = Math.min(poster.x, cards.x);
+        return { x, right: Math.max(poster.x + poster.width, cards.x + cards.width) };
+      });
+      const piles = { x: deck.x, right: discard.x + discard.width };
+      const row = [...seats, piles].sort((a, b) => a.x - b.x);
+      const gaps = row.slice(1).map((box, i) => box.x - (row[i]?.right ?? 0));
+      const edges = [row[0]?.x ?? 0, stage.width - (row.at(-1)?.right ?? 0)];
+      expect(Math.abs((edges[0] ?? 0) - (edges[1] ?? 0))).toBeLessThanOrEqual(1);
+      const all = [...gaps, ...edges];
+      expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(6);
+    },
+  );
+
   it('sizes your own poster by the screen alone', () => {
     for (const { stage } of screens) {
       const { width, height } = yourPoster(stage);

@@ -117,14 +117,33 @@ const fitsIn = (
   b: { width: number; height: number },
 ) => a.width <= b.width && a.height <= b.height;
 
+/**
+ * One row, evenly: those on the left, the middle, those on the right, with
+ * the same `room` between each and at the edges, so nobody sits alone at one
+ * end while the middle stands empty.
+ */
+function row(count: number, sizes: Sizes, open: Box) {
+  const left = Math.floor(count / 2);
+  const middle = middleNeeds(sizes).width;
+  const room = (open.width - count * sizes.cell.width - middle) / (count + 2);
+  /** Where the middle begins, the room before it included. */
+  const middleX = open.x + left * sizes.cell.width + left * room;
+  return { left, middle, room, middleX };
+}
+
 /** The open middle that `plan` leaves, or `null` when the posters themselves don't fit. */
 function middleOf(plan: Plan, count: number, sizes: Sizes, open: Box): Box | null {
   const { cell, gap } = sizes;
   if (plan === 'beside') {
-    const left = Math.floor(count / 2) * cell.width + gap;
-    const width = open.width - count * cell.width - gap * 2;
-    if (width <= 0 || cell.height > open.height) return null;
-    return { x: open.x + left, y: open.y, width, height: open.height };
+    const { middle, room, middleX } = row(count, sizes, open);
+    if (room * 2 < gap || cell.height > open.height) return null;
+    // Between the two groups, a gap from each.
+    return {
+      x: middleX + gap,
+      y: open.y,
+      width: middle + room * 2 - gap * 2,
+      height: open.height,
+    };
   }
   const { rows } = plan;
   const top = count - (rows - 1) * 2;
@@ -179,18 +198,20 @@ const spread = (count: number, x: number, pitch: number) =>
 function seatsOf(
   plan: Plan,
   count: number,
-  { cell, poster: { width } }: Sizes,
+  sizes: Sizes,
   open: Box,
 ): { x: number; y: number }[] {
+  const {
+    cell,
+    poster: { width },
+  } = sizes;
   const x = open.x + open.width / 2;
   if (plan === 'beside') {
-    const left = Math.floor(count / 2);
+    const { left, middle, room } = row(count, sizes, open);
     const y = open.y + (open.height - cell.height) / 2;
     return Array.from({ length: count }, (_, i) => ({
       x:
-        i < left
-          ? open.x + cell.width * (i + 0.5)
-          : open.x + open.width - cell.width * (count - i - 0.5),
+        open.x + room * (i + 1) + cell.width * (i + 0.5) + (i < left ? 0 : middle + room),
       y,
     }));
   }

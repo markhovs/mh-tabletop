@@ -333,6 +333,12 @@ describe('around the table', () => {
     await tap(button('How to play'));
     const sheet = screen.getByRole('dialog');
     await expect.element(sheet.getByText('You draw two cards.')).toBeVisible();
+    await expect
+      .element(sheet.getByRole('heading', { name: 'Flipping a card' }))
+      .toBeVisible();
+    await expect
+      .element(sheet.getByText('Barrel when you are shot at', { exact: false }))
+      .toBeVisible();
     for (const [list, entry] of [
       ['The roles', 'Keep the sheriff alive.'],
       ['All cards', 'Shoot at everyone else.'],

@@ -2,7 +2,7 @@ import { cards } from './cards';
 import { roles } from './roles';
 import { weapon } from './weapon';
 
-const { shot, dodge, beer, barrel, mustang, scope, repeater } = cards;
+const { shot, dodge, beer, barrel, mustang, scope, repeater, jail, dynamite } = cards;
 
 /** The rules sheet, in short. The cards, characters and roles are listed after it. */
 export const howToPlay: readonly { title: string; lines: readonly string[] }[] = [
@@ -34,6 +34,13 @@ export const howToPlay: readonly { title: string; lines: readonly string[] }[] =
     lines: [
       `Play a ${dodge.name}, or lose a life. With a ${barrel.name} in front of you, you may flip a card first: on a heart, the shot misses.`,
       `If it costs your last life, a ${beer.name} saves you, unless only two players are left.`,
+    ],
+  },
+  {
+    title: 'Flipping a card',
+    lines: [
+      `Some cards make you flip the top card of the deck: a ${barrel.name} when you are shot at, and ${jail.name} or ${dynamite.name} when your turn starts.`,
+      'Only the suit and value in its corner count. Then it goes onto the discard pile.',
     ],
   },
   {

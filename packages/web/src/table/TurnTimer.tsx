@@ -9,6 +9,8 @@ function clock(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+const SHAPE = 'rounded-full px-3 py-1 font-display text-lg font-bold tabular-nums';
+
 const URGENCY_STYLE = {
   calm: 'bg-black/25 text-ink',
   soon: 'bg-accent text-[#2a1a05]',
@@ -39,6 +41,13 @@ function useTimeLeft(deadline: number, timeLeft: (deadline: number) => number): 
 const urgencyOf = (left: number) =>
   left <= URGENT_MS ? 'urgent' : left <= SOON_MS ? 'soon' : 'calm';
 
+/** As much room as the clock takes, while it isn't your turn. */
+export const TimerSpace = () => (
+  <span aria-hidden="true" className={`${SHAPE} invisible`}>
+    0:00
+  </span>
+);
+
 /** The time left on the current turn, by the server's clock. */
 export function TurnTimer({
   deadline,
@@ -55,7 +64,7 @@ export function TurnTimer({
       role="timer"
       aria-label={`Time left on this turn: ${clock(left)}`}
       data-urgency={urgency}
-      className={`rounded-full px-3 py-1 font-display text-lg font-bold tabular-nums transition-colors ${URGENCY_STYLE[urgency]}`}
+      className={`${SHAPE} transition-colors ${URGENCY_STYLE[urgency]}`}
     >
       {clock(left)}
     </span>

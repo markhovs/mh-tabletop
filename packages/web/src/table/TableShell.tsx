@@ -19,7 +19,7 @@ import { DrawnPlayer, drawnBy, railAcross, SeatAvatar, Seats } from './Seats';
 import { sitDown, watcherName } from './sit-down';
 import { useStageMetrics } from './stage';
 import { type Panel, TopBar } from './TopBar';
-import { TurnAnnouncer, TurnTimer } from './TurnTimer';
+import { TimerSpace, TurnAnnouncer, TurnTimer } from './TurnTimer';
 
 /** What the shell needs from the room connection. */
 export interface TableActions {
@@ -372,6 +372,9 @@ function Table({
                 )}
                 {yours && deadline !== null ? (
                   <TurnTimer deadline={deadline} timeLeft={timeLeft} />
+                ) : view.settings.turnTimerSec > 0 ? (
+                  // Its room is kept, or the table would change shape with every turn.
+                  <TimerSpace />
                 ) : null}
               </span>
               {Tray !== undefined && tableProps !== null && player !== null ? (

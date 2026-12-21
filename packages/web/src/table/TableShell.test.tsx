@@ -4,6 +4,7 @@ import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, server, userEvent } from 'vitest/browser';
+import { cleanup } from 'vitest-browser-react';
 
 import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
@@ -599,6 +600,42 @@ describe('the table shell', () => {
         'Ana won',
       ]);
   });
+});
+
+describe('the table’s room', () => {
+  afterEach(async () => {
+    await page.viewport(414, 896);
+  });
+
+  for (const [width, height] of [
+    [390, 844],
+    [1180, 820],
+  ] as const) {
+    it(`stays the same whoever’s turn it is, with a turn clock, at ${width}×${height}`, async () => {
+      await page.viewport(width, height);
+      const bottom = async (active: string) => {
+        const view = playingView({
+          settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
+          turn: { activeSeatIds: [active], deadline: Date.now() + 40_000, seconds: 60 },
+        });
+        const { screen } = await setup({ view }, width, probe, undefined, height)
+          .rendered;
+        const metrics = screen.getByTestId('metrics');
+        await expect.element(metrics).toBeInTheDocument();
+        await expect
+          .element(screen.getByRole('region', { name: 'Your seat' }))
+          .toMatchTextContent('tray content');
+        const read = () =>
+          JSON.parse(metrics.element().textContent ?? '{}').insets.bottom;
+        await expect.poll(read).toBeGreaterThan(0);
+        const found: number = read();
+        await cleanup();
+        return found;
+      };
+      const theirs = await bottom('seat_ben');
+      expect(await bottom('seat_ana')).toBe(theirs);
+    });
+  }
 });
 
 describe('seating', () => {

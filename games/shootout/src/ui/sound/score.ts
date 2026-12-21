@@ -4,7 +4,7 @@
  */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import type { CardKind } from '../../types';
+import type { CardKind, ShootoutView } from '../../types';
 import { type Act, type Cue, FLIGHT_TIME, type Spot } from '../script';
 
 /** Sounds that need no more than where they come from. */
@@ -23,7 +23,15 @@ export type Plain =
   | 'held'
   | 'open'
   | 'nail'
-  | 'star';
+  | 'star'
+  /** The saloon's swinging doors, as a game opens. */
+  | 'door'
+  /** The turn comes to you. */
+  | 'chime'
+  /** How a game ends, by the side that won. */
+  | 'law'
+  | 'outlaws'
+  | 'renegade';
 
 export type Note =
   | { at: number; sound: Plain; who: PlayerId | null }
@@ -75,6 +83,31 @@ function heard(act: Act, at: number): Note[] {
   }
 }
 
-/** Every sound of a scene, in the order they begin. */
-export const score = (cues: readonly Cue[]): Note[] =>
-  cues.flatMap(({ at, act }) => heard(act, at)).sort((a, b) => a.at - b.at);
+/** After the last blow of a game, a breath before its tune. */
+const BEFORE_THE_END = 400;
+
+/**
+ * What is heard as the game moves from `before` to `now`, besides the scene:
+ * the tune of the side that won, or a chime when the turn comes to you.
+ * Either waits until `after` ms, when the scene is over.
+ */
+export function changes(before: ShootoutView, now: ShootoutView, after: number): Note[] {
+  if (before.won === null && now.won !== null) {
+    return [{ at: after + BEFORE_THE_END, sound: now.won.side, who: null }];
+  }
+  const yours = (view: ShootoutView) =>
+    view.you !== null && view.turn.player === view.you;
+  return now.won === null && yours(now) && !yours(before)
+    ? [{ at: after, sound: 'chime', who: null }]
+    : [];
+}
+
+/** Every sound of a scene, in the order they begin; a game opens with the doors. */
+export function score(cues: readonly Cue[]): Note[] {
+  const notes = cues.flatMap(({ at, act }) => heard(act, at));
+  const opens = cues.some(({ act }) => act.do === 'nail');
+  return [
+    ...(opens ? [{ at: 0, sound: 'door', who: null } as const] : []),
+    ...notes,
+  ].sort((a, b) => a.at - b.at);
+}

@@ -1,13 +1,15 @@
 import type { PlayerId } from '@mh-tabletop/platform';
-import { soundEngine } from '@mh-tabletop/ui';
+import { type SoundEngine, soundEngine } from '@mh-tabletop/ui';
 import { useEffect, useRef } from 'react';
 
-import type { CardId } from '../../types';
+import type { CardId, ShootoutView } from '../../types';
 import { posterOf, sceneBox } from '../places';
 import type { Cue, Spot } from '../script';
 import { soundFiles } from './files';
-import { perform } from './recipes';
-import { type Note, score } from './score';
+import { TUNES } from './music';
+import { Pianist } from './pianist';
+import { type Mixer, perform, playTune } from './recipes';
+import { changes, type Note, score } from './score';
 
 /** How far to the sides sounds are heard, from -1 to 1. */
 const WIDE = 0.6;
@@ -22,16 +24,19 @@ function sideOf(who: PlayerId | null): number {
   return Math.max(-1, Math.min(1, side)) * WIDE;
 }
 
-/** Plays `notes` from now on, if there is sound: none before the first tap, or while the tab is hidden. */
+/** Where to play into `bus`, while there is sound: none before the first tap, or while the tab is hidden. */
+function mixerFor(engine: SoundEngine, bus: 'effects' | 'music'): Mixer | null {
+  const { context } = engine;
+  const out = engine[bus];
+  if (context === null || out === null || context.state !== 'running') return null;
+  return { context, out, file: (name) => engine.buffer(soundFiles[name]) };
+}
+
+/** Plays `notes` from now on, if there is sound. */
 export function hear(notes: readonly Note[]) {
-  const engine = soundEngine();
-  const { context, effects } = engine;
-  if (context === null || effects === null || context.state !== 'running') return;
-  const mixer = {
-    context,
-    out: effects,
-    file: (name: keyof typeof soundFiles) => engine.buffer(soundFiles[name]),
-  };
+  const mixer = mixerFor(soundEngine(), 'effects');
+  if (mixer === null) return;
+  const { context } = mixer;
   const start = context.currentTime + 0.02;
   for (const note of notes) {
     perform(note, mixer, start + note.at / 1000, sideOf(note.who));
@@ -61,6 +66,46 @@ const dealing = (from: Readonly<Record<CardId, Spot>>): Note[] =>
 
 /** Each scene, as it begins. */
 export const useSceneSound = (cues: readonly Cue[]) => useHeard(cues, score);
+
+/**
+ * The game's own moments, as `view` moves on: the tune of the side that won,
+ * or a chime when the turn comes to you, once `scene` is over. Nothing for
+ * how the game stood when the table was first seen.
+ */
+export function useMomentSound(view: ShootoutView, scene: readonly Cue[]) {
+  const before = useRef(view);
+  useEffect(() => {
+    if (before.current === view) return;
+    const was = before.current;
+    before.current = view;
+    const end = Math.max(0, ...scene.map(({ at }) => at));
+    hear(changes(was, view, end));
+  }, [view, scene]);
+}
+
+/**
+ * The saloon's piano, now and then, while `open`: into the music, so the
+ * Music switch and the volume both hold it. It stops at once when the game
+ * is over, for the tune of the side that won.
+ */
+export function usePiano(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    const pianist = new Pianist({
+      random: Math.random,
+      play: (tune) => {
+        const engine = soundEngine();
+        const { muted, music } = engine.settings();
+        const mixer = mixerFor(engine, 'music');
+        const chosen = TUNES[tune];
+        if (mixer === null || muted || !music || chosen === undefined) return null;
+        return playTune(chosen, mixer, mixer.context.currentTime + 0.05);
+      },
+    });
+    pianist.start();
+    return () => pianist.stop();
+  }, [open]);
+}
 
 /** The cards that are new in your hand, by where they came from. */
 export const useDealtSound = (from: Readonly<Record<CardId, Spot>>) =>

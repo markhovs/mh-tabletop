@@ -364,5 +364,12 @@ describe('around the table', () => {
       await sheet.getByText(list, { exact: true }).click();
       await expect.element(sheet.getByText(entry, { exact: false })).toBeVisible();
     }
+    // The recordings' makers, last.
+    const credits = sheet.getByText('The Free Firearm Sound Library', { exact: false });
+    credits.element().scrollIntoView();
+    await expect.element(credits).toBeVisible();
+    await expect
+      .element(sheet.getByText('the cards, doors and iron from Kenney', { exact: false }))
+      .toBeVisible();
   });
 });

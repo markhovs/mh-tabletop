@@ -1,7 +1,7 @@
 import { cardArt, characterArt, roleArt } from '../art';
 import { cards } from '../content/cards';
 import { characters } from '../content/characters';
-import { howToPlay, lists } from '../content/how-to-play';
+import { credits, howToPlay, lists } from '../content/how-to-play';
 import { roles } from '../content/roles';
 import s from './rules.module.css';
 
@@ -52,6 +52,7 @@ export function Rules() {
           </ul>
         </details>
       ))}
+      <p className={s.credits}>{credits}</p>
     </div>
   );
 }

@@ -20,7 +20,7 @@ describe('MotionProvider', () => {
             cards={[{ id: 'a', label: 'A', face: 'A' }]}
             onPlay={() => {}}
           />
-          <Avatar seatId="seat_a" name="Ana" />
+          <Avatar owl={{ colour: 0, tufts: 0, eyes: 0, extra: 0 }} name="Ana" />
         </ToastProvider>
       </MotionProvider>,
     );

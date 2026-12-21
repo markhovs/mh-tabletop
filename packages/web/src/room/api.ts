@@ -1,4 +1,4 @@
-import type { Phase, RoomSettings } from '@mh-tabletop/platform';
+import type { Owl, Phase, RoomSettings } from '@mh-tabletop/platform';
 import type * as z from 'zod/mini';
 
 import { zCreatedRoom, zRoomInfo } from './schemas';
@@ -6,6 +6,7 @@ import { zCreatedRoom, zRoomInfo } from './schemas';
 export interface AwaySeat {
   id: string;
   name: string;
+  owl: Owl;
   /** Nobody's any more, so a newcomer can ask for it; otherwise its player can, from another device. */
   open: boolean;
 }
@@ -41,6 +42,7 @@ export class ApiError extends Error {
 export async function createRoom(body: {
   gameId: string;
   hostName: string;
+  hostOwl?: Owl;
   settings?: RoomSettings;
   password?: string;
 }): Promise<CreatedRoom> {

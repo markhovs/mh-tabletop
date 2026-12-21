@@ -1,5 +1,6 @@
 import { shootout } from '@mh-tabletop/game-shootout';
 import { does, type TestSeat, table } from '@mh-tabletop/game-shootout/testing';
+import { owlFor } from '@mh-tabletop/platform';
 import { expect } from 'vitest';
 import { page } from 'vitest/browser';
 
@@ -41,6 +42,7 @@ export async function play(
         seats: Object.entries(NAMES).map(([id, name]) => ({
           id,
           name,
+          owl: owlFor(id),
           connected: true,
           ready: true,
           open: false,

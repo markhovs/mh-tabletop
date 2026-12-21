@@ -30,6 +30,8 @@ const VERSION: typeof PROTOCOL_VERSION = 3;
 
 const SERVER = new URL(process.env.SMOKE_URL ?? 'http://localhost:5173').origin;
 const NAMES = ['Ana', 'Ben', 'Cy'];
+/** The owl newcomers choose, each in their own colour. */
+const OWL = { colour: 0, tufts: 2, eyes: 1, extra: 3 };
 const PASSWORD = 'open-sesame';
 
 type GameView = Partial<SandboxView> & Partial<Omit<ShootoutView, keyof SandboxView>>;
@@ -198,7 +200,12 @@ async function createRoom(
   const created = await fetch(`${SERVER}/rooms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: SERVER },
-    body: JSON.stringify({ gameId: 'sandbox', hostName: NAMES[0], ...extra }),
+    body: JSON.stringify({
+      gameId: 'sandbox',
+      hostName: NAMES[0],
+      hostOwl: { ...OWL, colour: 9 },
+      ...extra,
+    }),
   }).catch(() => fail(`no server at ${SERVER}; start it with npm run dev`));
   if (created.status !== 201) fail(`creating a room answered ${created.status}`);
   const room = (await created.json()) as { code: string; seatSecret: string };
@@ -253,11 +260,22 @@ for (const [i, name] of NAMES.entries()) {
     await open(name),
     i === 0
       ? { t: 'rejoin', ...hello(name), seatSecret: anasSecret }
-      : { t: 'join', ...hello(name), name },
+      : { t: 'join', ...hello(name), name, owl: { ...OWL, colour: i } },
   );
   await everyoneSeesTheRoom();
 }
 console.log(`seated ${players.map((p) => p.name).join(', ')}`);
+// Each owl as chosen, and no two in one colour.
+const owls = players[0]?.view?.seats.map((s) => s.owl) ?? [];
+if (owls.length !== players.length) fail('the room shows no owls');
+if (new Set(owls.map((o) => o.colour)).size !== owls.length)
+  fail('two owls share a colour');
+for (const [i, p] of players.entries()) {
+  const owl = players[0]?.view?.seats.find((s) => s.id === p.seatId)?.owl;
+  if (i > 0 && JSON.stringify(owl) !== JSON.stringify({ ...OWL, colour: i })) {
+    fail(`${p.name} is not the owl they chose`);
+  }
+}
 
 for (const p of players) {
   send(p, { t: 'ready', ready: true });

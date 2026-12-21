@@ -1,6 +1,7 @@
 import {
   type ChatLine,
   type ClientMessage,
+  type Owl,
   PROTOCOL_VERSION,
   type RoomView,
 } from '@mh-tabletop/platform';
@@ -48,6 +49,8 @@ export interface RoomSnapshot {
 /** Who comes in, and the table's password if it has one. */
 export interface Entrant {
   name: string;
+  /** The owl they chose; a watcher has none. */
+  owl?: Owl;
   password?: string;
 }
 
@@ -350,14 +353,17 @@ export class RoomClient {
         page: this.deps.page.id,
         seatId: claiming.id,
         ...(claiming.open && entrant !== null ? { name: entrant.name } : {}),
+        ...(claiming.open && entrant?.owl !== undefined ? { owl: entrant.owl } : {}),
         ...password,
       });
     } else if (entrant !== null) {
       this.transmit({
-        t: watching ? 'watch' : 'join',
         v: PROTOCOL_VERSION,
         page: this.deps.page.id,
         name: entrant.name,
+        ...(watching
+          ? { t: 'watch' }
+          : { t: 'join', ...(entrant.owl === undefined ? {} : { owl: entrant.owl }) }),
         ...password,
       });
     } else {
@@ -410,6 +416,7 @@ export class RoomClient {
           savedAt: this.deps.now(),
         });
         if (name !== null) this.deps.seats.setLastName(name);
+        if (this.entrant?.owl !== undefined) this.deps.seats.setLastOwl(this.entrant.owl);
         this.entrant = null;
         this.update({ claiming: null, watching: false });
         this.welcomed = true;

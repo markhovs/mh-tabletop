@@ -114,7 +114,7 @@ export function SeatAvatar({
       className="relative inline-grid"
     >
       <Avatar
-        seatId={seat.id}
+        owl={seat.owl}
         name={seat.name}
         active={active}
         away={!seat.connected}

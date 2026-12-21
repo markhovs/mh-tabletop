@@ -215,7 +215,7 @@ export function Owl({ owl, className }: { owl: OwlParts; className?: string }) {
     <svg viewBox="0 0 64 64" aria-hidden="true" className={className}>
       {shapesOf(owl).map(({ d, fill, stroke, width }) => (
         <path
-          // No two shapes of an owl have the same outline in the same colour.
+          // No two shapes of an owl are the same path in the same colour.
           key={`${d} ${fill}`}
           d={d}
           fill={fill}

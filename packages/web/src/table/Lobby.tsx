@@ -1,7 +1,8 @@
-import type { ClientMessage, RoomView } from '@mh-tabletop/platform';
+import { type ClientMessage, type RoomView, randomOwl } from '@mh-tabletop/platform';
 import { Button, type Refusal } from '@mh-tabletop/ui';
 
 import { gameEntry } from '../games';
+import { localSeatStore } from '../room/seats';
 import { Page, Panel } from '../shell/form';
 import { ConnectionBanner } from './ConnectionBanner';
 import { Invite } from './Invite';
@@ -10,7 +11,7 @@ import { TableSettings } from './TableSettings';
 
 type LobbyMessage = Extract<
   ClientMessage,
-  { t: 'ready' | 'remove' | 'settings' | 'password' | 'start' | 'leave' }
+  { t: 'ready' | 'owl' | 'remove' | 'settings' | 'password' | 'start' | 'leave' }
 >;
 
 /** Before the game: who's here and ready, the invite, the settings, and Start for the host. */
@@ -65,6 +66,19 @@ export function Lobby({
           view={view}
           connected={connected}
           onRemove={(id) => send({ t: 'remove', id })}
+          onShuffle={
+            me === undefined
+              ? null
+              : () => {
+                  const others = view.seats.filter((s) => s.id !== me.id && !s.open);
+                  const owl = randomOwl(
+                    Math.random,
+                    others.map((s) => s.owl),
+                  );
+                  localSeatStore(localStorage).setLastOwl(owl);
+                  send({ t: 'owl', owl });
+                }
+          }
         />
         {me !== undefined ? (
           <Button

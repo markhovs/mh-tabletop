@@ -1,7 +1,9 @@
+import { type Owl, zOwl } from '@mh-tabletop/platform';
 import * as z from 'zod/mini';
 
 const SEATS_KEY = 'owlgames:seats';
 const NAME_KEY = 'owlgames:name';
+const OWL_KEY = 'owlgames:owl';
 
 const zSeat = z.strictObject({
   code: z.string(),
@@ -24,6 +26,9 @@ export interface SeatStore {
   all(): StoredSeat[];
   lastName(): string | null;
   setLastName(name: string): void;
+  /** The owl last chosen on this device, if it is one there is. */
+  lastOwl(): Owl | null;
+  setLastOwl(owl: Owl): void;
 }
 
 /** Seats kept in `storage` (normally `localStorage`) as one JSON map by room code. */
@@ -51,5 +56,14 @@ export function localSeatStore(storage: Storage): SeatStore {
     all: () => Object.values(read()).sort((a, b) => b.savedAt - a.savedAt),
     lastName: () => storage.getItem(NAME_KEY),
     setLastName: (name) => storage.setItem(NAME_KEY, name),
+    lastOwl() {
+      try {
+        const parsed = zOwl.safeParse(JSON.parse(storage.getItem(OWL_KEY) ?? 'null'));
+        return parsed.success ? parsed.data : null;
+      } catch {
+        return null;
+      }
+    },
+    setLastOwl: (owl) => storage.setItem(OWL_KEY, JSON.stringify(owl)),
   };
 }

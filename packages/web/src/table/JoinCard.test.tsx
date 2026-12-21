@@ -1,3 +1,4 @@
+import { owlFor } from '@mh-tabletop/platform';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -7,8 +8,9 @@ import { roomInfo } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { JoinCard } from './JoinCard';
 
-const ana = { id: 'seat_ana', name: 'Ana', open: false };
-const ben = { id: 'seat_ben', name: 'Ben', open: true };
+const OWL = { colour: 5, tufts: 0, eyes: 1, extra: 2 };
+const ana = { id: 'seat_ana', name: 'Ana', owl: owlFor('seat_ana'), open: false };
+const ben = { id: 'seat_ben', name: 'Ben', owl: owlFor('seat_ben'), open: true };
 
 type Props = Parameters<typeof JoinCard>[0];
 
@@ -17,7 +19,7 @@ function Card({
   name = '',
   ...props
 }: Partial<Props> & { info: RoomInfo; name?: string }) {
-  const [draft, setDraft] = useState({ name, password: '' });
+  const [draft, setDraft] = useState({ name, password: '', owl: OWL });
   return (
     <JoinCard
       draft={draft}
@@ -65,7 +67,29 @@ describe('JoinCard', () => {
       .toBeDisabled();
     await userEvent.fill(name, ' Cleo ');
     await screen.getByRole('button', { name: 'Join' }).click();
-    expect(onJoin).toHaveBeenCalledWith({ name: 'Cleo' });
+    expect(onJoin).toHaveBeenCalledWith({ name: 'Cleo', owl: OWL });
+  });
+
+  it('joins as the owl shown, which can be shuffled first', async () => {
+    const onJoin = vi.fn();
+    const screen = await show({}, { onJoin, name: 'Ana' });
+    const owl = screen.getByRole('img', { name: 'Your owl' });
+    await expect.element(owl).toBeVisible();
+    const before = owl.element().innerHTML;
+    await screen.getByRole('button', { name: 'Shuffle your owl' }).click();
+    await expect.poll(() => owl.element().innerHTML).not.toBe(before);
+    await screen.getByRole('button', { name: 'Join' }).click();
+    const chosen = onJoin.mock.lastCall?.[0]?.owl;
+    expect(chosen).toBeDefined();
+    expect(chosen).not.toEqual(OWL);
+  });
+
+  it('brings no owl to watch with', async () => {
+    const screen = await show({ ...playing, seats: 2 }, { name: 'Wim' });
+    await expect.element(screen.getByRole('button', { name: 'Watch' })).toBeVisible();
+    await expect
+      .element(screen.getByRole('img', { name: 'Your owl' }))
+      .not.toBeInTheDocument();
   });
 
   it.each(['lobby', 'finished'] as const)(
@@ -144,7 +168,7 @@ describe('JoinCard', () => {
       { onClaim, name: 'Dana' },
     );
     await screen.getByRole('button', { name: 'Take Ben’s seat' }).click();
-    expect(onClaim).toHaveBeenCalledWith(ben, { name: 'Dana' });
+    expect(onClaim).toHaveBeenCalledWith(ben, { name: 'Dana', owl: OWL });
     await expect.element(screen.getByText('Pick your seat.')).not.toBeInTheDocument();
   });
 
@@ -236,7 +260,8 @@ describe('the table password', () => {
     await userEvent.fill(password(screen), ' open sesame ');
     for (const button of buttons) await button.click();
     const as = { name: 'Dana', password: 'open sesame' };
-    expect(onJoin).toHaveBeenCalledWith(as);
+    // A seat comes with an owl; watching doesn't.
+    expect(onJoin).toHaveBeenCalledWith({ ...as, owl: OWL });
     expect(onWatch).toHaveBeenCalledWith(as);
     expect(onClaim).toHaveBeenCalledWith(ana, { password: 'open sesame' });
   });

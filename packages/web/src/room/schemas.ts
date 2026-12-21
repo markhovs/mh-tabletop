@@ -5,6 +5,14 @@ import type { CreatedRoom, RoomInfo } from './api';
 
 const zPhase = z.enum(['lobby', 'playing', 'finished']);
 
+/** Drawn as it comes: the server only ever sends owls there are. */
+const zOwl = z.object({
+  colour: z.number(),
+  tufts: z.number(),
+  eyes: z.number(),
+  extra: z.number(),
+});
+
 const zRoomView = z.object({
   code: z.string(),
   gameId: z.string(),
@@ -18,6 +26,7 @@ const zRoomView = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      owl: zOwl,
       connected: z.boolean(),
       ready: z.boolean(),
       open: z.boolean(),
@@ -102,6 +111,7 @@ export const zServerMessage = z.discriminatedUnion('t', [
         'admit',
         'remove',
         'ready',
+        'owl',
         'settings',
         'password',
         'start',
@@ -125,7 +135,9 @@ export const zRoomInfo = z.object({
   phase: zPhase,
   seats: z.number(),
   maxPlayers: z.number(),
-  away: z.array(z.object({ id: z.string(), name: z.string(), open: z.boolean() })),
+  away: z.array(
+    z.object({ id: z.string(), name: z.string(), owl: zOwl, open: z.boolean() }),
+  ),
   watching: z.boolean(),
   password: z.boolean(),
 }) satisfies z.ZodMiniType<RoomInfo>;

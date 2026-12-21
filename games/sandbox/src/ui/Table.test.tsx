@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type RoomView } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, owlFor, type RoomView } from '@mh-tabletop/platform';
 import { MotionProvider, type TableProps } from '@mh-tabletop/ui';
 import type { ReactNode } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -36,8 +36,22 @@ const room = (view: SandboxView): RoomView<SandboxView> => ({
   you: 'seat_me',
   hostSeatId: 'seat_me',
   seats: [
-    { id: 'seat_me', name: 'Ana', connected: true, ready: true, open: false },
-    { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
+    {
+      id: 'seat_me',
+      name: 'Ana',
+      owl: owlFor('seat_me'),
+      connected: true,
+      ready: true,
+      open: false,
+    },
+    {
+      id: 'seat_ben',
+      name: 'Ben',
+      owl: owlFor('seat_ben'),
+      connected: true,
+      ready: true,
+      open: false,
+    },
   ],
   settings: DEFAULT_SETTINGS,
   turn:
@@ -208,6 +222,7 @@ describe('the sandbox table', () => {
         seats: ids.map((id) => ({
           id,
           name: id.slice(5),
+          owl: owlFor(id),
           connected: true,
           ready: true,
           open: false,

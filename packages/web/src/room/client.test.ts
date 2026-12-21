@@ -1,5 +1,5 @@
-import type { RoomView, ServerMessage } from '@mh-tabletop/platform';
-import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from '@mh-tabletop/platform';
+import type { Owl, RoomView, ServerMessage } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, owlFor, PROTOCOL_VERSION } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket } from '../test/fake-socket';
 import { chatMessage, roomInfo } from '../test/fixtures';
@@ -11,9 +11,12 @@ import type { SeatStore, StoredSeat } from './seats';
 const CODE = 'ABCD2345';
 const SECRET = 'a'.repeat(43);
 
+const OWL: Owl = { colour: 6, tufts: 1, eyes: 3, extra: 2 };
+
 function memorySeats(initial: StoredSeat[] = []): SeatStore {
   const seats = new Map(initial.map((s) => [s.code, s]));
   let name: string | null = null;
+  let owl: Owl | null = null;
   return {
     get: (code) => seats.get(code) ?? null,
     put: (seat) => void seats.set(seat.code, seat),
@@ -22,6 +25,10 @@ function memorySeats(initial: StoredSeat[] = []): SeatStore {
     lastName: () => name,
     setLastName: (n) => {
       name = n;
+    },
+    lastOwl: () => owl,
+    setLastOwl: (o) => {
+      owl = o;
     },
   };
 }
@@ -45,7 +52,16 @@ const view = (
     phase,
     you: 'seat_me',
     hostSeatId: 'seat_me',
-    seats: [{ id: 'seat_me', name: 'Ana', connected: true, ready: false, open: false }],
+    seats: [
+      {
+        id: 'seat_me',
+        name: 'Ana',
+        owl: OWL,
+        connected: true,
+        ready: false,
+        open: false,
+      },
+    ],
     settings: { ...DEFAULT_SETTINGS, turnTimerSec: 30 },
     turn:
       deadline === null ? null : { activeSeatIds: ['seat_me'], deadline, seconds: 30 },
@@ -140,7 +156,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('asking for a seat back', () => {
-  const ana = { id: 'seat_me', name: 'Ana', open: false };
+  const ana = { id: 'seat_me', name: 'Ana', owl: owlFor('seat_me'), open: false };
   const claim = {
     t: 'claim',
     v: PROTOCOL_VERSION,
@@ -215,7 +231,7 @@ describe('asking for a seat back', () => {
 });
 
 describe('taking a seat nobody sits in', () => {
-  const empty = { id: 'seat_ben', name: 'Ben', open: true };
+  const empty = { id: 'seat_ben', name: 'Ben', owl: owlFor('seat_ben'), open: true };
 
   it('asks under the player’s own name, and keeps the seat with it', () => {
     const { client, seats } = setup({ seat: false });
@@ -234,6 +250,24 @@ describe('taking a seat nobody sits in', () => {
     FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ben', seatSecret: SECRET });
     expect(seats.get(CODE)).toMatchObject({ seatId: 'seat_ben', name: 'Dana' });
     expect(seats.lastName()).toBe('Dana');
+  });
+
+  it('brings the newcomer’s owl, and remembers it once they are in', () => {
+    const { client, seats } = setup({ seat: false });
+    client.claim(empty, { name: 'Dana', owl: OWL });
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      {
+        t: 'claim',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        seatId: 'seat_ben',
+        name: 'Dana',
+        owl: OWL,
+      },
+    ]);
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ben', seatSecret: SECRET });
+    expect(seats.lastOwl()).toEqual(OWL);
   });
 });
 
@@ -400,6 +434,18 @@ describe('joining', () => {
       { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
     ]);
     expect(client.getSnapshot().status).toEqual({ kind: 'open' });
+  });
+
+  it('joins with the owl chosen, and remembers it once in', () => {
+    const { client, seats } = setup({ seat: false });
+    client.connect({ name: 'Ben', owl: OWL });
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toEqual([
+      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ben', owl: OWL },
+    ]);
+    expect(seats.lastOwl()).toBeNull();
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_ben', seatSecret: SECRET });
+    expect(seats.lastOwl()).toEqual(OWL);
   });
 
   it('joins with a name when it holds no seat, and keeps the seat it is given', () => {

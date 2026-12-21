@@ -1,3 +1,4 @@
+import { owlFor } from '@mh-tabletop/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { roomInfo as fixture } from '../test/fixtures';
 import { ApiError, createRoom, roomInfo, socketUrl } from './api';
@@ -56,7 +57,7 @@ describe('roomInfo', () => {
   it('returns what the server says about the room', async () => {
     const info = fixture({
       seats: 3,
-      away: [{ id: 'seat_ana', name: 'Ana', open: false }],
+      away: [{ id: 'seat_ana', name: 'Ana', owl: owlFor('seat_ana'), open: false }],
     });
     const fetch = respond(200, info);
     expect(await roomInfo('ABCD2345')).toEqual(info);

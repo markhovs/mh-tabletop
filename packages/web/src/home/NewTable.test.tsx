@@ -26,6 +26,27 @@ describe('NewTable', () => {
       .toHaveValue('Ana');
   });
 
+  it('brings the owl from last time, or the one shuffled to, and remembers it', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(created), { status: 201 }));
+    const last = { colour: 2, tufts: 1, eyes: 3, extra: 4 };
+    const seats = localSeatStore(localStorage);
+    seats.setLastName('Ana');
+    seats.setLastOwl(last);
+    const { screen } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    const owl = screen.getByRole('img', { name: 'Your owl' });
+    await expect.element(owl).toBeVisible();
+    const before = owl.element().innerHTML;
+    await screen.getByRole('button', { name: 'Shuffle your owl' }).click();
+    await expect.poll(() => owl.element().innerHTML).not.toBe(before);
+    await screen.getByRole('button', { name: 'Create table' }).click();
+    await expect.poll(() => fetch.mock.calls.length).toBe(1);
+    const { hostOwl } = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
+    expect(hostOwl).not.toEqual(last);
+    expect(seats.lastOwl()).toEqual(hostOwl);
+  });
+
   it('creates the table with the chosen settings, keeps the seat, and opens it', async () => {
     const fetch = vi
       .spyOn(globalThis, 'fetch')
@@ -40,6 +61,7 @@ describe('NewTable', () => {
     expect(body).toEqual({
       gameId: 'sandbox',
       hostName: 'Ana',
+      hostOwl: expect.any(Object),
       settings: { ...DEFAULT_SETTINGS, turnTimerSec: 60 },
     });
     const seats = localSeatStore(localStorage);

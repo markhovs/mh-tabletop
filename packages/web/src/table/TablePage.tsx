@@ -11,6 +11,7 @@ import { localSeatStore } from '../room/seats';
 import { browserDeps, useRoom } from '../room/use-room';
 import { HomeLink } from '../shell/HomeLink';
 import { Notice } from '../shell/Notice';
+import { owlToStart } from '../shell/OwlPicker';
 import { ClosedCard } from './ClosedCard';
 import { forgetUi, loadUi } from './game-ui';
 import { type Draft, JoinCard } from './JoinCard';
@@ -121,6 +122,7 @@ export function TablePage({
   const [draft, setDraft] = useState<Draft>(() => ({
     name: localSeatStore(localStorage).lastName() ?? '',
     password: '',
+    owl: owlToStart(),
   }));
   const tableLog = useTableLog(view);
   useMoveNews(view);

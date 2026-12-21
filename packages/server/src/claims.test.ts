@@ -57,8 +57,9 @@ describe('moving a seat to another device', () => {
     guest.ws.close(1000);
     const view = await nextView(host);
     const seat = view.seats.find((s) => !s.connected);
+    // With their owl, so whoever asks sees whose seat it is.
     expect((await describeRoom(code)).away).toEqual([
-      { id: seat?.id, name: 'P0', open: false },
+      { id: seat?.id, name: 'P0', owl: seat?.owl, open: false },
     ]);
   });
 

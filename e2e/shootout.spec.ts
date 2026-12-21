@@ -37,14 +37,22 @@ const visibleAt = (card: Locator) =>
     return null;
   }, PATIENCE);
 
+/** Presses a card where it shows; if the hand moved meanwhile, looks again and presses where it is now. */
 async function press(card: Locator): Promise<void> {
-  let position = await visibleAt(card);
-  for (let tries = 0; position === null && tries < 20; tries++) {
-    await card.page().waitForTimeout(100);
-    position = await visibleAt(card);
+  for (let looks = 1; ; looks++) {
+    let position = await visibleAt(card);
+    for (let tries = 0; position === null && tries < 20; tries++) {
+      await card.page().waitForTimeout(100);
+      position = await visibleAt(card);
+    }
+    if (position === null) throw new Error('the card is out of sight');
+    try {
+      await card.click({ timeout: 700, position });
+      return;
+    } catch (error) {
+      if (!(error instanceof errors.TimeoutError) || looks === 3) throw error;
+    }
   }
-  if (position === null) throw new Error('the card is out of sight');
-  await card.click({ ...PATIENCE, position });
 }
 
 /**
@@ -62,11 +70,16 @@ async function act(page: Page): Promise<boolean> {
   }
   const discarding = page.getByRole('button', { name: DISCARDING });
   if ((await discarding.count()) > 0) {
-    // One card after another, until there are as many as there have to be.
-    const cards = hand(page).getByRole('button');
-    for (let i = 0; i < (await cards.count()); i++) {
-      await press(cards.nth(i));
-      if ((await button(DISCARDING).count()) > 0) break;
+    // One card after another, until there are as many as there have to be. Only those
+    // not chosen yet: after a miss, this starts again, and pressing a chosen one unchooses it.
+    const unchosen = hand(page).getByRole('button', { pressed: false });
+    while ((await button(DISCARDING).count()) === 0 && (await unchosen.count()) > 0) {
+      const card = unchosen.first();
+      const name = (await card.getAttribute('aria-label')) ?? '';
+      await press(card);
+      await expect(
+        hand(page).getByRole('button', { name, exact: true, pressed: true }),
+      ).toHaveCount(1, PATIENCE);
     }
     await button(DISCARDING).click(PATIENCE);
     return true;

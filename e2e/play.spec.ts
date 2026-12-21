@@ -13,7 +13,7 @@ import {
   test,
 } from './players';
 
-test('friends play a game to the end, and the next one with a newcomer', async ({
+test('friends play a game to the end, the next one with a newcomer, and see the score', async ({
   device,
 }) => {
   const ana = await device('Ana');
@@ -31,6 +31,13 @@ test('friends play a game to the end, and the next one with a newcomer', async (
   await expect(dana.page.getByText('You’re in the next game.')).toBeVisible();
   await ana.page.getByRole('button', { name: 'Rematch' }).click();
   for (const { page } of [...players, dana]) await expect(hand(page)).toBeVisible();
+
+  // After the second game, everyone sees how everyone has done at this table.
+  await playToTheEnd([...players, dana]);
+  for (const { page } of [...players, dana]) {
+    const score = page.getByRole('table', { name: 'Score at this table' });
+    await expect(score.getByRole('row')).toHaveCount(5);
+  }
   expectNoProblems([...players, dana]);
 });
 

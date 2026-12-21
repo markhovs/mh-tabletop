@@ -1,0 +1,322 @@
+/* The score: a notice nailed up under the result, in the same paper as the posters. */
+.score {
+  position: relative;
+  width: 30rem;
+  max-width: 100%;
+  font-family: 'Old Standard TT', Georgia, serif;
+  font-size: 1rem;
+  color: #21160f;
+  filter: drop-shadow(0 10px 14px #0009);
+}
+
+/* Two nails hold it up. */
+.score::before,
+.score::after {
+  position: absolute;
+  top: 0.55rem;
+  z-index: 1;
+  width: 0.7rem;
+  height: 0.7rem;
+  content: '';
+  background: radial-gradient(circle at 35% 30%, #d9d2c4, #6d6356 55%, #2b241c);
+  border-radius: 50%;
+  box-shadow: 0 1px 1px #0008;
+}
+
+.score::before {
+  left: 0.8rem;
+}
+
+.score::after {
+  right: 0.8rem;
+}
+
+.paper {
+  padding: 1rem 0.9rem 1.1rem;
+  background: radial-gradient(circle at 30% 15%, #ead5a8, #d2b680 75%, #b99a63);
+  clip-path: polygon(
+    0 1%,
+    22% 0,
+    48% 0.6%,
+    100% 0,
+    99.4% 34%,
+    100% 70%,
+    99.2% 100%,
+    60% 99.4%,
+    31% 100%,
+    0.6% 99.5%,
+    0 60%,
+    0.6% 30%
+  );
+}
+
+.title,
+.subtitle {
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-weight: 400;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.title {
+  margin-bottom: 0.7rem;
+  font-size: 1.15rem;
+}
+
+.subtitle {
+  margin: 1.1rem 0 0.55rem;
+  font-size: 0.95rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+/* An old print's rule: thick over thin. */
+.table thead th {
+  padding: 0 0.4rem 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: left;
+  border-bottom: 3px double #21160f;
+}
+
+.table tbody th,
+.table td {
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid #21160f33;
+}
+
+.table tbody th {
+  width: 100%;
+  max-width: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.who {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  background: #21160f2e;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px #21160f59;
+}
+
+.face svg {
+  width: 90%;
+  height: 90%;
+}
+
+.name {
+  overflow: hidden;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: 0.92rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who small {
+  flex: none;
+  font-size: 0.78rem;
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.number {
+  width: 1%;
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.won {
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.sheriff {
+  width: 1%;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.never {
+  opacity: 0.55;
+}
+
+/* Your own line, washed in gold. */
+.you th,
+.you td {
+  background: #e2a94f66;
+}
+
+.left {
+  opacity: 0.5;
+}
+
+.left .face {
+  filter: grayscale(1);
+}
+
+/* How often each side won: a band for each, as wide as its wins. */
+.sides {
+  display: flex;
+  gap: 3px;
+  height: 2.75rem;
+}
+
+.sides li {
+  display: flex;
+  flex-basis: 0;
+  gap: 0.35rem;
+  align-items: center;
+  justify-content: center;
+  min-width: max-content;
+  padding: 0 0.5rem;
+  font-size: 0.85rem;
+  color: #f4e3ba;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1.5px #21160f66;
+}
+
+/* The side's woodcut, on a disc of poster paper. */
+.sides img {
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0.12rem;
+  object-fit: contain;
+  background: radial-gradient(circle at 35% 30%, #f1dfb6, #d2b680);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.5px #21160f,
+    0 1px 3px #0009;
+}
+
+.sides b {
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: 1.1rem;
+  font-weight: 400;
+}
+
+.law {
+  background: #2d4a63;
+}
+
+.outlaws {
+  background: #b3301f;
+}
+
+.renegade {
+  background: #4b5d2e;
+}
+
+@media (max-width: 420px) {
+  .paper {
+    padding-inline: 0.55rem;
+  }
+
+  .table thead th,
+  .table tbody th,
+  .table td {
+    padding-inline: 0.25rem;
+  }
+
+  .face {
+    width: 1.85rem;
+    height: 1.85rem;
+  }
+
+  .name {
+    font-size: 0.8rem;
+  }
+
+  .sheriff {
+    font-size: 0.74rem;
+  }
+}
+
+/* On a phone, each side's band stands its disc over its wins and its name. */
+@media (max-width: 480px) {
+  .sides {
+    height: auto;
+  }
+
+  .sides li {
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.35rem 0.3rem 0.3rem;
+    font-size: 0.72rem;
+    line-height: 1.1;
+  }
+
+  .sides img {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+}
+
+/*
+ * After the result: the notice is nailed up, its lines follow one after
+ * another, and the bands of the sides grow out to their wins.
+ */
+.score {
+  animation: pinned 380ms ease-in backwards;
+  animation-delay: calc(700ms + var(--count) * 200ms);
+}
+
+.table tbody tr {
+  animation: written 260ms ease-out backwards;
+  animation-delay: calc(950ms + var(--count) * 200ms + var(--i) * 90ms);
+}
+
+.sides li {
+  transform-origin: left;
+  animation: grown 480ms ease-out backwards;
+  animation-delay: calc(1300ms + var(--count) * 300ms + var(--i) * 160ms);
+}
+
+/* Straight down, so that on a phone it never pokes out at the sides. */
+@keyframes pinned {
+  from {
+    opacity: 0;
+    translate: 0 -1.5rem;
+  }
+
+  65% {
+    opacity: 1;
+    translate: 0 0.2rem;
+  }
+}
+
+@keyframes written {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes grown {
+  from {
+    opacity: 0;
+    scale: 0 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score,
+  .table tbody tr,
+  .sides li {
+    animation: none;
+  }
+}

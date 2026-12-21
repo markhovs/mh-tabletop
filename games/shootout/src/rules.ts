@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { autoMove, stepSeconds } from './auto';
 import { type Carried, carryOver } from './carry';
+import { summaryOf } from './score';
 import { game } from './content/game';
 import { refusals } from './content/messages';
 import { deal } from './content/roles';
@@ -67,6 +68,7 @@ export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> 
     return s;
   },
   carryOver,
+  summarize: summaryOf,
   apply(state, player, intent) {
     const s = copy(state);
     const result = move(s, player, intent);

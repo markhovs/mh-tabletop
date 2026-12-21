@@ -11,6 +11,7 @@ import { history } from './log';
 import { Poster } from './Poster';
 import { Result } from './Result';
 import { Rules } from './Rules';
+import { Score } from './Score';
 import { Table } from './Table';
 import { Tray } from './Tray';
 
@@ -26,6 +27,7 @@ export const shootoutUi: GameUi<ShootoutView, Intent> = {
   },
   Result,
   Rules,
+  Score,
   log: history,
 };
 

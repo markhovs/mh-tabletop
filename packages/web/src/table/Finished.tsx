@@ -39,22 +39,25 @@ export function Finished({
   const enough = view.seats.filter((s) => !s.open).length >= minPlayers;
   return (
     <div className="flex flex-col items-center gap-6 p-6 text-center">
-      {view.endedByUpdate ? (
-        <h2 className="font-display text-3xl font-extrabold">
-          This game ended with an update
-        </h2>
-      ) : Result !== undefined && view.game !== null ? (
-        <Result view={view.game} room={view} you={played(view.you) ? view.you : null} />
-      ) : (
-        <h2 className="font-display text-3xl font-extrabold">
-          {winners.length === 0 ? 'Nobody won' : `${namesList(winners)} won`}
-        </h2>
-      )}
-      {!scored ? null : Score !== undefined ? (
-        <Score games={view.scores} room={view} you={view.you} />
-      ) : (
-        <Tally games={view.scores} seats={view.seats} you={view.you} />
-      )}
+      {/* The score sits beside the result where there is room for both, under it where not. */}
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-x-8 gap-y-6">
+        {view.endedByUpdate ? (
+          <h2 className="font-display text-3xl font-extrabold">
+            This game ended with an update
+          </h2>
+        ) : Result !== undefined && view.game !== null ? (
+          <Result view={view.game} room={view} you={played(view.you) ? view.you : null} />
+        ) : (
+          <h2 className="font-display text-3xl font-extrabold">
+            {winners.length === 0 ? 'Nobody won' : `${namesList(winners)} won`}
+          </h2>
+        )}
+        {!scored ? null : Score !== undefined ? (
+          <Score games={view.scores} room={view} you={view.you} />
+        ) : (
+          <Tally games={view.scores} seats={view.seats} you={view.you} />
+        )}
+      </div>
       {view.you !== null && !played(view.you) ? (
         <p className="font-semibold">You’re in the next game.</p>
       ) : null}

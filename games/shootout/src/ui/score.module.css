@@ -132,9 +132,9 @@
   opacity: 0.8;
 }
 
-.number {
+.table .number {
   width: 1%;
-  text-align: right !important;
+  text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -156,8 +156,8 @@
 }
 
 /* Your own line, washed in gold. */
-.you th,
-.you td {
+.table .you th,
+.table .you td {
   background: #e2a94f66;
 }
 

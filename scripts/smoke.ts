@@ -56,8 +56,9 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-async function open(name: string): Promise<Player> {
-  const url = `${SERVER.replace(/^http/, 'ws')}/rooms/${code}/ws`;
+/** Comes to a table and hears which deploy answers there. */
+async function connect(name: string, table: string): Promise<[Player, string]> {
+  const url = `${SERVER.replace(/^http/, 'ws')}/rooms/${table}/ws`;
   const ws = new WebSocket(url, { headers: { Origin: SERVER } });
   const player: Player = {
     name,
@@ -82,12 +83,18 @@ async function open(name: string): Promise<Player> {
       once: true,
     });
   });
-  // Every room says first which deploy answers: after one, it must be the new one.
+  // Every room says first which deploy answers.
   const greeting = await hear(player);
   if (greeting.t !== 'hello') fail(`${name} was greeted with ${greeting.t}`);
+  return [player, greeting.version];
+}
+
+async function open(name: string): Promise<Player> {
+  const [player, version] = await connect(name, code);
+  // After a deploy, it must be the new one.
   const deployed = process.env.SMOKE_VERSION;
-  if (deployed !== undefined && greeting.version !== deployed) {
-    fail(`${name} reached version ${greeting.version}, not ${deployed}`);
+  if (deployed !== undefined && version !== deployed) {
+    fail(`${name} reached version ${version}, not ${deployed}`);
   }
   return player;
 }
@@ -193,10 +200,12 @@ async function playToTheEnd(everyoneHears: () => Promise<void>) {
   }
 }
 
-/** Opens a table and returns the host's seat secret. */
-async function createRoom(
-  extra: { gameId?: string; settings?: RoomSettings; password?: string } = {},
-): Promise<string> {
+type TableOptions = { gameId?: string; settings?: RoomSettings; password?: string };
+
+/** Opens a table: its code and the host's seat secret. */
+async function newTable(
+  extra: TableOptions,
+): Promise<{ code: string; seatSecret: string }> {
   const created = await fetch(`${SERVER}/rooms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: SERVER },
@@ -208,7 +217,12 @@ async function createRoom(
     }),
   }).catch(() => fail(`no server at ${SERVER}; start it with npm run dev`));
   if (created.status !== 201) fail(`creating a room answered ${created.status}`);
-  const room = (await created.json()) as { code: string; seatSecret: string };
+  return (await created.json()) as { code: string; seatSecret: string };
+}
+
+/** Opens the table played next and returns the host's seat secret. */
+async function createRoom(extra: TableOptions = {}): Promise<string> {
+  const room = await newTable(extra);
   code = room.code;
   console.log(`room ${code}`);
   return room.seatSecret;
@@ -226,23 +240,38 @@ async function sit(player: Player, msg: ClientMessage) {
   players.push(player);
 }
 
-/**
- * Waits until the server answers with `version`, several times in a row. A new
- * address can take minutes to get its certificate.
- */
-async function awaitVersion(version: string): Promise<void> {
+/** True once `answers` has said yes five times in a row; fails after five minutes. */
+async function steadily(answers: () => Promise<boolean>, what: string): Promise<void> {
   const deadline = Date.now() + 300_000;
   let inARow = 0;
   while (inARow < 5) {
-    if (Date.now() > deadline) fail(`version ${version} wasn't live after five minutes`);
+    if (Date.now() > deadline) fail(`${what} not after five minutes`);
+    inARow = (await answers()) ? inARow + 1 : 0;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+}
+
+/**
+ * Waits until the server answers with `version`, and then new tables too: a
+ * table's code reaches each machine a little after the server's. A new address
+ * can take minutes to get its certificate.
+ */
+async function awaitVersion(version: string): Promise<void> {
+  await steadily(async () => {
     const health = await fetch(`${SERVER}/health`, { cache: 'no-store' }).catch(
       () => null,
     );
     const body = health?.ok ? ((await health.json()) as { version?: string }) : {};
-    inARow = body.version === version ? inARow + 1 : 0;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-  }
+    return body.version === version;
+  }, `version ${version} live`);
   console.log(`version ${version} is live`);
+  await steadily(async () => {
+    const { code: table } = await newTable({});
+    const [player, answered] = await connect('Probe', table);
+    player.ws.close(1000);
+    return answered === version;
+  }, `new tables on version ${version}`);
+  console.log('new tables open on it');
 }
 
 /** Everyone has a page of their own, as in a browser. */

@@ -59,7 +59,7 @@ export function TopBar({
         <ConnectionDot status={status} />
         {/* One line high: where there's no room for both, the code wraps out of sight. The menu has it too. */}
         <div className="flex h-7 min-w-0 flex-wrap items-center gap-x-2.5 overflow-hidden">
-          <h1 className="max-w-full truncate font-display text-xl leading-7 font-extrabold">
+          <h1 className="max-w-full truncate font-display text-xl leading-7 max-[359px]:text-lg font-extrabold">
             {title}
           </h1>
           <span className="text-xs leading-7 tracking-[0.12em] text-ink-muted">
@@ -92,12 +92,12 @@ export function TopBar({
           </Button>
         ) : null}
         <MuteButton />
-        {/* On the narrowest phones a sign says Menu, so the game's name keeps its room. */}
+        {/* On phones a sign says Menu, so the game’s name keeps its room whatever the font. */}
         <Button
           variant="quiet"
           aria-label="Menu"
           onClick={() => onPanel('menu')}
-          className="max-[359px]:px-3!"
+          className="max-[399px]:px-3!"
         >
           <svg
             aria-hidden="true"
@@ -106,11 +106,11 @@ export function TopBar({
             stroke="currentColor"
             strokeWidth="2"
             strokeLinecap="round"
-            className="hidden size-5 max-[359px]:block"
+            className="hidden size-5 max-[399px]:block"
           >
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
-          <span className="max-[359px]:hidden">Menu</span>
+          <span className="max-[399px]:hidden">Menu</span>
         </Button>
       </span>
 

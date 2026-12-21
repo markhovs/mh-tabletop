@@ -24,3 +24,12 @@
 .press:enabled:hover {
   background: #c93a27;
 }
+
+/* Plain wood: there, but not the answer. */
+.quiet {
+  background: #5b3a22;
+}
+
+.quiet:enabled:hover {
+  background: #6d4628;
+}

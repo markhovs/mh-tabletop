@@ -12,6 +12,12 @@ afterEach(() => vi.restoreAllMocks());
 const created = { code: 'ABCD2345', seatId: 'seat_me', seatSecret: 'a'.repeat(43) };
 
 describe('NewTable', () => {
+  it('leads back home from the top of the page', async () => {
+    const { screen, router } = await renderWithRouter(<NewTable gameId="sandbox" />);
+    await screen.getByRole('link', { name: 'OwlGames', exact: true }).click();
+    await expect.poll(() => router.state.location.pathname).toBe('/');
+  });
+
   it('fills in the name used last time', async () => {
     localSeatStore(localStorage).setLastName('Ana');
     const { screen } = await renderWithRouter(<NewTable gameId="sandbox" />);

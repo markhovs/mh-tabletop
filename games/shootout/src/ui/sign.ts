@@ -14,6 +14,8 @@ export interface BillButton {
   label: string;
   /** What it does, or `null` while something is still missing. */
   to: Outcome | null;
+  /** It backs out of something, beside the answer that matters: drawn as plain wood. */
+  quiet?: true;
 }
 
 export interface BillContent {
@@ -178,7 +180,7 @@ export function bill(
           label: buttons.gainLife,
           to: ready ? { send: { type: 'heal', cards: [one, two] } } : null,
         },
-        { label: buttons.neverMind, to: { focus: null } },
+        { label: buttons.neverMind, to: { focus: null }, quiet: true },
       ],
     };
   }
@@ -195,6 +197,16 @@ export function bill(
               ? { send: { type: 'discard', cards: [...cards] } }
               : null,
         },
+        // Until a card has gone, ending the turn can still be taken back.
+        ...(view.moves.some(({ type }) => type === 'keep-playing')
+          ? [
+              {
+                label: buttons.keepPlaying,
+                to: { send: { type: 'keep-playing' } },
+                quiet: true,
+              } as const,
+            ]
+          : []),
       ],
     };
   }

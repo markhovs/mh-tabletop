@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { gameEntry } from '../games';
 import type { AwaySeat, RoomInfo } from '../room/api';
 import type { Entrant } from '../room/client';
+import { BackLink } from '../shell/BackLink';
 import { Field, NameInput, Page, Panel, PasswordInput } from '../shell/form';
 import { HomeLink } from '../shell/HomeLink';
 
@@ -196,6 +197,7 @@ function Card({
 }) {
   return (
     <Page>
+      <BackLink />
       <Panel>
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-3xl font-extrabold">Join a {title} table</h1>

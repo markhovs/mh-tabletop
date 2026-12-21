@@ -58,6 +58,28 @@ describe('a turn', () => {
     expect(waits(s)).toBe('play ben');
   });
 
+  it('lets you take back ending your turn and keep playing, until a card is discarded', () => {
+    const hand = ['beer', 'shot', 'shot', 'dodge', 'dodge'];
+    let s = table({ ana: { lives: 2, hand }, ben: plain, cy: {}, dana: {} });
+    expect(refused(s, 'ana', { type: 'keep-playing' })).toBe('not_now');
+    s = does(s, 'ana', { type: 'end' });
+    expect(shootout.legalIntents(s, 'ana')).toContainEqual({ type: 'keep-playing' });
+    expect(refused(s, 'ben', { type: 'keep-playing' })).toBe('not_now');
+    s = does(s, 'ana', { type: 'keep-playing' });
+    expect(waits(s)).toBe('play ana');
+    // Ben has nothing to dodge with: the shot hits, and it is Ana's turn still.
+    const lives = who(s, 'ben').lives;
+    s = plays(s, 'ana', 'shot', { target: 'ben' });
+    expect(who(s, 'ben').lives).toBe(lives - 1);
+    expect(waits(s)).toBe('play ana');
+
+    s = does(s, 'ana', { type: 'end' });
+    s = does(s, 'ana', { type: 'discard', cards: [held(s, 'ana', 'beer')] });
+    expect(waits(s)).toBe('discard ana');
+    expect(shootout.legalIntents(s, 'ana')).not.toContainEqual({ type: 'keep-playing' });
+    expect(refused(s, 'ana', { type: 'keep-playing' })).toBe('not_now');
+  });
+
   it('takes no voluntary discards, and nothing from anyone else', () => {
     const s = table({
       ana: { hand: ['beer'] },

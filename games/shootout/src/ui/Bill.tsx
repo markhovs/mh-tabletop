@@ -26,8 +26,9 @@ export function Bill({
       </div>
       {buttons.length === 0 ? null : (
         <div className={s.buttons}>
-          {buttons.map(({ label, to }) => (
+          {buttons.map(({ label, to, quiet }) => (
             <Press
+              quiet={quiet === true}
               // A new card is a new question, which nobody should answer by the last tap.
               key={`${card} ${label}`}
               disabled={busy || to === null}

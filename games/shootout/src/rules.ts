@@ -31,6 +31,7 @@ export const intentSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('heal'), cards: z.tuple([zId, zId]) }),
   z.strictObject({ type: z.literal('discard'), cards: z.array(zId).max(80) }),
   z.strictObject({ type: z.literal('end') }),
+  z.strictObject({ type: z.literal('keep-playing') }),
 ]);
 
 /** A copy that can be changed without touching the original. */

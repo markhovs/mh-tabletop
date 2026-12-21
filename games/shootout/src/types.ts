@@ -82,8 +82,8 @@ export type Step = { player: PlayerId; n?: number } & (
   /** Put one of these back on the deck, and keep the others. */
   | { t: 'put-back'; cards: CardId[] }
   | { t: 'play' }
-  /** Discard down to one card per life. */
-  | { t: 'discard' }
+  /** Discard down to one card per life; `begun` once a card has gone, and there is no going back to play. */
+  | { t: 'discard'; begun?: true }
   /** `by` shot at them: `needs` more dodges, with `barrels` left to try. */
   | { t: 'dodge'; by: PlayerId; needs: number; barrels: number }
   /** Play a shot or lose a life to `by`, who played the ambush. */
@@ -113,7 +113,9 @@ export type Intent =
   | { type: 'heal'; cards: [CardId, CardId] }
   /** Some of the cards that are too many, or all of them at once. */
   | { type: 'discard'; cards: CardId[] }
-  | { type: 'end' };
+  | { type: 'end' }
+  /** Takes back ending the turn, before anything is discarded. */
+  | { type: 'keep-playing' };
 
 export type Refusal =
   | 'over'

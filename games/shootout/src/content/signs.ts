@@ -69,6 +69,7 @@ export const buttons = {
   play: 'Play it',
   discard: 'Discard it',
   discardThem: 'Discard them',
+  keepPlaying: 'Keep playing',
   take: 'Take it',
   putBack: 'Put it back',
   thisOne: 'This one',

@@ -404,6 +404,19 @@ describe('the table shell', () => {
     vi.unstubAllGlobals();
   });
 
+  it('mutes from the top bar, and sets the sound in the menu', async () => {
+    const { screen } = await setup().rendered;
+    const mute = screen.getByRole('button', { name: 'Mute sound' });
+    await mute.click();
+    await expect.element(mute).toHaveAttribute('aria-pressed', 'true');
+    await screen.getByRole('button', { name: 'Menu' }).click();
+    await screen.getByRole('button', { name: 'Sound' }).click();
+    await expect.element(screen.getByRole('slider', { name: 'Volume' })).toBeVisible();
+    await expect.element(screen.getByRole('checkbox', { name: 'Mute' })).toBeChecked();
+    await screen.getByRole('checkbox', { name: 'Mute' }).click();
+    await expect.element(mute).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('opens the game’s rules from the menu', async () => {
     const { screen } = await setup().rendered;
     await screen.getByRole('button', { name: 'Menu' }).click();

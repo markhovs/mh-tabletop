@@ -189,3 +189,25 @@ describe('a busy shootout', () => {
     }
   }
 });
+
+/** Between the game's name and the mute button: the pill's padding, a gap, and room to spare. */
+const AROUND_THE_NAME = 12 + 8;
+const TO_SPARE = 8;
+
+describe('the top bar', () => {
+  for (const width of [320, 360, 375, 390]) {
+    it(`keeps the game’s whole name beside the sound and the menu at ${width} px`, async () => {
+      await page.viewport(width, 640);
+      await renderTable(entry, busy(4, 0));
+      const heading = page.getByRole('heading', { level: 1 });
+      await expect.element(heading).toHaveTextContent('Shootout');
+      const title = heading.element();
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+      // Fonts are drawn a pixel wider or narrower here and there: it fits with room to spare.
+      const mute = page.getByRole('button', { name: 'Mute sound' }).element();
+      const room =
+        mute.getBoundingClientRect().left - title.getBoundingClientRect().right;
+      expect(room).toBeGreaterThanOrEqual(AROUND_THE_NAME + TO_SPARE);
+    });
+  }
+});

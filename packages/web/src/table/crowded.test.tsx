@@ -86,6 +86,10 @@ describe('a busy sandbox table', () => {
             rect(screen.getByRole('button', { name: '8 watching' }).element()),
           ],
           ['Menu', rect(screen.getByRole('button', { name: 'Menu' }).element())],
+          [
+            'the mute button',
+            rect(screen.getByRole('button', { name: 'Mute sound' }).element()),
+          ],
           ['Chat', rect(screen.getByRole('button', { name: 'Chat' }).element())],
           ['Log', rect(screen.getByRole('button', { name: 'Log' }).element())],
           ['the hand', rect(screen.getByRole('group', { name: 'Your hand' }).element())],

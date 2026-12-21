@@ -1,6 +1,6 @@
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import { shootout } from '@mh-tabletop/game-shootout';
-import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, owlFor } from '@mh-tabletop/platform';
 import { themeProblems } from '@mh-tabletop/ui';
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -55,8 +55,22 @@ describe('the game registry', () => {
           password: false,
           hostSeatId: 'seat_a',
           seats: [
-            { id: 'seat_a', name: 'Ana', connected: true, ready: true, open: false },
-            { id: 'seat_b', name: 'Ben', connected: true, ready: true, open: false },
+            {
+              id: 'seat_a',
+              name: 'Ana',
+              owl: owlFor('seat_a'),
+              connected: true,
+              ready: true,
+              open: false,
+            },
+            {
+              id: 'seat_b',
+              name: 'Ben',
+              owl: owlFor('seat_b'),
+              connected: true,
+              ready: true,
+              open: false,
+            },
           ],
           settings: DEFAULT_SETTINGS,
           turn: null,

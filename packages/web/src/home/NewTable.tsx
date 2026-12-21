@@ -14,6 +14,7 @@ import { localSeatStore } from '../room/seats';
 import { BackLink } from '../shell/BackLink';
 import { Field, NameInput, Page, PasswordInput } from '../shell/form';
 import { NotFound } from '../shell/NotFound';
+import { OwlPicker, owlToStart } from '../shell/OwlPicker';
 import { SettingsFields } from '../shell/SettingsFields';
 
 /** Hosting: a name and the room settings, then a new table. */
@@ -21,6 +22,7 @@ export function NewTable({ gameId }: { gameId: string }) {
   const entry = gameEntry(gameId);
   const navigate = useNavigate();
   const [name, setName] = useState(() => localSeatStore(localStorage).lastName() ?? '');
+  const [owl, setOwl] = useState(() => owlToStart());
   const [settings, setSettings] = useState<RoomSettings>({
     ...DEFAULT_SETTINGS,
     ...entry?.defaults,
@@ -52,6 +54,7 @@ export function NewTable({ gameId }: { gameId: string }) {
             const room = await createRoom({
               gameId: entry.id,
               hostName: parsedName.data,
+              hostOwl: owl,
               settings,
               ...(parsedPassword.success ? { password: parsedPassword.data } : {}),
             });
@@ -65,6 +68,7 @@ export function NewTable({ gameId }: { gameId: string }) {
               savedAt: Date.now(),
             });
             seats.setLastName(parsedName.data);
+            seats.setLastOwl(owl);
             await navigate({ to: '/play', hash: room.code });
           } catch (error) {
             setFailed(
@@ -77,6 +81,7 @@ export function NewTable({ gameId }: { gameId: string }) {
         <Field label="Your name">
           {(id) => <NameInput id={id} value={name} onChange={setName} />}
         </Field>
+        <OwlPicker owl={owl} onChange={setOwl} />
         <SettingsFields
           settings={settings}
           onChange={setSettings}

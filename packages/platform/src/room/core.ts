@@ -1,5 +1,6 @@
 import { newId, newSeatSecret } from '../ids';
 import { optionsAllowed } from '../options';
+import { freeOwl, type Owl, owlFor } from '../owl';
 import {
   type ClientMessage,
   DEFAULT_SETTINGS,
@@ -25,11 +26,13 @@ export function createRoom(p: {
   code: string;
   gameId: string;
   hostName: string;
+  /** The owl the host chose; without one, their seat's own. */
+  hostOwl?: Owl | undefined;
   settings: RoomSettings;
   password?: RoomState['password'];
   now: number;
 }): { state: RoomState; hostSeat: Seat } {
-  const hostSeat = newSeat(p.hostName, p.now, null, null);
+  const hostSeat = newSeat(p.hostName, p.hostOwl, [], p.now, null, null);
   return {
     hostSeat,
     state: {
@@ -73,14 +76,28 @@ export function restoreRoom(saved: SavedRoom): RoomState {
     endedByUpdate: saved.endedByUpdate ?? false,
     password: saved.password ?? null,
     players: saved.players ?? (saved.game === null ? [] : saved.seats.map((s) => s.id)),
-    seats: saved.seats.map((seat) => ({ open: false, stoodIn: false, ...seat })),
+    seats: withOwls(saved.seats),
     watchers: saved.watchers ?? [],
-    claims: (saved.claims ?? []).map((claim) => ({ name: null, ...claim })),
+    claims: (saved.claims ?? []).map((claim) => ({ name: null, owl: null, ...claim })),
     ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
     hostDeadline: saved.hostDeadline ?? null,
     moves: saved.moves ?? [],
     carried: saved.carried ?? null,
   };
+}
+
+/** Saved seats as this version keeps them; those from before there were owls get one each, in a colour of its own. */
+function withOwls(saved: SavedRoom['seats']): Seat[] {
+  const seats: Seat[] = [];
+  for (const seat of saved) {
+    seats.push({
+      open: false,
+      stoodIn: false,
+      ...seat,
+      owl: seat.owl ?? freeOwl(owlFor(seat.id), owlsOf(taken(seats))),
+    });
+  }
+  return seats;
 }
 
 /** When the room next needs a `timer` input, for the adapter's alarm. */
@@ -171,16 +188,21 @@ const error = (
   msg: { t: 'error', code, message, of },
 });
 
+/** A seat for `name`, with the owl they chose, or the seat's own, in a colour none of `others` has. */
 function newSeat(
   name: string,
+  owl: Owl | undefined,
+  others: readonly Seat[],
   now: number,
   conn: string | null,
   holder: string | null,
 ): Seat {
+  const id = newId('seat');
   return {
-    id: newId('seat'),
+    id,
     secret: newSeatSecret(),
     name,
+    owl: freeOwl(owl ?? owlFor(id), owlsOf(taken(others))),
     connected: conn !== null,
     conn,
     disconnectedAt: conn === null ? now : null,
@@ -210,6 +232,8 @@ const sitDown = (seat: Seat, conn: string, page: string): Seat => ({
 
 /** The seats someone sits in, here or away. */
 const taken = (seats: readonly Seat[]) => seats.filter((s) => !s.open);
+
+const owlsOf = (seats: readonly Seat[]) => seats.map((s) => s.owl);
 
 const replaceSeat = (seats: readonly Seat[], seat: Seat) =>
   seats.map((s) => (s.id === seat.id ? seat : s));
@@ -358,7 +382,7 @@ function onMessage(
   if (msg.t === 'join' || msg.t === 'rejoin') {
     if (seatId !== null) return refuse(msg.t === 'rejoin' ? 'bad_secret' : 'bad_message');
     return msg.t === 'join'
-      ? join(state, conn, msg.page, msg.name, ctx)
+      ? join(state, conn, msg.page, msg.name, msg.owl, ctx)
       : rejoin(state, conn, msg, ctx);
   }
 
@@ -394,6 +418,16 @@ function onMessage(
           s.id === seat.id ? { ...s, ready: msg.ready } : s,
         ),
       });
+    case 'owl': {
+      if (state.phase !== 'lobby') return refuse('already_started');
+      const others = taken(state.seats).filter((s) => s.id !== seat.id);
+      return changed(state, ctx, {
+        seats: replaceSeat(state.seats, {
+          ...seat,
+          owl: freeOwl(msg.owl, owlsOf(others)),
+        }),
+      });
+    }
     case 'settings':
       if (!isHost) return refuse('not_host');
       if (state.phase === 'playing') return refuse('already_started');
@@ -446,6 +480,7 @@ function join(
   conn: string,
   page: string,
   name: string,
+  owl: Owl | undefined,
   ctx: RoomCtx,
 ): RoomResult {
   if (state.phase === 'playing')
@@ -456,6 +491,8 @@ function join(
   const watchers = state.watchers.filter((w) => w.conn !== conn && w.page !== page);
   const seat = newSeat(
     uniqueName(name, [...state.seats, ...watchers]),
+    owl,
+    state.seats,
     ctx.now,
     conn,
     page,
@@ -535,7 +572,7 @@ const SEAT_GONE = 'That seat is gone.';
 function claim(
   state: RoomState,
   conn: string,
-  { seatId, page, name }: Extract<ClientMessage, { t: 'claim' }>,
+  { seatId, page, name, owl }: Extract<ClientMessage, { t: 'claim' }>,
   ctx: RoomCtx,
   refuse: (code: ErrorCode, message?: string) => RoomResult,
 ): RoomResult {
@@ -554,7 +591,14 @@ function claim(
     watchers: state.watchers.filter((w) => w.conn !== conn),
     claims: [
       ...others,
-      { id: newId('claim'), seatId, conn, page, name: seat.open ? (name ?? null) : null },
+      {
+        id: newId('claim'),
+        seatId,
+        conn,
+        page,
+        name: seat.open ? (name ?? null) : null,
+        owl: seat.open ? (owl ?? null) : null,
+      },
     ],
   });
 }
@@ -736,6 +780,10 @@ function admit(
       ...moved,
       open: false,
       name: uniqueName(asked.name ?? seat.name, others),
+      owl: freeOwl(
+        asked.owl ?? seat.owl,
+        owlsOf(taken(state.seats.filter((s) => s.id !== seat.id))),
+      ),
       joinedAt: ctx.now,
     };
     return welcome(seated(state, ctx, newcomer), asked.conn, newcomer);

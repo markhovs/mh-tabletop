@@ -7,11 +7,14 @@ export function People({
   view,
   connected,
   onRemove,
+  onShuffle = null,
 }: {
   view: RoomView<unknown>;
   /** Whether messages can reach the room right now. */
   connected: boolean;
   onRemove(id: string): void;
+  /** Deals you another owl, in the lobby. */
+  onShuffle?: (() => void) | null;
 }) {
   const host = view.you !== null && view.you === view.hostSeatId;
   // The focus stays with the list: the button pressed goes with the person.
@@ -42,12 +45,48 @@ export function People({
             }
             connected={connected}
           >
-            <Avatar
-              seatId={seat.id}
-              name={seat.name}
-              host={seat.id === view.hostSeatId}
-              away={!seat.connected}
-            />
+            {seat.id === view.you && onShuffle !== null ? (
+              <button
+                type="button"
+                aria-label="Shuffle your owl"
+                title="Shuffle your owl"
+                disabled={!connected}
+                onClick={onShuffle}
+                className="relative cursor-pointer rounded-full focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none disabled:cursor-default"
+              >
+                <Avatar
+                  owl={seat.owl}
+                  name={seat.name}
+                  host={seat.id === view.hostSeatId}
+                  away={!seat.connected}
+                />
+                {/* Says it can be tapped: there is another owl to be had. */}
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-accent text-felt-3 shadow"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="size-3.5"
+                  >
+                    <path d="M3 7h3c4 0 6 10 10 10h5M18 14l3 3-3 3M3 17h3c1.6 0 2.8-1.6 3.9-3.6M14 8.6C15 7.6 15.8 7 16 7h5M18 4l3 3-3 3" />
+                  </svg>
+                </span>
+              </button>
+            ) : (
+              <Avatar
+                owl={seat.owl}
+                name={seat.name}
+                host={seat.id === view.hostSeatId}
+                away={!seat.connected}
+              />
+            )}
             <span className="flex min-w-0 flex-1 flex-col">
               <Name
                 name={seat.open ? 'Empty seat' : seat.name}

@@ -8,6 +8,7 @@ import {
   MAX_WATCHERS,
   nextDeadline,
   type Outgoing,
+  type Owl,
   parseClientMessage,
   type RoomInput,
   type RoomSettings,
@@ -93,6 +94,7 @@ export class Room extends DurableObject<Env> {
     code: string;
     gameId: string;
     hostName: string;
+    hostOwl?: Owl | undefined;
     settings: RoomSettings;
     password?: string | undefined;
   }): Promise<{ seatId: string; seatSecret: string } | null> {
@@ -119,7 +121,7 @@ export class Room extends DurableObject<Env> {
         phase: RoomState['phase'];
         seats: number;
         maxPlayers: number;
-        away: Array<{ id: string; name: string; open: boolean }>;
+        away: Array<{ id: string; name: string; owl: Owl; open: boolean }>;
         watching: boolean;
         password: boolean;
       }
@@ -135,7 +137,7 @@ export class Room extends DurableObject<Env> {
       maxPlayers: game.maxPlayers,
       away: state.seats
         .filter((seat) => !seat.connected && (!seat.open || state.phase === 'playing'))
-        .map(({ id, name, open }) => ({ id, name, open })),
+        .map(({ id, name, owl, open }) => ({ id, name, owl, open })),
       watching: state.settings.watching && state.watchers.length < MAX_WATCHERS,
       password: state.password !== null,
     };

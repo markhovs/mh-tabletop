@@ -46,7 +46,7 @@ it('offers the empty seat to newcomers, and seats one when the host agrees', asy
   });
   expect(await info.json()).toMatchObject({
     seats: 2,
-    away: [{ id: seatId, name: 'P1', open: true }],
+    away: [{ id: seatId, name: 'P1', owl: expect.any(Object), open: true }],
   });
 
   const dana = await connect(code);

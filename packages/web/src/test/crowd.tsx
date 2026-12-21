@@ -1,4 +1,4 @@
-import type { RoomView } from '@mh-tabletop/platform';
+import { owlFor, type RoomView } from '@mh-tabletop/platform';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { expect } from 'vitest';
@@ -9,11 +9,12 @@ import { renderWithRouter } from './router';
 
 const NAMES = ['Ana', 'Bartholomew', 'Cleo', 'Dev', 'Eve', 'Finn', 'Gus', 'Hana'];
 
-/** As many seats as asked for, everyone at the table. */
+/** As many seats as asked for, everyone at the table, each owl in a colour of its own. */
 export const crowd = (players: number) =>
-  NAMES.slice(0, players).map((name) => ({
+  NAMES.slice(0, players).map((name, i) => ({
     id: `seat_${name.toLowerCase()}`,
     name,
+    owl: { ...owlFor(`seat_${name.toLowerCase()}`), colour: i },
     connected: true,
     ready: true,
     open: false,

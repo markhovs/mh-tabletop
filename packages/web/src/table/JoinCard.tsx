@@ -1,4 +1,4 @@
-import { zName, zPassword } from '@mh-tabletop/platform';
+import { type Owl, zName, zPassword } from '@mh-tabletop/platform';
 import { Avatar, Button, type Refusal } from '@mh-tabletop/ui';
 import type { ReactNode } from 'react';
 
@@ -8,11 +8,14 @@ import type { Entrant } from '../room/client';
 import { BackLink } from '../shell/BackLink';
 import { Field, NameInput, Page, Panel, PasswordInput } from '../shell/form';
 import { HomeLink } from '../shell/HomeLink';
+import { OwlPicker } from '../shell/OwlPicker';
 
 /** What has been typed so far. The page keeps it, as the card comes and goes with each try. */
 export interface Draft {
   name: string;
   password: string;
+  /** The owl to sit down as. */
+  owl: Owl;
 }
 
 const ABOUT_PASSWORD: ReadonlySet<Refusal['code']> = new Set([
@@ -86,6 +89,9 @@ export function JoinCard({
       : null
     : {};
   const as = name.success && key !== null ? { name: name.data, ...key } : null;
+  // Whoever sits down brings an owl; whoever watches has none.
+  const seated = as === null ? null : { ...as, owl: draft.owl };
+  const sitting = canJoin || empty.length > 0;
 
   const aboutPassword = problem !== null && ABOUT_PASSWORD.has(problem.code);
   // Once the host has turned the password off, there is nothing left to complain about.
@@ -107,8 +113,8 @@ export function JoinCard({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (as === null) return;
-            if (canJoin) onJoin(as);
+            if (as === null || seated === null) return;
+            if (canJoin) onJoin(seated);
             else if (info.watching) onWatch(as);
           }}
         >
@@ -122,6 +128,9 @@ export function JoinCard({
                 />
               )}
             </Field>
+          ) : null}
+          {sitting ? (
+            <OwlPicker owl={draft.owl} onChange={(owl) => onDraft({ ...draft, owl })} />
           ) : null}
           {info.password ? (
             <Field label="Table password">
@@ -156,8 +165,8 @@ export function JoinCard({
             <Button
               key={seat.id}
               variant="quiet"
-              disabled={as === null}
-              onClick={() => as !== null && onClaim(seat, as)}
+              disabled={seated === null}
+              onClick={() => seated !== null && onClaim(seat, seated)}
             >
               Take {seat.name}’s seat
             </Button>
@@ -247,7 +256,7 @@ function AwaySeats({
               onClick={() => onClaim(seat)}
               className="justify-start! py-2"
             >
-              <Avatar seatId={seat.id} name={seat.name} away />
+              <Avatar owl={seat.owl} name={seat.name} away />
               <span className="flex-1 text-left">{seat.name}</span>
               <span className="text-sm font-normal text-ink-muted">Offline</span>
             </Button>

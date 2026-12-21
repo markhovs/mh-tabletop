@@ -1,12 +1,33 @@
-import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, owlFor } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
 import { lobbyView, playingView } from '../test/fixtures';
 import { describeEntry, platformLog } from './platform-log';
 
-const ana = { id: 'seat_ana', name: 'Ana', connected: true, ready: false, open: false };
-const ben = { id: 'seat_ben', name: 'Ben', connected: true, ready: false, open: false };
-const cy = { id: 'seat_cy', name: 'Cy', connected: true, ready: true, open: false };
+const ana = {
+  id: 'seat_ana',
+  name: 'Ana',
+  owl: owlFor('seat_ana'),
+  connected: true,
+  ready: false,
+  open: false,
+};
+const ben = {
+  id: 'seat_ben',
+  name: 'Ben',
+  owl: owlFor('seat_ben'),
+  connected: true,
+  ready: false,
+  open: false,
+};
+const cy = {
+  id: 'seat_cy',
+  name: 'Cy',
+  owl: owlFor('seat_cy'),
+  connected: true,
+  ready: true,
+  open: false,
+};
 
 const say = (
   prev: Parameters<typeof platformLog>[0],

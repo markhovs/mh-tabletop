@@ -45,9 +45,10 @@ export function roomViewFor(
     you: seatId,
     watcher,
     hostSeatId: state.hostSeatId,
-    seats: state.seats.map(({ id, name, connected, ready, open }) => ({
+    seats: state.seats.map(({ id, name, owl, connected, ready, open }) => ({
       id,
       name,
+      owl,
       connected,
       ready,
       open,

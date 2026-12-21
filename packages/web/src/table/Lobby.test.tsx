@@ -1,14 +1,29 @@
-import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, owlFor } from '@mh-tabletop/platform';
 import { describe, expect, it, vi } from 'vitest';
 
+import { localSeatStore } from '../room/seats';
 import { lobbyView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
 import { Lobby } from './Lobby';
 
 const everyoneReady = lobbyView({
   seats: [
-    { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
-    { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
+    {
+      id: 'seat_ana',
+      name: 'Ana',
+      owl: owlFor('seat_ana'),
+      connected: true,
+      ready: true,
+      open: false,
+    },
+    {
+      id: 'seat_ben',
+      name: 'Ben',
+      owl: owlFor('seat_ben'),
+      connected: true,
+      ready: true,
+      open: false,
+    },
   ],
 });
 
@@ -89,7 +104,16 @@ describe('Lobby', () => {
 
   it('waits for enough players before the host can start', async () => {
     const alone = lobbyView({
-      seats: [{ id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false }],
+      seats: [
+        {
+          id: 'seat_ana',
+          name: 'Ana',
+          owl: owlFor('seat_ana'),
+          connected: true,
+          ready: true,
+          open: false,
+        },
+      ],
     });
     const { screen } = await show(alone);
     await expect.element(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
@@ -132,6 +156,28 @@ describe('Lobby', () => {
       .element(screen.getByRole('combobox', { name: 'Turn timer' }))
       .not.toBeInTheDocument();
     await expect.element(screen.getByText('Turn timer: Off')).toBeVisible();
+  });
+
+  it('lets you shuffle your own owl, to a colour nobody else at the table has', async () => {
+    const send = vi.fn();
+    const { screen } = await show(everyoneReady, send);
+    await screen.getByRole('button', { name: 'Shuffle your owl' }).click();
+    const msg = send.mock.lastCall?.[0];
+    expect(msg).toMatchObject({ t: 'owl' });
+    expect(msg.owl.colour).not.toBe(owlFor('seat_ben').colour);
+    expect(localSeatStore(localStorage).lastOwl()).toEqual(msg.owl);
+    // Only your own.
+    await expect
+      .element(screen.getByRole('button', { name: 'Shuffle your owl' }))
+      .toBeVisible();
+    expect(screen.getByRole('button', { name: /Shuffle/ }).all()).toHaveLength(1);
+  });
+
+  it('has no owl to shuffle for someone who watches', async () => {
+    const { screen } = await show(lobbyView({ you: null, watcher: 'watcher_wim' }));
+    await expect
+      .element(screen.getByRole('button', { name: 'Shuffle your owl' }))
+      .not.toBeInTheDocument();
   });
 
   it('marks you ready', async () => {

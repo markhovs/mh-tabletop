@@ -14,12 +14,13 @@ export type {
   TableProps,
 } from './contract';
 export { contrastRatio, type Hex } from './contrast';
-export { Avatar, type AvatarProps, avatarHue } from './primitives/Avatar';
+export { Avatar, type AvatarProps } from './primitives/Avatar';
 export { Button, type ButtonProps } from './primitives/Button';
 export { Card, type CardProps } from './primitives/Card';
 export { Hand, type HandCard, type HandProps } from './primitives/Hand';
 export { MotionProvider } from './primitives/MotionProvider';
 export { FADE, FLIGHT, SPRING, useReducedMotionSafe } from './primitives/motion';
+export { OWL_COLOURS, Owl } from './primitives/Owl';
 export { Pile } from './primitives/Pile';
 export { PlayedCard, type PlayedCardProps } from './primitives/PlayedCard';
 export { Sheet, type SheetProps } from './primitives/Sheet';

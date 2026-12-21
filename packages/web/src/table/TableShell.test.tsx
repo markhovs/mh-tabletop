@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, owlFor } from '@mh-tabletop/platform';
 import type { GameUi, LogEntry, StageInsets, StageSize } from '@mh-tabletop/ui';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -662,6 +662,7 @@ describe('seating', () => {
       seats: ['Ana', 'Ben', 'Cleo', 'Dev', 'Eve'].map((name) => ({
         id: `seat_${name.toLowerCase()}`,
         name,
+        owl: owlFor(`seat_${name.toLowerCase()}`),
         connected: true,
         ready: true,
         open: false,
@@ -779,6 +780,7 @@ describe('seating', () => {
         seats: names.map((name) => ({
           id: `seat_${name.toLowerCase()}`,
           name,
+          owl: owlFor(`seat_${name.toLowerCase()}`),
           connected: name !== 'Ben',
           ready: true,
           open: false,
@@ -1005,10 +1007,12 @@ describe('seating', () => {
     const { client, rendered } = setup({ view }, 390);
     const { screen } = await rendered;
     await screen.getByRole('button', { name: 'Take Ben’s seat' }).click();
+    // With an owl of their own, in a colour nobody at the table has.
     expect(client.claim).toHaveBeenCalledWith(
-      { id: 'seat_ben', name: 'Ben', open: true },
-      { name: 'Wim' },
+      { id: 'seat_ben', name: 'Ben', owl: owlFor('seat_ben'), open: true },
+      { name: 'Wim', owl: expect.any(Object) },
     );
+    expect(client.claim.mock.lastCall?.[1]?.owl?.colour).not.toBe(ana.owl.colour);
     // The client's own method, not torn off it.
     expect(client.claim.mock.contexts).toEqual([client]);
   });

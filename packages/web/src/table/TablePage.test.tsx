@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type RoomView } from '@mh-tabletop/platform';
+import { owlFor, PROTOCOL_VERSION, type RoomView } from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { RoomInfo } from '../room/api';
@@ -52,6 +52,9 @@ afterEach(() => localStorage.clear());
 
 describe('the table page', () => {
   it('offers a seat to someone who opens an invite, then shows the lobby', async () => {
+    // The owl they were last time.
+    const owl = { colour: 8, tufts: 3, eyes: 0, extra: 1 };
+    localSeatStore(localStorage).setLastOwl(owl);
     const { screen } = await renderWithRouter(
       <TablePage code={CODE} makeDeps={deps()} />,
     );
@@ -59,7 +62,7 @@ describe('the table page', () => {
     await screen.getByRole('button', { name: 'Join' }).click();
     FakeSocket.last.open();
     expect(FakeSocket.last.messages).toEqual([
-      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ana' },
+      { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ana', owl },
     ]);
     FakeSocket.last.receive({
       t: 'welcome',
@@ -249,7 +252,10 @@ describe('the table page', () => {
         roomInfo({
           phase: 'playing',
           seats: 2,
-          away: calls++ === 0 ? [] : [{ id: 'seat_ana', name: 'Ana', open: false }],
+          away:
+            calls++ === 0
+              ? []
+              : [{ id: 'seat_ana', name: 'Ana', owl: owlFor('seat_ana'), open: false }],
         }),
     });
     const { screen } = await renderWithRouter(

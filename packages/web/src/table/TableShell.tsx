@@ -7,6 +7,7 @@ import { Fragment, Suspense, use, useEffect, useRef, useState } from 'react';
 import type { GameEntry } from '../games';
 import type { AwaySeat } from '../room/api';
 import type { Entrant, RoomSnapshot } from '../room/client';
+import { owlToStart } from '../shell/OwlPicker';
 import { buzz } from './buzz';
 import { Chat } from './Chat';
 import { ConnectionBanner } from './ConnectionBanner';
@@ -154,7 +155,13 @@ function Watching({
               key={seat.id}
               disabled={!connected}
               onClick={() =>
-                onClaim({ id: seat.id, name: seat.name, open: true }, { name })
+                onClaim(
+                  { id: seat.id, name: seat.name, owl: seat.owl, open: true },
+                  {
+                    name,
+                    owl: owlToStart(view.seats.filter((s) => !s.open).map((s) => s.owl)),
+                  },
+                )
               }
             >
               Take {seat.name}’s seat

@@ -43,4 +43,16 @@ describe('localSeatStore', () => {
     store.setLastName('Ana');
     expect(localSeatStore(localStorage).lastName()).toBe('Ana');
   });
+
+  it('remembers the last owl, and has none when what was kept is no owl there is', () => {
+    const store = localSeatStore(localStorage);
+    expect(store.lastOwl()).toBeNull();
+    const owl = { colour: 4, tufts: 2, eyes: 1, extra: 5 };
+    store.setLastOwl(owl);
+    expect(localSeatStore(localStorage).lastOwl()).toEqual(owl);
+    for (const kept of ['{"colour":99,"tufts":0,"eyes":0,"extra":0}', 'not json']) {
+      localStorage.setItem('owlgames:owl', kept);
+      expect(localSeatStore(localStorage).lastOwl()).toBeNull();
+    }
+  });
 });

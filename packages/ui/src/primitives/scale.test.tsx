@@ -26,7 +26,7 @@ function Frame({
 
 const pieces = (
   <>
-    <Avatar seatId="seat_a" name="Ana" />
+    <Avatar owl={{ colour: 0, tufts: 0, eyes: 0, extra: 0 }} name="Ana" />
     <Card label="Seven" face="7" />
     <Button>Pass</Button>
   </>

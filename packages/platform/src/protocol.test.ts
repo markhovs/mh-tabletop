@@ -3,11 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, PROTOCOL_VERSION, parseClientMessage } from './protocol';
 
 const SECRET = 'A'.repeat(43);
+const OWL = { colour: 9, tufts: 3, eyes: 3, extra: 5 };
 const parse = (msg: unknown) => parseClientMessage(JSON.stringify(msg));
 
 describe('parseClientMessage', () => {
   it.each([
     { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Mark' },
+    { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Mark', owl: OWL },
+    {
+      t: 'claim',
+      v: PROTOCOL_VERSION,
+      page: 'test-page',
+      seatId: 'seat_1',
+      name: 'Mark',
+      owl: OWL,
+    },
+    { t: 'owl', owl: OWL },
     { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: SECRET },
     { t: 'watch', v: PROTOCOL_VERSION, page: 'test-page', name: 'Wim' },
     { t: 'remove', id: 'seat_1' },
@@ -65,6 +76,18 @@ describe('parseClientMessage', () => {
       { t: 'rejoin', v: PROTOCOL_VERSION, page: 'test-page', seatSecret: 'short' },
     ],
     ['a 201-character chat', { t: 'chat', text: 'y'.repeat(201) }],
+    ['an owl with a part there isn’t', { t: 'owl', owl: { ...OWL, extra: 6 } }],
+    ['an owl missing a part', { t: 'owl', owl: { colour: 1, tufts: 1, eyes: 1 } }],
+    [
+      'a newcomer with an owl in a colour there isn’t',
+      {
+        t: 'join',
+        v: PROTOCOL_VERSION,
+        page: 'test-page',
+        name: 'M',
+        owl: { ...OWL, colour: 10 },
+      },
+    ],
   ])('rejects %s as bad_message', (_, msg) => {
     expect(parse(msg)).toMatchObject({ ok: false, code: 'bad_message' });
   });

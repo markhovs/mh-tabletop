@@ -1,4 +1,9 @@
-import { type ChatMessage, DEFAULT_SETTINGS, type RoomView } from '@mh-tabletop/platform';
+import {
+  type ChatMessage,
+  DEFAULT_SETTINGS,
+  owlFor,
+  type RoomView,
+} from '@mh-tabletop/platform';
 
 import type { RoomInfo } from '../room/api';
 
@@ -43,8 +48,22 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     watchers: [],
     hostSeatId: 'seat_ana',
     seats: [
-      { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
-      { id: 'seat_ben', name: 'Ben', connected: true, ready: false, open: false },
+      {
+        id: 'seat_ana',
+        name: 'Ana',
+        owl: owlFor('seat_ana'),
+        connected: true,
+        ready: true,
+        open: false,
+      },
+      {
+        id: 'seat_ben',
+        name: 'Ben',
+        owl: owlFor('seat_ben'),
+        connected: true,
+        ready: false,
+        open: false,
+      },
     ],
     settings: DEFAULT_SETTINGS,
     password: false,
@@ -67,8 +86,22 @@ export function playingView(over: Partial<RoomView<unknown>> = {}): RoomView<unk
     gameNumber: 1,
     players: ['seat_ana', 'seat_ben'],
     seats: [
-      { id: 'seat_ana', name: 'Ana', connected: true, ready: true, open: false },
-      { id: 'seat_ben', name: 'Ben', connected: true, ready: true, open: false },
+      {
+        id: 'seat_ana',
+        name: 'Ana',
+        owl: owlFor('seat_ana'),
+        connected: true,
+        ready: true,
+        open: false,
+      },
+      {
+        id: 'seat_ben',
+        name: 'Ben',
+        owl: owlFor('seat_ben'),
+        connected: true,
+        ready: true,
+        open: false,
+      },
     ],
     turn: { activeSeatIds: ['seat_ana'], deadline: null, seconds: null },
     game: { n: 1 },

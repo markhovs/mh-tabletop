@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { type Owl, zOwl } from './owl';
 import { zChat, zName, zPassword } from './text';
 
 export const PROTOCOL_VERSION = 3;
@@ -57,6 +58,8 @@ export const zClientMessage = z.discriminatedUnion('t', [
     v: zVersion,
     page: zPage,
     name: zName,
+    /** The owl they chose; without one, their seat's own. */
+    owl: zOwl.optional(),
     password: zGiven,
   }),
   z.strictObject({
@@ -83,6 +86,7 @@ export const zClientMessage = z.discriminatedUnion('t', [
     seatId: zId,
     /** Who is asking, for a seat that nobody sits in any more. */
     name: zName.optional(),
+    owl: zOwl.optional(),
     password: zGiven,
   }),
   z.strictObject({ t: z.literal('admit'), claim: zId, allow: z.boolean() }),
@@ -97,6 +101,8 @@ export const zClientMessage = z.discriminatedUnion('t', [
   /** Take someone's seat, or a watcher's place, away. */
   z.strictObject({ t: z.literal('remove'), id: zId }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
+  /** Another owl for your own seat, in the lobby. */
+  z.strictObject({ t: z.literal('owl'), owl: zOwl }),
   z.strictObject({ t: z.literal('settings'), settings: zRoomSettings }),
   /** Ask newcomers for a password from now on, or with `null`, for none. */
   z.strictObject({ t: z.literal('password'), password: zPassword.nullable() }),
@@ -156,6 +162,8 @@ export interface RoomView<V> {
   seats: Array<{
     id: string;
     name: string;
+    /** Theirs alone at this table: no two seats share a colour. */
+    owl: Owl;
     connected: boolean;
     ready: boolean;
     /** Nobody sits here any more: the host removed the player, and the game moves for the seat. */

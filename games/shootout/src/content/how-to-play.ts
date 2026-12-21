@@ -61,6 +61,10 @@ export const howToPlay: readonly { title: string; lines: readonly string[] }[] =
   },
 ];
 
+/** Who made the recordings heard at the table. */
+export const credits =
+  'Sounds: the guns from The Free Firearm Sound Library, the cards, doors and iron from Kenney. Both free to use (CC0).';
+
 export const lists = {
   roles: 'The roles',
   cards: 'All cards',

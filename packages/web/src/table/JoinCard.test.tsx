@@ -98,6 +98,16 @@ describe('JoinCard', () => {
     expect(onWatch).toHaveBeenCalledWith({ name: 'Wim' });
   });
 
+  it.each([
+    ['there is a way in', {}],
+    ['there is none', { ...full, watching: false }],
+  ])('leads back home from the top of the page when %s', async (_, info) => {
+    const screen = await show(info);
+    await expect
+      .element(screen.getByRole('link', { name: 'OwlGames', exact: true }))
+      .toHaveAttribute('href', '/');
+  });
+
   it('only says so when the table is full and can’t be watched', async () => {
     const screen = await show({ ...full, watching: false });
     await expect.element(screen.getByText('This table is full.')).toBeVisible();

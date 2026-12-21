@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { gameEntry } from '../games';
 import { ApiError, createRoom } from '../room/api';
 import { localSeatStore } from '../room/seats';
+import { BackLink } from '../shell/BackLink';
 import { Field, NameInput, Page, PasswordInput } from '../shell/form';
 import { NotFound } from '../shell/NotFound';
 import { SettingsFields } from '../shell/SettingsFields';
@@ -36,7 +37,10 @@ export function NewTable({ gameId }: { gameId: string }) {
 
   return (
     <Page>
-      <h1 className="font-display text-3xl font-extrabold">New {entry.title} table</h1>
+      <div className="flex flex-col gap-1">
+        <BackLink />
+        <h1 className="font-display text-3xl font-extrabold">New {entry.title} table</h1>
+      </div>
       <form
         className="flex flex-col gap-5"
         onSubmit={async (event) => {

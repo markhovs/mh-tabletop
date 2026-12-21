@@ -6,20 +6,22 @@ import { ConnectionDot } from './ConnectionDot';
 import { spacedCode } from './code';
 import { Invite } from './Invite';
 import { People } from './People';
+import { MuteButton, SoundPanel } from './Sound';
 import { TableSettings } from './TableSettings';
 
-export type Panel = 'menu' | 'people' | 'settings' | 'rules' | 'leave';
+export type Panel = 'menu' | 'people' | 'settings' | 'sound' | 'rules' | 'leave';
 const TITLES = {
   menu: 'Menu',
   people: 'People',
   settings: 'Settings',
+  sound: 'Sound',
   rules: 'How to play',
   leave: 'Leave the table?',
 } satisfies Record<Panel, string>;
 
 /**
- * The game's name and the table's code, who watches, and a menu with the
- * invite, the people, the settings, the rules and the way out.
+ * The game's name and the table's code, who watches, the sound, and a menu
+ * with the invite, the people, the settings, the sound, the rules and the way out.
  */
 export function TopBar({
   entry,
@@ -52,8 +54,8 @@ export function TopBar({
   const close = () => onPanel(null);
 
   return (
-    <div className="flex items-center gap-3">
-      <div className="pointer-events-auto flex min-w-0 items-center gap-2.5 rounded-full bg-black/30 px-4 py-1 backdrop-blur-md">
+    <div className="flex items-center gap-2">
+      <div className="pointer-events-auto flex min-w-0 items-center gap-2.5 rounded-full bg-black/30 px-3 py-1 max-[359px]:px-2.5 backdrop-blur-md">
         <ConnectionDot status={status} />
         {/* One line high: where there's no room for both, the code wraps out of sight. The menu has it too. */}
         <div className="flex h-7 min-w-0 flex-wrap items-center gap-x-2.5 overflow-hidden">
@@ -89,8 +91,26 @@ export function TopBar({
             {watching}
           </Button>
         ) : null}
-        <Button variant="quiet" onClick={() => onPanel('menu')}>
-          Menu
+        <MuteButton />
+        {/* On the narrowest phones a sign says Menu, so the game's name keeps its room. */}
+        <Button
+          variant="quiet"
+          aria-label="Menu"
+          onClick={() => onPanel('menu')}
+          className="max-[359px]:px-3!"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            className="hidden size-5 max-[359px]:block"
+          >
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          <span className="max-[359px]:hidden">Menu</span>
         </Button>
       </span>
 
@@ -109,6 +129,9 @@ export function TopBar({
             </Button>
             <Button variant="quiet" onClick={() => onPanel('settings')}>
               Settings
+            </Button>
+            <Button variant="quiet" onClick={() => onPanel('sound')}>
+              Sound
             </Button>
             {Rules !== undefined ? (
               <Button variant="quiet" onClick={() => onPanel('rules')}>
@@ -130,6 +153,7 @@ export function TopBar({
         {panel === 'settings' ? (
           <TableSettings view={view} entry={entry} connected={connected} send={send} />
         ) : null}
+        {panel === 'sound' ? <SoundPanel /> : null}
         {panel === 'rules' && Rules !== undefined ? <Rules /> : null}
         {panel === 'leave' ? (
           <div className="flex flex-col gap-4">

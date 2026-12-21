@@ -189,3 +189,16 @@ describe('a busy shootout', () => {
     }
   }
 });
+
+describe('the top bar', () => {
+  for (const width of [320, 360]) {
+    it(`keeps the game’s whole name beside the sound and the menu at ${width} px`, async () => {
+      await page.viewport(width, 640);
+      await renderTable(entry, busy(4, 0));
+      const heading = page.getByRole('heading', { level: 1 });
+      await expect.element(heading).toHaveTextContent('Shootout');
+      const title = heading.element();
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    });
+  }
+});

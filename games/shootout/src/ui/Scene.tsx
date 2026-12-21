@@ -22,6 +22,7 @@ import {
   type Spot,
   script,
 } from './script';
+import { useSceneSound, useSoundFiles } from './sound/play';
 import { useOnce } from './use-once';
 
 interface Played {
@@ -44,17 +45,25 @@ export function useScene(view: ShootoutView) {
   // Without movement, what is there to be read is still held up.
   const played = (cues: Cue[]) =>
     calm ? cues.filter(({ act }) => act.do === 'show' || act.do === 'role') : cues;
-  const [scene, setScene] = useState<Played & { landed: CardId[]; past: Played[] }>(
-    () => ({ number: newest, cues: played(opening(view)), landed: [], past: [] }),
-  );
+  // What is heard is never calmed: only what moves is.
+  const [scene, setScene] = useState<
+    Played & { heard: Cue[]; landed: CardId[]; past: Played[] }
+  >(() => {
+    const heard = opening(view);
+    return { number: newest, heard, cues: played(heard), landed: [], past: [] };
+  });
   if (newest !== scene.number) {
+    const heard = script(newSince(view.log, scene.number), view);
     setScene({
       number: newest,
-      cues: played(script(newSince(view.log, scene.number), view)),
+      heard,
+      cues: played(heard),
       landed: [],
       past: [{ number: scene.number, cues: scene.cues }, ...scene.past].slice(0, PAST),
     });
   }
+  useSoundFiles();
+  useSceneSound(scene.heard);
   const arriving = new Set(
     scene.cues.flatMap(({ act }) =>
       !calm &&

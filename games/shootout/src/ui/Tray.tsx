@@ -17,6 +17,7 @@ import { elementAt } from './places';
 import { ownMove, playable, tapCard, tapPlayer, targets, up } from './play';
 import { cameFrom, newSince, type Spot } from './script';
 import { bill, sign } from './sign';
+import { useDealtSound } from './sound/play';
 import s from './tray.module.css';
 
 /**
@@ -47,6 +48,7 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
       from: cameFrom(fresh, newSince(view.log, dealt.seen), you),
     });
   }
+  useDealtSound(dealt.from);
   const dealFrom = (card: string) => {
     const box = elementAt(dealt.from[card] ?? 'deck', card, you)?.getBoundingClientRect();
     return box === undefined

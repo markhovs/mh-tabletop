@@ -24,4 +24,7 @@ export { Pile } from './primitives/Pile';
 export { PlayedCard, type PlayedCardProps } from './primitives/PlayedCard';
 export { Sheet, type SheetProps } from './primitives/Sheet';
 export { ToastProvider, useToasts } from './primitives/Toast';
+export type { SoundEngine } from './sound/engine';
+export { DEFAULT_SOUND, type SoundSettings } from './sound/settings';
+export { soundEngine, useSound, useSoundUnlock } from './sound/use-sound';
 export { type GameTheme, gameNightTheme, themeProblems, themeStyle } from './theme';

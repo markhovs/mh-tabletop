@@ -76,6 +76,7 @@ describe('the game registry', () => {
           turn: null,
           game: view,
           result: null,
+          scores: [],
           gameNumber: 1,
           endedByUpdate: false,
           claims: [],

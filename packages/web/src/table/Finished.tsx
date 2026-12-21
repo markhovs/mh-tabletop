@@ -1,5 +1,5 @@
 import type { RoomView } from '@mh-tabletop/platform';
-import { Button, type GameUi } from '@mh-tabletop/ui';
+import { Button, type GameUi, Tally } from '@mh-tabletop/ui';
 
 import { namesList } from './platform-log';
 
@@ -31,23 +31,33 @@ export function Finished({
   const winners = (view.result?.winners ?? []).map(
     (id) => view.seats.find((s) => s.id === id)?.name ?? 'Someone',
   );
-  const { Result } = ui;
+  const { Result, Score } = ui;
+  // After the first game, its result already says it all.
+  const scored = view.scores.length >= 2;
   const played = (id: string | null) => id !== null && view.players.includes(id);
   const newcomers = view.seats.filter((s) => !played(s.id) && s.id !== view.you);
   const enough = view.seats.filter((s) => !s.open).length >= minPlayers;
   return (
     <div className="flex flex-col items-center gap-6 p-6 text-center">
-      {view.endedByUpdate ? (
-        <h2 className="font-display text-3xl font-extrabold">
-          This game ended with an update
-        </h2>
-      ) : Result !== undefined && view.game !== null ? (
-        <Result view={view.game} room={view} you={played(view.you) ? view.you : null} />
-      ) : (
-        <h2 className="font-display text-3xl font-extrabold">
-          {winners.length === 0 ? 'Nobody won' : `${namesList(winners)} won`}
-        </h2>
-      )}
+      {/* The score sits beside the result where there is room for both, under it where not. */}
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-x-8 gap-y-6">
+        {view.endedByUpdate ? (
+          <h2 className="font-display text-3xl font-extrabold">
+            This game ended with an update
+          </h2>
+        ) : Result !== undefined && view.game !== null ? (
+          <Result view={view.game} room={view} you={played(view.you) ? view.you : null} />
+        ) : (
+          <h2 className="font-display text-3xl font-extrabold">
+            {winners.length === 0 ? 'Nobody won' : `${namesList(winners)} won`}
+          </h2>
+        )}
+        {!scored ? null : Score !== undefined ? (
+          <Score games={view.scores} room={view} you={view.you} />
+        ) : (
+          <Tally games={view.scores} seats={view.seats} you={view.you} />
+        )}
+      </div>
       {view.you !== null && !played(view.you) ? (
         <p className="font-semibold">You’re in the next game.</p>
       ) : null}

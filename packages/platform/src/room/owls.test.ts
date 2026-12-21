@@ -43,11 +43,11 @@ describe('an owl at the table', () => {
     });
     expect(created.hostSeat.owl).toEqual(owl(4));
     const t = testTable({ started: false, guests: [] });
-    const seen = join(t, 'Dana', owl(7, 0, 0, 5));
-    expect(t.seat('Dana').owl).toEqual(owl(7, 0, 0, 5));
-    expect(viewsIn(seen).Host?.seats.find((s) => s.name === 'Dana')?.owl).toEqual(
-      owl(7, 0, 0, 5),
-    );
+    // Not the host's: that one would move on to a free colour.
+    const danas = owl((t.seat('Host').owl.colour + 5) % 10, 0, 0, 5);
+    const seen = join(t, 'Dana', danas);
+    expect(t.seat('Dana').owl).toEqual(danas);
+    expect(viewsIn(seen).Host?.seats.find((s) => s.name === 'Dana')?.owl).toEqual(danas);
   });
 
   it('is the seat’s own for someone who chose none', () => {
@@ -68,11 +68,13 @@ describe('an owl at the table', () => {
 
   it('can be shuffled again by its own player in the lobby, still in a colour of its own', () => {
     const t = testTable({ started: false });
-    t.from('Ana', { t: 'owl', owl: owl(9, 3, 3, 5) });
-    expect(t.seat('Ana').owl).toEqual(owl(9, 3, 3, 5));
-    const shuffled = t.from('Ben', { t: 'owl', owl: owl(9, 0, 0, 0) });
+    // Seats are new each time, and so are the owls they start with.
+    const free = [...Array(10).keys()].find((c) => !colours(t).includes(c)) ?? 0;
+    t.from('Ana', { t: 'owl', owl: owl(free, 3, 3, 5) });
+    expect(t.seat('Ana').owl).toEqual(owl(free, 3, 3, 5));
+    const shuffled = t.from('Ben', { t: 'owl', owl: owl(free, 0, 0, 0) });
     expect(t.seat('Ben').owl).toMatchObject({ tufts: 0, eyes: 0, extra: 0 });
-    expect(t.seat('Ben').owl.colour).not.toBe(9);
+    expect(t.seat('Ben').owl.colour).not.toBe(free);
     expect(viewsIn(shuffled).Ana?.seats.find((s) => s.name === 'Ben')?.owl).toEqual(
       t.seat('Ben').owl,
     );

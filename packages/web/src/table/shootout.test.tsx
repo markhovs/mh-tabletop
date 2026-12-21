@@ -93,6 +93,38 @@ describe('aiming at a full table', () => {
 });
 
 describe('the end of a full game', () => {
+  it('keeps the score and the way on in sight on a wide screen', async () => {
+    await page.viewport(1600, 900);
+    const seats = crowd(7);
+    const ids = seats.map((seat) => seat.id);
+    const state = shootout.create(ids, 'crowded', {});
+    state.won = { side: 'outlaws', players: ids.slice(1, 3) };
+    const sides = ['law', 'outlaws', 'outlaws', 'renegade', 'law', 'outlaws'];
+    const { screen } = await renderTable(entry, {
+      ...seenByAna(state, ids),
+      phase: 'finished',
+      turn: null,
+      result: { winners: ids.slice(1, 3) },
+      scores: sides.map((side, i) => ({
+        number: i + 1,
+        players: seats.map(({ id, name }) => ({ id, name })),
+        winners: ids.filter((_, j) => (i + j) % 3 === 0),
+        summary: { side, sheriff: ids[i % 4] },
+      })),
+    });
+    const rematch = screen.getByRole('button', { name: 'Rematch' });
+    await expect.element(rematch).toBeVisible();
+    await expect
+      .element(screen.getByRole('table', { name: 'Score at this table' }))
+      .toBeVisible();
+    await document.fonts.ready;
+    await settled();
+    for (let box = rematch.element().parentElement; box; box = box.parentElement) {
+      expect(box.scrollHeight, 'nothing to scroll').toBeLessThanOrEqual(box.clientHeight);
+      if (getComputedStyle(box).overflowY === 'auto') break;
+    }
+  });
+
   for (const [width, height] of SCREENS) {
     it(`shows everyone and the way on at a glance at ${width}×${height}`, async () => {
       await page.viewport(width, height);

@@ -48,6 +48,13 @@ export interface GameModule<S, I, V, C = unknown> {
    * the rules must still understand it after an update.
    */
   carryOver?(state: S, before: C | null): C;
+  /**
+   * What the table's score keeps of a finished game, beside who played and who
+   * won: anything the game's own score wants to show, such as points or sides.
+   * Everyone at the table sees it, so it holds only what the end of the game
+   * reveals. It must be JSON-serialisable, and stay readable after an update.
+   */
+  summarize?(state: S): unknown;
   apply(state: S, player: PlayerId, intent: I): ApplyResult<S>;
   /** What one player, or a spectator (`null`), may see. Never another player's secrets. */
   viewFor(state: S, viewer: PlayerId | null): V;

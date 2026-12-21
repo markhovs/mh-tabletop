@@ -72,6 +72,7 @@ export function roomViewFor(
     // The game only knows its own players; anyone else looks on.
     game: game === null ? null : ctx.game.viewFor(game, inGame ? seatId : null),
     result: game === null ? null : ctx.game.result(game),
+    scores: state.phase === 'playing' ? [] : state.scores,
     claims: state.claims
       .filter((claim) => mayAdmit(state, seatId, claim))
       .map(({ id, seatId, name }) => ({ id, seatId, name })),

@@ -70,6 +70,7 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     turn: null,
     game: null,
     result: null,
+    scores: [],
     gameNumber: 0,
     endedByUpdate: false,
     claims: [],

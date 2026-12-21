@@ -145,6 +145,17 @@ export interface Move {
   by: string;
 }
 
+/** A game played to the end at a table, for the score. */
+export interface FinishedGame {
+  /** Which game it was at this table, as `gameNumber` counted it. */
+  number: number;
+  /** Who played it, under the names they had then. */
+  players: Array<{ id: string; name: string }>;
+  winners: string[];
+  /** What the game itself remembers of it, or `null`; see `GameModule.summarize`. */
+  summary: unknown;
+}
+
 /** What one seat sees of a room. It never carries any seat's secret. */
 export interface RoomView<V> {
   code: string;
@@ -187,6 +198,8 @@ export interface RoomView<V> {
   } | null;
   game: V | null;
   result: { winners: string[] } | null;
+  /** The games finished at this table, oldest first; empty while one is being played. */
+  scores: FinishedGame[];
   /**
    * People asking for the seat of a player who is away, for the viewer to
    * answer with `admit`: the host, or anyone here while the host is away.

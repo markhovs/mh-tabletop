@@ -1,3 +1,6 @@
+import type { Side } from '../types';
+import { roles } from './roles';
+
 /** The words on the table itself. */
 export const words = {
   you: 'You',
@@ -25,4 +28,21 @@ export const words = {
   secretRole: 'Their role is a secret.',
   weapon: (range: number) =>
     `The weapon everyone starts with. Reaches ${range} ${range === 1 ? 'place' : 'places'}.`,
+};
+
+/** The words of the score kept across the games at a table. */
+export const scoreWords = {
+  title: 'Score at this table',
+  player: 'Player',
+  won: 'Won',
+  played: 'Played',
+  asSheriff: `As ${roles.sheriff.name.toLowerCase()}`,
+  sheriff: (won: number, games: number) =>
+    games === 0 ? 'Never' : `${won} of ${games} won`,
+  left: 'left',
+  bySide: 'Wins by side',
+  sides: { law: 'Law', outlaws: 'Outlaws', renegade: roles.renegade.name } as Record<
+    Side,
+    string
+  >,
 };

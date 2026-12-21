@@ -5,6 +5,7 @@ export type {
   PlayerProps,
   Refusal,
   ResultProps,
+  ScoreProps,
   SeatAnchors,
   Seating,
   SeatPlace,
@@ -24,6 +25,7 @@ export { OWL_COLOURS, Owl } from './primitives/Owl';
 export { Pile } from './primitives/Pile';
 export { PlayedCard, type PlayedCardProps } from './primitives/PlayedCard';
 export { Sheet, type SheetProps } from './primitives/Sheet';
+export { Tally, type TallyProps } from './primitives/Tally';
 export { ToastProvider, useToasts } from './primitives/Toast';
 export type { SoundEngine } from './sound/engine';
 export { DEFAULT_SOUND, type SoundSettings } from './sound/settings';

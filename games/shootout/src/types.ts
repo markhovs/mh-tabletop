@@ -6,6 +6,9 @@ export type Value =
 /** A value and a suit, as printed in a card's corner: `10♣`. */
 export type Face = `${Value}${Suit}`;
 
+/** The base game, or an expansion the host can add to it. */
+export type SetId = 'base' | 'cowtown';
+
 export type CardKind =
   | 'shot'
   | 'dodge'

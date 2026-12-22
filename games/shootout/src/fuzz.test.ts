@@ -3,6 +3,7 @@ import { fuzzGame } from '@mh-tabletop/platform/testing';
 import { describe, expect, it } from 'vitest';
 
 import { buildDeck } from './deck';
+import { setsOf } from './options';
 import { shootout } from './rules';
 import { allCards } from './testing';
 import type { Intent, ShootoutState } from './types';
@@ -31,15 +32,23 @@ function check(s: ShootoutState, deck: readonly string[]): void {
 
 describe('random games', () => {
   it.each([
-    [4, false],
-    [5, false],
-    [6, false],
-    [7, false],
-    [5, true],
+    [4, false, false],
+    [5, false, false],
+    [6, false, false],
+    [7, false, false],
+    [5, true, false],
+    [3, false, true],
+    [4, false, true],
+    [5, false, true],
+    [6, false, true],
+    [7, false, true],
+    [8, false, true],
+    [6, true, true],
   ])(
-    'with %i players (simple: %s) lose no card, finish, and replay exactly',
-    (players, simple) => {
-      const deck = buildDeck(simple).sort();
+    'with %i players (simple: %s, Cowtown: %s) lose no card, finish, and replay exactly',
+    (players, simple, cowtown) => {
+      const options = { simple, cowtown };
+      const deck = buildDeck(simple, setsOf(options)).sort();
       const checked = {
         ...shootout,
         apply(s: ShootoutState, id: PlayerId, intent: Intent) {
@@ -52,8 +61,8 @@ describe('random games', () => {
         fuzzGame(checked, {
           games: 60,
           players,
-          seed: `shootout-${players}`,
-          options: { simple },
+          seed: `shootout-${players}${cowtown ? '-cowtown' : ''}`,
+          options,
         }),
       ).not.toThrow();
     },

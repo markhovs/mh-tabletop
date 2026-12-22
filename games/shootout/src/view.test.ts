@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { buildDeck } from './deck';
 import { shootout } from './rules';
 import { does, givesIn, kinds, plays, table, who } from './testing';
 
@@ -84,7 +85,7 @@ describe('what a player sees', () => {
       { discard: ['shot', 'beer'] },
     );
     const view = seen(thrown, 'ana');
-    expect(view.deckCount).toBe(78);
+    expect(view.deckCount).toBe(buildDeck(false, ['base', 'cowtown']).length - 2);
     expect(view.discard).toBe('beer-0');
     expect(JSON.stringify(view)).not.toContain('shot-0');
   });

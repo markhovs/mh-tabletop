@@ -1,7 +1,7 @@
 import { createRng } from '@mh-tabletop/platform';
 
 import { cards } from './content/cards';
-import type { CardId, CardKind, ShootoutState, Suit, Value } from './types';
+import type { CardId, CardKind, Face, SetId, ShootoutState, Suit, Value } from './types';
 
 const KINDS = Object.keys(cards) as CardKind[];
 const isKind = (text: string): text is CardKind => Object.hasOwn(cards, text);
@@ -12,18 +12,31 @@ export function kindOf(card: CardId): CardKind {
   return kind;
 }
 
+/** Every copy of a kind with the set it comes with: its own first, then those other sets add. */
+function copiesOf(kind: CardKind): Array<{ face: Face; set: SetId }> {
+  const { set, copies, more = {} } = cards[kind];
+  return [
+    ...copies.map((face) => ({ face, set })),
+    ...Object.entries(more).flatMap(([added, faces]) =>
+      faces.map((face) => ({ face, set: added as SetId })),
+    ),
+  ];
+}
+
 /** The value and suit in a card's corner. */
 export function faceOf(card: CardId): { value: Value; suit: Suit } {
   const copy = Number(card.slice(card.lastIndexOf('-') + 1));
-  const face = cards[kindOf(card)].copies[copy];
+  const face = copiesOf(kindOf(card))[copy]?.face;
   if (face === undefined) throw new Error(`unknown card ${card}`);
   return { value: face.slice(0, -1) as Value, suit: face.slice(-1) as Suit };
 }
 
-/** Every card once, in order. The simple deck leaves the trickier ones out. */
-export function buildDeck(simple: boolean): CardId[] {
+/** Every card the sets bring, once, in order. The simple deck leaves the trickier ones out. */
+export function buildDeck(simple: boolean, sets: readonly SetId[]): CardId[] {
   return KINDS.filter((kind) => !(simple && cards[kind].later === true)).flatMap((kind) =>
-    cards[kind].copies.map((_, copy) => `${kind}-${copy}`),
+    copiesOf(kind).flatMap(({ set }, copy) =>
+      sets.includes(set) ? [`${kind}-${copy}`] : [],
+    ),
   );
 }
 

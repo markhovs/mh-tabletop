@@ -17,7 +17,7 @@ import { Poster } from './Poster';
 afterEach(cleanup);
 
 /** One of each card. */
-const deck = buildDeck(false).filter((card) => card.endsWith('-0'));
+const deck = buildDeck(false, ['base']).filter((card) => card.endsWith('-0'));
 
 /** Everything in `root` whose text is wider or taller than the room it has. */
 function spilled(root: Element) {

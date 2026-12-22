@@ -7,6 +7,7 @@ import {
 } from '@mh-tabletop/platform';
 
 import { cards } from './content/cards';
+import type { SetId } from './types';
 
 const later = Object.values(cards).flatMap((card) => (card.later ? [card.name] : []));
 
@@ -41,6 +42,10 @@ export const options = [
     default: false,
   },
 ] as const satisfies readonly GameOption[];
+
+/** The sets a game is played with. */
+export const setsOf = (chosen: GameOptions): SetId[] =>
+  readOptions(options, chosen).cowtown ? ['base', 'cowtown'] : ['base'];
 
 /** Cowtown brings the games for three and for eight. */
 export const players = (chosen: GameOptions): PlayerRange =>

@@ -54,7 +54,7 @@ export function table(
     at?: 'play' | 'begin';
   } = {},
 ): ShootoutState {
-  const unused = buildDeck(false);
+  const unused = buildDeck(false, ['base', 'cowtown']);
   const find = (wanted: string): CardId => {
     const index = unused.findIndex((card) => {
       const { value, suit } = faceOf(card);

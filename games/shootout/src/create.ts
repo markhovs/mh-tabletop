@@ -9,7 +9,7 @@ import { type Carried, nextSheriff } from './carry';
 import { characters } from './content/characters';
 import { deal } from './content/roles';
 import { buildDeck } from './deck';
-import { options } from './options';
+import { options, setsOf } from './options';
 import type { CharacterId, Person, Role, ShootoutState } from './types';
 
 const isDealt = (count: number): count is keyof typeof deal => Object.hasOwn(deal, count);
@@ -54,7 +54,7 @@ export function create(
   const cast = rng
     .shuffle(Object.keys(characters) as CharacterId[])
     .filter((character) => !kept.includes(character));
-  const deck = rng.shuffle(buildDeck(simple));
+  const deck = rng.shuffle(buildDeck(simple, setsOf(chosen)));
   /** A character nobody has, and not the one they just had. */
   const drawn = (id: PlayerId) => {
     const index = cast.findIndex((character) => character !== last?.characters[id]);

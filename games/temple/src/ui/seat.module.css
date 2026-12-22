@@ -1,0 +1,135 @@
+/* The box is as large as the layout made it: five doors and a name fit exactly. */
+.box {
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
+
+.seat {
+  --dw: calc(100cqw / 5.4);
+
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.head {
+  position: relative;
+  display: flex;
+  flex: 1;
+  max-width: 76%;
+  min-height: 0;
+  font-size: calc((100cqh - var(--dw) * 1.59) * 0.56);
+}
+
+.name {
+  display: flex;
+  gap: 0.3em;
+  align-items: center;
+  min-width: 0;
+  padding: 0 0.75em 0 0.35em;
+  line-height: 1.15;
+  color: #1a1c15;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 #e9e4c4a0;
+  background: center / 100% 100% no-repeat;
+}
+
+.owl {
+  flex: none;
+  width: 1.55em;
+  height: 1.55em;
+}
+
+.text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.holder {
+  filter: brightness(1.1) sepia(0.5) saturate(2.4);
+}
+
+.doors {
+  display: flex;
+  flex: none;
+  gap: calc((100cqw - var(--dw) * 5) / 4);
+  justify-content: center;
+}
+
+.key {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 0.1em);
+  width: 2.5em;
+  max-width: none;
+  filter: drop-shadow(0 3px 3px #000b);
+  translate: 0 -50%;
+}
+
+.away {
+  visibility: hidden;
+}
+
+.can {
+  position: relative;
+  pointer-events: auto;
+  animation: call 1500ms infinite alternate;
+}
+
+@keyframes call {
+  to {
+    filter: brightness(1.22);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .can {
+    animation: none;
+  }
+}
+
+.touch {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.touch:focus-visible {
+  outline: 3px solid #ffd27a;
+}
+
+/* You, as you are known only to yourself. */
+.self {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #8b9a8f, #3c4842);
+  border-radius: 6px;
+  box-shadow: 0 3px 9px #000a;
+}
+
+.self img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.small {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  padding-right: 0.7em;
+  font-size: 0.95em;
+  background: #0b100fb0;
+}
+
+.small img {
+  flex: none;
+  width: 2.2em;
+  object-position: 50% 12%;
+}

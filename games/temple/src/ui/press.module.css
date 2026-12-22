@@ -1,0 +1,27 @@
+.press {
+  min-width: 9.5em;
+  min-height: 48px;
+  padding: 0.4em 1.6em;
+  font-family: 'Metamorphous', Georgia, serif;
+  font-size: 1.05em;
+  line-height: 1.2;
+  color: #1a1c15;
+  text-shadow: 0 1px 0 #e9e4c4a0;
+  cursor: pointer;
+  background: center / 100% 100% no-repeat;
+  filter: sepia(0.4) saturate(1.9);
+}
+
+.press:hover {
+  filter: brightness(1.18) sepia(0.4) saturate(2);
+}
+
+.press:focus-visible {
+  outline: 3px solid #ffd27a;
+  outline-offset: 2px;
+}
+
+.press:disabled {
+  cursor: default;
+  filter: grayscale(0.5) brightness(0.7);
+}

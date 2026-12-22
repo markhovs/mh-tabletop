@@ -8,6 +8,10 @@ import {
 } from '@mh-tabletop/game-shootout/options';
 import shootoutPicture from '@mh-tabletop/game-shootout/shelf.webp';
 import { theme as shootoutTheme } from '@mh-tabletop/game-shootout/theme';
+import { game as temple } from '@mh-tabletop/game-temple/about';
+import { options as templeOptions } from '@mh-tabletop/game-temple/options';
+import templePicture from '@mh-tabletop/game-temple/shelf.webp';
+import { theme as templeTheme } from '@mh-tabletop/game-temple/theme';
 import type {
   GameOption,
   GameOptions,
@@ -73,6 +77,20 @@ export const GAMES: readonly GameEntry[] = [
     defaults: shootoutDefaults,
     devOnly: false,
     load: () => import('@mh-tabletop/game-shootout/ui'),
+  }),
+  game({
+    id: 'temple',
+    title: temple.title,
+    tagline: temple.tagline,
+    minPlayers: 3,
+    maxPlayers: 10,
+    minutes: '15 min',
+    picture: templePicture,
+    theme: templeTheme,
+    timers: true,
+    options: templeOptions,
+    devOnly: false,
+    load: () => import('@mh-tabletop/game-temple/ui'),
   }),
   game({
     id: 'sandbox',

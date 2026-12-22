@@ -1,0 +1,28 @@
+.cast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.person {
+  width: var(--portrait);
+}
+
+.person img {
+  display: block;
+  width: 100%;
+  background: radial-gradient(circle at 50% 40%, #8b9a8f, #3c4842);
+  border-radius: 6px;
+}
+
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lost {
+  filter: brightness(0.55) saturate(0.6);
+}

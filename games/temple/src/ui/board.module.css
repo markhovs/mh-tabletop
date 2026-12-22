@@ -1,0 +1,152 @@
+.altar {
+  position: absolute;
+  display: grid;
+  gap: 4%;
+  place-content: center;
+  justify-items: center;
+  border-radius: 50%;
+  container-type: size;
+}
+
+.round {
+  font-family: 'Metamorphous', Georgia, serif;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
+}
+
+.altar .round {
+  font-size: 12cqw;
+}
+
+.gold,
+.fire {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  justify-content: center;
+}
+
+.gold svg,
+.fire svg {
+  display: block;
+  flex: none;
+}
+
+.torches svg {
+  width: 12px;
+  height: 27px;
+}
+
+.altar .gold {
+  width: 76cqw;
+}
+
+.altar .gold svg {
+  width: 12.4cqw;
+}
+
+.altar .fire svg {
+  width: 12.4cqw;
+}
+
+.embers {
+  display: contents;
+}
+
+.ember,
+.cold {
+  display: block;
+  border-radius: 50%;
+  transition: 600ms;
+}
+
+.ember {
+  background: radial-gradient(circle at 45% 40%, #fff0b0, #ff9a2a 45%, #c43c10);
+  box-shadow: 0 0 9px 2px #ff7a1eaa;
+}
+
+.cold {
+  background: #1c2321;
+  box-shadow: inset 0 1px 2px #000;
+}
+
+.altar .ember,
+.altar .cold {
+  position: absolute;
+  width: 6.7cqw;
+  height: 6.7cqw;
+  translate: -50% -50%;
+}
+
+/* Two lines on an upright phone, one on a phone on its side. */
+.strip {
+  position: absolute;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  align-content: center;
+  align-items: center;
+  font-size: 16px;
+}
+
+.torches {
+  display: flex;
+  grid-row: 2;
+  gap: 9px;
+  padding-left: 4px;
+}
+
+.counts {
+  display: flex;
+  grid-row: 1;
+  grid-column: 2;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.strip .gold,
+.strip .fire {
+  flex-wrap: nowrap;
+}
+
+.strip .gold svg {
+  width: clamp(15px, 4.6vw, 20px);
+}
+
+.strip .fire svg {
+  width: clamp(13px, 4vw, 17px);
+}
+
+.strip .embers {
+  display: flex;
+  grid-row: 2;
+  grid-column: 2;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.strip .ember,
+.strip .cold {
+  width: 10px;
+  height: 10px;
+}
+
+@media (orientation: landscape) {
+  .strip {
+    grid-template-columns: auto auto 1fr auto;
+    gap: 14px;
+  }
+
+  .strip .round {
+    grid-row: 1;
+  }
+
+  .torches,
+  .counts,
+  .strip .embers {
+    grid-row: 1;
+    grid-column: auto;
+  }
+}

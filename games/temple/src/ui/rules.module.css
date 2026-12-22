@@ -1,0 +1,99 @@
+.sheet {
+  font-family: 'Alegreya Sans', sans-serif;
+  font-size: 1.06rem;
+  line-height: 1.45;
+}
+
+.sheet p + p {
+  margin-top: 0.4rem;
+}
+
+.title {
+  margin: 1.3rem 0 0.3rem;
+  font-family: 'Metamorphous', Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 400;
+  line-height: 1.2;
+  color: #f0bd62;
+}
+
+.chambers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 0.8rem;
+  text-align: center;
+}
+
+.chamber {
+  position: relative;
+  display: block;
+  aspect-ratio: 600 / 840;
+}
+
+.chamber img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.side {
+  display: grid;
+  grid-template-columns: 5.2rem 1fr;
+  gap: 0.9rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.side img {
+  display: block;
+  width: 100%;
+  background: radial-gradient(circle at 50% 40%, #8b9a8f, #3c4842);
+  border-radius: 6px;
+}
+
+.many {
+  width: 100%;
+  margin: 0.5rem 0;
+  font-variant-numeric: lining-nums tabular-nums;
+  border-collapse: collapse;
+}
+
+.many th,
+.many td {
+  padding: 0.25rem 0.35rem;
+  font-weight: 400;
+  text-align: right;
+}
+
+.many th:first-child {
+  text-align: left;
+}
+
+.many thead {
+  line-height: 1.15;
+}
+
+@media (max-width: 420px) {
+  .many thead {
+    font-size: 0.8rem;
+  }
+
+  .many th,
+  .many td {
+    padding-inline: 0.2rem;
+  }
+}
+
+.many tbody tr {
+  border-top: 1px solid #f1ead526;
+}
+
+.many .here {
+  background: #b9632a66;
+}
+
+.sheet .credits {
+  margin-top: 1.4rem;
+  opacity: 0.8;
+}

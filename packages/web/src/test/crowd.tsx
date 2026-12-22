@@ -121,14 +121,15 @@ export async function playTable<S>(entry: GameEntry, game: Played<S>) {
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 
-/** A ghost floats for as long as it is there. */
+/** A ghost floats for as long as it is there, and a torch burns. */
 const isGhost = (effect: AnimationEffect | null) =>
-  effect instanceof KeyframeEffect && effect.target?.matches('[data-ghost]') === true;
+  effect instanceof KeyframeEffect &&
+  effect.target?.closest('[data-ghost], [data-ambient]') != null;
 
 /**
  * Once nothing moves any more. What is on its way is sent straight to where it
  * ends, as if the seconds had passed; what never ends is waited out, but for
- * ghosts.
+ * ghosts and what only makes the mood.
  */
 export const settled = async () => {
   await frame();

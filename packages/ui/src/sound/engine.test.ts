@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 import { createSoundEngine } from './engine';
@@ -38,6 +38,13 @@ describe('the sound engine', () => {
     expect(engine.buffer('/nothing.mp3')).toBeNull();
     engine.change({ muted: true });
     expect(engine.settings().muted).toBe(true);
+  });
+
+  it('fetches its files behind everything the page needs to be seen', () => {
+    const fetched = vi.spyOn(window, 'fetch').mockResolvedValue(new Response());
+    createSoundEngine({ storage: localStorage }).want(['/later.mp3']);
+    expect(fetched).toHaveBeenCalledExactlyOnceWith('/later.mp3', { priority: 'low' });
+    fetched.mockRestore();
   });
 
   it('has no sound before the first tap or key', () => {

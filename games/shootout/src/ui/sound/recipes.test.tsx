@@ -5,6 +5,7 @@ import { FILES, type FileName, soundFiles } from './files';
 import { notesOf, TUNES } from './music';
 import { perform, playTune } from './recipes';
 import type { Note } from './score';
+import { heardKinds, savingKinds } from './signatures';
 
 /** Web Audio is missing from some test browsers (WebKit on Windows); real ones have it. */
 const audible = typeof OfflineAudioContext !== 'undefined';
@@ -17,18 +18,23 @@ const LASTS: Record<Note['sound'], number> = {
   down: 1.2,
   whiz: 1,
   thud: 1,
-  clink: 1.6,
+  life: 2.2,
   tink: 1.2,
   fuse: 2,
-  blast: 3,
+  blast: 3.2,
   bell: 4.5,
   duel: 2.6,
   shut: 2.2,
   held: 1.2,
   open: 1.6,
   nail: 1,
-  star: 1.2,
-  shot: 3,
+  star: 1.4,
+  borrow: 1.6,
+  gatling: 2.4,
+  shuffle: 2.6,
+  card: 2.8,
+  saved: 1.8,
+  shot: 3.2,
   door: 2.4,
   chime: 1.8,
   law: 4.5,
@@ -38,6 +44,8 @@ const LASTS: Record<Note['sound'], number> = {
 
 const notes: Note[] = [
   { at: 0, sound: 'shot', who: 'p1', gun: null },
+  ...heardKinds.map((kind): Note => ({ at: 0, sound: 'card', who: 'p1', kind })),
+  ...savingKinds.map((kind): Note => ({ at: 0, sound: 'saved', who: 'p1', kind })),
   ...gunKinds.map((gun): Note => ({ at: 0, sound: 'shot', who: 'p1', gun })),
   ...(
     [
@@ -46,7 +54,7 @@ const notes: Note[] = [
       'down',
       'whiz',
       'thud',
-      'clink',
+      'life',
       'tink',
       'fuse',
       'blast',
@@ -57,6 +65,9 @@ const notes: Note[] = [
       'open',
       'nail',
       'star',
+      'borrow',
+      'gatling',
+      'shuffle',
       'door',
       'chime',
       'law',
@@ -99,7 +110,15 @@ describe.runIf(audible)('every sound', () => {
 
   it.each(
     notes.map(
-      (note) => [note.sound === 'shot' ? `shot ${note.gun}` : note.sound, note] as const,
+      (note) =>
+        [
+          note.sound === 'shot'
+            ? `shot ${note.gun}`
+            : 'kind' in note
+              ? `${note.sound} ${note.kind}`
+              : note.sound,
+          note,
+        ] as const,
     ),
   )('%s is heard, never clips, and is over in time', async (_name, note) => {
     const lasts = LASTS[note.sound];

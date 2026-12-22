@@ -1,5 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { handLimit } from './abilities';
 import { distance, reach } from './distance';
 import { legalIntents, stuckCards } from './legal';
 import { person, threeWay } from './state';
@@ -31,6 +32,10 @@ function asking(s: ShootoutState, step: Step): ShootoutView['asking'] {
       return { ...asked, by: step.target };
     case 'inherit':
       return { ...asked, by: step.from };
+    case 'give':
+      return { ...asked, by: step.to[0] ?? null };
+    case 'discard':
+      return { ...asked, needs: person(s, player).hand.length - handLimit(s, player) };
     case 'last-chance':
       return { ...asked, by: step.by, needs: 1 - person(s, player).lives };
     case 'pick':

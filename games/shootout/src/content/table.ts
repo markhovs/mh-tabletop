@@ -23,6 +23,13 @@ export const words = {
   lives: (n: number, of: number) => `${n} of ${of} lives`,
   inFrontOf: (name: string) => `In front of ${name}`,
   inFrontOfYou: 'In front of you',
+  pickUp: (card: string) => `Pick up the ${card}`,
+  borrowing: (character: string) =>
+    `Has the ability of ${character} until their next turn`,
+  yourTarget: 'The one you are after',
+  hunts: (name: string) => `After ${name}`,
+  huntsYou: 'After you',
+  settling: 'Can be used from the next turn',
   inFrontOfThem: 'In front of them',
   youAre: 'You are the',
   secretRole: 'Their role is a secret.',

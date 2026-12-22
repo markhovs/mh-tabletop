@@ -2,7 +2,7 @@ import { useReducedMotionSafe } from '@mh-tabletop/ui';
 import { useRef, useState } from 'react';
 
 import { roleArt } from '../art';
-import { roles } from '../content/roles';
+import { goalOf, roles } from '../content/roles';
 import { words } from '../content/table';
 import { posterOf } from './places';
 import s from './scene.module.css';
@@ -14,7 +14,7 @@ const ROLE_TIME = 3000;
 
 /** Your role, shown to you alone as the game begins. Then it goes to your poster. */
 export function RoleCard({
-  act: { who, role },
+  act: { who, role, three },
   at,
 }: {
   act: Extract<Act, { do: 'role' }>;
@@ -55,7 +55,7 @@ export function RoleCard({
         <p>{words.youAre}</p>
         <img src={roleArt[role]} alt="" />
         <b>{roles[role].name}</b>
-        <p>{roles[role].goal}</p>
+        <p>{goalOf(role, three)}</p>
       </div>
     </div>
   );

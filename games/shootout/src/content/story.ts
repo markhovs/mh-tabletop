@@ -59,6 +59,14 @@ export const story = {
 
 const several = (role: keyof typeof roles) => `${roles[role].name.toLowerCase()}s`;
 
+/** Who won a game for three, and why: their own target, or being the last one left. */
+export const endingsOfThree = {
+  title: (role: Exclude<keyof typeof roles, 'sheriff'>) =>
+    `The ${roles[role].name.toLowerCase()} wins`,
+  ownTarget: 'They put out the one they were after themselves.',
+  lastStanding: 'Nobody else is left standing.',
+};
+
 /** Who won, and why. */
 export const endings: Record<Side, { title: string; why: string }> = {
   law: {

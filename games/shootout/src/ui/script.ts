@@ -34,7 +34,7 @@ export type Act =
   | { do: 'nail'; who: PlayerId }
   | { do: 'star'; who: PlayerId }
   /** You are told who you are. */
-  | { do: 'role'; who: PlayerId; role: Role };
+  | { do: 'role'; who: PlayerId; role: Role; three: boolean };
 
 /** What happens to people, rather than to cards. */
 export type Performed = Exclude<Act, { do: 'fly' | 'show' | 'role' }>;
@@ -55,6 +55,21 @@ const TOO_MUCH = 24;
 /** Between cards that move together, and at most so many of them. */
 const STAGGER = 90;
 const TOGETHER = 4;
+
+/** Cards that are shots of their own, rather than fired from the weapon on the table. */
+const SHOOTS: ReadonlySet<CardKind> = new Set([
+  'shot',
+  'dodge',
+  'punch',
+  'long-shot',
+  'buffalo-rifle',
+  'derringer',
+  'knife',
+  'pepperbox',
+]);
+
+/** Of those, the ones fired from the weapon in front of their player. */
+const SHOT_CARDS: ReadonlySet<CardKind> = new Set(['shot', 'dodge']);
 
 /** The entries after the one with `last` as its id; none for someone who has seen nothing yet. */
 export const newSince = (log: readonly LogEntry[], last: number | null) =>
@@ -93,9 +108,14 @@ function acted(
     ).flat();
   const hand: Spot = { hand: player };
   const played = card === undefined ? null : card;
-  const fires = (at: PlayerId | null): Act => {
+  /** A shot at someone, or at everyone: from the card that fires it, or the weapon on the table. */
+  const fires = (at: PlayerId | null, own: CardId | null = null): Act => {
     const weapons = people[player]?.table.map(kindOf) ?? [];
-    const gun = weapons.find((kind) => cards[kind].range !== undefined) ?? null;
+    const kind = own === null ? null : kindOf(own);
+    const gun =
+      kind !== null && !SHOT_CARDS.has(kind)
+        ? kind
+        : (weapons.find((k) => cards[k].range !== undefined) ?? null);
     return { do: 'shoot', by: player, at, gun };
   };
   switch (what) {
@@ -113,13 +133,30 @@ function acted(
       if (kind === 'duel' && target !== undefined) {
         return [...lands, [{ do: 'duel', by: player, at: target }, 700]];
       }
-      if (!stays && target !== undefined && kind !== 'steal' && kind !== 'drop') {
-        return [...lands, [fires(target), 200]];
+      if (target !== undefined && SHOOTS.has(kind)) {
+        return [...lands, [fires(target, played), 200]];
       }
       if (kind !== 'gatling') return lands;
       const round = [fires(null), 170] as const;
       return [...lands, round, round, round];
     }
+    case 'uses': {
+      if (played === null) return [];
+      const kind = kindOf(played);
+      const gone = fly({ table: player }, 'discard', played, 200);
+      if (target !== undefined && SHOOTS.has(kind)) {
+        return [...gone, [fires(target, played), 200]];
+      }
+      if (kind !== 'howitzer') return gone;
+      return [...gone, [fires(null, played), 260]];
+    }
+    case 'shoots':
+      return [...several(hand, 'discard'), [fires(target ?? null), 200]];
+    case 'trades':
+    case 'stores':
+      return played === null ? [] : fly(hand, 'discard', played);
+    case 'gives':
+      return target === undefined ? [] : fly(hand, { hand: target });
     case 'answers':
       return [
         ...fly(hand, 'discard', played),
@@ -201,12 +238,17 @@ export function opening({ you, role, people, turn, log }: ShootoutView): Cue[] {
   if (!fresh) return [];
   const everyone = Object.keys(people);
   const up = 200 + everyone.length * 110;
+  // Three play without a sheriff, and the deputy begins.
+  const sheriff = people[turn.player]?.role === 'sheriff';
+  const three = everyone.length === 3;
   return [
     ...everyone.map((who, i): Cue => ({ at: 200 + i * 110, act: { do: 'nail', who } })),
-    { at: up + 250, act: { do: 'star', who: turn.player } },
+    ...(sheriff
+      ? [{ at: up + 250, act: { do: 'star', who: turn.player } } as const]
+      : []),
     ...(you === null || role === null
       ? []
-      : [{ at: up + 700, act: { do: 'role', who: you, role } } as const]),
+      : [{ at: up + 700, act: { do: 'role', who: you, role, three } } as const]),
   ];
 }
 

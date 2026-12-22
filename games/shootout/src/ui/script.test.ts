@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { shootout } from '../rules';
-import { answers, does, givesIn, plays, type TestSeat, table, who } from '../testing';
+import {
+  answers,
+  does,
+  givesIn,
+  plays,
+  type TestSeat,
+  table,
+  uses,
+  who,
+} from '../testing';
 import type { ShootoutState } from '../types';
 import { cameFrom, LONGEST, newSince, opening, script } from './script';
 
@@ -196,10 +205,17 @@ describe('the opening', () => {
     expect(cues.map(({ act }) => act)).toEqual([
       ...start.players.map((id) => ({ do: 'nail', who: id })),
       { do: 'star', who: sheriff },
-      { do: 'role', who: 'cy', role: start.people.cy?.role },
+      { do: 'role', who: 'cy', role: start.people.cy?.role, three: false },
     ]);
     const times = cues.map(({ at }) => at);
     expect(times).toEqual(times.toSorted((a, b) => a - b));
+  });
+
+  it('pins on no star for three, who play without a sheriff', () => {
+    const three = shootout.create(['ana', 'ben', 'cy'], 'opening', { cowtown: true });
+    const acts = opening(shootout.viewFor(three, 'ben')).map(({ act }) => act);
+    expect(acts.map(({ do: what }) => what)).toEqual(['nail', 'nail', 'nail', 'role']);
+    expect(acts.at(-1)).toMatchObject({ do: 'role', three: true });
   });
 
   it('keeps every other role to itself', () => {
@@ -235,5 +251,42 @@ describe('where your new cards come from', () => {
       'beer-0': { hand: 'ben' },
     });
     expect(cameFrom(['shot-4'], [], 'ana')).toEqual({ 'shot-4': 'deck' });
+  });
+});
+
+describe('Cowtown’s cards and abilities', () => {
+  const acts = (s: ShootoutState, from: number, viewer = 'cy') =>
+    script(newSince(s.log, from), shootout.viewFor(s, viewer)).map(({ act }) => act.do);
+
+  it('fire for the cards that shoot, and not for those aimed at someone otherwise', () => {
+    const s = four(
+      { hand: ['honky-tonk', 'beer', 'tequila', 'stagecoach'] },
+      { hand: ['beer'] },
+    );
+    const took = plays(s, 'ana', 'honky-tonk', {
+      target: 'ben',
+      take: 'hand',
+      pay: 'beer',
+    });
+    expect(acts(took, s.logged)).not.toContain('shoot');
+    const healed = plays(took, 'ana', 'tequila', { target: 'ben', pay: 'stagecoach' });
+    expect(acts(healed, took.logged)).not.toContain('shoot');
+  });
+
+  it('fire for a card used from the table', () => {
+    const s = four({ table: ['knife'] }, { hand: ['beer'] });
+    const used = uses(s, 'ana', 'knife', { target: 'ben' });
+    expect(acts(used, s.logged)).toEqual(['fly', 'shoot']);
+  });
+
+  it('show a card handed out going to whoever gets it', () => {
+    const s = table(
+      { ana: { character: 'share-draw' }, ben: {}, cy: {}, dana: {} },
+      { at: 'begin' },
+    );
+    const step = s.steps.at(-1);
+    const card = step?.t === 'give' ? (step.cards[0] ?? '') : '';
+    const given = does(s, 'ana', { type: 'pick', card });
+    expect(acts(given, s.logged)).toEqual(['fly']);
   });
 });

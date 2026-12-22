@@ -364,7 +364,7 @@ function ability(
     if (!inReach(s, player, target)) return 'out_of_reach';
     if (!paid.some((c) => touches(s, player, c, target))) return 'unaffected';
     return spend(() => {
-      log(s, 'shoots', player, { target });
+      log(s, 'shoots', player, { target, count: 2 });
       next(s, shotAt(s, target, player, 1));
     });
   }

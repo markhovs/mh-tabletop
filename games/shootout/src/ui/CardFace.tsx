@@ -15,10 +15,13 @@ const TITLE = { room: 13.4, most: 2.15, stacked: 1.45 };
 /** The front of a card, as large as its place. Whoever shows it also says what it is. */
 export function CardFace({ card, size = 'hand' }: { card: CardId; size?: CardSize }) {
   const kind = kindOf(card);
-  const { name, stays, range } = cards[kind];
+  const { name, stays, range, use } = cards[kind];
   const { value, suit } = faceOf(card);
   return (
-    <span className={cx(s.card, s[size], stays && s.stays)} aria-hidden="true">
+    <span
+      className={cx(s.card, s[size], stays && (use === undefined ? s.stays : s.later))}
+      aria-hidden="true"
+    >
       <span className={s.print}>
         <span className={s.title}>
           <span className={s.name} style={{ fontSize: `${titleSize(name, TITLE)}em` }}>

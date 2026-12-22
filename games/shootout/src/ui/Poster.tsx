@@ -10,6 +10,7 @@ import { Bullets, Sight, Star } from './Drawn';
 import { useFocus } from './Focus';
 import { titleSize } from './fit';
 import { duelists, tapPlayer, targets } from './play';
+import { huntedBy } from './three';
 import s from './poster.module.css';
 
 /** A player: a wanted poster with their face, lives, cards and what is known of them. */
@@ -18,7 +19,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
   const { focus, act } = useFocus(props);
   const person = view.people[seatId];
   if (person === undefined) return null;
-  const { character, lives, maxLives, cards, role, out, distance } = person;
+  const { character, lives, maxLives, cards, role, out, distance, borrowed } = person;
   const you = seatId === view.you;
   // Roles are what everyone looks at then, so nothing lies over them.
   const over = view.won !== null;
@@ -79,6 +80,20 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
           <Bullets lives={lives} of={maxLives} className={s.life} gone={s.gone} />
         </span>
       </div>
+      {borrowed === null || out ? null : (
+        <span
+          className={s.borrowed}
+          role="img"
+          aria-label={words.borrowing(characters[borrowed].name)}
+        >
+          <img src={characterArt[borrowed]} alt="" draggable={false} />
+        </span>
+      )}
+      {huntedBy(view) === seatId && !over ? (
+        <span className={s.hunted} role="img" aria-label={words.yourTarget}>
+          <Sight />
+        </span>
+      ) : null}
       {role === 'sheriff' ? (
         <span data-star className={s.star} role="img" aria-label={roles.sheriff.name}>
           <Star />

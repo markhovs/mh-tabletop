@@ -274,7 +274,7 @@ const uses = {
 };
 
 /** What a card on the table does when its player uses it on their turn, or `null`. */
-export function useOf(card: CardId) {
+export function effectOfUse(card: CardId) {
   const kind = kindOf(card);
   return Object.hasOwn(uses, kind) ? uses[kind as keyof typeof uses] : null;
 }
@@ -293,7 +293,7 @@ interface Aimed {
   take?: CardId | 'hand' | undefined;
 }
 
-type AnyEffect = ReturnType<typeof effectOf> | ReturnType<typeof useOf>;
+type AnyEffect = ReturnType<typeof effectOf> | ReturnType<typeof effectOfUse>;
 
 /** Why a card can't be played like this, or the function that plays it. */
 export const aimed = (s: ShootoutState, player: PlayerId, aim: Aimed) =>
@@ -301,7 +301,7 @@ export const aimed = (s: ShootoutState, player: PlayerId, aim: Aimed) =>
 
 /** Why a card on the table can't be used like this, or the function that uses it. */
 export const aimedUse = (s: ShootoutState, player: PlayerId, aim: Aimed) =>
-  aimWith(useOf(aim.card), s, player, aim);
+  aimWith(effectOfUse(aim.card), s, player, aim);
 
 function aimWith(
   it: AnyEffect,

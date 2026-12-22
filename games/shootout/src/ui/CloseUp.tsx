@@ -2,7 +2,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { characterArt } from '../art';
 import { cards } from '../content/cards';
 import { characters } from '../content/characters';
-import { roles } from '../content/roles';
+import { goalOf, roles } from '../content/roles';
 import { words } from '../content/table';
 import { weapon } from '../content/weapon';
 import { kindOf } from '../deck';
@@ -12,12 +12,32 @@ import s from './closeup.module.css';
 import { cx } from './cx';
 import { Bullets, Sight } from './Drawn';
 import { stillIn } from './still-in';
+import { huntOf, isThreeWay } from './three';
 
 /** Everything there is to know about a player: who they play, and what their cards do. */
-export function CloseUp({ view, id }: { view: ShootoutView; id: PlayerId }) {
+export function CloseUp({
+  view,
+  id,
+  nameOf,
+}: {
+  view: ShootoutView;
+  id: PlayerId;
+  nameOf(id: PlayerId): string;
+}) {
   const person = view.people[id];
   if (person === undefined) return null;
-  const { character, lives, maxLives, cards: held, role, out, distance, table } = person;
+  const {
+    character,
+    lives,
+    maxLives,
+    cards: held,
+    role,
+    out,
+    distance,
+    table,
+    borrowed,
+  } = person;
+  const hunted = huntOf(view, id);
   const you = id === view.you;
   const { name, text } = characters[character];
   const armed = table.some((card) => cards[kindOf(card)].range !== undefined);
@@ -29,6 +49,12 @@ export function CloseUp({ view, id }: { view: ShootoutView; id: PlayerId }) {
         <div className={s.about}>
           <h3 className={s.name}>{name}</h3>
           <p>{text}</p>
+          {borrowed === null ? null : (
+            <p>
+              <b>{words.borrowing(characters[borrowed].name)}:</b>{' '}
+              {characters[borrowed].text}
+            </p>
+          )}
           <p className={s.lives} role="img" aria-label={words.lives(lives, maxLives)}>
             <Bullets lives={lives} of={maxLives} className={s.life} gone={s.gone} />
           </p>
@@ -38,7 +64,13 @@ export function CloseUp({ view, id }: { view: ShootoutView; id: PlayerId }) {
             words.secretRole
           ) : (
             <>
-              <b>{roles[role].name}.</b> {roles[role].goal}
+              <b>{roles[role].name}.</b> {goalOf(role, isThreeWay(view))}
+              {hunted === null ? null : (
+                <>
+                  {' '}
+                  {hunted === view.you ? words.huntsYou : words.hunts(nameOf(hunted))}.
+                </>
+              )}
             </>
           )}
         </p>
@@ -62,6 +94,7 @@ export function CloseUp({ view, id }: { view: ShootoutView; id: PlayerId }) {
             </span>
             <p>
               <b>{cards[kindOf(card)].name}.</b> {cards[kindOf(card)].text}
+              {view.settling.includes(card) ? <> {words.settling}.</> : null}
             </p>
           </li>
         ))}

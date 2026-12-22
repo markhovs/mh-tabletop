@@ -109,7 +109,7 @@ describe('the sound of a scene', () => {
     expect(
       score([
         { at: 0, act: { do: 'show', card: 'c4', to: 'discard' } },
-        { at: 900, act: { do: 'role', who: 'p1', role: 'sheriff' } },
+        { at: 900, act: { do: 'role', who: 'p1', role: 'sheriff', three: false } },
       ]),
     ).toEqual([{ at: 0, sound: 'down', who: null }]);
   });

@@ -37,6 +37,32 @@ export const signs = {
       : `${name} is drawing`,
   firstFromDiscard: (name: Name) =>
     name === null ? 'Where does your first card come from?' : `${name} is drawing`,
+  firstFromTable: (name: Name) =>
+    name === null
+      ? 'Draw from the deck, or take a card from in front of a lit player'
+      : `${name} is drawing`,
+  borrow: (name: Name) =>
+    name === null
+      ? 'Tap a lit player to borrow their ability'
+      : `${name} picks an ability to borrow`,
+  give: (name: Name, to: Name) =>
+    name === null ? `Choose a card for ${who(to)}` : `${name} hands out cards`,
+  brawl: (name: Name, target: Name) =>
+    name === null
+      ? `Choose the card ${who(target)} loses`
+      : `${name} picks a card ${who(target)} loses`,
+  inherit: (name: Name, from: Name) =>
+    name === null
+      ? `Take a card ${who(from)} left behind`
+      : `${name} takes a card ${who(from)} left behind`,
+  /** While a card waits for the other card to discard with it. */
+  payWith: (card: string) => `Choose a card to discard with ${card}`,
+  ability: {
+    'two-for-shot': (chosen: number) =>
+      chosen < 2 ? 'Choose two cards to discard' : 'Tap a lit player to shoot at',
+    'green-for-cards': () => 'Choose a green card to trade for two',
+    'any-store': () => 'Choose a card to open a store with',
+  },
   flipped: {
     barrel: (name: Name) =>
       name === null ? 'A heart saves you. Pick one' : `${name} hides behind a barrel`,
@@ -55,6 +81,7 @@ export const signs = {
 export const hints = {
   aim: 'Tap a lit player, or drop it on one.',
   fromHand: 'A card from the hand',
+  payWith: 'Tap another card in your hand to discard with it.',
   anyFromHand: (n: number) => `Any of ${n}, and nobody sees which.`,
 };
 
@@ -83,4 +110,16 @@ export const buttons = {
   payForLife: 'Pay for a life',
   gainLife: 'Gain a life',
   neverMind: 'Never mind',
+  use: 'Use it',
+  cancelWith: (card: string) => `Use the ${card}`,
+  giveTo: (name: string) => `Give it to ${name}`,
+  thisCard: 'This card',
+  ability: {
+    'life-for-cards': 'A life for two cards',
+    'two-for-shot': 'Two cards for a shot',
+    'green-for-cards': 'Trade a green card',
+    'any-store': 'Open a store',
+  },
+  trade: 'Trade it',
+  openStore: 'Open the store',
 };

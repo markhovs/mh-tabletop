@@ -237,3 +237,38 @@
   height: 100%;
   color: #b3301f;
 }
+
+/* Whose ability is borrowed: their face, small, on the borrower's poster. */
+.borrowed {
+  position: absolute;
+  top: -7%;
+  right: -9%;
+  width: 40%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #dfc796;
+  border: 1.5px solid #dfc796;
+  border-radius: 50%;
+  outline: 1.5px solid #21160f;
+  filter: drop-shadow(0 2px 2px #0009);
+}
+
+.borrowed img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* With three at the table, the one you are after. */
+.hunted {
+  position: absolute;
+  top: -9%;
+  left: -9%;
+  width: 40%;
+  aspect-ratio: 1;
+  color: #b3301f;
+  background: #f1dfb6;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #21160f;
+  filter: drop-shadow(0 2px 2px #0009);
+}

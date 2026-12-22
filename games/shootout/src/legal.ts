@@ -3,7 +3,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { activeOf } from './abilities';
 import { cards } from './content/cards';
 import { kindOf } from './deck';
-import { effectOf, useOf } from './effects';
+import { effectOf, effectOfUse } from './effects';
 import { losable } from './hits';
 import { move } from './moves';
 import { others, person, standing } from './state';
@@ -47,7 +47,7 @@ function waysToPlay(s: ShootoutState, player: PlayerId, card: CardId): Intent[] 
 
 /** Every way to use a card on the table on its player's own turn. */
 function waysToUse(s: ShootoutState, player: PlayerId, card: CardId): Intent[] {
-  const ways = aims(s, player, card, useOf(card)?.aim);
+  const ways = aims(s, player, card, effectOfUse(card)?.aim);
   // A card with no use on its player's turn still shows why.
   return (ways.length > 0 ? ways : [{ card }]).map((way) => ({ type: 'use', ...way }));
 }

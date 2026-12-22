@@ -59,7 +59,8 @@ async function press(card: Locator): Promise<void> {
     }
     if (position === null) throw new Error('the card is out of sight');
     try {
-      await card.click({ timeout: 700, position });
+      // Short at first, as the card may have moved on; then longer, for a slow browser.
+      await card.click({ timeout: 700 * 2 ** (looks - 1), position });
       return;
     } catch (error) {
       if (!(error instanceof errors.TimeoutError)) throw error;
@@ -133,6 +134,13 @@ async function act(page: Page): Promise<boolean> {
     await button(CHOOSING).click(PATIENCE);
     return true;
   }
+  // A card that hits everyone has a button; the others need someone to aim at.
+  const aim = button(/^(Play it|Choose .*)$/).first();
+  // A card is up already, after a press that missed: on a phone its sign covers "End turn".
+  if ((await aim.count()) > 0) {
+    await aim.click(PATIENCE);
+    return true;
+  }
   const end = button('End turn');
   if ((await end.count()) === 0) return false;
   const harm = hand(page)
@@ -143,10 +151,7 @@ async function act(page: Page): Promise<boolean> {
     return true;
   }
   await press(harm.first());
-  // A card that hits everyone has a button; the others need someone to aim at.
-  await button(/^(Play it|Choose .*)$/)
-    .first()
-    .click(PATIENCE);
+  await aim.click(PATIENCE);
   return true;
 }
 
@@ -157,12 +162,15 @@ async function play(players: readonly Player[], moves = Infinity): Promise<void>
   const rematch = host.page.getByRole('button', { name: 'Rematch' });
   let made = 0;
   let missed = 0;
+  let moved = Date.now();
   while (made < moves && (await rematch.count()) === 0) {
+    if (Date.now() - moved > 60_000) throw new Error('nobody can move');
     for (const { name, page } of players) {
       try {
         if (await act(page)) {
           made++;
           missed = 0;
+          moved = Date.now();
           break;
         }
       } catch (error) {

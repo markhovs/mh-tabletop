@@ -39,3 +39,9 @@ export const browsers = () => ({
 
 /** How long a test waits for something to happen, in ms. CI draws slowly, so one second is not enough. */
 export const patience = { poll: { timeout: 10_000 } };
+
+/**
+ * Browser tests start once the others are done, a few files at a time. Next to
+ * whole simulated games, a browser gets too little of the machine and stalls.
+ */
+export const unhurried = { sequence: { groupOrder: 1 }, maxWorkers: 4 };

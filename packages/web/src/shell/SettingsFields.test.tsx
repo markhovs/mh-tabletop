@@ -18,7 +18,7 @@ it('switches a game’s on/off option', async () => {
       options={options}
     />,
   );
-  const jokers = screen.getByRole('checkbox', { name: 'Play with jokers' });
+  const jokers = screen.getByRole('switch', { name: 'Play with jokers' });
   await expect.element(jokers).toBeChecked();
   await jokers.click();
   expect(onChange).toHaveBeenCalledWith({
@@ -48,7 +48,7 @@ it('explains the options that have a hint', async () => {
     />,
   );
   await expect
-    .element(screen.getByRole('checkbox', { name: 'Play with jokers' }))
+    .element(screen.getByRole('switch', { name: 'Play with jokers' }))
     .toHaveAccessibleDescription('Two of them are wild.');
   await expect
     .element(screen.getByRole('combobox', { name: 'Hand' }))
@@ -62,4 +62,58 @@ it('reads it out to everyone else', async () => {
     <SettingsSummary settings={settings} options={options} password={false} />,
   );
   await expect.element(screen.getByText('Play with jokers: Off')).toBeVisible();
+});
+
+it('keeps the table’s settings apart from the game’s', async () => {
+  const screen = await render(
+    <SettingsFields
+      settings={DEFAULT_SETTINGS}
+      onChange={() => {}}
+      timers
+      options={options}
+    >
+      <p>A password</p>
+    </SettingsFields>,
+  );
+  const table = screen.getByRole('group', { name: 'Table' });
+  const game = screen.getByRole('group', { name: 'Game' });
+  await expect.element(table.getByText('A password')).toBeVisible();
+  await expect
+    .element(table.getByRole('switch', { name: 'Friends can watch' }))
+    .toBeVisible();
+  await expect
+    .element(game.getByRole('switch', { name: 'Play with jokers' }))
+    .toBeVisible();
+});
+
+it('has no game settings for a game without any', async () => {
+  const screen = await render(
+    <SettingsFields
+      settings={DEFAULT_SETTINGS}
+      onChange={() => {}}
+      timers
+      options={[]}
+    />,
+  );
+  await expect.element(screen.getByRole('group', { name: 'Table' })).toBeVisible();
+  await expect
+    .element(screen.getByRole('group', { name: 'Game' }))
+    .not.toBeInTheDocument();
+});
+
+it('switches an option from its hint too', async () => {
+  const onChange = vi.fn();
+  const screen = await render(
+    <SettingsFields
+      settings={DEFAULT_SETTINGS}
+      onChange={onChange}
+      timers
+      options={[{ ...options[0], hint: 'Two of them are wild.' }]}
+    />,
+  );
+  await screen.getByText('Two of them are wild.').click();
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({
+    ...DEFAULT_SETTINGS,
+    options: { jokers: false },
+  });
 });

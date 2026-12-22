@@ -44,7 +44,7 @@ export function NewTable({ gameId }: { gameId: string }) {
         <h1 className="font-display text-3xl font-extrabold">New {entry.title} table</h1>
       </div>
       <form
-        className="flex flex-col gap-5"
+        className="flex flex-col gap-7"
         onSubmit={async (event) => {
           event.preventDefault();
           if (!parsedName.success || !passwordFits || busy) return;
@@ -87,24 +87,25 @@ export function NewTable({ gameId }: { gameId: string }) {
           onChange={setSettings}
           timers={entry.timers}
           options={entry.options}
-        />
-        <div className="flex flex-col gap-1.5">
-          <Field label="Table password (optional)">
-            {(id) => (
-              <PasswordInput
-                id={id}
-                value={password}
-                onChange={setPassword}
-                describedBy={passwordFits ? undefined : 'password-rule'}
-              />
+        >
+          <div className="flex flex-col gap-1.5">
+            <Field label="Table password (optional)">
+              {(id) => (
+                <PasswordInput
+                  id={id}
+                  value={password}
+                  onChange={setPassword}
+                  describedBy={passwordFits ? undefined : 'password-rule'}
+                />
+              )}
+            </Field>
+            {passwordFits ? null : (
+              <p id="password-rule" className="text-sm text-ink-muted">
+                At least 4 characters
+              </p>
             )}
-          </Field>
-          {passwordFits ? null : (
-            <p id="password-rule" className="text-sm text-ink-muted">
-              At least 4 characters
-            </p>
-          )}
-        </div>
+          </div>
+        </SettingsFields>
         {failed !== null ? (
           <p role="alert" className="text-[#ffb4a2]">
             {failed === 'busy'

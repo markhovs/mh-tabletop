@@ -5,10 +5,13 @@ import { does, held, plays, type TestSeat, table } from '../testing';
 import type { ShootoutState, ShootoutView } from '../types';
 import {
   choose,
+  dropped,
   type Focus,
   offer,
   ownMove,
+  pickable,
   playable,
+  ready,
   startAbility,
   tapCard,
   tapLaid,
@@ -43,6 +46,17 @@ describe('a card played with another', () => {
     expect(tapPlayer(see(s), paid, 'cy')).toEqual({
       send: { type: 'play', card, target: 'cy', pay: beer },
     });
+  });
+
+  it('can be dragged onto someone once the other card is chosen', () => {
+    const paid: Focus = { on: 'card', card, pay: beer };
+    // Picking it up to drag it keeps the other card chosen.
+    expect(tapCard(see(s), paid, card)).toEqual({ focus: paid });
+    expect(dropped(see(s), paid, card, 'cy', false)).toEqual({
+      send: { type: 'play', card, target: 'cy', pay: beer },
+    });
+    // Without the other card, there is nobody to drop it on yet.
+    expect(dropped(see(s), null, card, 'cy', false)).toBeNull();
   });
 
   it('lets the card to discard be put back, and another chosen', () => {
@@ -97,6 +111,13 @@ describe('a card that lies in front of you', () => {
     });
   });
 
+  it('glows only while it can be used, and can still be picked up to read why not', () => {
+    const s = four({ table: ['knife', 'iron-plate'] }, { hand: ['beer'] });
+    const [knife, plate] = [held(s, 'ana', 'knife'), held(s, 'ana', 'iron-plate')];
+    expect([ready(see(s), knife), ready(see(s), plate)]).toEqual([true, false]);
+    expect(pickable(see(s), plate)).toBe(true);
+  });
+
   it('can’t be picked up when it is only someone else’s', () => {
     const s = four({}, { table: ['knife'] });
     expect(tapLaid(see(s), null, held(s, 'ben', 'knife'))).toEqual({ focus: null });
@@ -104,9 +125,9 @@ describe('a card that lies in front of you', () => {
 });
 
 describe('an ability', () => {
-  it('that costs nothing is used at once, and others start by choosing cards', () => {
+  it('starts by choosing what it costs, even when that is a life', () => {
     expect(startAbility(see(four({ character: 'life-for-cards' })))).toEqual({
-      send: { type: 'ability' },
+      focus: { on: 'ability', cards: [] },
     });
     expect(startAbility(see(four({ character: 'any-store', hand: ['beer'] })))).toEqual({
       focus: { on: 'ability', cards: [] },
@@ -179,6 +200,25 @@ describe('Lasso Lena’s draw', () => {
     expect(offer(see(begun), aimed)?.cards).toEqual([barrel]);
     expect(choose(see(begun), { ...aimed, take: barrel }, barrel)).toEqual({
       send: { type: 'take', from: 'ben', card: barrel },
+    });
+  });
+
+  it('takes from in front of herself by a tap on the card', () => {
+    const begun = table(
+      {
+        ana: { character: 'draw-from-table', table: ['scope'] },
+        ben: {},
+        cy: {},
+        dana: {},
+      },
+      { at: 'begin' },
+    );
+    const scope = held(begun, 'ana', 'scope');
+    expect(pickable(see(begun), scope)).toBe(true);
+    const taking: Focus = { on: 'take', card: null, target: 'ana', take: scope };
+    expect(tapLaid(see(begun), null, scope)).toEqual({ focus: taking });
+    expect(choose(see(begun), taking, scope)).toEqual({
+      send: { type: 'take', from: 'ana', card: scope },
     });
   });
 });

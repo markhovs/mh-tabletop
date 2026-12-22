@@ -167,7 +167,15 @@ function acted(
       ];
     case 'dodges':
       return [
-        ...(played === null ? [] : fly(hand, 'discard', played, 200)),
+        // A card used from the table leaves the table.
+        ...(played === null
+          ? []
+          : fly(
+              cards[kindOf(played)].use === undefined ? hand : { table: player },
+              'discard',
+              played,
+              200,
+            )),
         [{ do: 'dodge', who: player, by: target ?? null }, 200],
       ];
     case 'draws':

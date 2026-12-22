@@ -12,7 +12,7 @@ import { cx } from './cx';
 import { useFocus } from './Focus';
 import { LaidCards } from './LaidCards';
 import { arrange, type Box } from './layout';
-import { choose, duelists, offer, pickable, tapLaid } from './play';
+import { choose, duelists, offer, pickable, ready, tapLaid } from './play';
 import { Scene, useScene } from './Scene';
 import { Shelf } from './Shelf';
 import s from './table.module.css';
@@ -56,6 +56,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
   const laidByYou = you === null ? [] : (view.people[you]?.table ?? []);
   const pick = {
     cards: new Set(laidByYou.filter((card) => pickable(view, card))),
+    ready: new Set(laidByYou.filter((card) => ready(view, card))),
     up: focus?.on === 'card' && laidByYou.includes(focus.card) ? focus.card : null,
     onTap: (card: string) => act(tapLaid(view, focus, card)),
   };

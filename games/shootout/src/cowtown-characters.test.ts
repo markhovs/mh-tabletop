@@ -62,7 +62,7 @@ describe('Diamondback Dale', () => {
     ).toBe('dodge ben');
   });
 
-  it('is passed over by a diamond card for everyone (FAQ 10)', () => {
+  it('is passed over by a diamond card for everyone', () => {
     // The first ambush is the king of diamonds.
     const s = plays(four({ ana: { hand: ['ambush-0'] }, ben: dale }), 'ana', 'ambush');
     expect(waits(s)).toBe('ambush cy');
@@ -224,7 +224,7 @@ describe('Thirsty Theo', () => {
     expect(who(plays(s, 'ana', 'beer'), 'ana').lives).toBe(1);
   });
 
-  it('needs as many beers as the lives below one, two at a time (FAQ 9)', () => {
+  it('needs as many beers as the lives below one, two at a time', () => {
     const s = table(
       {
         ana: { ...theo, lives: 1, hand: ['beer', 'beer'], table: ['dynamite'] },

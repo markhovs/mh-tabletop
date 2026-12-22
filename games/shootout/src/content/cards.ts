@@ -283,7 +283,7 @@ export const cards: Record<CardKind, CardContent> = {
   },
   bible: {
     name: 'Bible',
-    text: 'From your next turn, use it to cancel a shot aimed at you, and draw a card.',
+    text: 'After the turn you lay it, use it to cancel a shot aimed at you, and draw a card.',
     stays: true,
     set: 'cowtown',
     use: 'any',
@@ -291,7 +291,7 @@ export const cards: Record<CardKind, CardContent> = {
   },
   'iron-plate': {
     name: 'Iron Plate',
-    text: 'From your next turn, use it to cancel a shot aimed at you.',
+    text: 'After the turn you lay it, use it to cancel a shot aimed at you.',
     stays: true,
     set: 'cowtown',
     use: 'any',
@@ -299,7 +299,7 @@ export const cards: Record<CardKind, CardContent> = {
   },
   sombrero: {
     name: 'Sombrero',
-    text: 'From your next turn, use it to cancel a shot aimed at you.',
+    text: 'After the turn you lay it, use it to cancel a shot aimed at you.',
     stays: true,
     set: 'cowtown',
     use: 'any',
@@ -307,7 +307,7 @@ export const cards: Record<CardKind, CardContent> = {
   },
   'ten-gallon-hat': {
     name: 'Ten-Gallon Hat',
-    text: 'From your next turn, use it to cancel a shot aimed at you.',
+    text: 'After the turn you lay it, use it to cancel a shot aimed at you.',
     stays: true,
     set: 'cowtown',
     use: 'any',

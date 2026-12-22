@@ -41,7 +41,13 @@ export function LaidCards({
   /** Those that can't be used before their player's next turn. */
   settling?: ReadonlySet<CardId>;
   /** For your own: the cards that can be picked up, the one that is, and what a tap does. */
-  pick?: { cards: ReadonlySet<CardId>; up: CardId | null; onTap(card: CardId): void };
+  pick?: {
+    cards: ReadonlySet<CardId>;
+    /** Of those, the ones that can be used right now. */
+    ready: ReadonlySet<CardId>;
+    up: CardId | null;
+    onTap(card: CardId): void;
+  };
 }) {
   const calm = useReducedMotionSafe();
   // Where along the stage someone points, while they look through the cards.
@@ -109,7 +115,7 @@ export function LaidCards({
             data-card={card}
             className={cx(
               s.card,
-              pick?.cards.has(card) === true && s.ready,
+              pick?.ready.has(card) === true && s.ready,
               pick?.up === card && s.up,
             )}
             style={{

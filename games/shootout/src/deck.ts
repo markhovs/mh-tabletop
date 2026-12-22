@@ -12,14 +12,15 @@ export function kindOf(card: CardId): CardKind {
   return kind;
 }
 
+/** Every set, in the order its copies follow the base game's. */
+const SETS: readonly SetId[] = ['base', 'cowtown'];
+
 /** Every copy of a kind with the set it comes with: its own first, then those other sets add. */
 function copiesOf(kind: CardKind): Array<{ face: Face; set: SetId }> {
   const { set, copies, more = {} } = cards[kind];
   return [
     ...copies.map((face) => ({ face, set })),
-    ...Object.entries(more).flatMap(([added, faces]) =>
-      faces.map((face) => ({ face, set: added as SetId })),
-    ),
+    ...SETS.flatMap((added) => (more[added] ?? []).map((face) => ({ face, set: added }))),
   ];
 }
 

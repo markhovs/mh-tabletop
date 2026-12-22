@@ -95,18 +95,27 @@ export const beerLives = (s: ShootoutState, id: PlayerId) =>
   is(s, id, 'double-beer') ? 2 : 1;
 
 /** The abilities used by pressing them on one's own turn, with how often a turn they may be. */
-const ACTIVE = {
+/** The abilities their players press on their turn. */
+export const ACTIVE = [
+  'life-for-cards',
+  'two-for-shot',
+  'green-for-cards',
+  'any-store',
+] as const satisfies readonly CharacterId[];
+
+export type Active = (typeof ACTIVE)[number];
+
+/** How often each may be used a turn. */
+const TIMES: Record<Active, number> = {
   'life-for-cards': Number.POSITIVE_INFINITY,
   'two-for-shot': 1,
   'green-for-cards': 2,
   'any-store': 1,
-} as const satisfies Partial<Record<CharacterId, number>>;
-
-export type Active = keyof typeof ACTIVE;
+};
 
 /** The ability they can press on their turn, if they have one. */
 export const activeOf = (s: ShootoutState, id: PlayerId): Active | undefined =>
-  (Object.keys(ACTIVE) as Active[]).find((character) => is(s, id, character));
+  ACTIVE.find((character) => is(s, id, character));
 
 /** How often an ability may be used a turn. */
-export const timesPerTurn = (character: Active): number => ACTIVE[character];
+export const timesPerTurn = (character: Active): number => TIMES[character];

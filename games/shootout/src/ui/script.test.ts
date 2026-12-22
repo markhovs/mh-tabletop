@@ -5,6 +5,7 @@ import {
   answers,
   does,
   givesIn,
+  held,
   plays,
   type TestSeat,
   table,
@@ -277,6 +278,18 @@ describe('Cowtown’s cards and abilities', () => {
     const s = four({ table: ['knife'] }, { hand: ['beer'] });
     const used = uses(s, 'ana', 'knife', { target: 'ben' });
     expect(acts(used, s.logged)).toEqual(['fly', 'shoot']);
+  });
+
+  it('show a card that cancels a shot leaving the table, not the hand', () => {
+    const s = plays(four({ hand: ['shot'] }, { table: ['iron-plate'] }), 'ana', 'shot', {
+      target: 'ben',
+    });
+    const used = does(s, 'ben', { type: 'use', card: held(s, 'ben', 'iron-plate') });
+    const flights = script(
+      newSince(used.log, s.logged),
+      shootout.viewFor(used, 'cy'),
+    ).flatMap(({ act }) => (act.do === 'fly' ? [act.from] : []));
+    expect(flights).toEqual([{ table: 'ben' }]);
   });
 
   it('show a card handed out going to whoever gets it', () => {

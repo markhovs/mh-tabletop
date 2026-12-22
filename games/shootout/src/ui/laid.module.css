@@ -45,3 +45,9 @@
   pointer-events: auto;
   touch-action: none;
 }
+
+/* Reached by the keyboard: its button is read aloud, so the card itself shows where focus is. */
+.card:has(:focus-visible) {
+  outline: 2px solid #f4e3ba;
+  outline-offset: 2px;
+}

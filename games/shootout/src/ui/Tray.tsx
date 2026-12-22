@@ -14,16 +14,7 @@ import { useFocus } from './Focus';
 import { handCard } from './layout';
 import { Press } from './Press';
 import { elementAt } from './places';
-import {
-  abilityOf,
-  ownMove,
-  playable,
-  startAbility,
-  tapCard,
-  tapPlayer,
-  targets,
-  up,
-} from './play';
+import { abilityOf, dropped, playable, startAbility, tapCard, up } from './play';
 import { cameFrom, newSince, type Spot } from './script';
 import { bill, sign } from './sign';
 import { useDealtSound } from './sound/play';
@@ -67,17 +58,9 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
 
   /** On a player, a card is aimed at them. Anywhere else on the table it is just played. */
   const drop = (card: CardId, at: { x: number; y: number }) => {
-    const aim = { on: 'card', card } as const;
-    const player = playerAt(at);
-    const move = ownMove(view, card);
-    if (player !== null && targets(view, aim).has(player)) {
-      act(tapPlayer(view, aim, player));
-    } else if (
-      move !== null &&
-      at.y < (holding.current?.getBoundingClientRect().top ?? 0)
-    ) {
-      act({ send: move });
-    }
+    const onTable = at.y < (holding.current?.getBoundingClientRect().top ?? 0);
+    const outcome = dropped(view, focus, card, playerAt(at), onTable);
+    if (outcome !== null) act(outcome);
   };
 
   const end = (

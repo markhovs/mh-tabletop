@@ -41,7 +41,7 @@ describe('binoculars and the hideout', () => {
     expect(distance(s, 'ana', 'dana')).toBe(5);
   });
 
-  it('lie beside a scope or a mustang, as their names differ (FAQ 5)', () => {
+  it('lie beside a scope or a mustang, as their names differ', () => {
     const s = seven({ hand: ['binoculars', 'hideout'], table: ['scope', 'mustang'] });
     const both = plays(plays(s, 'ana', 'binoculars'), 'ana', 'hideout');
     expect(kinds(who(both, 'ana').table)).toEqual([
@@ -99,7 +99,7 @@ describe('punch', () => {
     ).toBe('out_of_reach');
   });
 
-  it('takes one dodge, even from whoever makes every shot take two (FAQ 4)', () => {
+  it('takes one dodge, even from whoever makes every shot take two', () => {
     const s = table({
       ana: { character: 'two-dodges', hand: ['punch'] },
       ben: { hand: ['dodge'] },
@@ -110,7 +110,7 @@ describe('punch', () => {
     expect(waits(after)).toBe('play ana');
   });
 
-  it('can be escaped with a barrel (FAQ 2)', () => {
+  it('can be escaped with a barrel', () => {
     const s = table(
       { ana: { hand: ['punch'] }, ben: { table: ['barrel'] }, cy: {}, dana: {} },
       {
@@ -211,7 +211,7 @@ describe('cards that take another card with them', () => {
     ).toBe('no_target');
   });
 
-  it('whisky: gives its player two lives, up to as many as they had, also when two are left (FAQ 8)', () => {
+  it('whisky: gives its player two lives, up to as many as they had, also when two are left', () => {
     const s = table({
       ana: { lives: 1, hand: ['whisky', 'beer'] },
       ben: {},
@@ -228,7 +228,7 @@ describe('cards that take another card with them', () => {
     expect(who(plays(nearly, 'ana', 'whisky', { pay: 'beer' }), 'ana').lives).toBe(4);
   });
 
-  it('whisky and tequila: never save a last life when it isn’t your turn (FAQ 1)', () => {
+  it('whisky and tequila: never save a last life when it isn’t your turn', () => {
     const shot = plays(
       table({
         ana: { hand: ['shot'] },
@@ -300,7 +300,7 @@ describe('brawl', () => {
 });
 
 describe('two dynamites', () => {
-  it('stay where they are with two players left, as each has one already (FAQ 6)', () => {
+  it('stay where they are with two players left, as each has one already', () => {
     const s = table(
       {
         ana: { table: ['dynamite'] },

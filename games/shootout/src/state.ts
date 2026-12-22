@@ -19,7 +19,6 @@ export function others(s: ShootoutState, from: PlayerId): PlayerId[] {
 export const standing = (s: ShootoutState): PlayerId[] =>
   s.players.filter((id) => !person(s, id).out);
 
-/** Takes `card` out of `from`; false if it isn't there. */
 /** Three play without a sheriff, each after one of the others, all roles face up. */
 export const threeWay = (s: ShootoutState): boolean => s.players.length === 3;
 
@@ -30,6 +29,7 @@ export const HUNTS = {
   outlaw: 'deputy',
 } as const;
 
+/** Takes `card` out of `from`; false if it isn't there. */
 export function pull(from: CardId[], card: CardId): boolean {
   const at = from.indexOf(card);
   if (at === -1) return false;

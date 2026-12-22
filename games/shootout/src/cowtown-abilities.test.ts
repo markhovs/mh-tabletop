@@ -373,7 +373,7 @@ describe('Busy Bess', () => {
   });
 });
 
-describe('two who take the cards of the fallen (FAQ 3)', () => {
+describe('two who take the cards of the fallen', () => {
   it('take them in turn, the first clockwise from the fallen first', () => {
     const s = four({
       ana: { hand: ['shot'] },

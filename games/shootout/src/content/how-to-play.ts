@@ -91,8 +91,8 @@ const cowtown: readonly Section[] = [
   {
     title: 'Blue cards',
     lines: [
-      'Blue cards are laid in front of you like green ones, but used later: from your next turn on, you discard one to use it. Until then an hourglass shows on it.',
-      `${names(['bible', 'iron-plate', 'sombrero', 'ten-gallon-hat'])} cancel a shot aimed at you, even when it isn’t your turn. The others are used on your turn.`,
+      'Blue cards are laid in front of you like green ones, but used later: you discard one to use it, though not on the turn you lay it. Until then an hourglass shows on it.',
+      `${names(['bible', 'iron-plate', 'sombrero', 'ten-gallon-hat'])} cancel a shot aimed at you, also when it isn’t your turn. The others are used on your own turn.`,
     ],
   },
   {

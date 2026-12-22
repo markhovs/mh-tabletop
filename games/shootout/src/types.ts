@@ -145,8 +145,10 @@ export type Step = { player: PlayerId; n?: number } & (
   | { t: 'borrow' }
   /** Give one of `cards` to the first of `to`; whatever is left when nobody is, they keep. */
   | { t: 'give'; cards: CardId[]; to: PlayerId[] }
-  /** Take one of the cards `from` left behind; then `next` does. */
-  /** `forfeits`: a sheriff who put out his own deputy, whose share goes to the discards. */
+  /**
+   * Take one of the cards `from` left behind; then `next` does. `forfeits`: a
+   * sheriff who put out his own deputy, whose share goes to the discards.
+   */
   | { t: 'inherit'; from: PlayerId; next: PlayerId; forfeits?: PlayerId }
   /** Choose which card `target` loses to a brawl. */
   | { t: 'brawl'; target: PlayerId }

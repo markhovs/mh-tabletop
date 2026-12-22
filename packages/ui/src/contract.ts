@@ -9,12 +9,12 @@ import type { ComponentType, ReactNode } from 'react';
 /** How much room the table has, measured on its stage: under 640 px, under 1024 px, or more. */
 export type Layout = 'compact' | 'regular' | 'wide';
 
-/** The stage's size in CSS pixels, and the frame's unit (the size everything on the table grows from). */
 /** What a game's rules are told: the options the table plays with, to put those parts first. */
 export interface RulesProps {
   options: GameOptions;
 }
 
+/** The stage's size in CSS pixels, and the frame's unit (the size everything on the table grows from). */
 export interface StageSize {
   width: number;
   height: number;

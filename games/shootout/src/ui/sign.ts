@@ -7,6 +7,7 @@ import { buttons, hints, signs } from '../content/signs';
 import { kindOf } from '../deck';
 import type { CardId, CharacterId, Intent, ShootoutView } from '../types';
 import {
+  abilityOf,
   type Focus,
   heals,
   needsPay,
@@ -44,16 +45,18 @@ const has = (view: ShootoutView, id: PlayerId | null, character: CharacterId) =>
 
 /** The ability you are choosing cards for, and what the sign says about it. */
 function abilitySign(view: ShootoutView, chosen: number): string {
-  const which = (['two-for-shot', 'green-for-cards', 'any-store'] as const).find((c) =>
-    has(view, view.you, c),
-  );
-  return which === undefined ? signs.turn(null) : signs.ability[which](chosen);
+  const which = abilityOf(view);
+  return which === null ? signs.turn(null) : signs.ability[which](chosen);
 }
 
 export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): string {
   const { asking, won } = view;
   if (won !== null || asking === null) return signs.over;
-  if (focus?.on === 'take') return signs.takeFrom(nameOf(focus.target));
+  if (focus?.on === 'take') {
+    return focus.target === view.you
+      ? signs.takeOwn
+      : signs.takeFrom(nameOf(focus.target));
+  }
   if (focus?.on === 'heal') return signs.payForLife;
   if (focus?.on === 'ability') return abilitySign(view, focus.cards.length);
   if (focus?.on === 'card' && focus.pay === undefined && needsPay(view, focus.card)) {
@@ -189,21 +192,29 @@ function taking(view: ShootoutView, focus: Focus & { on: 'take' }): BillContent 
 /** Choosing the cards an ability costs. */
 function costing(view: ShootoutView, focus: Focus & { on: 'ability' }): BillContent {
   const [one] = focus.cards;
+  const which = abilityOf(view);
+  // What it costs is a card, or for one of them a life.
   const move = view.moves.find(
     (way) =>
       way.type === 'ability' &&
       way.target === undefined &&
-      way.cards?.length === 1 &&
-      way.cards[0] === one,
+      (which === 'life-for-cards'
+        ? way.cards === undefined
+        : way.cards?.length === 1 && way.cards[0] === one),
   );
-  const label = has(view, view.you, 'any-store') ? buttons.openStore : buttons.trade;
+  const label =
+    which === 'life-for-cards'
+      ? buttons.giveUpLife
+      : which === 'any-store'
+        ? buttons.openStore
+        : buttons.trade;
   return {
     card: null,
     title: abilitySign(view, focus.cards.length),
     text: null,
     hint: null,
     buttons: [
-      ...(move === undefined || has(view, view.you, 'two-for-shot')
+      ...(move === undefined || which === 'two-for-shot'
         ? []
         : [{ label, to: { send: move } }]),
       { label: buttons.neverMind, to: { focus: null }, quiet: true },

@@ -50,7 +50,7 @@ export const signs = {
   brawl: (name: Name, target: Name) =>
     name === null
       ? `Choose the card ${who(target)} loses`
-      : `${name} picks a card ${who(target)} loses`,
+      : `${name} picks a card ${target === null ? 'you lose' : `${target} loses`}`,
   inherit: (name: Name, from: Name) =>
     name === null
       ? `Take a card ${who(from)} left behind`
@@ -58,6 +58,7 @@ export const signs = {
   /** While a card waits for the other card to discard with it. */
   payWith: (card: string) => `Choose a card to discard with ${card}`,
   ability: {
+    'life-for-cards': () => 'Give up a life for two cards?',
     'two-for-shot': (chosen: number) =>
       chosen < 2 ? 'Choose two cards to discard' : 'Tap a lit player to shoot at',
     'green-for-cards': () => 'Choose a green card to trade for two',
@@ -74,6 +75,7 @@ export const signs = {
         : `${name} holds the dynamite`,
   },
   takeFrom: (name: string) => `Which of ${name}’s cards?`,
+  takeOwn: 'Which of your cards?',
   payForLife: 'Discard two cards to gain a life',
 };
 
@@ -121,5 +123,6 @@ export const buttons = {
     'any-store': 'Open a store',
   },
   trade: 'Trade it',
+  giveUpLife: 'Give up a life',
   openStore: 'Open the store',
 };

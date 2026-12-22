@@ -62,7 +62,7 @@ describe('cards used from a later turn', () => {
     expect(kinds(used.discard).at(-1)).toBe('knife');
   });
 
-  it('lie in front of you once each, like any card with a name (FAQ 7)', () => {
+  it('lie in front of you once each, like any card with a name', () => {
     const s = five({ hand: ['iron-plate'], table: ['iron-plate'] });
     expect(refused(s, 'ana', { type: 'play', card: held(s, 'ana', 'iron-plate') })).toBe(
       'have_one',
@@ -135,7 +135,7 @@ describe('the guns among them', () => {
     expect(waits(givesIn(s, 'ben'))).toBe('dodge cy');
   });
 
-  it('take one dodge each, whoever fires them (FAQ 4)', () => {
+  it('take one dodge each, whoever fires them', () => {
     const s = five(
       { character: 'two-dodges', table: ['knife'] },
       { ben: { hand: ['dodge'] } },

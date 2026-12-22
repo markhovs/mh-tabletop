@@ -100,6 +100,7 @@ describe('the new questions', () => {
       signs.brawl(null, 'Ben'),
       signs.brawl('Ana', 'Ben'),
     ]);
+    expect(says(s, 'ben')).toBe('Ana picks a card you lose');
     expect(shows(s, 'ana', { on: 'card', card: 'hand' })?.title).toBe(hints.fromHand);
     expect(labels(s, 'ana', { on: 'card', card: 'hand' })).toEqual([buttons.thisCard]);
   });
@@ -123,6 +124,28 @@ describe('the new questions', () => {
       take: held(s, 'ben', 'barrel'),
     };
     expect(labels(s, 'ana', take)).toEqual([buttons.steal]);
+    const own: Focus = { on: 'take', card: null, target: 'ana', take: null };
+    expect(says(s, 'ana', own)).toBe(signs.takeOwn);
+  });
+
+  it('a last chance, counted in the beers that save whoever drinks them', () => {
+    // Thirsty Theo gains two lives a beer: three lives short is two beers.
+    const s = table(
+      {
+        ana: {
+          character: 'double-beer',
+          lives: 1,
+          hand: ['beer', 'beer'],
+          table: ['dynamite'],
+        },
+        ben: {},
+        cy: {},
+        dana: {},
+      },
+      { at: 'begin', deck: ['2♠'] },
+    );
+    expect(says(s, 'ana')).toBe(signs.lastChance(null, 2));
+    expect(says(s, 'ben')).toBe(signs.lastChance('Ana', 2));
   });
 
   it('cards to discard, counted to the hand someone may keep', () => {
@@ -142,6 +165,16 @@ describe('an ability', () => {
     expect(labels(s, 'ana', none)).toEqual([buttons.neverMind]);
     const one: Focus = { on: 'ability', cards: [held(s, 'ana', 'beer')] };
     expect(labels(s, 'ana', one)).toEqual([buttons.openStore, buttons.neverMind]);
+  });
+
+  it('that costs a life asks first', () => {
+    const s = four({ character: 'life-for-cards' });
+    const none: Focus = { on: 'ability', cards: [] };
+    expect(says(s, 'ana', none)).toBe(signs.ability['life-for-cards']());
+    expect(shows(s, 'ana', none)?.buttons).toEqual([
+      { label: buttons.giveUpLife, to: { send: { type: 'ability' } } },
+      { label: buttons.neverMind, to: { focus: null }, quiet: true },
+    ]);
   });
 
   it('that shoots waits for a player, not a button', () => {

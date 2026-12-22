@@ -1,6 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { handLimit } from './abilities';
+import { beerLives, handLimit } from './abilities';
 import { distance, reach } from './distance';
 import { legalIntents, stuckCards } from './legal';
 import { person, threeWay } from './state';
@@ -36,8 +36,11 @@ function asking(s: ShootoutState, step: Step): ShootoutView['asking'] {
       return { ...asked, by: step.to[0] ?? null };
     case 'discard':
       return { ...asked, needs: person(s, player).hand.length - handLimit(s, player) };
-    case 'last-chance':
-      return { ...asked, by: step.by, needs: 1 - person(s, player).lives };
+    case 'last-chance': {
+      // In beers: some characters gain more than one life from each.
+      const short = 1 - person(s, player).lives;
+      return { ...asked, by: step.by, needs: Math.ceil(short / beerLives(s, player)) };
+    }
     case 'pick':
       return { ...asked, open: [...step.cards] };
     case 'choose':

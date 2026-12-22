@@ -78,16 +78,17 @@ export function create(
       out: false,
     };
   }
+  // The sheriff begins, or with three, who play without one, the deputy.
   const first = roles.includes('sheriff') ? 'sheriff' : 'deputy';
-  const sheriff = players[roles.indexOf(first)];
-  if (sheriff === undefined) throw new Error(`no ${first}`);
+  const starter = players[roles.indexOf(first)];
+  if (starter === undefined) throw new Error(`no ${first}`);
   return {
     players: [...players],
     people,
     deck,
     discard: [],
-    turn: { player: sheriff, number: 0, shots: 0, laid: [], used: 0 },
-    steps: [{ t: 'begin', player: sheriff }],
+    turn: { player: starter, number: 0, shots: 0, laid: [], used: 0 },
+    steps: [{ t: 'begin', player: starter }],
     waits: 0,
     seed,
     chances: 0,

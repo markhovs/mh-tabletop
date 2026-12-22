@@ -4,6 +4,7 @@
  */
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { ACTIVE, type Active } from '../abilities';
 import type { CardId, Intent, ShootoutView } from '../types';
 
 /** A card of someone's, or any from their hand. */
@@ -106,9 +107,22 @@ export function offer(
   return cards.length === 0 ? null : { cards, yours: all(view, 'pick').length > 0 };
 }
 
-/** The cards in front of you that can be picked up: those used, rather than only lying there. */
+/** The cards in front of you that can be used right now. */
+export const ready = (view: ShootoutView, card: CardId) =>
+  all(view, 'use').some((move) => move.card === card);
+
+/** A card in front of you that you may take for yourself, as some draw. */
+const ownTake = (view: ShootoutView, card: CardId) =>
+  all(view, 'take').find((move) => move.from === view.you && move.card === card);
+
+/**
+ * The cards in front of you that can be picked up: those used, or to be used
+ * later (to read why not yet), and those you may take.
+ */
 export const pickable = (view: ShootoutView, card: CardId) =>
-  all(view, 'use').some((move) => move.card === card) || view.stuck[card] !== undefined;
+  ready(view, card) ||
+  view.stuck[card] !== undefined ||
+  ownTake(view, card) !== undefined;
 
 /** `focus` as far as it still makes sense: the table may have moved on since. */
 export function live(view: ShootoutView, focus: Focus | null): Focus | null {
@@ -258,13 +272,40 @@ export function tapCard(view: ShootoutView, focus: Focus | null, card: CardId): 
       : { focus: { on: 'card', card: focus.card, pay: card } };
   }
   if (!up(view, focus).includes(card)) return { focus: { on: 'card', card } };
-  const send = ownMove(view, card, payOf(focus));
-  return send === null ? { focus: null } : { send };
+  const pay = payOf(focus);
+  const send = ownMove(view, card, pay);
+  if (send !== null) return { send };
+  // Picked up again, to be dragged: with the other card chosen it stays up.
+  return pay !== undefined && aims(view, card, pay).length > 0
+    ? { focus }
+    : { focus: null };
+}
+
+/**
+ * A card from your hand let go of: on a player, it is aimed at them; on the
+ * table, it is played if it needs nobody. Nothing, anywhere else.
+ */
+export function dropped(
+  view: ShootoutView,
+  focus: Focus | null,
+  card: CardId,
+  player: PlayerId | null,
+  onTable: boolean,
+): Outcome | null {
+  const pay = focus?.on === 'card' && focus.card === card ? focus.pay : undefined;
+  const aim: Focus = pay === undefined ? { on: 'card', card } : { on: 'card', card, pay };
+  if (player !== null && targets(view, aim).has(player))
+    return tapPlayer(view, aim, player);
+  const move = ownMove(view, card, pay);
+  return move !== null && onTable ? { send: move } : null;
 }
 
 /** A tap on one of the cards in front of you. */
 export function tapLaid(view: ShootoutView, focus: Focus | null, card: CardId): Outcome {
   if (!pickable(view, card)) return { focus: null };
+  if (ownTake(view, card) !== undefined && view.you !== null) {
+    return { focus: { on: 'take', card: null, target: view.you, take: card } };
+  }
   if (focus?.on !== 'card' || focus.card !== card) return { focus: { on: 'card', card } };
   const send = ownMove(view, card);
   return send === null ? { focus: null } : { send };
@@ -328,29 +369,15 @@ export function choose(view: ShootoutView, focus: Focus | null, take: Take): Out
 }
 
 /** The ability you can press on your turn, if you have one: your own, or borrowed. */
-export function abilityOf(view: ShootoutView): ActiveAbility | null {
+export function abilityOf(view: ShootoutView): Active | null {
   const me = view.people[view.you ?? ''];
   const yours = [me?.character, me?.borrowed];
   return ACTIVE.find((character) => yours.includes(character)) ?? null;
 }
 
-const ACTIVE = [
-  'life-for-cards',
-  'two-for-shot',
-  'green-for-cards',
-  'any-store',
-] as const;
-export type ActiveAbility = (typeof ACTIVE)[number];
-
-/** What pressing your ability does: a move at once, or choosing what it costs. */
-export function startAbility(view: ShootoutView): Outcome | null {
-  const moves = all(view, 'ability');
-  const free = moves.find(
-    (move) => move.cards === undefined && move.target === undefined,
-  );
-  if (free !== undefined) return { send: free };
-  return moves.length === 0 ? null : { focus: { on: 'ability', cards: [] } };
-}
+/** What pressing your ability does: choosing what it costs, on the bill, before anything is spent. */
+export const startAbility = (view: ShootoutView): Outcome | null =>
+  all(view, 'ability').length === 0 ? null : { focus: { on: 'ability', cards: [] } };
 
 /** The two who fight a duel right now, or `null`. */
 export const duelists = ({ asking }: ShootoutView): PlayerId[] | null =>

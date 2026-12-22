@@ -60,7 +60,10 @@ async function press(card: Locator): Promise<void> {
       await card.click({ timeout: 700, position });
       return;
     } catch (error) {
-      if (!(error instanceof errors.TimeoutError) || looks === 3) throw error;
+      if (!(error instanceof errors.TimeoutError)) throw error;
+      // A slow browser can take the press and say so too late: another would undo it.
+      if ((await card.getAttribute('aria-pressed', PATIENCE)) === 'true') return;
+      if (looks === 3) throw error;
     }
   }
 }
@@ -82,15 +85,15 @@ async function act(page: Page): Promise<boolean> {
   if ((await discarding.count()) > 0) {
     // One card after another, until there are as many as there have to be. Only those
     // not chosen yet: after a miss, this starts again, and pressing a chosen one unchooses it.
-    const unchosen = hand(page).getByRole('button', { pressed: false });
-    while ((await button(DISCARDING).count()) === 0 && (await unchosen.count()) > 0) {
-      const card = unchosen.first();
-      const name = (await card.getAttribute('aria-label')) ?? '';
-      // The deck has twins, alike in every corner: one more of them is chosen, not only one.
-      const chosen = hand(page).getByRole('button', { name, exact: true, pressed: true });
-      const before = await chosen.count();
-      await press(card);
-      await expect(chosen).toHaveCount(before + 1, PATIENCE);
+    const cards = hand(page).getByRole('button', { disabled: false });
+    while ((await button(DISCARDING).count()) === 0) {
+      const next = await cards.evaluateAll((all) =>
+        all.findIndex((card) => card.ariaPressed !== 'true'),
+      );
+      // Nothing left to choose: they were just discarded, and the sign is on its way out.
+      if (next === -1) return false;
+      await press(cards.nth(next));
+      await expect(cards.nth(next)).toHaveAttribute('aria-pressed', 'true', PATIENCE);
     }
     await button(DISCARDING).click(PATIENCE);
     return true;
@@ -142,6 +145,7 @@ async function play(players: readonly Player[], moves = Infinity): Promise<void>
       try {
         if (await act(page)) {
           made++;
+          missed = 0;
           break;
         }
       } catch (error) {

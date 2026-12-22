@@ -74,12 +74,23 @@ export default {
     // on a plain http address and link previews don't say, and get the app too.
     const page = !pathname.startsWith('/rooms/') && !/\.[^/]*$/.test(pathname);
     if (page && (request.method === 'GET' || request.method === 'HEAD')) {
-      return env.ASSETS.fetch(request);
+      const app = await env.ASSETS.fetch(request);
+      return pathname === '/' ? app : withoutPreview(app);
     }
 
     return status(404);
   },
 } satisfies ExportedHandler<Env>;
+
+/** The page without what chat apps make a preview of: only the home page has one. */
+function withoutPreview(page: Response): Response {
+  const drop = { element: (element: Element) => void element.remove() };
+  return new HTMLRewriter()
+    .on('meta[property^="og:"]', drop)
+    .on('meta[name^="twitter:"]', drop)
+    .on('meta[name="description"]', drop)
+    .transform(page);
+}
 
 async function createRoom(request: Request, ctx: ExecutionContext): Promise<Response> {
   const text = await readText(request, MAX_CREATE_BODY);

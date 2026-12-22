@@ -32,11 +32,18 @@ type NewDevice = (name: string, options?: BrowserContextOptions) => Promise<Play
  * opening the link for the first time. Each is closed when the test ends.
  */
 export const test = base.extend<{ device: NewDevice }>({
-  device: async ({ browser }, use) => {
+  device: async ({ browser, browserName }, use) => {
     const contexts: BrowserContext[] = [];
     await use(async (name, options = {}) => {
       const context = await browser.newContext(options);
       contexts.push(context);
+      // Playwright's WebKit for Windows crashes as one screen fades to the next, which
+      // neither its Linux build nor Safari does. There, screens just swap.
+      if (browserName === 'webkit' && process.platform === 'win32') {
+        await context.addInitScript(() => {
+          Object.defineProperty(document, 'startViewTransition', { value: undefined });
+        });
+      }
       const page = await context.newPage();
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));

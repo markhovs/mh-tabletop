@@ -20,6 +20,23 @@ test('every page opens at its own address, also without a browser’s hints', as
   ).toBeVisible();
 });
 
+test('the home page shows a picture where it is shared, and a table link does not', async ({
+  request,
+}) => {
+  // Chat apps read the page as it is sent, without running it.
+  const shared = async (path: string) =>
+    (await request.get(path, { headers: { 'Sec-Fetch-Mode': '' } })).text();
+  const picture = /<meta property="og:image" content="([^"]*)"/.exec(await shared('/'));
+  // They need the whole address, which is the real site's.
+  const { origin, pathname } = new URL(picture?.[1] ?? '');
+  expect(origin).toBe('https://games.markhovs.com');
+  expect((await request.get(pathname)).headers()['content-type']).toBe('image/jpeg');
+
+  const table = await shared('/play');
+  expect(table).toContain('<title>OwlGames</title>');
+  expect(table).not.toMatch(/og:|twitter:|name="description"/);
+});
+
 test('a missing file is missing, not a page', async ({ request }) => {
   for (const path of ['/assets/index-gone.js', '/wp-login.php', '/rooms/nope']) {
     expect((await request.get(path)).status(), path).toBe(404);

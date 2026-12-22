@@ -1019,6 +1019,7 @@ describe('acting', () => {
     expect(client.getSnapshot().refusal).toEqual({
       code: 'not_your_turn',
       message: 'It is not your turn.',
+      of: 'intent',
     });
   });
 
@@ -1108,6 +1109,7 @@ describe('acting', () => {
     expect(client.getSnapshot().refusal).toEqual({
       code: 'rate_limited',
       message: 'Slow down a little.',
+      of: 'chat',
     });
   });
 
@@ -1226,6 +1228,30 @@ describe('leaving', () => {
     FakeSocket.last.close(1000, 'Left.');
     expect(seats.get(CODE)).not.toBeNull();
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'left' });
+  });
+});
+
+describe('watching where another tab of this browser plays', () => {
+  const watching = () => {
+    const made = setup();
+    made.client.watch({ name: 'Ana' });
+    FakeSocket.last.open();
+    FakeSocket.last.receive(room(Date.now(), 'lobby'));
+    return made;
+  };
+
+  it('leaves the seat to that tab when it stops watching', () => {
+    const { client, seats } = watching();
+    client.send({ t: 'leave' });
+    FakeSocket.last.close(1000, 'Left.');
+    expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'left' });
+    expect(seats.get(CODE)).toEqual(stored);
+  });
+
+  it.each(['removed', 'bad_secret'] as const)('leaves it when told %s', (code) => {
+    const { seats } = watching();
+    FakeSocket.last.receive({ t: 'error', code, message: 'No.', of: null });
+    expect(seats.get(CODE)).toEqual(stored);
   });
 });
 

@@ -2,12 +2,15 @@ import { type ChatLine, zChat } from '@mh-tabletop/platform';
 import { Button, type Layout, Sheet } from '@mh-tabletop/ui';
 import { useEffect, useRef, useState } from 'react';
 
+import type { RoomRefusal } from '../room/client';
+
 /** Table talk: a button with an unread count, and a sheet to read and write in. */
 export function Chat({
   chat,
   me,
   seenAt,
   onRead,
+  refusal,
   layout,
   send,
 }: {
@@ -18,11 +21,14 @@ export function Chat({
   seenAt: number;
   /** The chat is open, with its newest line in view. */
   onRead(): void;
+  /** What the table last turned down: a message of ours goes back in the box. */
+  refusal: RoomRefusal | null;
   layout: Layout;
   send(msg: { t: 'chat'; text: string }): boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
+  const lastSent = useRef('');
   const latest = chat.at(-1)?.id;
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -31,6 +37,14 @@ export function Chat({
     // Newest at the bottom, in view: on opening and as messages arrive.
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [open, latest, onRead]);
+
+  useEffect(() => {
+    if (refusal?.of !== 'chat') return;
+    const unsent = lastSent.current;
+    lastSent.current = '';
+    // Before what was typed since, so that nothing is lost.
+    setText((typed) => [unsent, typed].filter((part) => part !== '').join(' '));
+  }, [refusal]);
 
   const unread = open ? 0 : chat.filter((m) => m.at > seenAt && m.from !== me).length;
   const parsed = zChat.safeParse(text);
@@ -89,6 +103,7 @@ export function Chat({
                 parsed.data !== '' &&
                 send({ t: 'chat', text: parsed.data })
               ) {
+                lastSent.current = parsed.data;
                 setText('');
               }
             }}

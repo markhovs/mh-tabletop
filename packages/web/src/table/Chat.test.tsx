@@ -1,8 +1,9 @@
 import type { ChatLine } from '@mh-tabletop/platform';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
+import type { RoomRefusal } from '../room/client';
 import { renderWithRouter } from '../test/router';
 import { Chat } from './Chat';
 
@@ -25,7 +26,25 @@ function Reading({ chat }: { chat: readonly ChatLine[] }) {
       layout="compact"
       seenAt={seenAt}
       onRead={() => setSeenAt(chat.at(-1)?.at ?? 0)}
+      refusal={null}
       send={vi.fn()}
+    />
+  );
+}
+
+/** A chat whose table can turn messages down, through what it hands to `expose`. */
+function Refused({ expose }: { expose(set: (refused: RoomRefusal) => void): void }) {
+  const [refused, setRefused] = useState<RoomRefusal | null>(null);
+  useEffect(() => expose(setRefused), [expose]);
+  return (
+    <Chat
+      chat={[]}
+      me="seat_ana"
+      layout="compact"
+      seenAt={0}
+      onRead={() => {}}
+      refusal={refused}
+      send={() => true}
     />
   );
 }
@@ -40,6 +59,7 @@ describe('Chat', () => {
         layout="compact"
         seenAt={0}
         onRead={() => {}}
+        refusal={null}
         send={send}
       />,
     );
@@ -51,6 +71,58 @@ describe('Chat', () => {
     await expect.element(box).toHaveValue('');
   });
 
+  describe('when the table turns a message down', () => {
+    const refusal = (of: 'chat' | 'intent') => ({
+      code: 'rate_limited' as const,
+      message: 'Slow down a little.',
+      of,
+    });
+    const open = async () => {
+      let set: (refused: RoomRefusal) => void = () => {};
+      const { screen } = await renderWithRouter(
+        <Refused
+          expose={(setRefused) => {
+            set = setRefused;
+          }}
+        />,
+      );
+      await screen.getByRole('button', { name: 'Chat' }).click();
+      const box = screen.getByRole('textbox', { name: 'Message' });
+      const say = async (text: string) => {
+        await userEvent.fill(box, text);
+        await userEvent.keyboard('{Enter}');
+        await expect.element(box).toHaveValue('');
+      };
+      return { box, say, refuse: (of: 'chat' | 'intent') => set(refusal(of)) };
+    };
+
+    it('puts it back in the box, each time', async () => {
+      const { box, say, refuse } = await open();
+      await say('good game');
+      refuse('chat');
+      await expect.element(box).toHaveValue('good game');
+      await userEvent.keyboard('{Enter}');
+      await expect.element(box).toHaveValue('');
+      refuse('chat');
+      await expect.element(box).toHaveValue('good game');
+    });
+
+    it('keeps what was typed since, after it', async () => {
+      const { box, say, refuse } = await open();
+      await say('good game');
+      await userEvent.fill(box, 'again?');
+      refuse('chat');
+      await expect.element(box).toHaveValue('good game again?');
+    });
+
+    it('leaves the box alone when a move was turned down', async () => {
+      const { box, say, refuse } = await open();
+      await say('good game');
+      refuse('intent');
+      await expect.element(box).toHaveValue('');
+    });
+  });
+
   it('shows who said what', async () => {
     const { screen } = await renderWithRouter(
       <Chat
@@ -59,6 +131,7 @@ describe('Chat', () => {
         layout="compact"
         seenAt={0}
         onRead={() => {}}
+        refusal={null}
         send={vi.fn()}
       />,
     );
@@ -106,6 +179,7 @@ describe('Chat', () => {
         layout="compact"
         seenAt={2}
         onRead={onRead}
+        refusal={null}
         send={vi.fn()}
       />,
     );
@@ -123,6 +197,7 @@ describe('Chat', () => {
         layout="compact"
         seenAt={0}
         onRead={() => {}}
+        refusal={null}
         send={vi.fn()}
       />,
     );
@@ -144,6 +219,7 @@ describe('Chat', () => {
         layout="compact"
         seenAt={0}
         onRead={() => {}}
+        refusal={null}
         send={vi.fn()}
       />,
     );
@@ -161,6 +237,7 @@ describe('Chat', () => {
         layout="wide"
         seenAt={0}
         onRead={() => {}}
+        refusal={null}
         send={vi.fn()}
       />,
     );

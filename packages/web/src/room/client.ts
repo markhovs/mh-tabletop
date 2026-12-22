@@ -4,6 +4,7 @@ import {
   type Owl,
   PROTOCOL_VERSION,
   type RoomView,
+  type ServerMessage,
 } from '@mh-tabletop/platform';
 import type { Refusal } from '@mh-tabletop/ui';
 
@@ -27,7 +28,7 @@ export interface RoomSnapshot {
   chat: readonly ChatLine[];
   /** Up to when the chat has been read here. */
   chatSeenAt: number;
-  refusal: Refusal | null;
+  refusal: RoomRefusal | null;
   /** The intent waiting for the server's answer. */
   pending: unknown;
   /** Server clock minus this device's clock, in ms. */
@@ -44,6 +45,11 @@ export interface RoomSnapshot {
   claiming: AwaySeat | null;
   /** This page watches, or is asking to, rather than playing. */
   watching: boolean;
+}
+
+/** What the server turned down, and which kind of message that was. */
+export interface RoomRefusal extends Refusal {
+  of?: Extract<ServerMessage, { t: 'error' }>['of'];
 }
 
 /** Who comes in, and the table's password if it has one. */
@@ -472,11 +478,11 @@ export class RoomClient {
         return;
       case 'error':
         if (msg.code === 'bad_secret') {
-          this.deps.seats.forget(this.code);
+          this.forgetSeat();
           this.finish('no_seat');
           this.update({ refusal: { code: msg.code, message: msg.message } });
         } else if (msg.code === 'removed') {
-          this.deps.seats.forget(this.code);
+          this.forgetSeat();
           this.finish('removed');
         } else if (msg.code === 'replaced') {
           this.finish('elsewhere');
@@ -497,7 +503,7 @@ export class RoomClient {
           // refused chat says nothing about the move still on its way.
           const { pending, waiting } = this.snapshot;
           this.update({
-            refusal: { code: msg.code, message: msg.message },
+            refusal: { code: msg.code, message: msg.message, of: msg.of },
             pending: msg.of === 'intent' ? null : pending,
             waiting: msg.of === waiting ? null : waiting,
           });
@@ -513,7 +519,7 @@ export class RoomClient {
     if (this.disposed) return;
     if (this.leaving) {
       this.leaving = false;
-      if (this.snapshot.view?.phase !== 'playing') this.deps.seats.forget(this.code);
+      if (this.snapshot.view?.phase !== 'playing') this.forgetSeat();
       this.finish('left');
       return;
     }
@@ -631,6 +637,11 @@ export class RoomClient {
     if (socket === null || this.snapshot.status.kind !== 'open') return false;
     socket.send(JSON.stringify(msg));
     return true;
+  }
+
+  /** Drops the seat this page held. While it watches, a seat here is another tab's. */
+  private forgetSeat(): void {
+    if (!this.snapshot.watching) this.deps.seats.forget(this.code);
   }
 
   /** Back to a page without a seat, which may ask for one. */

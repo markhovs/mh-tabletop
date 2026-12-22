@@ -341,6 +341,16 @@ describe('connections', () => {
     expect(client.received).toHaveLength(21);
   });
 
+  it('answers every message to the table it drops in a flood', async () => {
+    const { code } = await table(0);
+    const client = await connect(code);
+    for (let i = 0; i < 23; i++) client.send({ t: 'chat', text: `line ${i}` });
+    const replies = await take(client, 23);
+    expect(replies.slice(20)).toEqual(
+      Array(3).fill(expect.objectContaining({ code: 'rate_limited', of: 'chat' })),
+    );
+  });
+
   it('lets a newcomer in by closing a socket that never joined in time', async () => {
     const { code } = await table(0);
     const idle: Client[] = [];

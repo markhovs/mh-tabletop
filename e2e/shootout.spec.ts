@@ -95,7 +95,7 @@ async function act(page: Page): Promise<boolean> {
     await button(DISCARDING).click(PATIENCE);
     return true;
   }
-  if ((await page.getByText(/^Tap a lit player to borrow/).count()) > 0) {
+  if ((await page.getByText(/^Tap a lit player to read their ability/).count()) > 0) {
     // Whose ability it is comes up to read first.
     await button(/^Choose /)
       .first()

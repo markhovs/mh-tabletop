@@ -74,7 +74,7 @@ const counts = Object.keys(deal).map(Number);
 export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> = {
   id: 'shootout',
   title: game.title,
-  version: 2,
+  version: 3,
   minPlayers: Math.min(...counts),
   maxPlayers: Math.max(...counts),
   players,

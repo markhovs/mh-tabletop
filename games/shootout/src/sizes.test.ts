@@ -120,26 +120,18 @@ describe('a game for three', () => {
     expect(waits(s)).toBe('play dee');
   });
 
-  it('counts a duel for whoever wins it, whoever called it', () => {
-    const calls = (target: 'otto' | 'rene') =>
-      answers(
-        plays(
-          three({
-            dee: { lives: 1, hand: ['duel'] },
-            [target]: { hand: ['shot'] },
-          }),
-          'dee',
-          'duel',
-          { target },
-        ),
-        target,
-        'shot',
-      );
-    // The deputy is the outlaw's target, not the renegade's.
-    expect(calls('otto').won).toEqual({ side: 'outlaws', players: ['otto'] });
-    const s = calls('rene');
+  it('counts a duel for whoever called it, never for who survives it', () => {
+    const called = plays(
+      three({ dee: { lives: 1, hand: ['duel'] }, otto: { hand: ['shot'] } }),
+      'dee',
+      'duel',
+      { target: 'otto' },
+    );
+    // The deputy is the outlaw's own target, but fell by a card of their own.
+    const s = answers(called, 'otto', 'shot');
+    expect(who(s, 'dee').out).toBe(true);
     expect(s.won).toBeNull();
-    expect(who(s, 'rene').hand).toHaveLength(3);
+    expect(who(s, 'otto').hand).toEqual([]);
   });
 
   it('is won by the last one standing once a target fell to someone else', () => {

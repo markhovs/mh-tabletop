@@ -23,6 +23,8 @@ export const story = {
   turn: () => 'starts a turn',
   plays: ({ card, target }: Told) =>
     target === null ? `plays ${card}` : `plays ${card} on ${target}`,
+  uses: ({ card, target }: Told) =>
+    target === null ? `uses ${card}` : `uses ${card} on ${target}`,
   answers: ({ card }: Told) => `answers with ${card}`,
   dodges: ({ card }: Told) => (card === null ? 'dodges' : `dodges with ${card}`),
   draws: ({ count }: Told) => `draws ${some(count, 'a card', 'cards')}`,

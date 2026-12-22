@@ -69,6 +69,7 @@ export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView
     turn: { player: s.turn.player, number: s.turn.number },
     deckCount: s.deck.length,
     discard: s.discard.at(-1) ?? null,
+    settling: [...s.turn.laid],
     asking: step === undefined ? null : asking(s, step),
     private: privateCards(s, viewer),
     moves: viewer === null ? [] : legalIntents(s, viewer),

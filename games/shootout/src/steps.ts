@@ -1,6 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { flipsOf, hasOnTable, is } from './abilities';
+import { flipsOf, hasOnTable, is, shieldsOf } from './abilities';
 import { faceOf, kindOf, takeFromDeck } from './deck';
 import { consoled, deal, goOut, losable, lose } from './hits';
 import { log } from './log';
@@ -87,7 +87,7 @@ function isAsking(s: ShootoutState, step: Step): boolean {
     case 'discard':
       return hand.length > lives;
     case 'dodge':
-      return hand.length > 0 || step.barrels > 0;
+      return hand.length > 0 || step.barrels > 0 || shieldsOf(s, step.player).length > 0;
     case 'ambush':
     case 'duel':
       return hand.length > 0;
@@ -111,7 +111,7 @@ function happen(s: ShootoutState, step: Step): void {
   const p = person(s, player);
   switch (step.t) {
     case 'begin': {
-      s.turn = { player, number: s.turn.number + 1, shots: 0 };
+      s.turn = { player, number: s.turn.number + 1, shots: 0, laid: [] };
       log(s, 'turn', player);
       const flips = (['dynamite', 'jail'] as const).filter((k) =>
         hasOnTable(s, player, k),

@@ -1,6 +1,6 @@
 import { createRng, type PlayerId } from '@mh-tabletop/platform';
 
-import { countsAs, is } from './abilities';
+import { countsAs, is, shieldsOf } from './abilities';
 import { kindOf } from './deck';
 import { losable } from './hits';
 import { person, standing } from './state';
@@ -60,13 +60,16 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
         card: choices[rng.int(choices.length)] ?? 'hand',
       };
     }
-    case 'dodge':
-      return step.barrels > 0
-        ? { type: 'barrel' }
-        : answer(
-            hand.filter((card) => countsAs(s, player, card, 'dodge')),
-            step.needs,
-          );
+    case 'dodge': {
+      if (step.barrels > 0) return { type: 'barrel' };
+      const fits = hand.filter((card) => countsAs(s, player, card, 'dodge'));
+      const [shield, ...shields] = shieldsOf(s, player);
+      // Only what can stop the whole shot is worth spending.
+      if (shield === undefined) return answer(fits, step.needs);
+      return fits.length + shields.length + 1 < step.needs
+        ? giveIn
+        : { type: 'use', card: shield };
+    }
     case 'ambush':
     case 'duel':
       return answer(hand.filter((card) => countsAs(s, player, card, 'shot')));

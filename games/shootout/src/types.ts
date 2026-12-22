@@ -41,7 +41,20 @@ export type CardKind =
   | 'honky-tonk'
   | 'tequila'
   | 'whisky'
-  | 'brawl';
+  | 'brawl'
+  | 'bible'
+  | 'iron-plate'
+  | 'sombrero'
+  | 'ten-gallon-hat'
+  | 'buffalo-rifle'
+  | 'can-can'
+  | 'canteen'
+  | 'covered-wagon'
+  | 'derringer'
+  | 'howitzer'
+  | 'knife'
+  | 'pepperbox'
+  | 'mail-rider';
 
 /** One card of the deck: its kind and which copy it is, such as `dodge-7`. */
 export type CardId = string;
@@ -134,6 +147,8 @@ export type Intent =
   | { type: 'draw'; from: 'deck' | 'discard' | PlayerId }
   /** Choose one of the cards on offer. */
   | { type: 'pick'; card: CardId }
+  /** Use a card that lies in front of you, on `target` if it needs one. */
+  | { type: 'use'; card: CardId; target?: PlayerId; take?: CardId | 'hand' }
   /** Choose a card of `from`'s: one on their table, or one from their hand unseen. */
   | { type: 'take'; from: PlayerId; card: CardId | 'hand' }
   | { type: 'heal'; cards: [CardId, CardId] }
@@ -159,11 +174,14 @@ export type Refusal =
   | 'healthy'
   | 'too_many'
   | 'no_pay'
-  | 'needless_pay';
+  | 'needless_pay'
+  | 'not_on_table'
+  | 'settling';
 
 export type LogWhat =
   | 'turn'
   | 'plays'
+  | 'uses'
   | 'answers'
   | 'dodges'
   | 'draws'
@@ -204,7 +222,8 @@ export interface ShootoutState {
   deck: CardId[];
   /** Top last. */
   discard: CardId[];
-  turn: { player: PlayerId; number: number; shots: number };
+  /** Whose turn it is; `laid` are the cards they laid that can't be used yet. */
+  turn: { player: PlayerId; number: number; shots: number; laid: CardId[] };
   /** What is still to happen; the last one is next. */
   steps: Step[];
   /** How many steps have waited for someone so far. */
@@ -245,6 +264,8 @@ export interface ShootoutView {
   deckCount: number;
   /** The top of the discard pile. */
   discard: CardId | null;
+  /** Cards on the table that were laid this turn and can't be used yet. */
+  settling: CardId[];
   /** Who the table waits for and why: `needs` more cards, because of `by`, or about them. */
   asking: {
     t: Step['t'];

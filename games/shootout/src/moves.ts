@@ -3,7 +3,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { countsAs, is } from './abilities';
 import { cards } from './content/cards';
 import { kindOf } from './deck';
-import { aimed } from './effects';
+import { aimed, aimedUse } from './effects';
 import { deal, gain, losable, lose, takeFromHand } from './hits';
 import { log } from './log';
 import { next, person, pull, standing } from './state';
@@ -48,6 +48,8 @@ export function move(
       return pick(s, step, intent);
     case 'take':
       return take(s, step, intent);
+    case 'use':
+      return use(s, step, intent);
   }
 }
 
@@ -219,6 +221,38 @@ function pick(s: ShootoutState, step: Step, { card }: Of<'pick'>) {
       person(s, step.player).hand.push(...rest);
       log(s, 'draws', step.player, { count: rest.length });
     }
+  };
+}
+
+/** Moves a card from a player's table to the discard pile. */
+function throwAwayLaid(s: ShootoutState, player: PlayerId, card: CardId): void {
+  pull(person(s, player).table, card);
+  s.discard.push(card);
+}
+
+function use(s: ShootoutState, step: Step, intent: Of<'use'>) {
+  const { player } = step;
+  const { card, target } = intent;
+  if (!person(s, player).table.includes(card)) return 'not_on_table';
+  const when = cards[kindOf(card)].use;
+  if (when === undefined) return 'not_now';
+  if (s.turn.laid.includes(card)) return 'settling';
+  if (step.t === 'dodge') {
+    if (when !== 'any') return 'wrong_card';
+    if (target !== undefined || intent.take !== undefined) return 'needless_target';
+    return () => {
+      throwAwayLaid(s, player, card);
+      dodged(s, card);
+      if (kindOf(card) === 'bible') deal(s, player, 1);
+    };
+  }
+  if (step.t !== 'play') return 'not_now';
+  const act = aimedUse(s, player, intent);
+  if (typeof act === 'string') return act;
+  return () => {
+    log(s, 'uses', player, { card, ...(target === undefined ? {} : { target }) });
+    throwAwayLaid(s, player, card);
+    act();
   };
 }
 

@@ -31,6 +31,12 @@ export const intentSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('draw'), from: zId }),
   z.strictObject({ type: z.literal('pick'), card: zId }),
   z.strictObject({ type: z.literal('take'), from: zId, card: zId }),
+  z.strictObject({
+    type: z.literal('use'),
+    card: zId,
+    target: zId.exactOptional(),
+    take: zId.exactOptional(),
+  }),
   z.strictObject({ type: z.literal('heal'), cards: z.tuple([zId, zId]) }),
   z.strictObject({ type: z.literal('discard'), cards: z.array(zId).max(80) }),
   z.strictObject({ type: z.literal('end') }),
@@ -48,7 +54,7 @@ function copy(s: ShootoutState): ShootoutState {
     people: Object.fromEntries(people),
     deck: [...s.deck],
     discard: [...s.discard],
-    turn: { ...s.turn },
+    turn: { ...s.turn, laid: [...s.turn.laid] },
     steps: s.steps.map((step) => ({ ...step })),
   };
 }

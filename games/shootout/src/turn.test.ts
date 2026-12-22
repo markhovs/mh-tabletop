@@ -19,7 +19,7 @@ describe('a turn', () => {
   it('goes to the next player still in the game', () => {
     const s = table({ ana: plain, ben: { out: true }, cy: plain, dana: plain });
     const next = does(s, 'ana', { type: 'end' });
-    expect(next.turn).toEqual({ player: 'cy', number: 2, shots: 0 });
+    expect(next.turn).toEqual({ player: 'cy', number: 2, shots: 0, laid: [] });
     expect(waits(next)).toBe('play cy');
     expect(who(next, 'cy').hand).toHaveLength(2);
   });

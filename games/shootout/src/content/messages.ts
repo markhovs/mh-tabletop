@@ -18,4 +18,6 @@ export const refusals: Record<Refusal, string> = {
   too_many: 'That is more than you need to discard.',
   no_pay: 'Choose another card from your hand to discard with it.',
   needless_pay: 'That card is played on its own.',
+  not_on_table: 'That card doesn’t lie in front of you.',
+  settling: 'It can be used from your next turn.',
 };

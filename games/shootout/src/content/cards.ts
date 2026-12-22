@@ -12,6 +12,11 @@ export interface CardContent {
   later?: true;
   /** Played together with another card from the hand, which is discarded too. */
   pays?: true;
+  /**
+   * Lies down, and from its player's next turn is used by discarding it: on
+   * their own turn, or for `any` also when they are shot at.
+   */
+  use?: 'turn' | 'any';
   /** The set it comes with. */
   set: SetId;
   /** One entry per copy it comes with: the value and suit in its corner. */
@@ -275,5 +280,109 @@ export const cards: Record<CardKind, CardContent> = {
     set: 'cowtown',
     pays: true,
     copies: ['J♠'],
+  },
+  bible: {
+    name: 'Bible',
+    text: 'From your next turn, use it to cancel a shot aimed at you, and draw a card.',
+    stays: true,
+    set: 'cowtown',
+    use: 'any',
+    copies: ['10♥'],
+  },
+  'iron-plate': {
+    name: 'Iron Plate',
+    text: 'From your next turn, use it to cancel a shot aimed at you.',
+    stays: true,
+    set: 'cowtown',
+    use: 'any',
+    copies: ['A♦', 'Q♠'],
+  },
+  sombrero: {
+    name: 'Sombrero',
+    text: 'From your next turn, use it to cancel a shot aimed at you.',
+    stays: true,
+    set: 'cowtown',
+    use: 'any',
+    copies: ['7♣'],
+  },
+  'ten-gallon-hat': {
+    name: 'Ten-Gallon Hat',
+    text: 'From your next turn, use it to cancel a shot aimed at you.',
+    stays: true,
+    set: 'cowtown',
+    use: 'any',
+    copies: ['J♦'],
+  },
+  'buffalo-rifle': {
+    name: 'Buffalo Rifle',
+    text: 'From your next turn, use it to shoot anyone, however far.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['Q♣'],
+  },
+  'can-can': {
+    name: 'Can-Can',
+    text: 'From your next turn, use it to make anyone discard a card, from the table or the hand.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['J♣'],
+  },
+  canteen: {
+    name: 'Canteen',
+    text: 'From your next turn, use it on your turn to gain a life.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['7♥'],
+  },
+  'covered-wagon': {
+    name: 'Covered Wagon',
+    text: 'From your next turn, use it to take a card from anyone, from the table or the hand.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['9♦'],
+  },
+  derringer: {
+    name: 'Derringer',
+    text: 'From your next turn, use it to shoot someone one place away, and draw a card.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['7♠'],
+  },
+  howitzer: {
+    name: 'Howitzer',
+    text: 'From your next turn, use it to shoot at everyone else.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['9♠'],
+  },
+  knife: {
+    name: 'Knife',
+    text: 'From your next turn, use it to shoot someone one place away.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['8♥'],
+  },
+  pepperbox: {
+    name: 'Pepperbox',
+    text: 'From your next turn, use it to shoot someone within reach.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['A♥'],
+  },
+  'mail-rider': {
+    name: 'Mail Rider',
+    text: 'From your next turn, use it to draw three cards.',
+    stays: true,
+    set: 'cowtown',
+    use: 'turn',
+    copies: ['Q♦'],
   },
 };

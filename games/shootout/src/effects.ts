@@ -58,6 +58,8 @@ const lieDown = effect({
       p.table = p.table.filter((c) => !weapon(c));
     }
     p.table.push(card);
+    // Cards used from the table wait for their player's next turn.
+    if (cards[kindOf(card)].use !== undefined) s.turn.laid.push(card);
   },
 });
 
@@ -102,6 +104,18 @@ const hasCards = (s: ShootoutState, id: PlayerId) => {
   return hand.length + table.length > 0;
 };
 
+const drop = effect({
+  aim: 'card',
+  act: (s, player, { target, take }) => lose(s, player, target, take),
+});
+
+const gatling = effect({
+  aim: 'nobody',
+  act(s, player) {
+    next(s, ...others(s, player).map((id) => shotAt(s, id, player, 1)));
+  },
+});
+
 const shot = effect({
   aim: 'player',
   refuses(s, player, { target }) {
@@ -144,16 +158,8 @@ const effects = {
       distance(s, player, target) > 1 ? 'out_of_reach' : null,
     act: take,
   }),
-  drop: effect({
-    aim: 'card',
-    act: (s, player, { target, take }) => lose(s, player, target, take),
-  }),
-  gatling: effect({
-    aim: 'nobody',
-    act(s, player) {
-      next(s, ...others(s, player).map((id) => shotAt(s, id, player, 1)));
-    },
-  }),
+  drop,
+  gatling,
   ambush: effect({
     aim: 'nobody',
     act(s, player) {
@@ -208,7 +214,47 @@ const effects = {
       next(s, ...losing.map((target): Step => ({ t: 'brawl', player, target })));
     },
   }),
+  bible: lieDown,
+  'iron-plate': lieDown,
+  sombrero: lieDown,
+  'ten-gallon-hat': lieDown,
+  'buffalo-rifle': lieDown,
+  'can-can': lieDown,
+  canteen: lieDown,
+  'covered-wagon': lieDown,
+  derringer: lieDown,
+  howitzer: lieDown,
+  knife: lieDown,
+  pepperbox: lieDown,
+  'mail-rider': lieDown,
 } satisfies Record<Exclude<CardKind, 'dodge' | 'sidestep'>, unknown>;
+
+/** What the cards that lie down do when their player uses them on their turn. */
+const uses = {
+  'buffalo-rifle': blast(anywhere),
+  'can-can': drop,
+  canteen: effect({ aim: 'nobody', act: (s, player) => gain(s, player) }),
+  'covered-wagon': effect({ aim: 'card', act: take }),
+  derringer: effect({
+    aim: 'player',
+    refuses: (s, player, { target }) =>
+      oneAway(s, player, target) ? null : 'out_of_reach',
+    act(s, player, { target }) {
+      deal(s, player, 1);
+      next(s, shotAt(s, target, player, 1));
+    },
+  }),
+  howitzer: gatling,
+  knife: blast(oneAway),
+  pepperbox: blast(inReach),
+  'mail-rider': effect({ aim: 'nobody', act: (s, player) => void deal(s, player, 3) }),
+};
+
+/** What a card on the table does when its player uses it on their turn, or `null`. */
+export function useOf(card: CardId) {
+  const kind = kindOf(card);
+  return Object.hasOwn(uses, kind) ? uses[kind as keyof typeof uses] : null;
+}
 
 /** What a card does for this player, or `null` for one that is never played first. */
 export function effectOf(s: ShootoutState, player: PlayerId, card: CardId) {
@@ -224,13 +270,22 @@ interface Aimed {
   take?: CardId | 'hand' | undefined;
 }
 
+type AnyEffect = ReturnType<typeof effectOf> | ReturnType<typeof useOf>;
+
 /** Why a card can't be played like this, or the function that plays it. */
-export function aimed(
+export const aimed = (s: ShootoutState, player: PlayerId, aim: Aimed) =>
+  aimWith(effectOf(s, player, aim.card), s, player, aim);
+
+/** Why a card on the table can't be used like this, or the function that uses it. */
+export const aimedUse = (s: ShootoutState, player: PlayerId, aim: Aimed) =>
+  aimWith(useOf(aim.card), s, player, aim);
+
+function aimWith(
+  it: AnyEffect,
   s: ShootoutState,
   player: PlayerId,
   { card, target, take }: Aimed,
 ): Refusal | (() => void) {
-  const it = effectOf(s, player, card);
   if (it === null) return 'not_now';
   if (it.aim === 'nobody') {
     if (target !== undefined || take !== undefined) return 'needless_target';

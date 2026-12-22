@@ -117,6 +117,7 @@ async function poster(
     turn: { player: 'ana', number: 1 },
     deckCount: 40,
     discard: null,
+    settling: [],
     asking: null,
     reach,
     private: [],

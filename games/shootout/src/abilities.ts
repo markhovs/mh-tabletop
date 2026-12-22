@@ -4,6 +4,7 @@
  */
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { cards } from './content/cards';
 import { kindOf } from './deck';
 import { person } from './state';
 import type { CardId, CardKind, CharacterId, ShootoutState } from './types';
@@ -13,6 +14,12 @@ export const is = (s: ShootoutState, id: PlayerId, character: CharacterId) =>
 
 export const hasOnTable = (s: ShootoutState, id: PlayerId, kind: CardKind) =>
   person(s, id).table.some((card) => kindOf(card) === kind);
+
+/** Cards on their table that can cancel a shot now. */
+export const shieldsOf = (s: ShootoutState, id: PlayerId): CardId[] =>
+  person(s, id).table.filter(
+    (card) => cards[kindOf(card)].use === 'any' && !s.turn.laid.includes(card),
+  );
 
 /** How many barrels they can try against one shot. */
 export const barrelsOf = (s: ShootoutState, id: PlayerId) =>

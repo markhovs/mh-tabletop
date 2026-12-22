@@ -91,7 +91,7 @@ export function table(
     people,
     deck: [...top, ...unused],
     discard: thrown,
-    turn: { player: turn, number: 1, shots: 0 },
+    turn: { player: turn, number: 1, shots: 0, laid: [] },
     steps,
     waits: 0,
     seed: 'test',
@@ -146,6 +146,18 @@ export function plays(
     ...more,
     ...(paid === undefined ? {} : { pay: paid }),
   });
+}
+
+/** Uses a card on the player's table by its kind. */
+export function uses(
+  s: ShootoutState,
+  player: PlayerId,
+  kind: CardKind,
+  more: { target?: PlayerId; take?: CardId | 'hand' } = {},
+): ShootoutState {
+  const card = person(s, player).table.find((c) => kindOf(c) === kind);
+  if (card === undefined) throw new Error(`${player} has no ${kind} on the table`);
+  return does(s, player, { type: 'use', card, ...more });
 }
 
 /** Chooses a card of `from`'s, on their table or from their hand. */

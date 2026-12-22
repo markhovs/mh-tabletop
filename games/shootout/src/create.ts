@@ -85,7 +85,7 @@ export function create(
     people,
     deck,
     discard: [],
-    turn: { player: sheriff, number: 0, shots: 0 },
+    turn: { player: sheriff, number: 0, shots: 0, laid: [] },
     steps: [{ t: 'begin', player: sheriff }],
     waits: 0,
     seed,

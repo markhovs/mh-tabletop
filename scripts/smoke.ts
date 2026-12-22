@@ -2,9 +2,9 @@
  * Plays against a running server (`npm run dev`), using only what each player
  * is sent: first the sandbox, a game and a rematch, then a table with a
  * password where someone watches, a player is removed and replaced, another
- * reconnects, and one more joins between games, and last a whole Shootout.
- * Fails if any message reaches
- * someone carrying another player's hand or seat secret, or the password.
+ * reconnects, and one more joins between games, and last two whole Shootouts,
+ * the second with Cowtown. Fails if any message reaches someone carrying another
+ * player's hand or seat secret, or the password.
  *
  *   npm run smoke                      # against http://localhost:5173
  *   SMOKE_URL=https://… npm run smoke  # against another server
@@ -520,24 +520,36 @@ console.log('Eve joined between games and played the next one');
 
 leaveTable();
 
-const shootoutSecret = await createRoom({ gameId: 'shootout' });
-for (const [i, name] of [...NAMES, 'Dana'].entries()) {
-  await sit(
-    await open(name),
-    i === 0
-      ? { t: 'rejoin', ...hello(name), seatSecret: shootoutSecret }
-      : { t: 'join', ...hello(name), name },
-  );
+for (const cowtown of [false, true]) {
+  const seatSecret = await createRoom({
+    gameId: 'shootout',
+    settings: {
+      turnTimerSec: 0,
+      disconnectGraceSec: 60,
+      seatOrder: 'random',
+      watching: true,
+      options: { cowtown },
+    },
+  });
+  for (const [i, name] of [...NAMES, 'Dana'].entries()) {
+    await sit(
+      await open(name),
+      i === 0
+        ? { t: 'rejoin', ...hello(name), seatSecret }
+        : { t: 'join', ...hello(name), name },
+    );
+    await everyoneSeesTheRoom();
+  }
+  for (const p of players) {
+    send(p, { t: 'ready', ready: true });
+    await everyoneSeesTheRoom();
+  }
+  send(players[0] as Player, { t: 'start' });
   await everyoneSeesTheRoom();
+  const shootout = await playShootout();
+  const name = cowtown ? 'Cowtown shootout' : 'shootout';
+  console.log(`${name} over: ${shootout.game?.won?.side} won`);
+  leaveTable();
 }
-for (const p of players) {
-  send(p, { t: 'ready', ready: true });
-  await everyoneSeesTheRoom();
-}
-send(players[0] as Player, { t: 'start' });
-await everyoneSeesTheRoom();
-const shootout = await playShootout();
-console.log(`shootout over: ${shootout.game?.won?.side} won`);
-leaveTable();
 
 console.log(`ok: ${total} messages, none carried another player's secret or hand`);

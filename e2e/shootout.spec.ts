@@ -109,7 +109,8 @@ async function act(page: Page): Promise<boolean> {
       // Nothing left to choose: they were just discarded, and the sign is on its way out.
       if (next === -1) return false;
       await press(cards.nth(next));
-      await expect(cards.nth(next)).toHaveAttribute('aria-pressed', 'true', PATIENCE);
+      // A press beside a card that is still rising can miss: then this gives up like a press does.
+      await cards.nth(next).and(page.locator('[aria-pressed="true"]')).waitFor(PATIENCE);
     }
     await button(DISCARDING).click(PATIENCE);
     return true;

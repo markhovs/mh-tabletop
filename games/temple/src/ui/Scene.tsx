@@ -9,7 +9,7 @@ import { fitted } from './layout';
 import s from './scene.module.css';
 import { hear } from './sound/play';
 import { burst } from './sparks';
-import { OPENING, ROUND_OVER, slabAt } from './staging';
+import { dealTime, NEXT_DOOR, OPENING, ROUND_OVER, slabAt } from './staging';
 import { type Run, useScript } from './use-script';
 
 type Sparks = RefObject<HTMLCanvasElement | null>;
@@ -52,13 +52,15 @@ export function OpenScene({
   done(): void;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const [said, setSaid] = useState<'title' | 'tense' | 'found'>('title');
+  const [said, setSaid] = useState<'nothing' | 'title' | 'tense' | 'found'>('nothing');
   const width = bigDoor(stage);
   const middle = { x: stage.width / 2, y: stage.height * 0.45 };
 
   useScript(({ at, move, calm }: Run) => {
     const scene = root.current;
     if (scene === null) return;
+    // Screen readers tell only what changes once it is there.
+    at(60, () => setSaid('title'));
     const part = (name: string) => scene.querySelector(`[data-part="${name}"]`);
     const big = part('big');
     const key = part('key');
@@ -160,7 +162,9 @@ export function OpenScene({
     at(back + OPENING.back, done);
   });
 
-  const text = { title, tense: words.tense, found: words.revealed[found] }[said];
+  const text = { nothing: '', title, tense: words.tense, found: words.revealed[found] }[
+    said
+  ];
   return (
     <div ref={root} className={s.scene}>
       <div data-part="veil" className={s.veil} />
@@ -254,9 +258,6 @@ export function RoundOverScene({
   return <div ref={root} className={s.scene} />;
 }
 
-/** How long after one door the next is dealt, in ms. */
-const NEXT_DOOR = 24;
-
 /** Everyone's chambers fly out from the middle. */
 export function DealScene({ done }: { done(): void }) {
   const root = useRef<HTMLDivElement>(null);
@@ -285,7 +286,7 @@ export function DealScene({ done }: { done(): void }) {
         },
       );
     }
-    at(calm ? 900 : Math.max(900, doors.length * NEXT_DOOR + 480), done);
+    at(calm ? 900 : dealTime(doors.length), done);
   });
   return <div ref={root} className={s.scene} />;
 }

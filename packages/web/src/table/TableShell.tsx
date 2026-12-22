@@ -21,6 +21,7 @@ import { sitDown, watcherName } from './sit-down';
 import { useStageMetrics } from './stage';
 import { type Panel, TopBar } from './TopBar';
 import { TimerSpace, TurnAnnouncer, TurnTimer } from './TurnTimer';
+import { useTold } from './use-told';
 
 /** What the shell needs from the room connection. */
 export interface TableActions {
@@ -194,8 +195,9 @@ function Table({
   const { stage, insets, seats, layout } = useStageMetrics(root, stageRef);
   const { show } = useToasts();
   const { refusal } = snapshot;
-  const yours =
-    view.you !== null && (view.turn?.activeSeatIds.includes(view.you) ?? false);
+  const told = useTold(view, tableLog, ui.playTime);
+  const { turn } = told.view;
+  const yours = view.you !== null && (turn?.activeSeatIds.includes(view.you) ?? false);
   const [logOpen, setLogOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
 
@@ -210,10 +212,10 @@ function Table({
 
   const { Table: GameTable, Tray, Provider = Fragment } = ui;
   const gameLog =
-    view.game !== null && ui.log !== undefined
-      ? ui.log(view.game, nameIn(view.seats))
+    told.view.game !== null && ui.log !== undefined
+      ? ui.log(told.view.game, nameIn(view.seats))
       : [];
-  const history = useHistory(tableLog, gameLog).map((e) => ({
+  const history = useHistory(told.log, gameLog).map((e) => ({
     id: e.id,
     text: describeEntry(e, view.seats),
   }));
@@ -221,7 +223,7 @@ function Table({
   const finished = view.phase === 'finished';
   const played = finished && view.game !== null && !view.endedByUpdate;
   const resultShown = useResultShown(
-    finished,
+    finished && told.view.phase === 'finished',
     view.gameNumber,
     (played ? ui.endingTime?.(view.game) : undefined) ?? LAST_LOOK,
   );
@@ -230,7 +232,7 @@ function Table({
   // Whoever sat down after the game has a seat but no part in it, like a watcher.
   const player = me !== undefined && view.players.includes(me.id) ? me.id : null;
   const myself = me === undefined ? undefined : drawnBy(ui, view, me);
-  const deadline = view.turn?.deadline ?? null;
+  const deadline = turn?.deadline ?? null;
   const timeLeft = (at: number) => client.timeLeft(at);
   const moves = {
     send: (intent: unknown) => client.act(intent),
@@ -241,6 +243,7 @@ function Table({
   const seatsHere = (
     <Seats
       view={view}
+      turn={turn}
       ui={ui}
       layout={layout}
       stage={stage}
@@ -365,6 +368,7 @@ function Table({
                     <SeatAvatar
                       seat={me}
                       view={view}
+                      turn={turn}
                       you
                       // With a rail, your row there is your seat's anchor.
                       anchor={ui.seating !== 'rail'}
@@ -379,6 +383,7 @@ function Table({
                     seat={me}
                     name="You"
                     view={view}
+                    turn={turn}
                     layout={layout}
                     moves={moves}
                     timeLeft={timeLeft}

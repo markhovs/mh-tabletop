@@ -12,6 +12,8 @@ import {
 import { TurnBar, TurnRing } from './TurnTimer';
 
 type Seat = RoomView<unknown>['seats'][number];
+/** Whose turn the frame shows: where the stage still plays a move, that is the one before. */
+type Turn = RoomView<unknown>['turn'];
 /** What a drawn player needs to make moves. */
 type Moves = Pick<PlayerProps<unknown, unknown>, 'send' | 'pending' | 'connected'>;
 
@@ -94,20 +96,22 @@ export function aroundPositions(
 export function SeatAvatar({
   seat,
   view,
+  turn,
   you = false,
   anchor = true,
   timeLeft,
 }: {
   seat: Seat;
   view: RoomView<unknown>;
+  turn: Turn;
   you?: boolean;
   /** Publish this avatar as the seat's anchor; false where the seat also shows elsewhere. */
   anchor?: boolean;
   timeLeft(deadline: number): number;
 }) {
-  const active = view.turn?.activeSeatIds.includes(seat.id) ?? false;
-  const deadline = view.turn?.deadline ?? null;
-  const total = (view.turn?.seconds ?? 0) * 1000;
+  const active = turn?.activeSeatIds.includes(seat.id) ?? false;
+  const deadline = turn?.deadline ?? null;
+  const total = (turn?.seconds ?? 0) * 1000;
   return (
     <span
       {...(anchor ? { 'data-seat-anchor': seat.id } : {})}
@@ -140,6 +144,7 @@ export function DrawnPlayer({
   seat,
   name,
   view,
+  turn,
   layout,
   moves,
   timeLeft,
@@ -149,12 +154,13 @@ export function DrawnPlayer({
   seat: Seat;
   name: string;
   view: RoomView<unknown>;
+  turn: Turn;
   layout: Layout;
   moves: Moves;
   timeLeft(deadline: number): number;
 }) {
-  const active = view.turn?.activeSeatIds.includes(seat.id) ?? false;
-  const deadline = view.turn?.deadline ?? null;
+  const active = turn?.activeSeatIds.includes(seat.id) ?? false;
+  const deadline = turn?.deadline ?? null;
   return (
     <div data-seat-anchor={seat.id} className="relative shrink-0" style={size}>
       <div className={`size-full ${seat.connected ? '' : 'opacity-45 grayscale'}`}>
@@ -176,7 +182,7 @@ export function DrawnPlayer({
       {active && deadline !== null ? (
         <TurnBar
           deadline={deadline}
-          total={(view.turn?.seconds ?? 0) * 1000}
+          total={(turn?.seconds ?? 0) * 1000}
           name={seat.name}
           silent={seat.id === view.you}
           timeLeft={timeLeft}
@@ -201,6 +207,7 @@ export function railAcross(
 /** Everyone at the table, seated the way the game asks: around the stage, or in a rail. */
 export function Seats({
   view,
+  turn,
   ui,
   layout,
   stage,
@@ -209,6 +216,7 @@ export function Seats({
   timeLeft,
 }: {
   view: RoomView<unknown>;
+  turn: Turn;
   ui: GameUi<unknown, unknown>;
   layout: Layout;
   stage: StageSize;
@@ -263,6 +271,7 @@ export function Seats({
             <SeatAvatar
               seat={seat}
               view={view}
+              turn={turn}
               timeLeft={timeLeft}
               you={seat.id === view.you}
             />
@@ -315,6 +324,7 @@ export function Seats({
                 seat={seat}
                 name={nameOf(seat)}
                 view={view}
+                turn={turn}
                 layout={layout}
                 moves={moves}
                 timeLeft={timeLeft}
@@ -331,7 +341,7 @@ export function Seats({
             // The avatar's centre sits on the seat's place.
             style={{ left: at.x + at.width / 2, top: at.y + at.height / 2 - avatar }}
           >
-            <SeatAvatar seat={seat} view={view} timeLeft={timeLeft} />
+            <SeatAvatar seat={seat} view={view} turn={turn} timeLeft={timeLeft} />
             <span className="max-w-full truncate text-sm font-semibold">
               {nameOf(seat)}
             </span>

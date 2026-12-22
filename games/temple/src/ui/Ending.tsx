@@ -10,7 +10,7 @@ import s from './ending.module.css';
 import { portraitWidth } from './layout';
 import { hear } from './sound/play';
 import { burst } from './sparks';
-import { ENDING, endingShown } from './staging';
+import { ENDING, endingTime } from './staging';
 import { useScript } from './use-script';
 
 /** The hall when it is over: gold, fire or darkness, and everyone turns around. */
@@ -37,7 +37,7 @@ export function Ending({
   useScript(({ at, move, calm }) => {
     if (settled || over === null) return;
     hear(over.side === 'adventurer' ? 'adventurers' : 'guardians');
-    at(endingShown(view), () => setTold(true));
+    at(endingTime(view), () => setTold(true));
     if (calm) return;
     move(root.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ENDING.before });
     for (const [i, person] of [

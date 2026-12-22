@@ -70,19 +70,13 @@ const less = (counts: Counts, one: Chamber): Counts => ({
 });
 
 /** How long the hall tells how it ended, in ms. */
-export const endingShown = ({ doors }: Pick<TempleView, 'doors'>) =>
+export const endingTime = ({ doors }: Pick<TempleView, 'doors'>) =>
   ENDING.before + Object.keys(doors).length * ENDING.each + ENDING.turn + ENDING.look;
 
-/** How long the end of a game takes, from its last opening on, in ms. */
-export function endingTime(view: TempleView): number {
-  const { opened, found, total, over } = view;
-  const last = opened.at(-1);
-  const opening =
-    last === undefined
-      ? 0
-      : openingTime({ found: less(found, last.found), total }, last.found);
-  return opening + (over?.why === 'time' ? roundOverTime : 0) + endingShown(view);
-}
+/** How long after one door the next is dealt, in ms. */
+export const NEXT_DOOR = 24;
+/** How long it takes to deal so many doors, in ms. */
+export const dealTime = (doors: number) => Math.max(900, doors * NEXT_DOOR + 480);
 
 /** The table right after an opening, before anything is cleared away for the next round. */
 function revealed(view: TempleView, opening: Opening): TempleView {
@@ -111,7 +105,7 @@ function between(before: TempleView, after: TempleView, opening: Opening): Step[
       shown: before,
     },
   ];
-  if (after.round > before.round || after.over?.why === 'time') {
+  if (isRoundOver(before, after)) {
     steps.push({
       id: `round-over-${id}`,
       act: { do: 'round-over', round: before.round },
@@ -131,6 +125,20 @@ const ahead = (latest: TempleView, view: TempleView) =>
 /** Whether nothing of this game has happened yet. */
 const isFresh = (view: TempleView) =>
   view.round === 1 && view.phase === 'looking' && view.opened.length === 0;
+
+const isRoundOver = (before: TempleView, after: TempleView) =>
+  after.round > before.round || after.over?.why === 'time';
+
+/** How long everything between two views takes, in ms. */
+export function playTime(before: TempleView, after: TempleView): number {
+  const opening = after.opened.at(-1);
+  if (ahead(before, after) !== 1 || opening === undefined) return 0;
+  return (
+    openingTime(before, opening.found) +
+    (isRoundOver(before, after) ? roundOverTime : 0) +
+    (after.round > before.round ? dealTime(Object.values(after.doors).flat().length) : 0)
+  );
+}
 
 export function receive(staging: Staging, view: TempleView): Staging {
   const { latest, steps } = staging;
@@ -168,3 +176,7 @@ export function seen({ latest, steps }: Staging, view: TempleView): TempleView {
   if (now !== undefined) return now.shown;
   return ahead(latest, view) === 1 ? latest : view;
 }
+
+/** Whether everything there is to know from `view` is on the table. */
+export const isStill = ({ latest, steps }: Staging, view: TempleView) =>
+  steps.length === 0 && latest !== null && ahead(latest, view) === 0;

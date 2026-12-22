@@ -4,10 +4,11 @@ import { temple } from '../index';
 import type { Chamber, TempleState, TempleView } from '../types';
 import {
   advance,
-  endingTime,
   idle,
   openingTime,
+  playTime,
   receive,
+  roundOverTime,
   type Staging,
   seen,
 } from './staging';
@@ -154,15 +155,25 @@ describe('how long it takes', () => {
     expect(openingTime({ found: { ...base, gold: 3 }, total }, 'empty')).toBe(usual);
   });
 
-  it('leaves the result off the table until the last chamber was seen', () => {
-    const state = { ...play(start, 'ready'), found: { gold: 0, fire: 1, empty: 0 } };
-    const over = see(play(state, 'fire'));
-    const before = { found: { gold: 0, fire: 1, empty: 0 }, total: over.total };
-    expect(endingTime(over)).toBeGreaterThan(openingTime(before, 'fire'));
-    const outOfTime = {
-      ...over,
-      over: over.over && { ...over.over, why: 'time' as const },
+  it('is all that one move sets off, and nothing where nothing was opened', () => {
+    const before = see(play(start, 'ready'));
+    const once = see(play(start, 'ready', 'gold'));
+    const round = see(play(start, 'ready', 'gold', 'empty', 'empty'));
+    const last = see(play(start, 'ready', 'gold', 'empty'));
+    expect(playTime(before, before)).toBe(0);
+    expect(playTime(before, once)).toBe(openingTime(before, 'gold'));
+    expect(playTime(last, round)).toBeGreaterThan(
+      openingTime(last, 'empty') + roundOverTime,
+    );
+    // Whoever was away is shown how things are.
+    expect(playTime(before, round)).toBe(0);
+  });
+
+  it('is never more than an empty seat takes for a move', () => {
+    const danger = {
+      total: start.total,
+      found: { gold: 0, fire: start.total.fire - 1, empty: 0 },
     };
-    expect(endingTime(outOfTime)).toBeGreaterThan(endingTime(over));
+    expect(temple.standInPace).toBeGreaterThanOrEqual(openingTime(danger, 'fire'));
   });
 });

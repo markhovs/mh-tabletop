@@ -12,7 +12,7 @@ import { Result } from './Result';
 import { Rules } from './Rules';
 import { Score } from './Score';
 import { Seat } from './Seat';
-import { endingTime } from './staging';
+import { endingTime, playTime } from './staging';
 import { Table } from './Table';
 import { Tray } from './Tray';
 
@@ -36,6 +36,7 @@ export const templeUi: GameUi<TempleView, TempleIntent> = {
   Result,
   Rules,
   Score,
+  playTime,
   endingTime,
   log: history,
 };

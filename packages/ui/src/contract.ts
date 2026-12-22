@@ -185,8 +185,15 @@ export interface GameUi<V, I> {
   };
   Result?: ComponentType<ResultProps<V>>;
   /**
-   * How long the end of the game takes to play on the stage, in ms, before the
-   * result may cover it. A moment when left out.
+   * How long the stage plays from one view of a game to the next, in ms: 0 or
+   * left out where it shows the new one at once. Until then the frame keeps the
+   * turn, the clock, the log and the result to itself, so that nothing gives
+   * away how the move ends.
+   */
+  playTime?(before: V, after: V): number;
+  /**
+   * How long the end of the game takes to play on the stage, in ms, once the
+   * last move has, before the result may cover it. A moment when left out.
    */
   endingTime?(view: V): number;
   /**

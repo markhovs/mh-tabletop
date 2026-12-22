@@ -570,6 +570,44 @@ describe('the table shell', () => {
     expect(performance.now() - began).toBeGreaterThan(1990);
   });
 
+  it('says nothing ahead of what the game still plays', async () => {
+    const turn = (id: string) => ({ activeSeatIds: [id], deadline: null, seconds: 0 });
+    const { screen, update } = await live(
+      { view: playingView({ game: { n: 1 }, turn: turn('seat_ben') }) },
+      {
+        ...probe,
+        playTime: (before, after) => (after.n - before.n) * 700,
+        endingTime: () => 700,
+        log: ({ n }) => [{ id: `${n}`, text: `move ${n}` }],
+      },
+    );
+    await expect.element(screen.getByTestId('metrics')).toBeVisible();
+    await screen.getByRole('button', { name: 'Log' }).click();
+    const yours = screen.getByText('Your turn', { exact: true });
+    const began = performance.now();
+    update({ view: playingView({ game: { n: 2 }, turn: turn('seat_ana') }) });
+    await expect.element(screen.getByText('move 1')).toBeVisible();
+    expect(yours.elements()).toEqual([]);
+    // More news on the way: it waits its turn, and nothing starts over.
+    update({ view: playingView({ game: { n: 2 }, turn: turn('seat_ana') }) });
+    await expect.element(screen.getByText('move 2')).toBeVisible();
+    await expect.element(yours).toBeInTheDocument();
+    expect(performance.now() - began).toBeGreaterThan(690);
+    update({
+      view: playingView({
+        phase: 'finished',
+        turn: null,
+        game: { n: 3 },
+        result: { winners: [] },
+      }),
+    });
+    await expect
+      .element(screen.getByRole('heading', { name: 'Nobody won' }))
+      .toBeVisible();
+    // The last move first, then the ending.
+    expect(performance.now() - began).toBeGreaterThan(2_090);
+  });
+
   it('shows no result for a game that is followed by a rematch at once', async () => {
     const { screen, update } = await live();
     await expect.element(screen.getByTestId('metrics')).toBeVisible();

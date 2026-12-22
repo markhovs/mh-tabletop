@@ -13,7 +13,7 @@ import { assertNoLeaks } from '@mh-tabletop/platform/testing';
 import { expect, it } from 'vitest';
 
 import { shootout } from './rules';
-import { person } from './state';
+import { person, threeWay } from './state';
 import type { LogEntry, ShootoutState, ShootoutView } from './types';
 
 const game = shootout as GameModule<unknown, unknown, unknown>;
@@ -29,6 +29,9 @@ const FACE_UP: readonly LogEntry['what'][] = [
   'shows',
   'picks',
   'takes',
+  'uses',
+  'trades',
+  'stores',
 ];
 
 const handsOf = (s: ShootoutState) => Object.values(s.people).flatMap((p) => p.hand);
@@ -67,7 +70,8 @@ function check({ to, msg }: Outgoing, state: RoomState): void {
 
   for (const [id, shown] of Object.entries(view.people)) {
     const { role, out } = person(s, id);
-    const known = id === own || role === 'sheriff' || out || s.won !== null;
+    const known =
+      id === own || role === 'sheriff' || out || s.won !== null || threeWay(s);
     expect(shown.role, id).toBe(known ? role : null);
   }
   if (s.steps.at(-1)?.player !== own) expect(view.private).toEqual([]);
@@ -77,7 +81,9 @@ function check({ to, msg }: Outgoing, state: RoomState): void {
 it('tells nobody a hidden card, role or seat secret, from the lobby to a rematch', () => {
   const seen = { rejoin: 0, timer: 0, refused: 0, taken: 0, optional: 0, out: 0 };
   let checked = 0;
-  for (let g = 0; g < 14; g++) {
+  // The base game for four to seven, then Cowtown for three to eight.
+  for (let g = 0; g < 26; g++) {
+    const cowtown = g >= 14;
     const rng = createRng(`shootout-leak:${g}`);
     const ctx = (now: number) => ({ now, game, rng });
     let now = 0;
@@ -85,7 +91,12 @@ it('tells nobody a hidden card, role or seat secret, from the lobby to a rematch
       code: 'ABCD2345',
       gameId: 'shootout',
       hostName: 'Host',
-      settings: { ...DEFAULT_SETTINGS, seatOrder: 'random', turnTimerSec: 30 },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        seatOrder: 'random',
+        turnTimerSec: 30,
+        options: { cowtown },
+      },
       now,
     });
     let state = created.state;
@@ -110,7 +121,11 @@ it('tells nobody a hidden card, role or seat secret, from the lobby to a rematch
     const host = created.hostSeat.id;
     step(null, { t: 'rejoin', ...hello, seatSecret: created.hostSeat.secret });
     const seats = [host];
-    for (const name of ['Ana', 'Ben', 'Cy', 'Dee', 'Eve', 'Fay'].slice(0, 3 + (g % 4))) {
+    const guests = cowtown ? 2 + (g % 6) : 3 + (g % 4);
+    for (const name of ['Ana', 'Ben', 'Cy', 'Dee', 'Eve', 'Fay', 'Gus'].slice(
+      0,
+      guests,
+    )) {
       seats.push(step(null, { t: 'join', ...hello, name }).bind?.seatId ?? '');
     }
     for (const seat of seats) step(seat, { t: 'ready', ready: true });

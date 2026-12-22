@@ -298,3 +298,19 @@ describe('brawl', () => {
     expect(waits(ben)).toBe('brawl ana');
   });
 });
+
+describe('two dynamites', () => {
+  it('stay where they are with two players left, as each has one already (FAQ 6)', () => {
+    const s = table(
+      {
+        ana: { table: ['dynamite'] },
+        ben: { table: ['dynamite'] },
+        cy: gone,
+        dana: gone,
+      },
+      { at: 'begin', deck: ['A♥'] },
+    );
+    expect(kinds(who(s, 'ana').table)).toEqual(['dynamite']);
+    expect(kinds(who(s, 'ben').table)).toEqual(['dynamite']);
+  });
+});

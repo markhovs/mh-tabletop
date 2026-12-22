@@ -53,9 +53,12 @@ export function offTurn(s: ShootoutState, id: PlayerId): void {
   else deal(s, id, 1);
 }
 
-/** Deals the cards owed to anyone whose duel is over. */
+/** What has to be settled before cards owed for a duel are dealt: the duel, and the life it cost. */
+const SETTLING: ReadonlySet<Step['t']> = new Set(['duel', 'hurt', 'last-chance']);
+
+/** Deals the cards owed to anyone whose duel is over, and the life it cost settled. */
 export function payOwed(s: ShootoutState): void {
-  if (s.steps.some((step) => step.t === 'duel')) return;
+  if (s.steps.some((step) => SETTLING.has(step.t))) return;
   for (const id of s.players) {
     const p = person(s, id);
     const owed = p.owed ?? 0;
@@ -67,7 +70,7 @@ export function payOwed(s: ShootoutState): void {
 /** One heir takes a card the fallen left behind, and the other the next, until none is left. */
 export function inherit(
   s: ShootoutState,
-  { player, from, next: other }: Extract<Step, { t: 'inherit' }>,
+  { player, from, next: other, forfeits }: Extract<Step, { t: 'inherit' }>,
   card: CardId | 'hand',
 ): void {
   if (card === 'hand') {
@@ -76,8 +79,23 @@ export function inherit(
     person(s, player).hand.push(card);
     log(s, 'takes', player, { target: from, card });
   }
-  if (losable(s, from).length > 0)
-    next(s, { t: 'inherit', player: other, from, next: player });
+  if (player === forfeits) {
+    // It goes the way of everything else he had.
+    const taken = person(s, player).hand.pop();
+    if (taken !== undefined) {
+      s.discard.push(taken);
+      log(s, 'discards', player, { card: taken });
+    }
+  }
+  if (losable(s, from).length > 0) {
+    next(s, {
+      t: 'inherit',
+      player: other,
+      from,
+      next: player,
+      ...(forfeits === undefined ? {} : { forfeits }),
+    });
+  }
 }
 
 /** Moves a card from someone's hand to `to`'s, unseen. */
@@ -146,7 +164,17 @@ export function goOut(s: ShootoutState, id: PlayerId, by: PlayerId | null): void
     return;
   }
   if (shared && losable(s, id).length > 0) {
-    next(s, { t: 'inherit', player: heir, from: id, next: second });
+    // A sheriff who put out his own deputy keeps nothing of theirs.
+    const punished =
+      p.role === 'deputy' && by !== null && person(s, by).role === 'sheriff';
+    const forfeits = punished && (by === heir || by === second) ? by : null;
+    next(s, {
+      t: 'inherit',
+      player: heir,
+      from: id,
+      next: second,
+      ...(forfeits === null ? {} : { forfeits }),
+    });
   }
   for (const other of standing(s)) {
     if (is(s, other, 'heal-on-death')) {

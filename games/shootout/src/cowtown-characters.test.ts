@@ -255,14 +255,15 @@ describe('One-Only Kip', () => {
     expect(kinds(who(after, 'ana').table)).toEqual(['barrel', 'range3']);
   });
 
-  it('only for what he lays in front of himself', () => {
+  it('for a jail he puts in front of someone else, too', () => {
     const s = four({
       ana: { character: 'one-only', hand: ['jail'] },
       ben: { role: 'outlaw' },
       cy: { table: ['jail'] },
     });
     const after = plays(s, 'ana', 'jail', { target: 'ben' });
-    expect(kinds(who(after, 'cy').table)).toEqual(['jail']);
+    expect(who(after, 'cy').table).toEqual([]);
+    expect(kinds(who(after, 'ben').table)).toEqual(['jail']);
   });
 });
 

@@ -68,17 +68,21 @@ const lieDown = effect({
     p.table.push(card);
     // Cards used from the table wait for their player's next turn.
     if (cards[kindOf(card)].use !== undefined) s.turn.laid.push(card);
-    if (is(s, player, 'one-only')) {
-      for (const id of others(s, player)) {
-        for (const twin of person(s, id).table.filter(
-          (c) => kindOf(c) === kindOf(card),
-        )) {
-          lose(s, player, id, twin);
-        }
-      }
-    }
+    onlyOne(s, player, card);
   },
 });
+
+/** For whoever has that ability: every other card in play of the name of the one just put there is discarded. */
+function onlyOne(s: ShootoutState, player: PlayerId, card: CardId): void {
+  if (!is(s, player, 'one-only')) return;
+  for (const id of s.players) {
+    for (const twin of person(s, id).table.filter(
+      (c) => c !== card && kindOf(c) === kindOf(card),
+    )) {
+      lose(s, player, id, twin);
+    }
+  }
+}
 
 /**
  * A shot that isn't a shot card: one dodge escapes it whoever fires, and it
@@ -208,8 +212,9 @@ const effects = {
       if (person(s, target).role === 'sheriff') return 'not_the_sheriff';
       return hasOnTable(s, target, 'jail') ? 'jailed_already' : null;
     },
-    act(s, _, { target }, card) {
+    act(s, player, { target }, card) {
       person(s, target).table.push(card);
+      onlyOne(s, player, card);
     },
   }),
   repeater: lieDown,

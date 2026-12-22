@@ -163,7 +163,7 @@ export const characters: Record<CharacterId, Character> = {
   },
   'one-only': {
     name: 'One-Only Kip',
-    text: 'Whatever he lays down, every other card of that name in play is discarded.',
+    text: 'Whatever he puts into play, every other card of that name in play is discarded.',
     lives: 4,
     set: 'cowtown',
   },

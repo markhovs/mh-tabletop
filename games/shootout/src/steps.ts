@@ -286,7 +286,9 @@ function drawTurnCards(s: ShootoutState, player: PlayerId): void {
   if (is(s, player, 'share-draw')) {
     const drawn = takeFromDeck(s, standing(s).length + 1);
     if (drawn.length > 0) log(s, 'draws', player, { count: drawn.length });
-    next(s, { t: 'give', player, cards: drawn, to: others(s, player) });
+    // He keeps his two first: where too few are left, the last in turn get none.
+    const to = others(s, player).slice(0, Math.max(0, drawn.length - 2));
+    next(s, { t: 'give', player, cards: drawn, to });
     return;
   }
   if (is(s, player, 'best-of-three')) {

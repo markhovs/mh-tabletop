@@ -285,6 +285,24 @@ describe('Generous Gideon', () => {
     expect(kinds(who(at, 'ana').hand)).toEqual(['beer', 'shot', 'dodge']);
     expect(waits(at)).toBe('play ana');
   });
+
+  it('keeps his two first when there are too few cards for everyone', () => {
+    // Only three cards are left to draw when his turn begins, with nothing to shuffle.
+    const full = four({ ana: gideon }, { turn: 'dana', deck: ['shot', 'dodge', 'beer'] });
+    const s = does({ ...full, deck: full.deck.slice(0, 3), discard: [] }, 'dana', {
+      type: 'end',
+    });
+    expect(waits(s)).toBe('give ana');
+    const before = (id: string) => who(s, id).hand.length;
+    const step = s.steps.at(-1);
+    if (step?.t !== 'give') throw new Error('not giving');
+    expect(step.cards).toHaveLength(3);
+    const given = does(s, 'ana', { type: 'pick', card: step.cards[0] ?? '' });
+    expect(waits(given)).toBe('play ana');
+    expect(who(given, 'ana').hand).toHaveLength(before('ana') + 2);
+    expect(who(given, 'ben').hand).toHaveLength(before('ben') + 1);
+    expect(who(given, 'cy').hand).toHaveLength(before('cy'));
+  });
 });
 
 describe('Busy Bess', () => {
@@ -327,6 +345,22 @@ describe('Busy Bess', () => {
     expect(who(over, 'ben').hand).toHaveLength(2);
   });
 
+  it('draws them only once the life she lost in it is settled', () => {
+    // On her last life, the card owed can't be the beer that would save her.
+    const s = four(
+      {
+        ana: { hand: ['duel', 'shot'] },
+        ben: { ...bess, lives: 1, hand: ['shot'] },
+      },
+      { deck: ['beer'] },
+    );
+    const duel = answers(plays(s, 'ana', 'duel', { target: 'ben' }), 'ben', 'shot');
+    // Out of shots, she loses the duel and her last life, with no beer to save it.
+    const back = answers(duel, 'ana', 'shot');
+    expect(who(back, 'ben').out).toBe(true);
+    expect(who(back, 'ben').hand).toEqual([]);
+  });
+
   it('draws nothing for cards she has to give up', () => {
     const s = four({ ana: { hand: ['drop'] }, ben: { ...bess, hand: ['beer'] } });
     const dropped = plays(s, 'ana', 'drop', { target: 'ben', take: 'hand' });
@@ -355,5 +389,20 @@ describe('two who take the cards of the fallen (FAQ 3)', () => {
     expect(kinds(who(first, 'cy').hand)).toEqual(['beer', 'scope']);
     expect(kinds(who(first, 'dana').hand)).toEqual(['beer', 'binoculars']);
     expect(who(first, 'ben').table).toEqual([]);
+  });
+
+  it('leave the sheriff nothing of a deputy he put out himself', () => {
+    const s = four({
+      ana: { character: 'take-the-fallen', hand: ['shot'] },
+      ben: { role: 'deputy', lives: 1, hand: [], table: ['binoculars', 'scope'] },
+      cy: { character: 'borrow', borrowed: 'take-the-fallen' },
+    });
+    const shot = plays(s, 'ana', 'shot', { target: 'ben' });
+    expect(waits(shot)).toBe('inherit cy');
+    const first = takes(shot, 'cy', 'ben', held(shot, 'ben', 'scope'));
+    // What falls to the sheriff goes with everything else he had.
+    expect(who(first, 'ana').hand).toEqual([]);
+    expect(who(first, 'ana').table).toEqual([]);
+    expect(kinds(first.discard)).toContain('binoculars');
   });
 });

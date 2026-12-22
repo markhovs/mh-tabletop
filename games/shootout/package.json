@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./about": "./src/content/game.ts",
     "./options": "./src/options.ts",
+    "./shelf.webp": "./src/shelf.webp",
     "./testing": "./src/testing.ts",
     "./theme": "./src/theme.ts",
     "./ui": "./src/ui/index.tsx"

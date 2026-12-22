@@ -119,9 +119,16 @@ export function Table({
 
   // What a laid card must never cover (the deck, the round, other cards), and
   // what it should not (every opponent's avatar and name).
-  const deck: Box = { x: middle.x, y: middle.y, hx: group.x, hy: group.y };
-  const pieces: Box[] = [deck];
-  const taken: Box[] = [deck];
+  const pile = { hx: unit * 1.5 * piece, hy: unit * 2.1 * piece };
+  const round = { hx: label, hy: unit };
+  const centre: Box[] = sideBySide
+    ? [{ ...middle, hx: group.x, hy: group.y }]
+    : [
+        { x: middle.x, y: middle.y - group.y + pile.hy, ...pile },
+        { x: middle.x, y: middle.y + group.y - round.hy, ...round },
+      ];
+  const pieces: Box[] = [...centre];
+  const taken: Box[] = [...centre];
   for (const [id, at] of Object.entries(seats)) {
     if (id !== you)
       taken.push({

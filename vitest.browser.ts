@@ -43,5 +43,10 @@ export const patience = { poll: { timeout: 10_000 } };
 /**
  * Browser tests start once the others are done, a few files at a time. Next to
  * whole simulated games, a browser gets too little of the machine and stalls.
+ * A test has time for a few slow steps: each may take as long as `patience`.
  */
-export const unhurried = { sequence: { groupOrder: 1 }, maxWorkers: 4 };
+export const unhurried = {
+  sequence: { groupOrder: 1 },
+  maxWorkers: 4,
+  testTimeout: 45_000,
+};

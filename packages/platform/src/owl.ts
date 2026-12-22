@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 /**
- * How many of each part an owl is put together from. There are more colours
- * than seats at any table, so everyone at one can have a colour of their own.
+ * How many of each part an owl is put together from. There are as many
+ * colours as seats at the largest table, so everyone can have one of their own.
  */
 export const OWL_PARTS = { colour: 10, tufts: 4, eyes: 4, extra: 6 } as const;
 

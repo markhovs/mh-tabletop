@@ -18,12 +18,29 @@ export function Shelf() {
               <Link
                 to="/new/$gameId"
                 params={{ gameId: game.id }}
-                className="felt flex min-h-24 flex-col justify-end gap-1 rounded-2xl border border-ink/15 p-4 shadow-[0_10px_30px_rgb(0_0_0/0.35)] [background-attachment:scroll] focus-visible:ring-4 focus-visible:ring-accent/60 focus-visible:outline-none"
+                className={[
+                  'flex h-full flex-col justify-end overflow-hidden rounded-2xl border border-ink/15 shadow-[0_10px_30px_rgb(0_0_0/0.35)] focus-visible:ring-4 focus-visible:ring-accent/60 focus-visible:outline-none',
+                  // A picture fades into the plain colour under it.
+                  game.picture === undefined
+                    ? 'felt min-h-24 [background-attachment:scroll]'
+                    : 'bg-felt-3',
+                ].join(' ')}
               >
-                <span className="font-display text-xl font-extrabold">{game.title}</span>
-                <span className="text-sm text-ink-muted">{game.tagline}</span>
-                <span className="text-xs text-ink-muted">
-                  {game.minPlayers}–{game.maxPlayers} players · {game.minutes}
+                {game.picture === undefined ? null : (
+                  <img
+                    src={game.picture}
+                    alt=""
+                    className="aspect-video w-full mask-b-from-60% object-cover"
+                  />
+                )}
+                <span className="flex flex-col gap-1 p-4 [img+&]:pt-1">
+                  <span className="font-display text-xl font-extrabold">
+                    {game.title}
+                  </span>
+                  <span className="text-sm text-ink-muted">{game.tagline}</span>
+                  <span className="text-xs text-ink-muted">
+                    {game.minPlayers}–{game.maxPlayers} players · {game.minutes}
+                  </span>
                 </span>
               </Link>
             </li>

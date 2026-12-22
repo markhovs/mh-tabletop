@@ -58,7 +58,7 @@ export const sandboxGame: GameModule<SandboxState, SandboxIntent, SandboxView> =
   id: 'sandbox',
   title: 'Sandbox',
   minPlayers: 2,
-  maxPlayers: 8,
+  maxPlayers: 10,
   options,
   intentSchema: z.discriminatedUnion('type', [
     z.strictObject({ type: z.literal('play'), card: z.string().regex(/^c\d{2}$/) }),

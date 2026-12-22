@@ -1,6 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { mustangsOf, scopesOf } from './abilities';
+import { mustangsOf, quiet, scopesOf } from './abilities';
 import { cards } from './content/cards';
 import { weapon } from './content/weapon';
 import { kindOf } from './deck';
@@ -17,6 +17,7 @@ export function distance(s: ShootoutState, from: PlayerId, to: PlayerId): number
 
 /** How far their weapon reaches: the one everyone carries, or a better one on the table. */
 export function reach(s: ShootoutState, id: PlayerId): number {
+  if (quiet(s, id)) return weapon.range;
   const ranges = person(s, id).table.map((card) => cards[kindOf(card)].range ?? 0);
   return Math.max(weapon.range, ...ranges);
 }

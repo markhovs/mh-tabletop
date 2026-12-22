@@ -4,11 +4,19 @@
  */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { barrelsOf, countsAs, dodgesNeeded, hasOnTable, shootsFreely } from './abilities';
+import {
+  barrelsOf,
+  countsAs,
+  dodgesNeeded,
+  hasOnTable,
+  is,
+  shootsFreely,
+  touches,
+} from './abilities';
 import { cards } from './content/cards';
 import { kindOf, takeFromDeck } from './deck';
 import { distance, inReach } from './distance';
-import { deal, gain, lose, removeFrom, takeFromHand } from './hits';
+import { deal, drink, gain, lose, removeFrom, takeFromHand } from './hits';
 import { log } from './log';
 import { next, others, person, standing } from './state';
 import type { CardId, CardKind, Refusal, ShootoutState, Step } from './types';
@@ -60,6 +68,15 @@ const lieDown = effect({
     p.table.push(card);
     // Cards used from the table wait for their player's next turn.
     if (cards[kindOf(card)].use !== undefined) s.turn.laid.push(card);
+    if (is(s, player, 'one-only')) {
+      for (const id of others(s, player)) {
+        for (const twin of person(s, id).table.filter(
+          (c) => kindOf(c) === kindOf(card),
+        )) {
+          lose(s, player, id, twin);
+        }
+      }
+    }
   },
 });
 
@@ -109,10 +126,14 @@ const drop = effect({
   act: (s, player, { target, take }) => lose(s, player, target, take),
 });
 
+/** Everyone else a card reaches. */
+const reached = (s: ShootoutState, player: PlayerId, card: CardId) =>
+  others(s, player).filter((id) => touches(s, player, card, id));
+
 const gatling = effect({
   aim: 'nobody',
-  act(s, player) {
-    next(s, ...others(s, player).map((id) => shotAt(s, id, player, 1)));
+  act(s, player, _, card) {
+    next(s, ...reached(s, player, card).map((id) => shotAt(s, id, player, 1)));
   },
 });
 
@@ -133,7 +154,7 @@ const effects = {
   beer: effect({
     aim: 'nobody',
     act(s, player) {
-      if (standing(s).length > 2) gain(s, player);
+      drink(s, player);
     },
   }),
   saloon: effect({
@@ -162,10 +183,12 @@ const effects = {
   gatling,
   ambush: effect({
     aim: 'nobody',
-    act(s, player) {
+    act(s, player, _, card) {
       next(
         s,
-        ...others(s, player).map((id): Step => ({ t: 'ambush', player: id, by: player })),
+        ...reached(s, player, card).map(
+          (id): Step => ({ t: 'ambush', player: id, by: player }),
+        ),
       );
     },
   }),
@@ -209,8 +232,8 @@ const effects = {
   }),
   brawl: effect({
     aim: 'nobody',
-    act(s, player) {
-      const losing = others(s, player).filter((id) => hasCards(s, id));
+    act(s, player, _, card) {
+      const losing = reached(s, player, card).filter((id) => hasCards(s, id));
       next(s, ...losing.map((target): Step => ({ t: 'brawl', player, target })));
     },
   }),
@@ -293,6 +316,7 @@ function aimWith(
   }
   const around = it.aim === 'anyone' ? standing(s) : others(s, player);
   if (target === undefined || !around.includes(target)) return 'no_target';
+  if (!touches(s, player, card, target)) return 'unaffected';
   if (it.aim === 'player' || it.aim === 'anyone') {
     if (take !== undefined) return 'needless_target';
     const on = { target };

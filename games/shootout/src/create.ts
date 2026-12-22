@@ -34,6 +34,9 @@ export function create(
     ),
   );
   const { simple, keep, around } = readOptions(options, chosen);
+  const sets = setsOf(chosen);
+  const inGame = (character: CharacterId) =>
+    Object.hasOwn(characters, character) && sets.includes(characters[character].set);
   const badge = roles.includes('sheriff') && around && carried !== null;
   const turn = badge ? nextSheriff(players, carried) : null;
   if (turn !== null) {
@@ -43,18 +46,16 @@ export function create(
     roles[to] = 'sheriff';
   }
   const last = keep ? carried : null;
-  // A character that is no longer in the game, after an update, can't be kept.
+  // A character no longer in the game, after an update or with other sets, can't be kept.
   const stays = (id: PlayerId) => {
     const character = last?.survivors.includes(id) ? last.characters[id] : undefined;
-    return character !== undefined && Object.hasOwn(characters, character)
-      ? character
-      : undefined;
+    return character !== undefined && inGame(character) ? character : undefined;
   };
   const kept = players.map(stays);
   const cast = rng
-    .shuffle(Object.keys(characters) as CharacterId[])
+    .shuffle((Object.keys(characters) as CharacterId[]).filter(inGame))
     .filter((character) => !kept.includes(character));
-  const deck = rng.shuffle(buildDeck(simple, setsOf(chosen)));
+  const deck = rng.shuffle(buildDeck(simple, sets));
   /** A character nobody has, and not the one they just had. */
   const drawn = (id: PlayerId) => {
     const index = cast.findIndex((character) => character !== last?.characters[id]);

@@ -82,8 +82,10 @@ describe('names and texts', () => {
 });
 
 describe('the characters', () => {
-  it('are sixteen, with four lives, or three for the two that are hardest to hurt', () => {
-    const lives = Object.entries(characters).map(([id, c]) => [id, c.lives]);
+  it('are sixteen in the base game, with four lives, or three for the two hardest to hurt', () => {
+    const lives = Object.entries(characters)
+      .filter(([, c]) => c.set === 'base')
+      .map(([id, c]) => [id, c.lives]);
     expect(lives).toHaveLength(16);
     expect(lives.filter(([, n]) => n !== 4)).toEqual([
       ['take-from-attacker', 3],

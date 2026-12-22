@@ -1,10 +1,10 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { countsAs, is } from './abilities';
+import { countsAs, drawCount, handLimit, is, quiet } from './abilities';
 import { cards } from './content/cards';
 import { kindOf } from './deck';
 import { aimed, aimedUse } from './effects';
-import { deal, gain, losable, lose, takeFromHand } from './hits';
+import { deal, drink, gain, losable, lose, takeFromHand } from './hits';
 import { log } from './log';
 import { next, person, pull, standing } from './state';
 import { dodged, drawChoices, handOut, isCalm, settle, unanswered } from './steps';
@@ -99,11 +99,11 @@ function play(s: ShootoutState, step: Step, intent: Of<'play'>) {
 
 function discard(s: ShootoutState, step: Step, { cards: chosen }: Of<'discard'>) {
   if (step.t !== 'discard') return 'not_now';
-  const { hand, lives } = person(s, step.player);
+  const { hand } = person(s, step.player);
   const each = new Set(chosen);
   if (each.size === 0 || each.size < chosen.length) return 'not_in_hand';
   if (!chosen.every((card) => holds(s, step.player, card))) return 'not_in_hand';
-  if (chosen.length > hand.length - lives) return 'too_many';
+  if (chosen.length > hand.length - handLimit(s, step.player)) return 'too_many';
   return () => {
     step.begun = true;
     for (const card of chosen) {
@@ -146,7 +146,7 @@ function answer(s: ShootoutState, step: Step, { card }: Of<'answer'>) {
     const at = step.t === 'duel' ? { target: step.against } : {};
     log(s, 'answers', player, { card, ...at });
     if (step.t === 'last-chance') {
-      gain(s, player);
+      drink(s, player);
     } else {
       s.steps.pop();
       if (step.t === 'duel') {
@@ -187,7 +187,7 @@ function draw(s: ShootoutState, step: Step, { from }: Of<'draw'>) {
   if (from === 'deck') {
     return () => {
       s.steps.pop();
-      deal(s, player, 2);
+      deal(s, player, drawCount(s, player));
     };
   }
   if (!drawChoices(s, player).includes(from)) return 'nothing_to_take';
@@ -237,6 +237,7 @@ function use(s: ShootoutState, step: Step, intent: Of<'use'>) {
   const when = cards[kindOf(card)].use;
   if (when === undefined) return 'not_now';
   if (s.turn.laid.includes(card)) return 'settling';
+  if (quiet(s, player)) return 'quiet';
   if (step.t === 'dodge') {
     if (when !== 'any') return 'wrong_card';
     if (target !== undefined || intent.take !== undefined) return 'needless_target';

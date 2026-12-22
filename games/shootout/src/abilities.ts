@@ -5,36 +5,51 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
 import { cards } from './content/cards';
-import { kindOf } from './deck';
+import { faceOf, kindOf } from './deck';
 import { person } from './state';
 import type { CardId, CardKind, CharacterId, ShootoutState } from './types';
 
 export const is = (s: ShootoutState, id: PlayerId, character: CharacterId) =>
   person(s, id).character === character;
 
+/** Whether a card of this kind lies in front of them, whether it does anything or not. */
 export const hasOnTable = (s: ShootoutState, id: PlayerId, kind: CardKind) =>
   person(s, id).table.some((card) => kindOf(card) === kind);
 
+/** Whether what lies in front of them does nothing now: it's the turn of someone who stills it. */
+export const quiet = (s: ShootoutState, id: PlayerId) =>
+  id !== s.turn.player && is(s, s.turn.player, 'still-tables');
+
+/** Whether a card of this kind in front of them does what it does now. */
+export const works = (s: ShootoutState, id: PlayerId, kind: CardKind) =>
+  !quiet(s, id) && hasOnTable(s, id, kind);
+
 /** Cards on their table that can cancel a shot now. */
 export const shieldsOf = (s: ShootoutState, id: PlayerId): CardId[] =>
-  person(s, id).table.filter(
-    (card) => cards[kindOf(card)].use === 'any' && !s.turn.laid.includes(card),
-  );
+  quiet(s, id)
+    ? []
+    : person(s, id).table.filter(
+        (card) => cards[kindOf(card)].use === 'any' && !s.turn.laid.includes(card),
+      );
+
+/** Whether a card that `by` plays or uses reaches `target`: diamonds don't, for some. */
+export const touches = (s: ShootoutState, by: PlayerId, card: CardId, target: PlayerId) =>
+  target === by || !is(s, target, 'diamond-proof') || faceOf(card).suit !== '♦';
 
 /** How many barrels they can try against one shot. */
 export const barrelsOf = (s: ShootoutState, id: PlayerId) =>
-  Number(hasOnTable(s, id, 'barrel')) + Number(is(s, id, 'own-barrel'));
+  Number(works(s, id, 'barrel')) + Number(is(s, id, 'own-barrel'));
 
 /** How much closer they see everyone. */
 export const scopesOf = (s: ShootoutState, id: PlayerId) =>
-  Number(hasOnTable(s, id, 'scope')) +
-  Number(hasOnTable(s, id, 'binoculars')) +
+  Number(works(s, id, 'scope')) +
+  Number(works(s, id, 'binoculars')) +
   Number(is(s, id, 'own-scope'));
 
 /** How much further away everyone sees them. */
 export const mustangsOf = (s: ShootoutState, id: PlayerId) =>
-  Number(hasOnTable(s, id, 'mustang')) +
-  Number(hasOnTable(s, id, 'hideout')) +
+  Number(works(s, id, 'mustang')) +
+  Number(works(s, id, 'hideout')) +
   Number(is(s, id, 'own-mustang'));
 
 /** Whether a card in their hand can be used as a `kind`. */
@@ -45,13 +60,13 @@ export function countsAs(
   kind: 'shot' | 'dodge',
 ): boolean {
   const own = kindOf(card);
-  if (kind === 'dodge' && own === 'sidestep') return true;
+  if (kind === 'dodge' && (own === 'sidestep' || is(s, id, 'any-dodge'))) return true;
   return own === kind || (is(s, id, 'swap') && (own === 'shot' || own === 'dodge'));
 }
 
 /** Whether they can shoot more than once a turn. */
 export const shootsFreely = (s: ShootoutState, id: PlayerId) =>
-  is(s, id, 'many-shots') || hasOnTable(s, id, 'repeater');
+  is(s, id, 'many-shots') || works(s, id, 'repeater');
 
 /** How many dodges it takes to escape their shot. */
 export const dodgesNeeded = (s: ShootoutState, id: PlayerId) =>
@@ -60,3 +75,18 @@ export const dodgesNeeded = (s: ShootoutState, id: PlayerId) =>
 /** How many cards they flip when a card is flipped for them. */
 export const flipsOf = (s: ShootoutState, id: PlayerId) =>
   is(s, id, 'two-flips') ? 2 : 1;
+
+/** How many cards they draw from the deck at the start of their turn. */
+export function drawCount(s: ShootoutState, id: PlayerId): number {
+  if (is(s, id, 'draw-three')) return 3;
+  const { lives, maxLives } = person(s, id);
+  return is(s, id, 'draw-per-wound') ? 1 + Math.max(0, maxLives - lives) : 2;
+}
+
+/** How many cards they may keep when their turn ends. */
+export const handLimit = (s: ShootoutState, id: PlayerId) =>
+  is(s, id, 'keep-ten') ? 10 : person(s, id).lives;
+
+/** How many lives a beer gives them. */
+export const beerLives = (s: ShootoutState, id: PlayerId) =>
+  is(s, id, 'double-beer') ? 2 : 1;

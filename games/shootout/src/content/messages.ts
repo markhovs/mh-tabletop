@@ -20,4 +20,6 @@ export const refusals: Record<Refusal, string> = {
   needless_pay: 'That card is played on its own.',
   not_on_table: 'That card doesn’t lie in front of you.',
   settling: 'It can be used from your next turn.',
+  unaffected: 'Diamond cards can’t touch them.',
+  quiet: 'Nothing in front of you works on this turn.',
 };

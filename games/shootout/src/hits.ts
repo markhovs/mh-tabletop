@@ -1,6 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { is } from './abilities';
+import { beerLives, is } from './abilities';
 import { chance, takeFromDeck } from './deck';
 import { log } from './log';
 import { HUNTS, person, pull, standing, threeWay } from './state';
@@ -60,6 +60,12 @@ export function gain(s: ShootoutState, id: PlayerId): void {
   log(s, 'gains', id, { count: 1 });
 }
 
+/** What a beer does for its player, if more than two are in the game. */
+export function drink(s: ShootoutState, id: PlayerId): void {
+  if (standing(s).length <= 2) return;
+  for (let i = 0; i < beerLives(s, id); i++) gain(s, id);
+}
+
 /** What a character gets for lives lost, once it is sure they go on. */
 export function consoled(
   s: ShootoutState,
@@ -96,6 +102,13 @@ export function goOut(s: ShootoutState, id: PlayerId, by: PlayerId | null): void
   if (s.won !== null) {
     s.steps = [];
     return;
+  }
+  for (const other of standing(s)) {
+    if (is(s, other, 'heal-on-death')) {
+      gain(s, other);
+      gain(s, other);
+    }
+    if (is(s, other, 'draw-on-death')) deal(s, other, 2);
   }
   if (by === null) return;
   // With three, every kill is rewarded.

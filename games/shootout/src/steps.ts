@@ -1,6 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { flipsOf, hasOnTable, is, shieldsOf } from './abilities';
+import { drawCount, flipsOf, handLimit, hasOnTable, is, shieldsOf } from './abilities';
 import { faceOf, kindOf, takeFromDeck } from './deck';
 import { consoled, deal, goOut, losable, lose } from './hits';
 import { log } from './log';
@@ -85,7 +85,7 @@ function isAsking(s: ShootoutState, step: Step): boolean {
     case 'draw':
       return drawChoices(s, step.player).length > 0;
     case 'discard':
-      return hand.length > lives;
+      return hand.length > handLimit(s, step.player);
     case 'dodge':
       return hand.length > 0 || step.barrels > 0 || shieldsOf(s, step.player).length > 0;
     case 'ambush':
@@ -216,7 +216,7 @@ function drawTurnCards(s: ShootoutState, player: PlayerId): void {
     else person(s, player).hand.push(...top);
     return;
   }
-  const [, second] = deal(s, player, 2);
+  const [, second] = deal(s, player, drawCount(s, player));
   if (is(s, player, 'red-second') && second !== undefined) {
     log(s, 'shows', player, { card: second });
     if (isRed(second)) deal(s, player, 1);

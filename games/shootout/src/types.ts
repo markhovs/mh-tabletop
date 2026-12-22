@@ -75,7 +75,18 @@ export type CharacterId =
   | 'two-dodges'
   | 'last-card'
   | 'take-the-fallen'
-  | 'many-shots';
+  | 'many-shots'
+  // Cowtown
+  | 'diamond-proof'
+  | 'still-tables'
+  | 'draw-per-wound'
+  | 'any-dodge'
+  | 'heal-on-death'
+  | 'draw-on-death'
+  | 'draw-three'
+  | 'keep-ten'
+  | 'double-beer'
+  | 'one-only';
 
 export type Role = 'sheriff' | 'deputy' | 'outlaw' | 'renegade';
 
@@ -176,7 +187,9 @@ export type Refusal =
   | 'no_pay'
   | 'needless_pay'
   | 'not_on_table'
-  | 'settling';
+  | 'settling'
+  | 'unaffected'
+  | 'quiet';
 
 export type LogWhat =
   | 'turn'

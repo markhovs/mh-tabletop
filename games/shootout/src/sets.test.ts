@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { cards } from './content/cards';
+import { characters } from './content/characters';
 import { create } from './create';
 import { buildDeck, faceOf, kindOf } from './deck';
 import { setsOf } from './options';
@@ -74,5 +75,32 @@ describe('the sets', () => {
     expect(allCards(create(players, 'cow', { cowtown: true })).sort()).toEqual(
       buildDeck(false, BOTH).sort(),
     );
+  });
+});
+
+describe('the characters dealt', () => {
+  const setOf = (s: ReturnType<typeof create>) =>
+    new Set(Object.values(s.people).map((p) => characters[p.character].set));
+
+  it('come from the base game alone, unless Cowtown is chosen', () => {
+    const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const plain = Array.from({ length: 30 }, (_, i) => setOf(create(seven, `p${i}`, {})));
+    expect(new Set(plain.flatMap((sets) => [...sets]))).toEqual(new Set(['base']));
+    const both = Array.from({ length: 30 }, (_, i) =>
+      setOf(create(seven, `c${i}`, { cowtown: true })),
+    );
+    expect(new Set(both.flatMap((sets) => [...sets]))).toEqual(new Set(BOTH));
+  });
+
+  it('keep no Cowtown character for a survivor once Cowtown is off', () => {
+    const players = ['a', 'b', 'c', 'd'];
+    const carried = {
+      characters: { a: 'draw-three', b: 'heal', c: 'swap', d: 'two-flips' } as const,
+      survivors: ['a', 'b'],
+      sheriffs: ['a'],
+    };
+    const next = create(players, 'again', { keep: true }, carried);
+    expect(characters[next.people.a?.character ?? 'heal'].set).toBe('base');
+    expect(next.people.b?.character).toBe('heal');
   });
 });

@@ -1,6 +1,6 @@
 import { createRng, type PlayerId } from '@mh-tabletop/platform';
 
-import { countsAs, is, shieldsOf } from './abilities';
+import { beerLives, countsAs, handLimit, is, shieldsOf } from './abilities';
 import { kindOf } from './deck';
 import { losable } from './hits';
 import { person, standing } from './state';
@@ -43,8 +43,10 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
       return { type: 'draw', from: 'deck' };
     case 'discard': {
       const rng = createRng(`${s.seed}:auto:${step.n}:discard`);
-      const { lives } = person(s, player);
-      return { type: 'discard', cards: rng.shuffle([...hand]).slice(lives) };
+      return {
+        type: 'discard',
+        cards: rng.shuffle([...hand]).slice(handLimit(s, player)),
+      };
     }
     case 'pick':
     case 'choose':
@@ -87,7 +89,7 @@ function lastChance(s: ShootoutState, player: PlayerId): Intent | undefined {
   const beers = standing(s).length > 2 ? hand.filter((c) => kindOf(c) === 'beer') : [];
   const rest = hand.filter((card) => !beers.includes(card));
   const pairs = is(s, player, 'heal') ? Math.floor(rest.length / 2) : 0;
-  if (beers.length + pairs < missing) return undefined;
+  if (beers.length * beerLives(s, player) + pairs < missing) return undefined;
   const [beer] = beers;
   if (beer !== undefined) return { type: 'answer', card: beer };
   const [one, two] = rest;

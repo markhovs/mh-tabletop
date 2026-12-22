@@ -1,13 +1,44 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { countsAs, drawCount, handLimit, is, quiet } from './abilities';
+import {
+  activeOf,
+  countsAs,
+  drawCount,
+  handLimit,
+  is,
+  quiet,
+  timesPerTurn,
+  touches,
+} from './abilities';
 import { cards } from './content/cards';
 import { kindOf } from './deck';
-import { aimed, aimedUse } from './effects';
-import { deal, drink, gain, losable, lose, takeFromHand } from './hits';
+import { inReach } from './distance';
+import { aimed, aimedUse, openStore, shotAt } from './effects';
+import {
+  deal,
+  drink,
+  gain,
+  inherit,
+  losable,
+  lose,
+  offTurn,
+  removeFrom,
+  takeFromHand,
+} from './hits';
 import { log } from './log';
-import { next, person, pull, standing } from './state';
-import { dodged, drawChoices, handOut, isCalm, settle, unanswered } from './steps';
+import { next, others, person, pull, standing } from './state';
+import {
+  borrowable,
+  dodged,
+  drawChoices,
+  give,
+  handOut,
+  isCalm,
+  lend,
+  settle,
+  tableTakes,
+  unanswered,
+} from './steps';
 import type { CardId, Intent, Refusal, ShootoutState, Step } from './types';
 
 type Of<T extends Intent['type']> = Extract<Intent, { type: T }>;
@@ -50,6 +81,10 @@ export function move(
       return take(s, step, intent);
     case 'use':
       return use(s, step, intent);
+    case 'ability':
+      return ability(s, step, intent);
+    case 'borrow':
+      return borrow(s, step, intent);
   }
 }
 
@@ -141,6 +176,7 @@ function answer(s: ShootoutState, step: Step, { card }: Of<'answer'>) {
     if (step.t === 'dodge') {
       dodged(s, card);
       if (kindOf(card) === 'sidestep') deal(s, player, 1);
+      offTurn(s, player);
       return;
     }
     const at = step.t === 'duel' ? { target: step.against } : {};
@@ -154,6 +190,7 @@ function answer(s: ShootoutState, step: Step, { card }: Of<'answer'>) {
         next(s, { t: 'duel', player: against, against: player, starter });
       }
     }
+    offTurn(s, player);
   };
 }
 
@@ -207,12 +244,15 @@ function draw(s: ShootoutState, step: Step, { from }: Of<'draw'>) {
 }
 
 function pick(s: ShootoutState, step: Step, { card }: Of<'pick'>) {
-  if (step.t !== 'pick' && step.t !== 'choose' && step.t !== 'put-back') return 'not_now';
-  if (!step.cards.includes(card)) return 'not_now';
+  const choosing = ['pick', 'choose', 'put-back', 'give'] as const;
+  if (!choosing.includes(step.t as (typeof choosing)[number])) return 'not_now';
+  if (!('cards' in step) || !step.cards.includes(card)) return 'not_now';
   const rest = step.cards.filter((c) => c !== card);
   return () => {
     s.steps.pop();
-    if (step.t === 'pick') {
+    if (step.t === 'give') {
+      give(s, step, card);
+    } else if (step.t === 'pick') {
       handOut(s, step, card);
     } else if (step.t === 'choose') {
       settle(s, step.player, step.why, [card, ...rest]);
@@ -245,6 +285,7 @@ function use(s: ShootoutState, step: Step, intent: Of<'use'>) {
       throwAwayLaid(s, player, card);
       dodged(s, card);
       if (kindOf(card) === 'bible') deal(s, player, 1);
+      offTurn(s, player);
     };
   }
   if (step.t !== 'play') return 'not_now';
@@ -258,12 +299,101 @@ function use(s: ShootoutState, step: Step, intent: Of<'use'>) {
 }
 
 function take(s: ShootoutState, step: Step, { from, card }: Of<'take'>) {
-  if (step.t !== 'brawl' || from !== step.target) return 'not_now';
-  if (!losable(s, from).includes(card)) return 'nothing_to_take';
+  switch (step.t) {
+    case 'brawl':
+      if (from !== step.target) return 'not_now';
+      if (!losable(s, from).includes(card)) return 'nothing_to_take';
+      return () => {
+        s.steps.pop();
+        lose(s, step.player, from, card);
+      };
+    case 'inherit':
+      if (from !== step.from) return 'not_now';
+      if (!losable(s, from).includes(card)) return 'nothing_to_take';
+      return () => {
+        s.steps.pop();
+        inherit(s, step, card);
+      };
+    case 'draw': {
+      const there = tableTakes(s, step.player).some(
+        (t) => t.from === from && t.card === card,
+      );
+      if (card === 'hand' || !there) return 'nothing_to_take';
+      return () => {
+        s.steps.pop();
+        removeFrom(s, from, card);
+        person(s, step.player).hand.push(card);
+        log(s, 'takes', step.player, { target: from, card });
+      };
+    }
+    default:
+      return 'not_now';
+  }
+}
+
+function borrow(s: ShootoutState, step: Step, { character }: Of<'borrow'>) {
+  if (step.t !== 'borrow' || !borrowable(s, step.player).includes(character))
+    return 'not_now';
   return () => {
     s.steps.pop();
-    lose(s, step.player, from, card);
+    lend(s, step.player, character);
   };
+}
+
+function ability(
+  s: ShootoutState,
+  step: Step,
+  { cards: paid = [], target }: Of<'ability'>,
+) {
+  const { player } = step;
+  const which = activeOf(s, player);
+  if (step.t !== 'play' || which === undefined) return 'not_now';
+  if (s.turn.used >= timesPerTurn(which)) return 'used_up';
+  if (new Set(paid).size < paid.length || !paid.every((c) => holds(s, player, c))) {
+    return 'not_in_hand';
+  }
+  const [card] = paid;
+  const spend = (also: () => void) => () => {
+    s.turn.used += 1;
+    for (const c of paid) throwAway(s, player, c);
+    also();
+  };
+  if (which === 'two-for-shot') {
+    if (paid.length !== 2) return 'no_pay';
+    if (target === undefined || !others(s, player).includes(target)) return 'no_target';
+    if (!inReach(s, player, target)) return 'out_of_reach';
+    if (!paid.some((c) => touches(s, player, c, target))) return 'unaffected';
+    return spend(() => {
+      log(s, 'shoots', player, { target });
+      next(s, shotAt(s, target, player, 1));
+    });
+  }
+  if (target !== undefined) return 'needless_target';
+  switch (which) {
+    case 'life-for-cards':
+      if (paid.length > 0) return 'needless_pay';
+      if (person(s, player).lives <= 1) return 'last_life';
+      return spend(() => {
+        person(s, player).lives -= 1;
+        log(s, 'trades', player);
+        deal(s, player, 2);
+      });
+    case 'green-for-cards': {
+      if (card === undefined || paid.length > 1) return 'no_pay';
+      const { stays, use } = cards[kindOf(card)];
+      if (!stays || use !== undefined) return 'wrong_card';
+      return spend(() => {
+        log(s, 'trades', player, { card });
+        deal(s, player, 2);
+      });
+    }
+    case 'any-store':
+      if (card === undefined || paid.length > 1) return 'no_pay';
+      return spend(() => {
+        log(s, 'stores', player, { card });
+        openStore(s, player);
+      });
+  }
 }
 
 function heal(s: ShootoutState, player: PlayerId, { cards: paid }: Of<'heal'>) {

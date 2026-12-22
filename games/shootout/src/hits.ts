@@ -3,8 +3,8 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { beerLives, is } from './abilities';
 import { chance, takeFromDeck } from './deck';
 import { log } from './log';
-import { HUNTS, person, pull, standing, threeWay } from './state';
-import type { CardId, Role, ShootoutState, Side } from './types';
+import { HUNTS, next, others, person, pull, standing, threeWay } from './state';
+import type { CardId, Role, ShootoutState, Side, Step } from './types';
 
 /** Deals `count` cards from the deck to a player. */
 export function deal(s: ShootoutState, id: PlayerId, count: number): CardId[] {
@@ -42,6 +42,42 @@ export function lose(
   if (lost === undefined) return;
   s.discard.push(lost);
   log(s, 'drops', by, { target: id, card: lost });
+}
+
+/** A card a player gave up of their own accord: some draw for it, when it isn't their turn. */
+export function offTurn(s: ShootoutState, id: PlayerId): void {
+  if (!is(s, id, 'draw-off-turn') || id === s.turn.player) return;
+  const p = person(s, id);
+  // In a duel, the cards come once it is over.
+  if (s.steps.some((step) => step.t === 'duel')) p.owed = (p.owed ?? 0) + 1;
+  else deal(s, id, 1);
+}
+
+/** Deals the cards owed to anyone whose duel is over. */
+export function payOwed(s: ShootoutState): void {
+  if (s.steps.some((step) => step.t === 'duel')) return;
+  for (const id of s.players) {
+    const p = person(s, id);
+    const owed = p.owed ?? 0;
+    delete p.owed;
+    if (owed > 0 && !p.out) deal(s, id, owed);
+  }
+}
+
+/** One heir takes a card the fallen left behind, and the other the next, until none is left. */
+export function inherit(
+  s: ShootoutState,
+  { player, from, next: other }: Extract<Step, { t: 'inherit' }>,
+  card: CardId | 'hand',
+): void {
+  if (card === 'hand') {
+    takeFromHand(s, player, from);
+  } else if (removeFrom(s, from, card) !== undefined) {
+    person(s, player).hand.push(card);
+    log(s, 'takes', player, { target: from, card });
+  }
+  if (losable(s, from).length > 0)
+    next(s, { t: 'inherit', player: other, from, next: player });
 }
 
 /** Moves a card from someone's hand to `to`'s, unseen. */
@@ -85,23 +121,32 @@ export function goOut(s: ShootoutState, id: PlayerId, by: PlayerId | null): void
   p.out = true;
   p.lives = 0;
   log(s, 'out', id, by === null ? {} : { target: by });
-  s.steps = s.steps.filter((step) => step.player !== id);
+  // Nothing is asked of them any more, nor taken from them in a brawl.
+  s.steps = s.steps.filter(
+    (step) => step.player !== id && !(step.t === 'brawl' && step.target === id),
+  );
 
-  const left = [...p.table, ...p.hand];
-  p.table = [];
-  p.hand = [];
-  const heir = standing(s).find((other) => is(s, other, 'take-the-fallen'));
-  if (heir === undefined) {
-    s.discard.push(...left);
-  } else if (left.length > 0) {
-    person(s, heir).hand.push(...left);
-    log(s, 'takes', heir, { target: id, count: left.length });
-  }
-
+  // Two who take the fallen's cards share them, from the first clockwise.
+  const [heir, second] = others(s, id).filter((other) => is(s, other, 'take-the-fallen'));
   s.won = threeWay(s) ? lastOfThree(s, id, by) : winner(s);
+  const shared = s.won === null && heir !== undefined && second !== undefined;
+  if (!shared) {
+    const left = [...p.table, ...p.hand];
+    p.table = [];
+    p.hand = [];
+    if (heir === undefined) {
+      s.discard.push(...left);
+    } else if (left.length > 0) {
+      person(s, heir).hand.push(...left);
+      log(s, 'takes', heir, { target: id, count: left.length });
+    }
+  }
   if (s.won !== null) {
     s.steps = [];
     return;
+  }
+  if (shared && losable(s, id).length > 0) {
+    next(s, { t: 'inherit', player: heir, from: id, next: second });
   }
   for (const other of standing(s)) {
     if (is(s, other, 'heal-on-death')) {

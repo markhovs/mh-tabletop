@@ -2,10 +2,10 @@ import type { PlayerId } from '@mh-tabletop/platform';
 
 import { drawCount, flipsOf, handLimit, hasOnTable, is, shieldsOf } from './abilities';
 import { faceOf, kindOf, takeFromDeck } from './deck';
-import { consoled, deal, goOut, losable, lose } from './hits';
+import { consoled, deal, goOut, inherit, losable, lose, payOwed } from './hits';
 import { log } from './log';
 import { next, others, person, pull, standing } from './state';
-import type { CardId, Flip, ShootoutState, Step } from './types';
+import type { CardId, CharacterId, Flip, ShootoutState, Step } from './types';
 
 /** The steps of a player's own turn, between which nothing is left to settle. */
 const TURN: ReadonlySet<Step['t']> = new Set([
@@ -25,6 +25,7 @@ export const isCalm = (s: ShootoutState): boolean => {
 /** Lets everything happen that happens by itself, until a player has to decide. */
 export function run(s: ShootoutState): void {
   while (s.won === null) {
+    payOwed(s);
     if (isCalm(s)) refillHands(s);
     const step = s.steps.pop();
     if (step === undefined) {
@@ -83,7 +84,13 @@ function isAsking(s: ShootoutState, step: Step): boolean {
     case 'put-back':
       return true;
     case 'draw':
-      return drawChoices(s, step.player).length > 0;
+      return drawChoices(s, step.player).length + tableTakes(s, step.player).length > 0;
+    case 'borrow':
+      return borrowable(s, step.player).length > 1;
+    case 'give':
+      return step.to.length > 0 && step.cards.length > 1;
+    case 'inherit':
+      return losable(s, step.from).length > 1;
     case 'discard':
       return hand.length > handLimit(s, step.player);
     case 'dodge':
@@ -111,13 +118,17 @@ function happen(s: ShootoutState, step: Step): void {
   const p = person(s, player);
   switch (step.t) {
     case 'begin': {
-      s.turn = { player, number: s.turn.number + 1, shots: 0, laid: [] };
+      s.turn = { player, number: s.turn.number + 1, shots: 0, laid: [], used: 0 };
       log(s, 'turn', player);
+      // A borrowed ability lasts until its borrower's next turn, which starts with a new one.
+      const borrows = p.character === 'borrow';
+      if (borrows) delete p.borrowed;
       const flips = (['dynamite', 'jail'] as const).filter((k) =>
         hasOnTable(s, player, k),
       );
       next(
         s,
+        ...(borrows ? [{ t: 'borrow', player } as const] : []),
         ...flips.map((why): Step => ({ t: 'flip', player, why })),
         { t: 'draw', player },
         { t: 'play', player },
@@ -148,6 +159,25 @@ function happen(s: ShootoutState, step: Step): void {
     case 'brawl': {
       const [only] = losable(s, step.target);
       if (only !== undefined) lose(s, player, step.target, only);
+      return;
+    }
+    case 'borrow': {
+      const [only] = borrowable(s, player);
+      if (only !== undefined) lend(s, player, only);
+      return;
+    }
+    case 'give': {
+      if (step.to.length === 0) {
+        p.hand.push(...step.cards);
+        return;
+      }
+      const [only] = step.cards;
+      if (only !== undefined) give(s, step, only);
+      return;
+    }
+    case 'inherit': {
+      const [only] = losable(s, step.from);
+      if (only !== undefined) inherit(s, step, only);
       return;
     }
     case 'hurt':
@@ -190,6 +220,49 @@ export function unanswered(
   }
 }
 
+/** The abilities a borrower can choose from: those of everyone else still in the game. */
+export function borrowable(s: ShootoutState, id: PlayerId): CharacterId[] {
+  const theirs = others(s, id).map((other) => person(s, other).character);
+  return [...new Set(theirs)].filter((character) => character !== 'borrow');
+}
+
+/** Gives a borrower an ability until their next turn. */
+export function lend(s: ShootoutState, id: PlayerId, character: CharacterId): void {
+  person(s, id).borrowed = character;
+  const owner = others(s, id).find((other) => person(s, other).character === character);
+  log(s, 'borrows', id, owner === undefined ? {} : { target: owner });
+}
+
+/** The cards someone who may take one instead of drawing could take: any that lies in front of anyone. */
+export function tableTakes(
+  s: ShootoutState,
+  id: PlayerId,
+): { from: PlayerId; card: CardId }[] {
+  if (!is(s, id, 'draw-from-table')) return [];
+  return standing(s).flatMap((from) =>
+    person(s, from).table.map((card) => ({ from, card })),
+  );
+}
+
+/** Gives one of the cards drawn to the next player who gets one. */
+export function give(
+  s: ShootoutState,
+  step: Extract<Step, { t: 'give' }>,
+  card: CardId,
+): void {
+  const [to, ...rest] = step.to;
+  if (to !== undefined) {
+    person(s, to).hand.push(card);
+    log(s, 'gives', step.player, { target: to });
+  }
+  next(s, {
+    t: 'give',
+    player: step.player,
+    cards: step.cards.filter((c) => c !== card),
+    to: rest,
+  });
+}
+
 /** Gives a card from the store to whoever is choosing, and asks the next. */
 export function handOut(
   s: ShootoutState,
@@ -210,6 +283,12 @@ export function handOut(
 
 /** Deals the two cards of a turn, the way their character does. */
 function drawTurnCards(s: ShootoutState, player: PlayerId): void {
+  if (is(s, player, 'share-draw')) {
+    const drawn = takeFromDeck(s, standing(s).length + 1);
+    if (drawn.length > 0) log(s, 'draws', player, { count: drawn.length });
+    next(s, { t: 'give', player, cards: drawn, to: others(s, player) });
+    return;
+  }
   if (is(s, player, 'best-of-three')) {
     const top = takeFromDeck(s, 3);
     if (top.length === 3) next(s, { t: 'put-back', player, cards: top });

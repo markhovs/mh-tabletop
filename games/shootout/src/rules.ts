@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { autoMove, stepSeconds } from './auto';
 import { type Carried, carryOver } from './carry';
+import { characters } from './content/characters';
 import { game } from './content/game';
 import { refusals } from './content/messages';
 import { deal } from './content/roles';
@@ -12,10 +13,13 @@ import { move } from './moves';
 import { defaults, options, players } from './options';
 import { summaryOf } from './score';
 import { run } from './steps';
-import type { Intent, ShootoutState, ShootoutView } from './types';
+import type { CharacterId, Intent, ShootoutState, ShootoutView } from './types';
 import { secretsOf, viewFor } from './view';
 
 const zId = z.string().max(64);
+const zCharacter = z.custom<CharacterId>(
+  (value) => typeof value === 'string' && Object.hasOwn(characters, value),
+);
 
 export const intentSchema = z.discriminatedUnion('type', [
   z.strictObject({
@@ -31,6 +35,12 @@ export const intentSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('draw'), from: zId }),
   z.strictObject({ type: z.literal('pick'), card: zId }),
   z.strictObject({ type: z.literal('take'), from: zId, card: zId }),
+  z.strictObject({
+    type: z.literal('ability'),
+    cards: z.array(zId).max(2).exactOptional(),
+    target: zId.exactOptional(),
+  }),
+  z.strictObject({ type: z.literal('borrow'), character: zCharacter }),
   z.strictObject({
     type: z.literal('use'),
     card: zId,

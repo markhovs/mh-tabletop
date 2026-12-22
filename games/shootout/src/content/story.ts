@@ -49,6 +49,12 @@ export const story = {
     `is out${target === null ? '' : `, thanks to ${target}`}. Role: ${role}`,
   punished: () =>
     `put out a ${roles.deputy.name.toLowerCase()} and loses every card for it`,
+  borrows: ({ target }: Told) => `borrows the ability of ${target}`,
+  gives: ({ target }: Told) => `gives ${target} a card`,
+  trades: ({ card }: Told) =>
+    card === null ? 'gives up a life for two cards' : `trades ${card} for two cards`,
+  shoots: ({ target }: Told) => `discards two cards to shoot at ${target}`,
+  stores: ({ card }: Told) => `opens a ${name('store')} with ${card}`,
 };
 
 const several = (role: keyof typeof roles) => `${roles[role].name.toLowerCase()}s`;

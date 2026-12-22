@@ -22,4 +22,6 @@ export const refusals: Record<Refusal, string> = {
   settling: 'It can be used from your next turn.',
   unaffected: 'Diamond cards can’t touch them.',
   quiet: 'Nothing in front of you works on this turn.',
+  last_life: 'Not with your last life.',
+  used_up: 'That has been used as often as it may be this turn.',
 };

@@ -4,15 +4,26 @@ import { beerLives, countsAs, handLimit, is, shieldsOf } from './abilities';
 import { kindOf } from './deck';
 import { losable } from './hits';
 import { person, standing } from './state';
-import type { CardId, Intent, ShootoutState } from './types';
+import { borrowable } from './steps';
+import type { CardId, Intent, ShootoutState, Step } from './types';
 
 /** How long a player has to react to someone else, in seconds. */
 const REACTION = 20;
 
+/** What a player decides about their own turn. */
+const OWN: ReadonlySet<Step['t']> = new Set([
+  'play',
+  'draw',
+  'discard',
+  'borrow',
+  'give',
+  'brawl',
+]);
+
 /** Your own turn gets the whole clock, a reaction is quicker. */
 export function stepSeconds(s: ShootoutState, turnSec: number): number {
   const step = s.steps.at(-1)?.t;
-  const own = step === 'play' || step === 'draw' || step === 'discard';
+  const own = step !== undefined && OWN.has(step);
   return own ? turnSec : Math.min(REACTION, turnSec);
 }
 
@@ -51,7 +62,22 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
     case 'pick':
     case 'choose':
     case 'put-back':
+    case 'give':
       return { type: 'pick', card: any(step.cards) };
+    case 'borrow': {
+      const choices = borrowable(s, player);
+      const rng = createRng(`${s.seed}:auto:${step.n}:borrow`);
+      return { type: 'borrow', character: choices[rng.int(choices.length)] ?? 'borrow' };
+    }
+    case 'inherit': {
+      const choices = losable(s, step.from);
+      const rng = createRng(`${s.seed}:auto:${step.n}:inherit`);
+      return {
+        type: 'take',
+        from: step.from,
+        card: choices[rng.int(choices.length)] ?? 'hand',
+      };
+    }
     case 'brawl': {
       // The card was played: someone has to lose one, chance says which.
       const choices = losable(s, step.target);

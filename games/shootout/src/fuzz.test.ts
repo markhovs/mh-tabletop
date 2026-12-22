@@ -12,7 +12,11 @@ import type { Intent, ShootoutState } from './types';
 function check(s: ShootoutState, deck: readonly string[]): void {
   expect(allCards(s).sort()).toEqual(deck);
   for (const [id, p] of Object.entries(s.people)) {
-    if (p.out) {
+    // Two heirs take what the fallen left one card at a time.
+    const shared = s.steps.some((step) => step.t === 'inherit' && step.from === id);
+    if (p.out && shared) {
+      expect(p.lives, id).toBe(0);
+    } else if (p.out) {
       expect([p.lives, p.hand, p.table], id).toEqual([0, [], []]);
     } else {
       expect(p.lives, id).toBeLessThanOrEqual(p.maxLives);

@@ -9,8 +9,11 @@ import { faceOf, kindOf } from './deck';
 import { person } from './state';
 import type { CardId, CardKind, CharacterId, ShootoutState } from './types';
 
-export const is = (s: ShootoutState, id: PlayerId, character: CharacterId) =>
-  person(s, id).character === character;
+/** Whether they have this ability: as their own, or borrowed until their next turn. */
+export const is = (s: ShootoutState, id: PlayerId, character: CharacterId) => {
+  const p = person(s, id);
+  return p.character === character || p.borrowed === character;
+};
 
 /** Whether a card of this kind lies in front of them, whether it does anything or not. */
 export const hasOnTable = (s: ShootoutState, id: PlayerId, kind: CardKind) =>
@@ -90,3 +93,20 @@ export const handLimit = (s: ShootoutState, id: PlayerId) =>
 /** How many lives a beer gives them. */
 export const beerLives = (s: ShootoutState, id: PlayerId) =>
   is(s, id, 'double-beer') ? 2 : 1;
+
+/** The abilities used by pressing them on one's own turn, with how often a turn they may be. */
+const ACTIVE = {
+  'life-for-cards': Number.POSITIVE_INFINITY,
+  'two-for-shot': 1,
+  'green-for-cards': 2,
+  'any-store': 1,
+} as const satisfies Partial<Record<CharacterId, number>>;
+
+export type Active = keyof typeof ACTIVE;
+
+/** The ability they can press on their turn, if they have one. */
+export const activeOf = (s: ShootoutState, id: PlayerId): Active | undefined =>
+  (Object.keys(ACTIVE) as Active[]).find((character) => is(s, id, character));
+
+/** How often an ability may be used a turn. */
+export const timesPerTurn = (character: Active): number => ACTIVE[character];

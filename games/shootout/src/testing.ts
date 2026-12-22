@@ -18,6 +18,8 @@ import type {
 export interface TestSeat {
   role?: Role;
   character?: CharacterId;
+  /** Whose ability they have, for those who borrow one. */
+  borrowed?: CharacterId;
   lives?: number;
   /** Cards by kind (`shot`), by corner (`5♥`), or exactly (`shot-3`). */
   hand?: string[];
@@ -75,6 +77,7 @@ export function table(
       hand: (seat.hand ?? []).map(find),
       table: (seat.table ?? []).map(find),
       out,
+      ...(seat.borrowed === undefined ? {} : { borrowed: seat.borrowed }),
     };
   }
   const top = deck.map(find);
@@ -91,7 +94,7 @@ export function table(
     people,
     deck: [...top, ...unused],
     discard: thrown,
-    turn: { player: turn, number: 1, shots: 0, laid: [] },
+    turn: { player: turn, number: 1, shots: 0, laid: [], used: 0 },
     steps,
     waits: 0,
     seed: 'test',

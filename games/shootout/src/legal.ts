@@ -1,12 +1,13 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { activeOf } from './abilities';
 import { cards } from './content/cards';
 import { kindOf } from './deck';
 import { effectOf, useOf } from './effects';
 import { losable } from './hits';
 import { move } from './moves';
 import { others, person, standing } from './state';
-import { drawChoices } from './steps';
+import { borrowable, drawChoices, tableTakes } from './steps';
 import type { CardId, Intent, Refusal, ShootoutState } from './types';
 
 type Of<T extends Intent['type']> = Extract<Intent, { type: T }>;
@@ -51,6 +52,30 @@ function waysToUse(s: ShootoutState, player: PlayerId, card: CardId): Intent[] {
   return (ways.length > 0 ? ways : [{ card }]).map((way) => ({ type: 'use', ...way }));
 }
 
+/** Every way to press the ability a player has on their turn, if any. */
+function waysToUseAbility(s: ShootoutState, player: PlayerId): Intent[] {
+  const { hand } = person(s, player);
+  switch (activeOf(s, player)) {
+    case 'life-for-cards':
+      return [{ type: 'ability' }];
+    case 'two-for-shot':
+      return hand.flatMap((one, i) =>
+        hand
+          .slice(i + 1)
+          .flatMap((two) =>
+            others(s, player).map(
+              (target): Intent => ({ type: 'ability', cards: [one, two], target }),
+            ),
+          ),
+      );
+    case 'green-for-cards':
+    case 'any-store':
+      return hand.map((card): Intent => ({ type: 'ability', cards: [card] }));
+    case undefined:
+      return [];
+  }
+}
+
 /** The cards on a player's table that are used, rather than only lying there. */
 const usable = (s: ShootoutState, player: PlayerId) =>
   person(s, player).table.filter((card) => cards[kindOf(card)].use !== undefined);
@@ -68,6 +93,7 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
         { type: 'end' },
         ...hand.flatMap((card) => waysToPlay(s, player, card)),
         ...usable(s, player).flatMap((card) => waysToUse(s, player, card)),
+        ...waysToUseAbility(s, player),
         ...heals,
       ];
     case 'discard':
@@ -78,9 +104,21 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
         ...heals,
       ];
     case 'draw':
-      return (['deck', ...drawChoices(s, player)] as const).map((from) => ({
-        type: 'draw',
-        from,
+      return [
+        ...(['deck', ...drawChoices(s, player)] as const).map(
+          (from): Intent => ({ type: 'draw', from }),
+        ),
+        ...tableTakes(s, player).map((take): Intent => ({ type: 'take', ...take })),
+      ];
+    case 'borrow':
+      return borrowable(s, player).map((character) => ({ type: 'borrow', character }));
+    case 'give':
+      return step.cards.map((card) => ({ type: 'pick', card }));
+    case 'inherit':
+      return losable(s, step.from).map((card) => ({
+        type: 'take',
+        from: step.from,
+        card,
       }));
     case 'pick':
     case 'choose':

@@ -167,4 +167,52 @@ export const characters: Record<CharacterId, Character> = {
     lives: 4,
     set: 'cowtown',
   },
+  'life-for-cards': {
+    name: 'Blood-Price Bo',
+    text: 'On his turn, may give up a life for two cards, as often as he likes, but never his last.',
+    lives: 4,
+    set: 'cowtown',
+  },
+  'two-for-shot': {
+    name: 'Trade-Shot Tucker',
+    text: 'Once a turn, may discard two cards to shoot someone within reach. It isn’t his shot of the turn.',
+    lives: 4,
+    set: 'cowtown',
+  },
+  'green-for-cards': {
+    name: 'Pawnbroker Pike',
+    text: 'Twice a turn, may discard a green card from his hand to draw two cards.',
+    lives: 4,
+    set: 'cowtown',
+  },
+  'any-store': {
+    name: 'Shopkeeper Silas',
+    text: 'Once a turn, may play any card from his hand as a General Store.',
+    lives: 4,
+    set: 'cowtown',
+  },
+  'draw-from-table': {
+    name: 'Lasso Lena',
+    text: 'Instead of drawing, may take one card that lies in front of any player, herself too.',
+    lives: 4,
+    set: 'cowtown',
+  },
+  borrow: {
+    name: 'Mimic Mae',
+    text: 'When her turn starts, picks another player in the game and has their ability until her next turn.',
+    lives: 3,
+    set: 'cowtown',
+  },
+  'share-draw': {
+    name: 'Generous Gideon',
+    text: 'Draws a card for every player and one more, keeps two, and gives one to each other player.',
+    lives: 3,
+    set: 'cowtown',
+  },
+  'draw-off-turn': {
+    name: 'Busy Bess',
+    text: 'Draws a card for every card she plays or uses when it isn’t her turn.',
+    lives: 4,
+    set: 'cowtown',
+  },
 };

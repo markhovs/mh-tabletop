@@ -100,6 +100,7 @@ const person = (over: Partial<PersonView> = {}): PersonView => ({
   table: [],
   role: null,
   out: false,
+  borrowed: null,
   distance: 1,
   ...over,
 });

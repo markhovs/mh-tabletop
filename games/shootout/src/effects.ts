@@ -44,7 +44,7 @@ type Target<A extends Aim> = A extends 'nobody'
 
 const effect = <A extends Aim>(it: Effect<A>) => it;
 
-const shotAt = (
+export const shotAt = (
   s: ShootoutState,
   player: PlayerId,
   by: PlayerId,
@@ -121,6 +121,13 @@ const hasCards = (s: ShootoutState, id: PlayerId) => {
   return hand.length + table.length > 0;
 };
 
+/** Turns up a card for each player, for everyone to take one, starting with `player`. */
+export function openStore(s: ShootoutState, player: PlayerId): void {
+  const rest = others(s, player);
+  const offer = takeFromDeck(s, rest.length + 1);
+  next(s, { t: 'pick', player, cards: offer, next: rest });
+}
+
 const drop = effect({
   aim: 'card',
   act: (s, player, { target, take }) => lose(s, player, target, take),
@@ -165,14 +172,7 @@ const effects = {
   }),
   stagecoach: effect({ aim: 'nobody', act: (s, player) => void deal(s, player, 2) }),
   payday: effect({ aim: 'nobody', act: (s, player) => void deal(s, player, 3) }),
-  store: effect({
-    aim: 'nobody',
-    act(s, player) {
-      const rest = others(s, player);
-      const offer = takeFromDeck(s, rest.length + 1);
-      next(s, { t: 'pick', player, cards: offer, next: rest });
-    },
-  }),
+  store: effect({ aim: 'nobody', act: (s, player) => openStore(s, player) }),
   steal: effect({
     aim: 'card',
     refuses: (s, player, { target }) =>

@@ -12,7 +12,8 @@ export function secretsOf(s: ShootoutState, player: PlayerId): CardId[] {
 
 function privateCards(s: ShootoutState, player: PlayerId | null): CardId[] {
   const step = s.steps.at(-1);
-  return step?.t === 'put-back' && step.player === player ? [...step.cards] : [];
+  const looking = step?.t === 'put-back' || step?.t === 'give';
+  return looking && step.player === player ? [...step.cards] : [];
 }
 
 /** What everyone sees the table wait for. */
@@ -28,6 +29,8 @@ function asking(s: ShootoutState, step: Step): ShootoutView['asking'] {
       return { ...asked, by: step.against };
     case 'brawl':
       return { ...asked, by: step.target };
+    case 'inherit':
+      return { ...asked, by: step.from };
     case 'last-chance':
       return { ...asked, by: step.by, needs: 1 - person(s, player).lives };
     case 'pick':
@@ -56,6 +59,7 @@ export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView
       table: [...p.table],
       role: known ? p.role : null,
       out: p.out,
+      borrowed: p.borrowed ?? null,
       distance: measured && viewer !== null ? distance(s, viewer, id) : null,
     };
   }

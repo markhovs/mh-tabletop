@@ -8,8 +8,9 @@ import type { Cue, Spot } from '../script';
 import { soundFiles } from './files';
 import { TUNES } from './music';
 import { Pianist } from './pianist';
-import { type Mixer, perform, playTune } from './recipes';
+import { perform, playTune } from './recipes';
 import { changes, type Note, score } from './score';
+import type { Mixer } from './take';
 
 /** How far to the sides sounds are heard, from -1 to 1. */
 const WIDE = 0.6;

@@ -397,7 +397,7 @@ describe('around the table', () => {
     credits.element().scrollIntoView();
     await expect.element(credits).toBeVisible();
     await expect
-      .element(sheet.getByText('the cards, doors and iron from Kenney', { exact: false }))
+      .element(sheet.getByText('everything else from Kenney', { exact: false }))
       .toBeVisible();
   });
 });

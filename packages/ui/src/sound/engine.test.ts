@@ -40,6 +40,13 @@ describe('the sound engine', () => {
     expect(engine.settings().muted).toBe(true);
   });
 
+  it('fetches its files behind everything the page needs to be seen', () => {
+    const fetched = vi.spyOn(window, 'fetch').mockResolvedValue(new Response());
+    createSoundEngine({ storage: localStorage }).want(['/later.mp3']);
+    expect(fetched).toHaveBeenCalledExactlyOnceWith('/later.mp3', { priority: 'low' });
+    fetched.mockRestore();
+  });
+
   it('has no sound before the first tap or key', () => {
     const engine = createSoundEngine({ storage: localStorage });
     expect(engine.context).toBeNull();

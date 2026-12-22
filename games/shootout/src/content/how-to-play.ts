@@ -126,7 +126,7 @@ export const chapters = {
 
 /** Who made the recordings heard at the table. */
 export const credits =
-  'Sounds: the guns from The Free Firearm Sound Library, the cards, doors and iron from Kenney. Both free to use (CC0).';
+  'Sounds: the guns from The Free Firearm Sound Library, everything else from Kenney. Both free to use (CC0).';
 
 export const lists = {
   roles: 'The roles',

@@ -7,149 +7,34 @@ import { type GunKind, isGun } from '../guns';
 import type { FileName } from './files';
 import { notesOf, type Tune } from './music';
 import type { Playing } from './pianist';
+import { blow, pluck, punch, ricochet, whiz } from './saloon';
 import type { Note } from './score';
-
-/** Where sounds are made and played, and the recordings that are ready. */
-export interface Mixer {
-  context: BaseAudioContext;
-  out: AudioNode;
-  file(name: FileName): AudioBuffer | null;
-}
-
-const jitter = (amount: number) => (Math.random() * 2 - 1) * amount;
-const hzOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-
-const noises = new WeakMap<BaseAudioContext, AudioBuffer>();
-const rooms = new WeakMap<BaseAudioContext, ConvolverNode>();
-
-/** How long the hiss is that sounds are cut from, in seconds. */
-const HISS = 3;
-
-function noiseOf(context: BaseAudioContext) {
-  let buffer = noises.get(context);
-  if (buffer === undefined) {
-    buffer = context.createBuffer(1, context.sampleRate * HISS, context.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = jitter(1);
-    noises.set(context, buffer);
-  }
-  return buffer;
-}
-
-/** The saloon's echo, made once for each context and shared by every sound. */
-function roomOf(context: BaseAudioContext, out: AudioNode) {
-  let room = rooms.get(context);
-  if (room === undefined) {
-    room = context.createConvolver();
-    const length = Math.floor(context.sampleRate * 1.2);
-    const echo = context.createBuffer(2, length, context.sampleRate);
-    for (let channel = 0; channel < 2; channel++) {
-      const data = echo.getChannelData(channel);
-      for (let i = 0; i < length; i++) data[i] = jitter(1) * (1 - i / length) ** 3;
-    }
-    room.buffer = echo;
-    room.connect(out);
-    rooms.set(context, room);
-  }
-  return room;
-}
-
-/** One sound being made: where it goes, when it starts, and from which side. */
-class Take {
-  readonly context: BaseAudioContext;
-  private readonly into: AudioNode;
-
-  constructor(
-    { context, out }: Mixer,
-    readonly at: number,
-    pan: number,
-    echo: number,
-  ) {
-    this.context = context;
-    const side = context.createStereoPanner();
-    side.pan.value = pan;
-    side.connect(out);
-    const wet = context.createGain();
-    wet.gain.value = echo;
-    side.connect(wet).connect(roomOf(context, out));
-    this.into = side;
-  }
-
-  /** A level that starts at `level`, for nodes to play into; the sound's own, by default. */
-  gain(level: number, into: AudioNode = this.into) {
-    const node = this.context.createGain();
-    node.gain.value = level;
-    node.connect(into);
-    return node;
-  }
-
-  filter(type: BiquadFilterType, hz: number, q: number, into: AudioNode) {
-    const node = this.context.createBiquadFilter();
-    node.type = type;
-    node.frequency.value = hz;
-    node.Q.value = q;
-    node.connect(into);
-    return node;
-  }
-
-  /** A recording, a little higher or lower and louder or softer each time. */
-  file(buffer: AudioBuffer | null, delay: number, level: number, rate = 1, vary = 0.05) {
-    if (buffer === null) return;
-    const source = this.context.createBufferSource();
-    source.buffer = buffer;
-    source.playbackRate.value = rate * (1 + jitter(vary));
-    source.connect(this.gain(level * (1 - Math.random() * 0.15)));
-    source.start(this.at + delay);
-  }
-
-  /** A stretch of hiss, no longer than `HISS`. */
-  noise(delay: number, length: number, into: AudioNode) {
-    const source = this.context.createBufferSource();
-    source.buffer = noiseOf(this.context);
-    source.connect(into);
-    source.start(this.at + delay, Math.random() * (HISS - length), length);
-    return source;
-  }
-
-  tone(type: OscillatorType, hz: number, delay: number, length: number, into: AudioNode) {
-    const source = this.context.createOscillator();
-    source.type = type;
-    source.frequency.value = hz;
-    source.connect(into);
-    source.start(this.at + delay);
-    source.stop(this.at + delay + length);
-    return source;
-  }
-
-  /** A level that jumps to `peak` at `delay` and dies away over `length`. */
-  fading(peak: number, delay: number, length: number, into: AudioNode = this.into) {
-    const node = this.gain(0, into);
-    const start = this.at + delay;
-    node.gain.setValueAtTime(peak, start);
-    node.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    node.gain.setValueAtTime(0, start + length);
-    return node;
-  }
-}
+import { CARDS, SAVED, type Signature } from './signatures';
+import { hzOf, jitter, type Mixer, pick, Take } from './take';
 
 /** How much of a sound is heard by its echo: most sounds are close, these carry. */
 const ECHO: Partial<Record<Note['sound'], number>> = {
   bell: 0.4,
   duel: 0.4,
   door: 0.25,
+  life: 0.35,
+  borrow: 0.4,
+  star: 0.3,
+  blast: 0.35,
   chime: 0.3,
   law: 0.35,
   outlaws: 0.4,
   renegade: 0.9,
 };
 
-/** A bullet tears past from one side to the other. */
-function whiz(take: Take, delay = 0) {
-  const start = take.at + delay;
-  const sweep = take.filter('bandpass', 5200, 8, take.fading(0.55, delay, 0.37));
-  sweep.frequency.setValueAtTime(5200, start);
-  sweep.frequency.exponentialRampToValueAtTime(1300, start + 0.32);
-  take.noise(delay, 0.4, sweep);
+/** A card's own sound, or that of the card that saved someone. */
+function signature(
+  { loud, echo, make }: Signature,
+  mixer: Mixer,
+  at: number,
+  pan: number,
+) {
+  make(new Take(mixer, at, pan, echo, loud));
 }
 
 /** A card cuts through the air. */
@@ -165,17 +50,6 @@ function whoosh(take: Take) {
   take.noise(0, 0.45, air);
 }
 
-/** A glass set down on the bar. */
-function clink(take: Take) {
-  for (const [hz, length] of [
-    [2950, 0.9],
-    [4410, 0.6],
-    [6230, 0.35],
-  ] as const) {
-    take.tone('sine', hz * (1 + jitter(0.01)), 0, length, take.fading(0.12, 0, length));
-  }
-}
-
 /** Someone takes a hit: a dull blow. */
 function thud(take: Take) {
   const body = take.tone('sine', 95, 0, 0.3, take.fading(0.7, 0, 0.28));
@@ -187,63 +61,89 @@ function thud(take: Take) {
 /** A shot from a recording: how loud, and how much higher or lower than it was. */
 const fire =
   (name: FileName, level = 0.85, rate = 1) =>
-  (take: Take, file: Mixer['file']) =>
-    take.file(file(name), 0, level, rate);
+  (take: Take) =>
+    take.file(name, 0, level, rate);
 
-/** Several shots from one, `gap` seconds apart; the first is the loudest. */
+/** Several shots of a small gun, `gap` seconds apart; the first is the loudest. */
 const volley =
-  (shots: number, gap: number, rate: number) => (take: Take, file: Mixer['file']) => {
-    for (let i = 0; i < shots; i++)
-      take.file(file('colt'), i * gap, i === 0 ? 0.8 : 0.6, rate);
+  (
+    name: FileName,
+    shots: number,
+    gap: number,
+    first: number,
+    then: number,
+    rate: number,
+  ) =>
+  (take: Take) => {
+    for (let i = 0; i < shots; i++) {
+      take.file(name, i * gap, i === 0 ? first : then, rate * (1 + i * 0.03));
+    }
   };
 
-/** A fist lands: a slap over a dull blow, and no powder. */
-function punch(take: Take) {
-  const body = take.tone('sine', 150, 0, 0.18, take.fading(0.6, 0, 0.17));
-  body.frequency.exponentialRampToValueAtTime(55, take.at + 0.14);
-  take.noise(0, 0.06, take.filter('bandpass', 1400, 0.8, take.fading(0.7, 0, 0.06)));
+/** A long shot: the bullet is still heard far away. */
+function longShot(take: Take) {
+  take.file('rifle-sharp', 0, 0.69);
+  ricochet(take, 0.55, 0.04);
 }
 
-/** A blade cuts the air, and sticks with a ring. */
+/** A huge old rifle, slow and deep. */
+function buffalo(take: Take) {
+  take.file('rifle-old', 0, 0.47, 0.82);
+  blow(take, 0, 0.26, 70);
+}
+
+/** A sleeve, and a hard blow. */
+function fist(take: Take) {
+  take.file('cloth-3', 0, 0.2, 1.6);
+  punch(take, 0.1, 0.5);
+}
+
+/** A blade cuts the air, and sticks in a plank, shaking. */
 function blade(take: Take) {
-  const air = take.filter('bandpass', 2200, 3, take.fading(0.7, 0, 0.2));
-  air.frequency.setValueAtTime(2200, take.at);
-  air.frequency.exponentialRampToValueAtTime(7000, take.at + 0.16);
-  take.noise(0, 0.2, air);
-  take.noise(0.17, 0.04, take.filter('lowpass', 900, 0.7, take.fading(0.6, 0.17, 0.04)));
-  for (const hz of [3150, 4870]) {
-    take.tone('triangle', hz, 0.17, 0.4, take.fading(0.07, 0.17, 0.4));
-  }
+  take.file('slice', 0, 0.38, 1.15);
+  take.file('plank-1', 0.3, 0.43, 1.35);
+  const shaking = take.tone('sine', 140, 0.31, 0.3, take.fading(0.12, 0.31, 0.3));
+  take.shake(shaking.frequency, 22, 30, 0.31, 0.3);
 }
 
-/** A cannon: low, slow, and rolling away. */
-function cannon(take: Take, file: Mixer['file']) {
-  take.file(file('shotgun'), 0, 0.5, 0.6, 0);
-  const roll = take.filter('lowpass', 500, 0.7, take.fading(0.35, 0, 1.6));
-  roll.frequency.setValueAtTime(500, take.at);
-  roll.frequency.exponentialRampToValueAtTime(60, take.at + 1.5);
-  take.noise(0, 1.6, roll);
-  const body = take.tone('sine', 80, 0, 0.7, take.fading(0.4, 0, 0.7));
-  body.frequency.exponentialRampToValueAtTime(30, take.at + 0.6);
+/** A cannon: the hiss of its fuse, then low, slow, and rolling away. */
+function cannon(take: Take) {
+  take.noise(0, 0.12, take.filter('highpass', 3000, 0.7, take.fading(0.15, 0, 0.12)));
+  take.file('scattergun', 0.12, 0.44, 0.55, { vary: 0 });
+  const start = take.at + 0.12;
+  const roll = take.filter('lowpass', 500, 0.7, take.fading(0.33, 0.12, 1.7));
+  roll.frequency.setValueAtTime(500, start);
+  roll.frequency.exponentialRampToValueAtTime(60, start + 1.6);
+  take.noise(0.12, 1.7, roll);
+  const body = take.tone('sine', 80, 0.12, 0.7, take.fading(0.37, 0.12, 0.7));
+  body.frequency.setValueAtTime(80, start);
+  body.frequency.exponentialRampToValueAtTime(30, start + 0.6);
+  take.file('pot', 0.5, 0.15, 0.6);
 }
 
 /** How each card with a shot of its own sounds. */
-const GUNS: Record<GunKind, (take: Take, file: Mixer['file']) => void> = {
-  repeater: volley(3, 0.075, 1.08),
+const GUNS: Record<GunKind, (take: Take) => void> = {
+  repeater: volley('pistol-light', 3, 0.085, 0.69, 0.53, 1),
   range2: fire('revolver'),
   range3: fire('shotgun'),
   range4: fire('carbine'),
   range5: fire('rifle'),
-  'long-shot': fire('rifle', 0.8, 1.12),
-  'buffalo-rifle': fire('rifle', 0.9, 0.8),
-  pepperbox: volley(4, 0.06, 1.22),
-  derringer: fire('colt', 0.6, 1.4),
+  'long-shot': longShot,
+  'buffalo-rifle': buffalo,
+  pepperbox: volley('pistol-heavy', 4, 0.075, 0.44, 0.3, 1.15),
+  derringer: fire('pistol-small', 0.99, 1.25),
   knife: blade,
-  punch,
+  punch: fist,
   howitzer: cannon,
 };
 /** The one everyone starts with. */
 const colt = fire('colt');
+
+/** A cranked gun: one long burst. */
+function gatling(take: Take) {
+  take.file('burst', 0, 1.3, 0.92);
+  take.file('shake', 0, 0.6, 1.7, { above: 1200 });
+}
 
 /** A spent bullet drops on the floorboards, and bounces once. */
 function tink(take: Take) {
@@ -281,15 +181,20 @@ function fuse(take: Take) {
   take.noise(0, 1.4, take.filter('highpass', 3000, 0.7, level));
 }
 
-/** The dynamite goes off: a crack, a deep thump and a long rumble. */
-function blast(take: Take, file: Mixer['file']) {
-  take.file(file('shotgun'), 0, 0.6, 0.8, 0);
-  const rumble = take.filter('lowpass', 900, 0.7, take.fading(0.5, 0, 2.2));
+/** The dynamite goes off: a crack, a deep thump, a long rumble, and splinters raining down. */
+function blast(take: Take) {
+  take.file('scattergun', 0, 0.53, 0.5, { vary: 0 });
+  const rumble = take.filter('lowpass', 900, 0.7, take.fading(0.49, 0, 2.2));
   rumble.frequency.setValueAtTime(900, take.at);
   rumble.frequency.exponentialRampToValueAtTime(70, take.at + 2);
   take.noise(0, 2.2, rumble);
   const body = take.tone('sine', 110, 0, 0.8, take.fading(0.45, 0, 0.8));
+  body.frequency.setValueAtTime(110, take.at);
   body.frequency.exponentialRampToValueAtTime(32, take.at + 0.7);
+  for (let i = 0; i < 7; i++) {
+    const splinter = pick<FileName>('plank-1', 'plank-2', 'wood-light');
+    take.file(splinter, 0.5 + Math.random() * 0.9, 0.2, 0.8 + Math.random() * 0.6);
+  }
 }
 
 /** Someone is out: one low toll of a bell. */
@@ -305,6 +210,50 @@ function bell(take: Take) {
   ] as const) {
     take.tone('sine', hz * ratio, 0, length, take.fading(level, 0, length));
   }
+}
+
+/** A life gained: three strings of a guitar. */
+function life(take: Take) {
+  pluck(take, 57, 0, 0.18);
+  pluck(take, 64, 0.1, 0.21);
+  pluck(take, 69, 0.2, 0.23);
+}
+
+/** An ability borrowed: two notes whistled, and someone repeats them. */
+function borrow(take: Take) {
+  for (const [delay, midi, loud] of [
+    [0, 76, 0.16],
+    [0.17, 81, 0.16],
+    [0.55, 76, 0.08],
+    [0.72, 81, 0.08],
+  ] as const) {
+    const hz = hzOf(midi);
+    const level = take.swelling(loud, delay, 0.04, 0.34);
+    const voice = take.tone('sine', hz, delay, 0.36, level);
+    voice.frequency.setValueAtTime(hz * 0.94, take.at + delay);
+    voice.frequency.exponentialRampToValueAtTime(hz, take.at + delay + 0.07);
+    take.noise(delay, 0.3, take.filter('bandpass', hz, 12, take.gain(0.12, level)));
+  }
+}
+
+/** A badge pinned on, with a glint. */
+function star(take: Take) {
+  take.file('click', 0, 0.96, 1.45);
+  take.ring(
+    [
+      [2640, 1, 0.9],
+      [3960, 0.7, 0.7],
+      [6600, 0.3, 0.4],
+    ],
+    0.06,
+    0.096,
+  );
+}
+
+/** A hammer on a nail, into wood. */
+function nail(take: Take) {
+  take.file('wood-light', 0, 0.57, pick(1.1, 1.2, 1.3));
+  take.file('metal-light', 0, 0.24, 1.5);
 }
 
 /** A duel: a whistle holds a note, and bends down from it. */
@@ -503,13 +452,17 @@ const SWINGS = [
 ] as const;
 
 /** Someone pushes through the swinging doors: the hinges creak, and the doors flap until they settle. */
-function door(take: Take, file: Mixer['file']) {
-  take.file(file('door-creak'), 0, 0.9);
-  take.file(file('door-knock-1'), 0.05, 0.35, 1.25);
+function door(take: Take) {
+  take.file('door-creak', 0, 0.9);
+  take.file('door-knock-1', 0.05, 0.35, 1.25);
   SWINGS.forEach(([time, loud], i) => {
-    const knock = file(i % 2 === 0 ? 'door-knock-1' : 'door-knock-2');
-    take.file(knock, time, loud * 0.9, 1.3 + i * 0.05);
-    if (i < 2) take.file(file('creak-short'), time - 0.18, loud, 1.1);
+    take.file(
+      i % 2 === 0 ? 'door-knock-1' : 'door-knock-2',
+      time,
+      loud * 0.9,
+      1.3 + i * 0.05,
+    );
+    if (i < 2) take.file('creak-short', time - 0.18, loud, 1.1);
   });
 }
 
@@ -553,51 +506,58 @@ export function playTune(tune: Tune, mixer: Mixer, at: number): Playing {
 
 /** Plays `note` at `at` seconds on the context's clock, from `pan` (-1 left, 1 right). */
 export function perform(note: Note, mixer: Mixer, at: number, pan: number) {
-  const { file } = mixer;
+  if (note.sound === 'card') return signature(CARDS[note.kind], mixer, at, pan);
+  if (note.sound === 'saved') return signature(SAVED[note.kind], mixer, at, pan);
   const take = new Take(mixer, at, pan, ECHO[note.sound] ?? 0.15);
   switch (note.sound) {
     case 'dealt':
-      return take.file(file('card-dealt'), 0, 0.7);
+      return take.file(
+        pick<FileName>('card-dealt', 'card-slide-1', 'card-slide-2', 'card-slide-3'),
+        0,
+        0.48,
+      );
     case 'whoosh':
       return whoosh(take);
     case 'down':
-      return take.file(
-        file(Math.random() < 0.5 ? 'card-down-1' : 'card-down-2'),
-        0,
-        0.75,
-      );
+      return take.file(pick<FileName>('card-down-1', 'card-down-2'), 0, 0.75);
     case 'shot':
-      return (note.gun !== null && isGun(note.gun) ? GUNS[note.gun] : colt)(take, file);
+      return (note.gun !== null && isGun(note.gun) ? GUNS[note.gun] : colt)(take);
     case 'whiz':
       return whiz(take);
     case 'thud':
       return thud(take);
-    case 'clink':
-      return clink(take);
+    case 'gatling':
+      return gatling(take);
+    case 'life':
+      return life(take);
+    case 'borrow':
+      return borrow(take);
+    case 'shuffle':
+      return take.file('card-shuffle', 0, 1.2);
     case 'tink':
       return tink(take);
     case 'fuse':
       return fuse(take);
     case 'blast':
-      return blast(take, file);
+      return blast(take);
     case 'bell':
       return bell(take);
     case 'duel':
       return duel(take);
     case 'shut':
       clang(take);
-      return take.file(file('latch'), 0.45, 0.6);
+      return take.file('latch', 0.45, 0.6);
     case 'held':
-      return take.file(file('rattle'), 0, 0.7);
+      return take.file('rattle', 0, 0.7);
     case 'open':
-      take.file(file('latch'), 0, 0.6);
-      return take.file(file('hinge'), 0.25, 0.7);
+      take.file('latch', 0, 0.6);
+      return take.file('hinge', 0.25, 0.7);
     case 'nail':
-      return take.file(file('door-knock-1'), 0, 0.3, 1.7);
+      return nail(take);
     case 'star':
-      return take.file(file('door-knock-2'), 0, 0.5, 0.8);
+      return star(take);
     case 'door':
-      return door(take, file);
+      return door(take);
     case 'chime':
       return chime(take);
     case 'law':

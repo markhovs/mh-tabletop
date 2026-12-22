@@ -12,8 +12,8 @@ import {
   uses,
   who,
 } from '../testing';
-import type { ShootoutState } from '../types';
-import { cameFrom, LONGEST, newSince, opening, script } from './script';
+import type { CardKind, ShootoutState } from '../types';
+import { cameFrom, FLIGHT_TIME, LONGEST, newSince, opening, script } from './script';
 
 const four = (ana: TestSeat, ben: TestSeat = {}, deck: string[] = []) =>
   table({ ana, ben, cy: {}, dana: {} }, { deck });
@@ -31,7 +31,13 @@ describe('what just happened, played out', () => {
     const after = plays(before, 'ana', 'shot', { target: 'ben' });
     const cues = seen(before, after);
     expect(cues.map(({ act }) => act)).toEqual([
-      { do: 'fly', card: 'shot-0', from: { hand: 'ana' }, to: 'discard' },
+      {
+        do: 'fly',
+        card: 'shot-0',
+        from: { hand: 'ana' },
+        to: 'discard',
+        how: 'played',
+      },
       { do: 'shoot', by: 'ana', at: 'ben', gun: null },
     ]);
     // The shot goes off as the card lands, not before.
@@ -45,7 +51,7 @@ describe('what just happened, played out', () => {
     const dodged = does(shot, 'ben', { type: 'answer', card: 'dodge-0' });
     expect(acts(shot, dodged)).toEqual([
       { do: 'fly', card: 'dodge-0', from: { hand: 'ben' }, to: 'discard' },
-      { do: 'dodge', who: 'ben', by: 'ana' },
+      { do: 'dodge', who: 'ben', by: 'ana', with: 'dodge' },
     ]);
     expect(acts(shot, givesIn(shot, 'ben'))).toEqual([
       { do: 'hit', who: 'ben', lives: 1 },
@@ -56,10 +62,22 @@ describe('what just happened, played out', () => {
     const before = four({ hand: ['barrel', 'jail'] });
     const barrel = plays(before, 'ana', 'barrel');
     expect(acts(before, barrel)).toEqual([
-      { do: 'fly', card: 'barrel-0', from: { hand: 'ana' }, to: { table: 'ana' } },
+      {
+        do: 'fly',
+        card: 'barrel-0',
+        from: { hand: 'ana' },
+        to: { table: 'ana' },
+        how: 'laid',
+      },
     ]);
     expect(acts(barrel, plays(barrel, 'ana', 'jail', { target: 'ben' }))).toEqual([
-      { do: 'fly', card: 'jail-0', from: { hand: 'ana' }, to: { table: 'ben' } },
+      {
+        do: 'fly',
+        card: 'jail-0',
+        from: { hand: 'ana' },
+        to: { table: 'ben' },
+        how: 'laid',
+      },
       { do: 'bars', who: 'ben', how: 'shut' },
     ]);
   });
@@ -79,7 +97,13 @@ describe('what just happened, played out', () => {
     const before = four({ hand: ['duel', 'shot'] }, { hand: ['shot', 'beer'] });
     const called = plays(before, 'ana', 'duel', { target: 'ben' });
     expect(acts(before, called)).toEqual([
-      { do: 'fly', card: 'duel-0', from: { hand: 'ana' }, to: 'discard' },
+      {
+        do: 'fly',
+        card: 'duel-0',
+        from: { hand: 'ana' },
+        to: 'discard',
+        how: 'played',
+      },
       { do: 'duel', by: 'ana', at: 'ben' },
     ]);
     expect(acts(called, answers(called, 'ben', 'shot'))).toContainEqual({
@@ -105,7 +129,13 @@ describe('what just happened, played out', () => {
     const before = four({ hand: ['dynamite'] });
     const lit = plays(before, 'ana', 'dynamite');
     expect(acts(before, lit)).toEqual([
-      { do: 'fly', card: 'dynamite-0', from: { hand: 'ana' }, to: { table: 'ana' } },
+      {
+        do: 'fly',
+        card: 'dynamite-0',
+        from: { hand: 'ana' },
+        to: { table: 'ana' },
+        how: 'laid',
+      },
       { do: 'fuse', who: 'ana', card: 'dynamite-0' },
     ]);
     const held = table(
@@ -154,7 +184,7 @@ describe('what just happened, played out', () => {
     const cues = seen(shot, does(shot, 'ben', { type: 'barrel' }));
     expect(cues.map(({ act }) => act)).toEqual([
       { do: 'show', card: 'saloon-0', to: 'discard' },
-      { do: 'dodge', who: 'ben', by: 'ana' },
+      { do: 'dodge', who: 'ben', by: 'ana', with: 'barrel' },
     ]);
     // Long enough to read it.
     expect((cues[1]?.at ?? 0) - (cues[0]?.at ?? 0)).toBeGreaterThan(700);
@@ -282,8 +312,19 @@ describe('Cowtown’s cards and abilities', () => {
       return script(newSince(over.log, at.logged), shootout.viewFor(over, 'cy')).at(-1)
         ?.act;
     };
-    expect(dodges('punch')).toEqual({ do: 'dodge', who: 'ben', by: 'ana', bare: true });
-    expect(dodges('knife')).toEqual({ do: 'dodge', who: 'ben', by: 'ana' });
+    expect(dodges('punch')).toEqual({
+      do: 'dodge',
+      who: 'ben',
+      by: 'ana',
+      with: 'dodge',
+      bare: true,
+    });
+    expect(dodges('knife')).toEqual({
+      do: 'dodge',
+      who: 'ben',
+      by: 'ana',
+      with: 'dodge',
+    });
   });
 
   it('hands a card over from whoever gives it', () => {
@@ -322,6 +363,74 @@ describe('Cowtown’s cards and abilities', () => {
       shootout.viewFor(used, 'cy'),
     ).flatMap(({ act }) => (act.do === 'fly' ? [act.from] : []));
     expect(flights).toEqual([{ table: 'ben' }]);
+    expect(
+      script(newSince(used.log, s.logged), shootout.viewFor(used, 'cy')),
+    ).toContainEqual({
+      at: 200,
+      act: { do: 'dodge', who: 'ben', by: 'ana', with: 'iron-plate' },
+    });
+  });
+
+  it('knows a card thrown from the hand from one that lay on the table', () => {
+    const duck = (card: CardKind) => {
+      const s = plays(
+        four({ hand: ['shot'] }, { character: 'any-dodge', hand: [card] }),
+        'ana',
+        'shot',
+        { target: 'ben' },
+      );
+      const after = answers(s, 'ben', card);
+      return script(newSince(after.log, s.logged), shootout.viewFor(after, 'cy')).map(
+        ({ act }) => act,
+      );
+    };
+    // Any card will do for them, and none of these stops the bullet itself.
+    for (const card of ['barrel', 'bible', 'iron-plate'] as const) {
+      expect(duck(card)).toMatchObject([
+        { do: 'fly', from: { hand: 'ben' }, to: 'discard' },
+        { do: 'dodge', who: 'ben', with: 'dodge' },
+      ]);
+    }
+    expect(duck('sidestep')[1]).toMatchObject({ do: 'dodge', with: 'sidestep' });
+  });
+
+  it('tells a card laid from one used later', () => {
+    const how = (s: ShootoutState, from: number) =>
+      script(newSince(s.log, from), shootout.viewFor(s, 'cy')).flatMap(({ act }) =>
+        act.do === 'fly' && act.how !== undefined ? [act.how] : [],
+      );
+    const before = four({ hand: ['canteen'], lives: 2 });
+    expect(how(plays(before, 'ana', 'canteen'), before.logged)).toEqual(['laid']);
+    const later = four({ table: ['canteen'], lives: 2 });
+    expect(how(uses(later, 'ana', 'canteen'), later.logged)).toEqual(['played']);
+  });
+
+  it('hears a beer that is an answer as one that is played', () => {
+    const entries = [{ id: 1, what: 'answers', player: 'ben', card: 'beer-0' }] as const;
+    expect(script(entries, shootout.viewFor(four({}), 'cy'))[0]?.act).toMatchObject({
+      do: 'fly',
+      how: 'played',
+    });
+  });
+
+  it('counts the shots of one crank of the gatling', () => {
+    const s = four({ hand: ['gatling'] });
+    const after = plays(s, 'ana', 'gatling');
+    expect(
+      script(newSince(after.log, s.logged), shootout.viewFor(after, 'cy')).flatMap(
+        ({ act }) => (act.do === 'shoot' ? [act.round] : []),
+      ),
+    ).toEqual([0, 1, 2]);
+  });
+
+  it('strikes the match as the dynamite lands, before its fuse burns', () => {
+    const s = four({ hand: ['dynamite'] });
+    const lit = plays(s, 'ana', 'dynamite');
+    const cues = script(newSince(lit.log, s.logged), shootout.viewFor(lit, 'cy'));
+    const [lands, burns] = ['fly', 'fuse'].map((what) =>
+      cues.find(({ act }) => act.do === what),
+    );
+    expect((burns?.at ?? 0) - (lands?.at ?? 0)).toBeGreaterThan(FLIGHT_TIME);
   });
 
   it('show a card handed out going to whoever gets it', () => {

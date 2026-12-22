@@ -6,9 +6,9 @@ const control =
 
 /** What a control means, under it. */
 const Hint = ({ id, children }: { id: string; children: string }) => (
-  <p id={id} className="text-sm text-ink-muted">
+  <span id={id} className="text-sm text-ink-muted">
     {children}
-  </p>
+  </span>
 );
 
 /** The id of a control's hint. */
@@ -125,7 +125,7 @@ export function Select({
   );
 }
 
-/** An on/off choice; the whole line is the target. */
+/** An on/off choice; the whole line is the target, hint and all. */
 export function Toggle({
   label,
   hint,
@@ -139,22 +139,36 @@ export function Toggle({
   onChange(checked: boolean): void;
   disabled?: boolean;
 }) {
-  const hintId = useId();
+  const id = useId();
   return (
-    <div>
-      <label className="flex min-h-11 items-center justify-between gap-4 text-sm font-semibold text-ink-muted has-disabled:opacity-50">
-        {label}
-        <input
-          type="checkbox"
-          aria-describedby={hint === undefined ? undefined : hintId}
-          checked={checked}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.checked)}
-          className="size-6 accent-accent focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none"
-        />
-      </label>
-      {hint === undefined ? null : <Hint id={hintId}>{hint}</Hint>}
-    </div>
+    <label className="flex min-h-11 items-center justify-between gap-4 has-disabled:opacity-50">
+      <span className="flex flex-col gap-0.5">
+        <span id={id} className="text-sm font-semibold text-ink-muted">
+          {label}
+        </span>
+        {hint === undefined ? null : <Hint id={hintOf(id)}>{hint}</Hint>}
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby={id}
+        aria-describedby={hint === undefined ? undefined : hintOf(id)}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className="flex h-7 w-12 shrink-0 items-center rounded-full border border-ink/50 bg-felt-3 px-[3px] before:size-5 before:rounded-full before:bg-ink aria-checked:border-accent aria-checked:bg-accent aria-checked:before:translate-x-5 aria-checked:before:bg-felt-3 focus-visible:ring-4 focus-visible:ring-accent/50 focus-visible:outline-none motion-safe:transition-colors motion-safe:before:transition-transform forced-colors:before:bg-[ButtonText]"
+      />
+    </label>
+  );
+}
+
+/** Settings that belong together, under a name of their own. */
+export function Group({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-4">
+      <legend className="mb-2 font-display font-bold text-accent">{name}</legend>
+      {children}
+    </fieldset>
   );
 }
 

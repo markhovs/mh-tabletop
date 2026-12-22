@@ -414,8 +414,8 @@ describe('the table shell', () => {
     await screen.getByRole('button', { name: 'Menu' }).click();
     await screen.getByRole('button', { name: 'Sound' }).click();
     await expect.element(screen.getByRole('slider', { name: 'Volume' })).toBeVisible();
-    await expect.element(screen.getByRole('checkbox', { name: 'Mute' })).toBeChecked();
-    await screen.getByRole('checkbox', { name: 'Mute' }).click();
+    await expect.element(screen.getByRole('switch', { name: 'Mute' })).toBeChecked();
+    await screen.getByRole('switch', { name: 'Mute' }).click();
     await expect.element(mute).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -1095,7 +1095,7 @@ describe('seating', () => {
     const { client, rendered } = setup({ view }, 390);
     const { screen } = await rendered;
     await screen.getByRole('button', { name: 'Change settings' }).click();
-    await screen.getByRole('checkbox', { name: 'Friends can watch' }).click();
+    await screen.getByRole('switch', { name: 'Friends can watch' }).click();
     expect(client.send).toHaveBeenCalledWith({
       t: 'settings',
       settings: { ...DEFAULT_SETTINGS, watching: false },

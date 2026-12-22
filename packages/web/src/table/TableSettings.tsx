@@ -5,7 +5,7 @@ import {
   zPassword,
 } from '@mh-tabletop/platform';
 import { Button, type Refusal } from '@mh-tabletop/ui';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import type { GameEntry } from '../games';
 import { Field, PasswordInput } from '../shell/form';
@@ -40,21 +40,20 @@ export function TableSettings({
     );
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-7">
       <ChosenSettings
-        // A change on its way when the connection went may never have arrived.
-        key={`${connected}`}
         settings={view.settings}
         entry={entry}
         connected={connected}
         refusal={refusal}
         onChange={(settings) => send({ t: 'settings', settings })}
-      />
-      <PasswordSetting
-        on={view.password}
-        disabled={!connected}
-        onSet={(password) => send({ t: 'password', password })}
-      />
+      >
+        <PasswordSetting
+          on={view.password}
+          disabled={!connected}
+          onSet={(password) => send({ t: 'password', password })}
+        />
+      </ChosenSettings>
     </div>
   );
 }
@@ -69,20 +68,26 @@ function ChosenSettings({
   connected,
   refusal,
   onChange,
+  children,
 }: {
   settings: RoomSettings;
   entry: Pick<GameEntry, 'timers' | 'options'>;
   connected: boolean;
   refusal: Refusal | null;
   onChange(settings: RoomSettings): void;
+  children: ReactNode;
 }) {
-  /** Sent, and not yet the room's; void once the room turns something down. */
+  /**
+   * Sent, and not yet the room's. Void once the room turns something down, or
+   * the connection goes: it may never have arrived.
+   */
   const [sent, setSent] = useState<{
     settings: RoomSettings;
     refusal: Refusal | null;
   } | null>(null);
   const answered =
-    sent !== null && (sent.refusal !== refusal || same(sent.settings, settings));
+    sent !== null &&
+    (!connected || sent.refusal !== refusal || same(sent.settings, settings));
   if (answered) setSent(null);
   return (
     <SettingsFields
@@ -94,7 +99,9 @@ function ChosenSettings({
       timers={entry.timers}
       options={entry.options}
       disabled={!connected}
-    />
+    >
+      {children}
+    </SettingsFields>
   );
 }
 

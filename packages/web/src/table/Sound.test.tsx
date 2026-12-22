@@ -40,7 +40,7 @@ describe('the sound panel', () => {
 
   it('turns the music off and on', async () => {
     await render(<SoundPanel />);
-    const music = page.getByRole('checkbox', { name: 'Music' });
+    const music = page.getByRole('switch', { name: 'Music' });
     await expect.element(music).toBeChecked();
     await userEvent.click(music);
     expect(soundEngine().settings().music).toBe(false);
@@ -48,7 +48,7 @@ describe('the sound panel', () => {
 
   it('mutes everything', async () => {
     await render(<SoundPanel />);
-    await userEvent.click(page.getByRole('checkbox', { name: 'Mute' }));
+    await userEvent.click(page.getByRole('switch', { name: 'Mute' }));
     expect(soundEngine().settings().muted).toBe(true);
   });
 });

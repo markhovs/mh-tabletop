@@ -91,7 +91,7 @@ export async function hostTable(
   if (password !== undefined) {
     await page.getByRole('textbox', { name: 'Table password (optional)' }).fill(password);
   }
-  for (const name of switches) await page.getByRole('checkbox', { name }).check();
+  for (const name of switches) await page.getByRole('switch', { name }).check();
   await page.getByRole('button', { name: 'Create table' }).click();
   await expect(page.getByRole('list', { name: 'Players' })).toBeVisible();
   return page.url();

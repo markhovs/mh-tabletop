@@ -37,7 +37,7 @@ describe('TableSettings', () => {
       t: 'settings',
       settings: { ...DEFAULT_SETTINGS, options: { rounds: 5 } },
     });
-    await screen.getByRole('checkbox', { name: 'Friends can watch' }).click();
+    await screen.getByRole('switch', { name: 'Friends can watch' }).click();
     expect(send).toHaveBeenLastCalledWith({
       t: 'settings',
       settings: { ...DEFAULT_SETTINGS, options: { rounds: 5 }, watching: false },
@@ -61,6 +61,29 @@ describe('TableSettings', () => {
     await expect.element(rounds).toHaveValue('5');
     await screen.rerender(settings({ code: 'illegal', message: 'No.' }));
     await expect.element(rounds).toHaveValue('3');
+  });
+
+  it('forget a change that may be lost, but not a password half typed, when the connection goes', async () => {
+    const settings = (connected: boolean) => (
+      <TableSettings
+        view={lobbyView()}
+        entry={entry}
+        connected={connected}
+        refusal={null}
+        send={() => {}}
+      />
+    );
+    const screen = await render(settings(true));
+    const rounds = screen.getByRole('combobox', { name: 'Rounds' });
+    await rounds.selectOptions('5');
+    await screen.getByRole('button', { name: 'Set a password' }).click();
+    const password = screen.getByRole('textbox', { name: 'New table password' });
+    await userEvent.fill(password, 'open ses');
+    await screen.rerender(settings(false));
+    await expect.element(rounds).toHaveValue('3');
+    await screen.rerender(settings(true));
+    await expect.element(rounds).toHaveValue('3');
+    await expect.element(password).toHaveValue('open ses');
   });
 
   it('follow the room once it has the change', async () => {
@@ -144,7 +167,7 @@ describe('TableSettings', () => {
       .element(screen.getByRole('button', { name: 'Set a password' }))
       .toBeDisabled();
     await expect
-      .element(screen.getByRole('checkbox', { name: 'Friends can watch' }))
+      .element(screen.getByRole('switch', { name: 'Friends can watch' }))
       .toBeDisabled();
   });
 });

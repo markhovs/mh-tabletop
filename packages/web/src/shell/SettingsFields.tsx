@@ -6,8 +6,9 @@ import {
   type RoomSettings,
   TURN_TIMERS,
 } from '@mh-tabletop/platform';
+import type { ReactNode } from 'react';
 
-import { Field, hintOf, Select, Toggle } from './form';
+import { Field, Group, hintOf, Select, Toggle } from './form';
 
 const GRACE_LABELS: Record<(typeof DISCONNECT_GRACE)[number], string> = {
   0: 'Wait for them',
@@ -27,6 +28,7 @@ export function SettingsFields({
   timers,
   options,
   disabled = false,
+  children,
 }: {
   settings: RoomSettings;
   onChange(settings: RoomSettings): void;
@@ -35,67 +37,78 @@ export function SettingsFields({
   /** What this game lets the host choose. */
   options: readonly GameOption[];
   disabled?: boolean;
+  /** What else there is to set about the table, such as its password. */
+  children?: ReactNode;
 }) {
   const set = (patch: Partial<RoomSettings>) => onChange({ ...settings, ...patch });
   return (
     <>
-      <Field label="Turn timer">
-        {(id) => (
-          <Select
-            id={id}
-            value={String(settings.turnTimerSec)}
-            disabled={disabled || !timers}
-            onChange={(v) =>
-              set({ turnTimerSec: Number(v) as RoomSettings['turnTimerSec'] })
-            }
-            options={TURN_TIMERS.map((s) => [String(s), timerLabel(s)])}
-          />
-        )}
-      </Field>
-      <Field label="If someone drops out">
-        {(id) => (
-          <Select
-            id={id}
-            value={String(settings.disconnectGraceSec)}
-            disabled={disabled}
-            onChange={(v) =>
-              set({ disconnectGraceSec: Number(v) as RoomSettings['disconnectGraceSec'] })
-            }
-            options={DISCONNECT_GRACE.map((s) => [String(s), GRACE_LABELS[s]])}
-          />
-        )}
-      </Field>
-      <Field label="Seat order">
-        {(id) => (
-          <Select
-            id={id}
-            value={settings.seatOrder}
-            disabled={disabled}
-            onChange={(v) => set({ seatOrder: v === 'random' ? 'random' : 'joined' })}
-            options={[
-              ['joined', orderLabel('joined')],
-              ['random', orderLabel('random')],
-            ]}
-          />
-        )}
-      </Field>
-      <Toggle
-        label="Friends can watch"
-        checked={settings.watching}
-        onChange={(watching) => set({ watching })}
-        disabled={disabled}
-      />
-      {options.map((option) => (
-        <OptionField
-          key={option.key}
-          option={option}
-          value={optionValue(option, settings.options)}
+      <Group name="Table">
+        <Field label="Turn timer">
+          {(id) => (
+            <Select
+              id={id}
+              value={String(settings.turnTimerSec)}
+              disabled={disabled || !timers}
+              onChange={(v) =>
+                set({ turnTimerSec: Number(v) as RoomSettings['turnTimerSec'] })
+              }
+              options={TURN_TIMERS.map((s) => [String(s), timerLabel(s)])}
+            />
+          )}
+        </Field>
+        <Field label="If someone drops out">
+          {(id) => (
+            <Select
+              id={id}
+              value={String(settings.disconnectGraceSec)}
+              disabled={disabled}
+              onChange={(v) =>
+                set({
+                  disconnectGraceSec: Number(v) as RoomSettings['disconnectGraceSec'],
+                })
+              }
+              options={DISCONNECT_GRACE.map((s) => [String(s), GRACE_LABELS[s]])}
+            />
+          )}
+        </Field>
+        <Field label="Seat order">
+          {(id) => (
+            <Select
+              id={id}
+              value={settings.seatOrder}
+              disabled={disabled}
+              onChange={(v) => set({ seatOrder: v === 'random' ? 'random' : 'joined' })}
+              options={[
+                ['joined', orderLabel('joined')],
+                ['random', orderLabel('random')],
+              ]}
+            />
+          )}
+        </Field>
+        <Toggle
+          label="Friends can watch"
+          checked={settings.watching}
+          onChange={(watching) => set({ watching })}
           disabled={disabled}
-          onChange={(value) =>
-            set({ options: { ...settings.options, [option.key]: value } })
-          }
         />
-      ))}
+        {children}
+      </Group>
+      {options.length === 0 ? null : (
+        <Group name="Game">
+          {options.map((option) => (
+            <OptionField
+              key={option.key}
+              option={option}
+              value={optionValue(option, settings.options)}
+              disabled={disabled}
+              onChange={(value) =>
+                set({ options: { ...settings.options, [option.key]: value } })
+              }
+            />
+          ))}
+        </Group>
+      )}
     </>
   );
 }

@@ -18,6 +18,12 @@ describe('the sound of a scene', () => {
     ]);
   });
 
+  it('hears an event arrive, as it turns up', () => {
+    expect(score([{ at: 200, act: { do: 'arrive', event: 'train' } }])).toEqual([
+      { at: 300, sound: 'arrival', event: 'train', who: null },
+    ]);
+  });
+
   it('throws a played card, and hears it land on the pile', () => {
     expect(
       score([

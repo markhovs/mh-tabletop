@@ -108,9 +108,14 @@ export async function playTable<S>(entry: GameEntry, game: Played<S>) {
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 
+/** A ghost floats for as long as it is there. */
+const isGhost = (effect: AnimationEffect | null) =>
+  effect instanceof KeyframeEffect && effect.target?.matches('[data-ghost]') === true;
+
 /**
  * Once nothing moves any more. What is on its way is sent straight to where it
- * ends, as if the seconds had passed; what never ends is waited out.
+ * ends, as if the seconds had passed; what never ends is waited out, but for
+ * ghosts.
  */
 export const settled = async () => {
   await frame();
@@ -122,7 +127,7 @@ export const settled = async () => {
       }
       // What ended may start the next thing.
       await frame();
-      return document.getAnimations().length;
+      return document.getAnimations().filter(({ effect }) => !isGhost(effect)).length;
     })
     .toBe(0);
 };

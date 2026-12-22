@@ -4,9 +4,9 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { cards } from '../content/cards';
 import { characters } from '../content/characters';
 import { refusals } from '../content/messages';
-import { buttons, hints, signs } from '../content/signs';
+import { buttons, hints, questions, signs, suitNames } from '../content/signs';
 import { kindOf } from '../deck';
-import type { CardId, CharacterId, Intent, ShootoutView } from '../types';
+import type { CardId, CharacterId, Intent, ShootoutView, Suit } from '../types';
 import {
   abilityOf,
   type Focus,
@@ -15,6 +15,8 @@ import {
   needsPay,
   type Outcome,
   ownMove,
+  shotAtCard,
+  swapping,
   type Take,
   targets,
   tooMany,
@@ -28,6 +30,8 @@ export interface BillButton {
   to: Outcome | null;
   /** It backs out of something, beside the answer that matters: drawn as plain wood. */
   quiet?: true;
+  /** The suit it names, drawn instead of its label. */
+  suit?: Suit;
 }
 
 export interface BillContent {
@@ -37,6 +41,10 @@ export interface BillContent {
   text: string | null;
   hint: string | null;
   buttons: BillButton[];
+  /** A question with something to read under it. */
+  asking?: true;
+  /** Whose face it shows. */
+  portrait?: CharacterId;
 }
 
 /** Whether a player has this ability now, their own or borrowed. */
@@ -51,10 +59,45 @@ function abilitySign(view: ShootoutView, chosen: number): string {
   return which === null ? signs.turn(null) : signs.ability[which](chosen);
 }
 
+/** Whether what is chosen from `target` is what a shot is for. */
+const firing = (view: ShootoutView, { card, target }: Focus & { on: 'take' }) =>
+  view.moves.some(
+    (move) =>
+      shotAtCard(move) &&
+      move.type === 'play' &&
+      move.card === card &&
+      move.target === target,
+  );
+
+/** The pile the turn's cards come from. */
+const drawnFrom = ({ events }: ShootoutView) =>
+  events?.now === 'old-mine' ? 'discards' : 'deck';
+
+const guessing = ({ asking }: ShootoutView) =>
+  asking?.t === 'guess' && asking.needs > 0 ? questions.guessAgain : questions.guess;
+
+/** Who you could become. */
+function becoming(view: ShootoutView) {
+  const spare = view.people[view.you ?? '']?.spare ?? null;
+  if (spare === null) return { title: signs.turn(null), text: null };
+  const { name, text } = characters[spare];
+  return { ...questions.become(name, text), portrait: spare };
+}
+
+/** What you can do on your turn, where an event says something about it. */
+function yourTurn({ events, moves }: ShootoutView): string {
+  const { suit = null, must = null } = events ?? {};
+  if (must !== null && !moves.some(({ type }) => type === 'end')) {
+    return signs.must(cards[kindOf(must)].name);
+  }
+  return suit === null ? signs.turn(null) : signs.onlySuit(suit);
+}
+
 export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): string {
   const { asking, won } = view;
   if (won !== null || asking === null) return signs.over;
   if (focus?.on === 'take') {
+    if (firing(view, focus)) return signs.shootAtWhat(nameOf(focus.target));
     return focus.target === view.you
       ? signs.takeOwn
       : signs.takeFrom(nameOf(focus.target));
@@ -62,6 +105,7 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
   if (focus?.on === 'heal') return signs.payForLife;
   if (focus?.on === 'ability') return abilitySign(view, focus.cards.length);
   if (focus?.on === 'card' && focus.pay === undefined && needsPay(view, focus.card)) {
+    if (kindOf(focus.card) === 'shot') return signs.secondShot;
     return signs.payWith(cards[kindOf(focus.card)].name);
   }
   const extra = tooMany(view);
@@ -73,6 +117,11 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
   const by = name(asking.by);
   switch (asking.t) {
     case 'dodge':
+      if (asking.flinch) return signs.flinch(at);
+      if (asking.at !== null) {
+        return signs.shotAtCard(by, at, cards[kindOf(asking.at)].name);
+      }
+      if (asking.by === null) return signs.shotPerCard(at);
       return signs.shot(by, at, asking.needs);
     case 'ambush':
       return signs.ambush(by, at);
@@ -86,12 +135,25 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
     case 'pick':
       return signs.store(at);
     case 'put-back':
-      return signs.putBack(at);
+      return signs.putBack(at, asking.needs, drawnFrom(view));
+    case 'suit':
+      return at === null ? questions.suit.title : signs.namesSuit(at);
+    case 'guess':
+      return at === null ? guessing(view).title : signs.guesses(at);
+    case 'become':
+      return at === null ? becoming(view).title : signs.becomes(at);
+    case 'give-life':
+      return at === null ? questions.giveLife.title : signs.givesLife(at);
+    case 'swap':
+      return at === null ? questions.swap.title : signs.swaps(at);
+    case 'shed':
+      return at === null ? questions.shed.title : signs.sheds(at);
     case 'choose':
       return asking.why === null ? signs.turn(at) : signs.flipped[asking.why](at);
     case 'discard':
       return signs.tooMany(at, asking.needs);
     case 'draw':
+      if (view.moves.some(({ type }) => type === 'drink')) return questions.drink.title;
       if (has(view, asking.player, 'first-from-hand')) return signs.firstFromHand(at);
       if (has(view, asking.player, 'draw-from-table')) return signs.firstFromTable(at);
       return signs.firstFromDiscard(at);
@@ -104,7 +166,7 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
     case 'inherit':
       return signs.inherit(at, by);
     default:
-      return signs.turn(at);
+      return at === null ? yourTurn(view) : signs.turn(at);
   }
 }
 
@@ -142,10 +204,19 @@ function held(
   const why = card === 'hand' ? undefined : view.stuck[card];
   const aiming = targets(view, focus).size > 0;
   const paying = pay === undefined && card !== 'hand' && needsPay(view, card);
+  const shooting = card !== 'hand' && kindOf(card) === 'shot';
+  // Another shot can go with it, but doesn't have to.
+  const both =
+    pay === undefined &&
+    view.moves.some((way) => way.type === 'play' && way.card === card && way.pay);
   const hint = paying
-    ? hints.payWith
+    ? shooting
+      ? hints.second
+      : hints.payWith
     : aiming
-      ? hints.aim
+      ? both
+        ? hints.both
+        : hints.aim
       : why === undefined
         ? null
         : refusals[why];
@@ -169,9 +240,36 @@ function held(
 }
 
 /** The card of someone else's that was chosen. */
-function taking(view: ShootoutView, focus: Focus & { on: 'take' }): BillContent | null {
+function taking(
+  view: ShootoutView,
+  focus: Focus & { on: 'take' },
+  nameOf: NameOf,
+): BillContent | null {
   const { card, target, take, pay } = focus;
-  if (take === null) return null;
+  // A shot can also be for whoever is behind the cards.
+  const plain = view.moves.find(
+    (way) =>
+      way.type === 'play' &&
+      way.card === card &&
+      way.target === target &&
+      way.take === undefined &&
+      way.pay === pay,
+  );
+  const shoot: BillButton[] =
+    plain === undefined
+      ? []
+      : [{ label: buttons.shootAt(nameOf(target)), to: { send: plain } }];
+  if (take === null) {
+    return plain === undefined
+      ? null
+      : {
+          card: null,
+          title: signs.shootAtWhat(nameOf(target)),
+          text: null,
+          hint: null,
+          buttons: shoot,
+        };
+  }
   const move = view.moves.find((way) => {
     if (card === null)
       return way.type === 'take' && way.from === target && way.card === take;
@@ -186,11 +284,19 @@ function taking(view: ShootoutView, focus: Focus & { on: 'take' }): BillContent 
   // A card taken goes to your hand; one dropped is only gone.
   const keeps =
     card === null || ['steal', 'honky-tonk', 'covered-wagon'].includes(kindOf(card));
-  const label = keeps ? buttons.steal : buttons.drop;
+  const what = about(view, take, target);
+  const label =
+    view.asking?.t === 'shed'
+      ? buttons.giveUp
+      : firing(view, focus)
+        ? buttons.shootAt(what.title)
+        : keeps
+          ? buttons.steal
+          : buttons.drop;
   return {
-    ...about(view, take, target),
+    ...what,
     hint: null,
-    buttons: move === undefined ? [] : [{ label, to: { send: move } }],
+    buttons: [...(move === undefined ? [] : [{ label, to: { send: move } }]), ...shoot],
   };
 }
 
@@ -247,7 +353,9 @@ function costing(view: ShootoutView, focus: Focus & { on: 'ability' }): BillCont
 
 /** What you can do about what you are asked, besides playing a card from your hand. */
 function answers(view: ShootoutView): BillButton[] {
-  const last = view.asking?.t === 'last-chance';
+  const { asking } = view;
+  const last = asking?.t === 'last-chance';
+  const sources = view.moves.filter(({ type }) => type === 'draw' || type === 'take');
   const ways = view.moves.flatMap((move): BillButton[] => {
     switch (move.type) {
       case 'barrel':
@@ -264,15 +372,43 @@ function answers(view: ShootoutView): BillButton[] {
           : [];
       case 'give-in':
         return [
-          { label: last ? buttons.goDown : buttons.takeTheHit, to: { send: move } },
+          {
+            label: last
+              ? buttons.goDown
+              : asking?.flinch
+                ? buttons.flinch
+                : asking?.at != null
+                  ? buttons.loseCard(cards[kindOf(asking.at)].name)
+                  : buttons.takeTheHit,
+            to: { send: move },
+          },
         ];
       case 'draw':
+        if (view.moves.some(({ type }) => type === 'drink') && sources.length === 1)
+          return [{ label: buttons.drawCards, to: { send: move } }];
         // Another player's hand is drawn from by tapping them.
         if (move.from === 'deck')
           return [{ label: buttons.fromDeck, to: { send: move } }];
         return move.from === 'discard'
           ? [{ label: buttons.fromDiscard, to: { send: move } }]
           : [];
+      case 'drink':
+        return [{ label: buttons.gainLife, to: { send: move } }];
+      case 'name':
+        return [{ label: suitNames[move.suit], suit: move.suit, to: { send: move } }];
+      case 'guess':
+        return [
+          {
+            label: buttons[move.colour],
+            to: { send: move },
+            // Black on plain wood, beside red.
+            ...(move.colour === 'black' && { quiet: true }),
+          },
+        ];
+      case 'become':
+        return [{ label: buttons.become, to: { send: move } }];
+      case 'pass':
+        return [{ label: declining(view), to: { send: move }, quiet: true }];
       default:
         return [];
     }
@@ -286,8 +422,49 @@ function answers(view: ShootoutView): BillButton[] {
   return [...(pays ? [pay] : []), ...ways.toSorted((a, b) => rank(a) - rank(b))];
 }
 
-const rank = ({ label }: BillButton) =>
-  Number(label === buttons.takeTheHit || label === buttons.goDown);
+/** What saying no is called. */
+function declining({ asking }: ShootoutView): string {
+  switch (asking?.t) {
+    case 'become':
+      return buttons.stay;
+    case 'give-life':
+      return buttons.keepLife;
+    case 'swap':
+      return buttons.keepAll;
+    default:
+      return buttons.stop;
+  }
+}
+
+/** Gaining a life comes before drawing instead; giving in and saying no come last. */
+const rank = ({ to, quiet }: BillButton) => {
+  const move = to !== null && 'send' in to ? to.send.type : null;
+  if (move === 'drink') return 0;
+  // Both colours come before stopping, whichever is on plain wood.
+  if (move === 'guess') return 1;
+  return move === 'give-in' || quiet ? 2 : 1;
+};
+
+/** What an event asks you, with what there is to read about it. */
+function asked(view: ShootoutView): Partial<BillContent> | null {
+  if (view.asking?.player !== view.you) return null;
+  switch (view.asking?.t) {
+    case 'suit':
+      return questions.suit;
+    case 'guess':
+      return guessing(view);
+    case 'become':
+      return becoming(view);
+    case 'give-life':
+      return questions.giveLife;
+    case 'swap':
+      return questions.swap;
+    case 'shed':
+      return questions.shed;
+    default:
+      return null;
+  }
+}
 
 /** Everything that is up to you right now and isn't a tap on the table. */
 export function bill(
@@ -297,7 +474,7 @@ export function bill(
 ): BillContent | null {
   if (view.won !== null) return null;
   if (focus?.on === 'card') return held(view, focus, nameOf);
-  if (focus?.on === 'take') return taking(view, focus);
+  if (focus?.on === 'take') return taking(view, focus, nameOf);
   if (focus?.on === 'ability') return costing(view, focus);
   if (focus?.on === 'borrow') return borrowing(view, focus.from, nameOf);
   const question = {
@@ -347,5 +524,19 @@ export function bill(
     };
   }
   const ways = answers(view);
+  const event = asked(view);
+  if (event !== null) {
+    const cards = focus?.on === 'swap' ? focus.cards : [];
+    const swap: BillButton = {
+      label: buttons.swap(cards.length),
+      to: cards.length === 0 ? null : { send: { type: 'swap', cards: [...cards] } },
+    };
+    return {
+      ...question,
+      ...event,
+      asking: true,
+      buttons: [...(swapping(view) ? [swap] : []), ...ways],
+    };
+  }
   return ways.length === 0 ? null : { ...question, buttons: ways };
 }

@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { events } from '../../content/events';
+import type { EventId } from '../../types';
 import { gunKinds } from '../guns';
+import { arrivalOf } from './arrivals';
 import { FILES, type FileName, soundFiles } from './files';
 import { notesOf, TUNES } from './music';
 import { perform, playTune } from './recipes';
@@ -34,6 +37,7 @@ const LASTS: Record<Note['sound'], number> = {
   shuffle: 2.6,
   card: 2.8,
   saved: 1.8,
+  arrival: 7.6,
   shot: 3.2,
   door: 2.4,
   chime: 1.8,
@@ -42,7 +46,13 @@ const LASTS: Record<Note['sound'], number> = {
   renegade: 6,
 };
 
+/** One event for each way an event can sound. */
+const arriving = (Object.keys(events) as EventId[]).filter(
+  (id, i, all) => all.findIndex((other) => arrivalOf(other) === arrivalOf(id)) === i,
+);
+
 const notes: Note[] = [
+  ...arriving.map((event): Note => ({ at: 0, sound: 'arrival', event, who: null })),
   { at: 0, sound: 'shot', who: 'p1', gun: null },
   ...heardKinds.map((kind): Note => ({ at: 0, sound: 'card', who: 'p1', kind })),
   ...savingKinds.map((kind): Note => ({ at: 0, sound: 'saved', who: 'p1', kind })),
@@ -116,7 +126,9 @@ describe.runIf(audible)('every sound', () => {
             ? `shot ${note.gun}`
             : 'kind' in note
               ? `${note.sound} ${note.kind}`
-              : note.sound,
+              : 'event' in note
+                ? `${note.sound} ${note.event}`
+                : note.sound,
           note,
         ] as const,
     ),

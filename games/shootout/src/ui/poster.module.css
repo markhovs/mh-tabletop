@@ -277,3 +277,53 @@
   height: 100%;
   color: #b3301f;
 }
+
+/* Hangs from the poster's top edge. */
+.pennant {
+  position: absolute;
+  top: -6%;
+  left: 50%;
+  z-index: 1;
+  padding: 0.25em 0.5em 0.2em;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: max(10px, 9cqw);
+  line-height: 1;
+  color: #21160f;
+  white-space: nowrap;
+  background: #e2a94f;
+  border: 1.5px solid #21160f;
+  translate: -50% 0;
+}
+
+/* Nobody has an ability: every face is as grey as they feel. */
+.sober .mug img {
+  filter: grayscale(0.85) contrast(0.9);
+}
+
+/* Out of the game, but playing one more turn. */
+.ghost {
+  filter: drop-shadow(0 0 10px #bfe6ee);
+  animation: float 3.4s ease-in-out infinite;
+}
+
+.ghost .paper {
+  background: radial-gradient(circle at 30% 15%, #f2fbfb, #bcd6da 75%, #8fb3ba);
+  opacity: 0.74;
+}
+
+.ghost .mug img {
+  filter: grayscale(1) brightness(1.15);
+  opacity: 0.85;
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost {
+    animation: none;
+  }
+}

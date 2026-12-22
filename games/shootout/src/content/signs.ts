@@ -1,3 +1,4 @@
+import type { Suit } from '../types';
 import { cards } from './cards';
 
 /** Someone's name, or `null` where it is the one who reads the sign. */
@@ -31,8 +32,10 @@ export const signs = {
   /** The same, where only paying with cards can still help. */
   lastCards: 'You’re going down! Pay for a life with two cards',
   store: (name: Name) => (name === null ? 'Take a card' : `${name} takes a card`),
-  putBack: (name: Name) =>
-    name === null ? 'Put one back on the deck' : `${name} looks at three cards`,
+  putBack: (name: Name, n: number, pile: 'deck' | 'discards') =>
+    name === null
+      ? `Put ${n === 1 ? 'one' : n} back on the ${pile}`
+      : `${name} looks at three cards`,
   firstFromHand: (name: Name) =>
     name === null
       ? 'Take your first card from the deck, or from a lit player'
@@ -66,7 +69,33 @@ export const signs = {
     'green-for-cards': () => 'Choose a green card to trade for two',
     'any-store': () => 'Choose a card to open a store with',
   },
+  /** The only suit you can play this turn. */
+  onlySuit: (suit: Suit) => `Your turn: only ${suit}`,
+  /** A card that has to be played before your turn can end. */
+  must: (card: string) => `Your turn: you have to play the ${card}`,
+  secondShot: `Choose a second ${cards.shot.name} to fire with it`,
+  shootAtWhat: (name: string) => `Shoot at ${name}, or at one of their cards?`,
+  shotAtCard: (by: Name, at: Name, card: string) =>
+    `${by ?? 'You'} ${by === null ? 'shoot' : 'shoots'} at ${at === null ? 'your' : `${at}’s`} ${card}`,
+  flinch: (name: Name) =>
+    name === null
+      ? 'Do you flinch? Play a dodge, or lose 2 lives'
+      : `Will ${name} flinch?`,
+  shotPerCard: (name: Name) =>
+    name === null
+      ? 'You’re shot at for every card you hold'
+      : `${name} is shot at for every card in hand`,
+  namesSuit: (name: string) => `${name} names a suit`,
+  guesses: (name: string) => `${name} guesses the next card`,
+  becomes: (name: string) => `${name} may become someone else`,
+  givesLife: (name: string) => `${name} may give a life away`,
+  swaps: (name: string) => `${name} may swap cards`,
+  sheds: (name: string) => `${name} gives up a green card`,
   flipped: {
+    again: (name: Name) =>
+      name === null
+        ? 'A heart gives you another turn. Pick one'
+        : `${name} flips for another turn`,
     barrel: (name: Name) =>
       name === null ? 'A heart saves you. Pick one' : `${name} hides behind a barrel`,
     jail: (name: Name) =>
@@ -81,8 +110,41 @@ export const signs = {
   payForLife: 'Discard two cards to gain a life',
 };
 
+/** What events ask you, and what stands under it. */
+export const questions = {
+  suit: { title: 'Name a suit', text: 'This turn you can play only that suit.' },
+  guess: {
+    title: 'Red or black?',
+    text: 'Guess the top card. If you are right, it is yours.',
+  },
+  guessAgain: {
+    title: 'Right! Guess again?',
+    text: 'If you are wrong you stop, but keep what you have.',
+  },
+  become: (name: string, ability: string) => ({
+    title: `Become ${name}?`,
+    text: `${ability} You would have 2 lives.`,
+  }),
+  giveLife: {
+    title: 'Give a life away?',
+    text: 'Tap a lit player to give them one of yours.',
+  },
+  drink: { title: 'Gain a life, or draw?', text: null },
+  swap: { title: 'Swap cards?', text: 'Tap the cards you don’t want.' },
+  shed: { title: 'The gang wants a green card', text: 'Tap the one you give up.' },
+};
+
+export const suitNames: Record<Suit, string> = {
+  '♠': 'Spades',
+  '♥': 'Hearts',
+  '♣': 'Clubs',
+  '♦': 'Diamonds',
+};
+
 /** What stands under a card you hold up. */
 export const hints = {
+  both: `Tap a lit player, or first another ${cards.shot.name} to fire both.`,
+  second: `Tap another ${cards.shot.name} in your hand.`,
   aim: 'Tap a lit player, or drop it on one.',
   borrow: (name: string) => `${name}’s ability, yours until your next turn.`,
   fromHand: 'A card from the hand',
@@ -126,6 +188,19 @@ export const buttons = {
     'green-for-cards': 'Trade a green card',
     'any-store': 'Open a store',
   },
+  red: 'Red',
+  black: 'Black',
+  stop: 'Stop',
+  become: 'Become them',
+  stay: 'Stay',
+  keepLife: 'Keep it',
+  drawCards: 'Draw cards',
+  swap: (n: number) => (n === 0 ? 'Swap' : `Swap ${n}`),
+  keepAll: 'Keep all',
+  giveUp: 'Give it up',
+  flinch: 'Lose 2 lives',
+  loseCard: (card: string) => `Lose the ${card}`,
+  shootAt: (target: string) => `Shoot at ${target}`,
   trade: 'Trade it',
   giveUpLife: 'Give up a life',
   openStore: 'Open the store',

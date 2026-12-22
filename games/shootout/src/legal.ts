@@ -3,54 +3,16 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { activeOf } from './abilities';
 import { cards } from './content/cards';
 import { kindOf } from './deck';
-import { effectOf, effectOfUse } from './effects';
+import { drawChoices, mayDrink, pileOf, tableTakes } from './drawing';
 import { losable } from './hits';
 import { move } from './moves';
-import { others, person, standing } from './state';
-import { borrowable, drawChoices, tableTakes } from './steps';
-import type { CardId, Intent, Refusal, ShootoutState } from './types';
+import { needy } from './rounds';
+import { others, person } from './state';
+import { borrowable, greenOf } from './steps';
+import type { CardId, Intent, Refusal, ShootoutState, Suit } from './types';
+import { waysToPlay, waysToUse } from './ways';
 
-type Of<T extends Intent['type']> = Extract<Intent, { type: T }>;
-type Aiming = { card: CardId; target?: PlayerId; take?: CardId | 'hand' };
-
-/** Every way to aim one card with this aim, whether the rules allow it right now or not. */
-function aims(
-  s: ShootoutState,
-  player: PlayerId,
-  card: CardId,
-  aim: 'nobody' | 'player' | 'anyone' | 'card' | undefined,
-): Aiming[] {
-  if (aim === undefined) return [];
-  if (aim === 'nobody') return [{ card }];
-  if (aim === 'anyone') return standing(s).map((target) => ({ card, target }));
-  return others(s, player).flatMap((target): Aiming[] =>
-    aim === 'player'
-      ? [{ card, target }]
-      : (['hand', ...person(s, target).table] as const).map((take) => ({
-          card,
-          target,
-          take,
-        })),
-  );
-}
-
-/** Every way to play one card, with each other card it could be discarded with. */
-function waysToPlay(s: ShootoutState, player: PlayerId, card: CardId): Intent[] {
-  const rest = person(s, player).hand.filter((other) => other !== card);
-  const ways = aims(s, player, card, effectOf(s, player, card)?.aim).map(
-    (way): Of<'play'> => ({ type: 'play', ...way }),
-  );
-  // Without another card, the reason it can't be played still shows.
-  if (cards[kindOf(card)].pays !== true || rest.length === 0) return ways;
-  return ways.flatMap((way) => rest.map((pay) => ({ ...way, pay })));
-}
-
-/** Every way to use a card on the table on its player's own turn. */
-function waysToUse(s: ShootoutState, player: PlayerId, card: CardId): Intent[] {
-  const ways = aims(s, player, card, effectOfUse(card)?.aim);
-  // A card with no use on its player's turn still shows why.
-  return (ways.length > 0 ? ways : [{ card }]).map((way) => ({ type: 'use', ...way }));
-}
+const SUITS: readonly Suit[] = ['♠', '♥', '♣', '♦'];
 
 /** Every way to press the ability a player has on their turn, if any. */
 function waysToUseAbility(s: ShootoutState, player: PlayerId): Intent[] {
@@ -105,9 +67,10 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
       ];
     case 'draw':
       return [
-        ...(['deck', ...drawChoices(s, player)] as const).map(
+        ...[pileOf(s), ...drawChoices(s, player)].map(
           (from): Intent => ({ type: 'draw', from }),
         ),
+        ...(mayDrink(s, player) ? [{ type: 'drink' } as const] : []),
         ...tableTakes(s, player).map((take): Intent => ({ type: 'take', ...take })),
       ];
     case 'borrow':
@@ -124,6 +87,29 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
     case 'choose':
     case 'put-back':
       return step.cards.map((card) => ({ type: 'pick', card }));
+    case 'shed':
+      return greenOf(s, player).map((card) => ({ type: 'take', from: player, card }));
+    case 'give-life':
+      return [
+        { type: 'pass' },
+        ...needy(s, player).map((target): Intent => ({ type: 'give-life', target })),
+      ];
+    case 'become':
+      return [{ type: 'pass' }, { type: 'become' }];
+    case 'guess':
+      return [
+        { type: 'pass' },
+        { type: 'guess', colour: 'red' },
+        { type: 'guess', colour: 'black' },
+      ];
+    case 'swap':
+      // One at a time: several of them can also go together, as one move.
+      return [
+        { type: 'pass' },
+        ...hand.map((card): Intent => ({ type: 'swap', cards: [card] })),
+      ];
+    case 'suit':
+      return SUITS.map((suit) => ({ type: 'name', suit }));
     case 'brawl':
       return losable(s, step.target).map((card) => ({
         type: 'take',

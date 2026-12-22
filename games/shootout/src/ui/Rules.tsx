@@ -1,11 +1,13 @@
 import type { RulesProps } from '@mh-tabletop/ui';
+import type { ReactNode } from 'react';
 
-import { cardArt, characterArt, roleArt } from '../art';
+import { cardArt, characterArt, eventArt, roleArt } from '../art';
 import { cards } from '../content/cards';
 import { characters } from '../content/characters';
+import { type EventDeck, eventDecks, events } from '../content/events';
 import { chapters, credits, lists } from '../content/how-to-play';
 import { roles } from '../content/roles';
-import { setsOf } from '../options';
+import { eventsOf, setsOf } from '../options';
 import type { SetId } from '../types';
 import s from './rules.module.css';
 
@@ -57,6 +59,19 @@ const BASE: readonly (readonly [string, Listed])[] = [
   ...ofSet('base', lists),
 ];
 
+const EVENTS = (Object.keys(eventDecks) as EventDeck[]).map(
+  (deck) =>
+    [
+      eventDecks[deck],
+      entries(
+        events,
+        eventArt,
+        ({ text }) => text,
+        (event) => event.deck === deck,
+      ),
+    ] as const,
+);
+
 function Sections({ sections }: { sections: readonly Section[] }) {
   return sections.map(({ title, lines }) => (
     <section key={title}>
@@ -75,7 +90,7 @@ function Lists({ of }: { of: readonly (readonly [string, Listed])[] }) {
       <ul className={s.list}>
         {listed.map(({ id, name, text, art }) => (
           <li key={id}>
-            <img src={art} alt="" draggable={false} />
+            <img src={art} alt="" loading="lazy" draggable={false} />
             <p>
               <b>{name}.</b> {text}
             </p>
@@ -86,11 +101,31 @@ function Lists({ of }: { of: readonly (readonly [string, Listed])[] }) {
   ));
 }
 
+/** The chapter of something that can be added, open where the table plays with it. */
+function Added({
+  title,
+  played,
+  children,
+}: {
+  title: string;
+  played: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details data-chapter={title} open={played} className={s.chapter}>
+      <summary className={s.heading}>
+        <h3>{title}</h3>
+        {played ? <span className={s.played}>{chapters.played}</span> : null}
+      </summary>
+      <div className={s.chapter}>{children}</div>
+    </details>
+  );
+}
+
 /** How the game is played, the base game first, then each set that can be added. */
 export function Rules({ options }: RulesProps) {
   const played = setsOf(options);
   const { base, cowtown } = chapters;
-  const here = played.includes('cowtown');
   return (
     <div className={s.sheet}>
       <article data-chapter={base.title} className={s.chapter}>
@@ -98,23 +133,22 @@ export function Rules({ options }: RulesProps) {
         <Sections sections={base.sections} />
         <Lists of={BASE} />
       </article>
-      <details data-chapter={cowtown.title} open={here} className={s.chapter}>
-        <summary className={s.heading}>
-          <h3>{cowtown.title}</h3>
-          {here ? <span className={s.played}>{chapters.played}</span> : null}
-        </summary>
-        <div className={s.chapter}>
-          <p>{cowtown.intro}</p>
-          <Sections sections={cowtown.sections} />
-          <Lists
-            of={ofSet('cowtown', {
-              cards: lists.setCards(cowtown.title),
-              characters: lists.setCharacters(cowtown.title),
-            })}
-          />
-          <p>{cowtown.copies}</p>
-        </div>
-      </details>
+      <Added title={cowtown.title} played={played.includes('cowtown')}>
+        <p>{cowtown.intro}</p>
+        <Sections sections={cowtown.sections} />
+        <Lists
+          of={ofSet('cowtown', {
+            cards: lists.setCards(cowtown.title),
+            characters: lists.setCharacters(cowtown.title),
+          })}
+        />
+        <p>{cowtown.copies}</p>
+      </Added>
+      <Added title={chapters.events.title} played={eventsOf(options) !== 'off'}>
+        <p>{chapters.events.intro}</p>
+        <Sections sections={chapters.events.sections} />
+        <Lists of={EVENTS} />
+      </Added>
       <p className={s.credits}>{credits}</p>
     </div>
   );

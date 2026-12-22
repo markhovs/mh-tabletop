@@ -92,6 +92,12 @@
   background: #b3bfcb;
 }
 
+/* An event has every card count as this suit, whatever is printed on it. */
+.corner.changed {
+  background: #f7e2a8;
+  outline: 2px solid #e2a94f;
+}
+
 .corner svg {
   width: 0.85em;
   height: 0.85em;

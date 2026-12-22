@@ -2,17 +2,36 @@ import {
   createRng,
   type GameOptions,
   type PlayerId,
+  type Rng,
   readOptions,
 } from '@mh-tabletop/platform';
 
 import { type Carried, nextSheriff } from './carry';
 import { characters } from './content/characters';
+import { type EventDeck, events } from './content/events';
 import { deal } from './content/roles';
 import { buildDeck } from './deck';
 import { options, setsOf } from './options';
-import type { CharacterId, Person, Role, ShootoutState } from './types';
+import type { CharacterId, EventId, Person, Role, ShootoutState } from './types';
 
 const isDealt = (count: number): count is keyof typeof deal => Object.hasOwn(deal, count);
+
+/** How many events come before the last one when the decks are mixed. */
+const MIXED = 12;
+
+/** The events of a game, the next one first: the last of a deck always comes last. */
+function stack(rng: Rng, chosen: EventDeck | 'both'): EventId[] {
+  const ids = (Object.keys(events) as EventId[]).filter(
+    (id) => chosen === 'both' || events[id].deck === chosen,
+  );
+  const shuffled = rng.shuffle(ids);
+  const isLast = (id: EventId) => events[id].last === true;
+  const before = shuffled.filter((id) => !isLast(id));
+  return [
+    ...(chosen === 'both' ? before.slice(0, MIXED) : before),
+    ...shuffled.filter(isLast).slice(0, 1),
+  ];
+}
 
 /**
  * Deals roles, characters and hands. The sheriff has one life more, and begins;
@@ -33,7 +52,7 @@ export function create(
       Array.from({ length: counts[role] }, () => role),
     ),
   );
-  const { simple, keep, around } = readOptions(options, chosen);
+  const { simple, keep, around, events: decks } = readOptions(options, chosen);
   const sets = setsOf(chosen);
   const inGame = (character: CharacterId) =>
     Object.hasOwn(characters, character) && sets.includes(characters[character].set);
@@ -82,11 +101,30 @@ export function create(
   const first = roles.includes('sheriff') ? 'sheriff' : 'deputy';
   const starter = players[roles.indexOf(first)];
   if (starter === undefined) throw new Error(`no ${first}`);
+  const coming = decks === 'off' ? null : stack(rng, decks);
+  // With this deck everyone may need another character, and all see who.
+  if (decks === 'town' || decks === 'both') {
+    for (const id of players) {
+      const spare = cast.pop();
+      const p = people[id];
+      if (p !== undefined && spare !== undefined) p.spare = spare;
+    }
+  }
+  const at = players.indexOf(starter) + 1;
   return {
     players: [...players],
     people,
     deck,
     discard: [],
+    fell: [],
+    events:
+      coming === null
+        ? null
+        : {
+            now: null,
+            coming,
+            left: [...players.slice(at), ...players.slice(0, at - 1)],
+          },
     turn: { player: starter, number: 0, shots: 0, laid: [], used: 0 },
     steps: [{ t: 'begin', player: starter }],
     waits: 0,

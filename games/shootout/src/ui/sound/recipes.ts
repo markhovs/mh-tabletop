@@ -4,6 +4,7 @@
  * sounds like the same saloon.
  */
 import { type GunKind, isGun } from '../guns';
+import { arrivalOf } from './arrivals';
 import type { FileName } from './files';
 import { notesOf, type Tune } from './music';
 import type { Playing } from './pianist';
@@ -508,6 +509,7 @@ export function playTune(tune: Tune, mixer: Mixer, at: number): Playing {
 export function perform(note: Note, mixer: Mixer, at: number, pan: number) {
   if (note.sound === 'card') return signature(CARDS[note.kind], mixer, at, pan);
   if (note.sound === 'saved') return signature(SAVED[note.kind], mixer, at, pan);
+  if (note.sound === 'arrival') return signature(arrivalOf(note.event), mixer, at, pan);
   const take = new Take(mixer, at, pan, ECHO[note.sound] ?? 0.15);
   switch (note.sound) {
     case 'dealt':

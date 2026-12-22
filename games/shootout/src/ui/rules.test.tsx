@@ -3,6 +3,7 @@ import { cleanup, render } from 'vitest-browser-react';
 
 import { cards } from '../content/cards';
 import { characters } from '../content/characters';
+import { events } from '../content/events';
 import { chapters } from '../content/how-to-play';
 import type { SetId } from '../types';
 import { Rules } from './Rules';
@@ -54,6 +55,24 @@ describe('the rules', () => {
     expect(names.toSorted()).toEqual(
       [...named(cards, 'cowtown'), ...named(characters, 'cowtown')].toSorted(),
     );
+  });
+
+  it('give events a chapter with every event of both decks', async () => {
+    await render(<Rules options={{}} />);
+    expect(listed(chapter(chapters.events.title)).toSorted()).toEqual(
+      Object.values(events)
+        .map(({ name }) => name)
+        .toSorted(),
+    );
+  });
+
+  it('open the events where the table plays with them', async () => {
+    await render(<Rules options={{ events: 'wild' }} />);
+    expect(chapter(chapters.events.title).hasAttribute('open')).toBe(true);
+    expect(chapter(chapters.cowtown.title).hasAttribute('open')).toBe(false);
+    await cleanup();
+    await render(<Rules options={{ events: 'off' }} />);
+    expect(chapter(chapters.events.title).hasAttribute('open')).toBe(false);
   });
 
   it('say which chapter the table plays, and open it', async () => {

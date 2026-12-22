@@ -25,12 +25,25 @@ const screens = Object.entries(SCREENS).map(
 type Screen = (typeof screens)[number];
 
 /** On wider screens your poster stands to the left of your hand. */
-const place = ({ stage, insets }: Screen, others: number) =>
-  arrange(others, stage, insets, stage.width < 640 ? undefined : stage.width * 0.28);
+const place = ({ stage, insets }: Screen, others: number, events = false) =>
+  arrange(others, stage, insets, {
+    you: stage.width < 640 ? undefined : stage.width * 0.28,
+    events,
+  });
 
 /** Everything on the table that must stay clear of everything else. */
-function things({ posters, laid, yours, deck, discard }: ReturnType<typeof arrange>) {
+function things({
+  posters,
+  laid,
+  yours,
+  deck,
+  discard,
+  board,
+}: ReturnType<typeof arrange>) {
   return [
+    ...(board === null || board.event.width === 0
+      ? []
+      : [['the event', board.event] as [string, Box]]),
     ...posters.map((box, i): [string, Box] => [`poster ${i}`, box]),
     ...laid.map((box, i): [string, Box] => [`cards of ${i}`, box]),
     ['your cards', yours] as [string, Box],
@@ -51,6 +64,64 @@ const within = (outer: Box, b: Box) =>
   b.x + b.width <= outer.x + outer.width &&
   b.y + b.height <= outer.y + outer.height;
 
+/** The names of every two that lie over each other. */
+const clashes = (all: readonly [string, Box][]) =>
+  all.flatMap(([a, boxA], i) =>
+    all
+      .slice(i + 1)
+      .filter(([, boxB]) => overlap(boxA, boxB))
+      .map(([b]) => `${a} × ${b}`),
+  );
+
+describe.each(screens)('the table with events on $name', (screen) => {
+  const { stage, insets } = screen;
+  const open: Box = {
+    x: insets.left,
+    y: insets.top,
+    width: stage.width - insets.left - insets.right,
+    height: stage.height - insets.top - insets.bottom,
+  };
+
+  describe.each([2, 3, 4, 5, 6, 7])('with %s others', (others) => {
+    const places = place(screen, others, true);
+    const { board, deck, discard, posters, pile } = places;
+    if (board === null) throw new Error('no board');
+
+    it('keeps everything clear, the event too', () => {
+      const all = things(places);
+      expect(all.filter(([, box]) => !within(open, box)).map(([name]) => name)).toEqual(
+        [],
+      );
+      expect(clashes(all)).toEqual([]);
+    });
+
+    it('has the event’s sign clear of everyone, and only hanging into the piles', () => {
+      const { sign, event } = board;
+      const others = things(places).filter(
+        ([name]) => !['the event', 'the deck', 'the discard pile'].includes(name),
+      );
+      expect(
+        others.filter(([, box]) => overlap(sign, box)).map(([name]) => name),
+      ).toEqual([]);
+      expect(within(open, sign)).toBe(true);
+      // On a phone on its side it covers a little of their upper edge, never a corner's value.
+      const over = sign.y + sign.height - Math.min(deck.y, discard.y, event.y);
+      expect(over).toBeLessThanOrEqual(stage.piece < 1 ? 14 : 0);
+    });
+
+    it('stays readable', () => {
+      expect(board.sign.width).toBeGreaterThanOrEqual(120);
+      expect(board.sign.height).toBeGreaterThanOrEqual(24);
+      expect(pile).toBeGreaterThanOrEqual(44);
+      for (const { width } of posters) expect(width).toBeGreaterThanOrEqual(56);
+    });
+  });
+});
+
+it('a table without events has no place for them', () => {
+  for (const screen of screens) expect(place(screen, 4).board).toBeNull();
+});
+
 describe.each(screens)('the table on $name', (screen) => {
   const { stage, insets } = screen;
   const open: Box = {
@@ -66,13 +137,7 @@ describe.each(screens)('the table on $name', (screen) => {
     const all = things(place(screen, others));
     expect(all).toHaveLength(others * 2 + 3);
     expect(all.filter(([, box]) => !within(open, box)).map(([name]) => name)).toEqual([]);
-    const clashes = all.flatMap(([a, boxA], i) =>
-      all
-        .slice(i + 1)
-        .filter(([, boxB]) => overlap(boxA, boxB))
-        .map(([b]) => `${a} × ${b}`),
-    );
-    expect(clashes).toEqual([]);
+    expect(clashes(all)).toEqual([]);
   });
 
   it.each([2, 3, 4, 5, 6, 7])(
@@ -150,7 +215,9 @@ describe('the table', () => {
       // A browser window on a laptop, a little short, as the frame leaves it.
       const stage = { width: 1280, height: 480, unit: 20, piece: 1 };
       const insets = { top: 64, right: 0, bottom: 160, left: 0 };
-      const { posters, laid, deck, discard } = arrange(others, stage, insets, 360);
+      const { posters, laid, deck, discard } = arrange(others, stage, insets, {
+        you: 360,
+      });
       expect(new Set(posters.map(({ y }) => y)).size).toBe(1);
       // What the eye sees in the row: each player with the cards in front of them, and the piles.
       const seats = posters.map((poster, i) => {

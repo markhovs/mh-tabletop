@@ -25,6 +25,7 @@ export function LaidCards({
   width,
   stageWidth,
   settling = new Set(),
+  tied = false,
   pick,
 }: {
   label: string;
@@ -40,6 +41,8 @@ export function LaidCards({
   stageWidth: number;
   /** Those that can't be used before their player's next turn. */
   settling?: ReadonlySet<CardId>;
+  /** They do nothing now: a rope lies over them. */
+  tied?: boolean;
   /** For your own: the cards that can be picked up, the one that is, and what a tap does. */
   pick?: {
     cards: ReadonlySet<CardId>;
@@ -81,7 +84,7 @@ export function LaidCards({
     <ul
       aria-label={label}
       data-laid={player}
-      className={s.row}
+      className={cx(s.row, tied && s.tied)}
       data-open={at !== null || undefined}
       style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
       onPointerDown={(event) => {
@@ -145,6 +148,14 @@ export function LaidCards({
           </li>
         );
       })}
+      {tied ? (
+        <li
+          aria-hidden="true"
+          data-rope
+          className={s.rope}
+          style={{ left: first - width / 2 - box.x - 3, width: span + 6 }}
+        />
+      ) : null}
       {/* What is felt stays where the cards lie, however far they spread. */}
       <li
         aria-hidden="true"

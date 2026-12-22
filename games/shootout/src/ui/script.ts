@@ -7,12 +7,12 @@ import type { PlayerId } from '@mh-tabletop/platform';
 
 import { cards } from '../content/cards';
 import { kindOf } from '../deck';
-import type { CardId, CardKind, LogEntry, Role, ShootoutView } from '../types';
+import type { CardId, CardKind, EventId, LogEntry, Role, ShootoutView } from '../types';
 import { gunOf } from './guns';
 
 /** A place cards move between. */
 export type Spot =
-  'deck' | 'discard' | 'shelf' | { hand: PlayerId } | { table: PlayerId };
+  'deck' | 'discard' | 'shelf' | 'event' | { hand: PlayerId } | { table: PlayerId };
 
 /** Put on the table to stay, or played for what it does now. */
 export type How = 'laid' | 'played';
@@ -49,11 +49,13 @@ export type Act =
   /** A poster goes up on the wall, and the sheriff's star on one. */
   | { do: 'nail'; who: PlayerId }
   | { do: 'star'; who: PlayerId }
+  /** A new event is held up for everyone to read. */
+  | { do: 'arrive'; event: EventId }
   /** You are told who you are. */
   | { do: 'role'; who: PlayerId; role: Role; three: boolean };
 
 /** What happens to people, rather than to cards. */
-export type Performed = Exclude<Act, { do: 'fly' | 'show' | 'role' }>;
+export type Performed = Exclude<Act, { do: 'fly' | 'show' | 'role' | 'arrive' }>;
 
 export interface Cue {
   /** When it starts, in ms. */
@@ -64,7 +66,9 @@ export interface Cue {
 /** How long a card is under way, and how long one is held up, in ms. */
 export const FLIGHT_TIME = 440;
 export const SHOW_TIME = 950;
-/** The last thing starts after this at the latest, in ms: the game goes on meanwhile. */
+/** How long a new event is held up, and laid down again, in ms. */
+export const ARRIVAL_TIME = 3400;
+/** The last thing starts after this at the latest, in ms, besides a new event: the game goes on meanwhile. */
 export const LONGEST = 2600;
 /** More than this at once is not news any more, but a past that was missed. */
 const TOO_MUCH = 24;
@@ -128,7 +132,7 @@ function savedBy(card: CardId | null, laid = false): CardKind {
 
 /** What an entry looks like, each act with the time until the next. */
 function acted(
-  { id, what, player, target, card, laid, count = 1 }: LogEntry,
+  { id, what, player, target, card, laid, event, count = 1 }: LogEntry,
   { you, people, log }: Seen,
 ): (readonly [Act, number])[] {
   const fly = (
@@ -279,6 +283,23 @@ function acted(
       return [[{ do: 'bars', who: player, how: 'open' }, 300]];
     case 'out':
       return [[{ do: 'out', who: player }, 300]];
+    case 'arrives':
+      return event === undefined ? [] : [[{ do: 'arrive', event }, ARRIVAL_TIME]];
+    case 'shares':
+      // The one who gains it is told of next.
+      return [[{ do: 'spend', who: player }, 300]];
+    case 'becomes':
+      return [[{ do: 'borrow', who: player }, 300]];
+    case 'guesses':
+      return played === null
+        ? []
+        : [[{ do: 'show', card: played, to: count === 1 ? hand : 'discard' }, SHOW_TIME]];
+    case 'stows':
+      return several(hand, 'deck');
+    case 'returns':
+      return [[{ do: 'heal', who: player }, 300]];
+    case 'fades':
+      return [[{ do: 'out', who: player }, 300]];
     case 'punished':
       return fly({ table: player }, 'discard');
     default:
@@ -298,8 +319,10 @@ export function script(entries: readonly LogEntry[], seen: Seen): Cue[] {
       return cue;
     });
   const last = cues.at(-1)?.at ?? 0;
-  if (last <= LONGEST) return cues;
-  return cues.map((cue) => ({ ...cue, at: Math.floor((cue.at * LONGEST) / last) }));
+  const events = cues.filter(({ act }) => act.do === 'arrive').length;
+  const longest = LONGEST + events * ARRIVAL_TIME;
+  if (last <= longest) return cues;
+  return cues.map((cue) => ({ ...cue, at: Math.floor((cue.at * longest) / last) }));
 }
 
 /** What can be in the log before anyone has played. */

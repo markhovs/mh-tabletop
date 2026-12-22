@@ -15,6 +15,8 @@ import {
 const HARM = /^(Shot|Gatling|Duel|Ambush),/;
 /** Answers that bring the end nearer, as they stand on the sign. */
 const GIVING_IN = /^(Take the hit|Go down|From the deck)$/;
+/** The plainest answer to what an event asks. */
+const TO_AN_EVENT = /^(Hearts|Stay)$/;
 const CHOOSING = /^(Take it|Put it back|This one|This card|Give it to .+)$/;
 /** What a player is asked to choose a card for, as it stands on the sign. */
 const CHOOSE_A_CARD =
@@ -79,6 +81,19 @@ async function act(page: Page): Promise<boolean> {
   const giveIn = button(GIVING_IN);
   if ((await giveIn.count()) > 0) {
     await giveIn.click(PATIENCE);
+    return true;
+  }
+  const plain = button(TO_AN_EVENT);
+  if ((await plain.count()) > 0) {
+    await plain.click(PATIENCE);
+    return true;
+  }
+  if ((await page.getByRole('heading', { name: /^The gang wants/ }).count()) > 0) {
+    // The cards on the table are felt as one row: by the keyboard each has a button.
+    await button(/^Pick up the /)
+      .first()
+      .press('Enter', PATIENCE);
+    await button('Give it up').click(PATIENCE);
     return true;
   }
   const discarding = page.getByRole('button', { name: DISCARDING });
@@ -204,40 +219,48 @@ test('four friends play a shootout on their own devices, to the end', async ({
   expectNoProblems(players);
 });
 
-test('three friends play a Cowtown shootout, to the end', async ({
-  device,
-  browserName,
-}) => {
-  const ana = await device('Ana');
-  const ben = await device('Ben', PHONE);
-  const cy = await device('Cy', TABLET);
-  const players = [ana, ben, cy];
-  const link = await hostTable(ana, { game: 'shootout', switches: ['Cowtown'] });
-  for (const friend of [ben, cy]) await join(friend, link);
-  await start(players);
-  for (const { name, page } of players) {
-    const card = hand(page).getByRole('button').first();
-    await expect
-      .poll(() => visibleAt(card), { message: `${name} has cards`, timeout: 30_000 })
-      .not.toBeNull();
-  }
-  if (browserName === 'webkit') {
-    test.setTimeout(180_000);
-    await play(players, 12);
+/** Settings of the game that more games are played with, to the end. */
+const TABLES = [
+  ['a Cowtown shootout', { switches: ['Cowtown'] }],
+  ['a shootout with events', { switches: ['Cowtown'], choices: { Events: 'Town Talk' } }],
+] as const;
+
+for (const [what, settings] of TABLES) {
+  test(`three friends play ${what}, to the end`, async ({ device, browserName }) => {
+    const ana = await device('Ana');
+    const ben = await device('Ben', PHONE);
+    const cy = await device('Cy', TABLET);
+    const players = [ana, ben, cy];
+    const link = await hostTable(ana, { game: 'shootout', ...settings });
+    for (const friend of [ben, cy]) await join(friend, link);
+    await start(players);
+    for (const { name, page } of players) {
+      const card = hand(page).getByRole('button').first();
+      await expect
+        .poll(() => visibleAt(card), { message: `${name} has cards`, timeout: 30_000 })
+        .not.toBeNull();
+    }
+    if ('choices' in settings) {
+      await expect(ana.page.getByRole('button', { name: /^Next round: / })).toBeVisible();
+    }
+    if (browserName === 'webkit') {
+      test.setTimeout(180_000);
+      await play(players, 12);
+      expectNoProblems(players);
+      return;
+    }
+    await play(players);
+    const endings = await Promise.all(
+      players.map(async ({ page }) => {
+        const title = page.getByRole('heading', { name: / wins?$/ });
+        await expect(title).toBeVisible();
+        await expect(
+          page.getByRole('list', { name: 'Who was who' }).getByRole('listitem'),
+        ).toHaveCount(3);
+        return title.textContent();
+      }),
+    );
+    expect(new Set(endings).size).toBe(1);
     expectNoProblems(players);
-    return;
-  }
-  await play(players);
-  const endings = await Promise.all(
-    players.map(async ({ page }) => {
-      const title = page.getByRole('heading', { name: / wins?$/ });
-      await expect(title).toBeVisible();
-      await expect(
-        page.getByRole('list', { name: 'Who was who' }).getByRole('listitem'),
-      ).toHaveCount(3);
-      return title.textContent();
-    }),
-  );
-  expect(new Set(endings).size).toBe(1);
-  expectNoProblems(players);
-});
+  });
+}

@@ -5,6 +5,7 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
 import { ACTIVE, type Active } from '../abilities';
+import { kindOf } from '../deck';
 import type { CardId, Intent, ShootoutView } from '../types';
 
 /** A card of someone's, or any from their hand. */
@@ -25,6 +26,8 @@ export type Focus =
   | { on: 'heal'; cards: readonly CardId[] }
   /** Choosing the cards to discard, when you hold too many. */
   | { on: 'discard'; cards: readonly CardId[] }
+  /** Choosing the cards to swap for new ones. */
+  | { on: 'swap'; cards: readonly CardId[] }
   /** Reading whose ability to borrow, before it is taken. */
   | { on: 'borrow'; from: PlayerId }
   /** Looking at someone closely. */
@@ -62,6 +65,9 @@ const aims = (view: ShootoutView, card: CardId, pay?: CardId, target?: PlayerId)
     (move) =>
       move.target !== undefined && (target === undefined || move.target === target),
   );
+
+/** Whether you may swap cards now. */
+export const swapping = (view: ShootoutView) => all(view, 'swap').length > 0;
 
 /** What can be taken from `target` with `card`, or without one where a card is taken by itself. */
 function takes(view: ShootoutView, focus: Focus & { on: 'take' }): Take[] {
@@ -162,6 +168,10 @@ export function live(view: ShootoutView, focus: Focus | null): Focus | null {
       return tooMany(view) > 0 && focus.cards.every((card) => view.hand.includes(card))
         ? focus
         : null;
+    case 'swap':
+      return swapping(view) && focus.cards.every((card) => view.hand.includes(card))
+        ? focus
+        : null;
     case 'borrow':
       return lenders(view).has(focus.from) ? focus : null;
     case 'person':
@@ -213,8 +223,9 @@ export function targets(view: ShootoutView, focus: Focus | null): ReadonlySet<Pl
   const drawing = all(view, 'draw').map((move) => move.from);
   const taking = all(view, 'take').map((move) => move.from);
   const choosing = view.asking?.t === 'draw' ? taking : [];
+  const giving = all(view, 'give-life').map((move) => move.target);
   return new Set(
-    [...drawing, ...choosing, ...lenders(view).keys()].filter(
+    [...drawing, ...choosing, ...giving, ...lenders(view).keys()].filter(
       (id) => view.people[id] !== undefined,
     ),
   );
@@ -225,9 +236,7 @@ export function up(view: ShootoutView, focus: Focus | null): readonly CardId[] {
   if (focus?.on === 'card')
     return focus.pay === undefined ? [focus.card] : [focus.card, focus.pay];
   if (focus?.on === 'take') return focus.card === null ? [] : [focus.card];
-  if (focus?.on === 'ability' || focus?.on === 'heal' || focus?.on === 'discard') {
-    return focus.cards;
-  }
+  if (focus !== null && 'cards' in focus) return focus.cards;
   return all(view, 'answer').map(({ card }) => card);
 }
 
@@ -237,7 +246,7 @@ const paysFor = (view: ShootoutView, held: CardId, card: CardId) =>
 
 /** Whether a tap on a card in your hand can lead to a move. */
 export function playable(view: ShootoutView, focus: Focus | null, card: CardId): boolean {
-  if (focus?.on === 'heal' || focus?.on === 'discard') return true;
+  if (focus?.on === 'heal' || focus?.on === 'discard' || swapping(view)) return true;
   if (focus?.on === 'ability') {
     return all(view, 'ability').some((move) => move.cards?.includes(card) === true);
   }
@@ -270,6 +279,10 @@ export function tapCard(view: ShootoutView, focus: Focus | null, card: CardId): 
   const extra = tooMany(view);
   if (extra > 0 && (focus === null || focus.on === 'discard')) {
     return { focus: { on: 'discard', cards: toggle(focus?.cards ?? [], card, extra) } };
+  }
+  if (swapping(view) && (focus === null || focus.on === 'swap')) {
+    const cards = toggle(focus?.cards ?? [], card, view.hand.length);
+    return { focus: { on: 'swap', cards } };
   }
   if (focus?.on === 'card' && focus.card !== card && paysFor(view, focus.card, card)) {
     return focus.pay === card
@@ -316,6 +329,12 @@ export function tapLaid(view: ShootoutView, focus: Focus | null, card: CardId): 
   return send === null ? { focus: null } : { send };
 }
 
+/** Whether a move fires a card from your hand at a card, rather than at its player. */
+export const shotAtCard = (move: Intent): boolean =>
+  move.type === 'play' &&
+  move.take !== undefined &&
+  ['shot', 'dodge'].includes(kindOf(move.card));
+
 /** A tap on a player, or a card dropped on them. */
 export function tapPlayer(
   view: ShootoutView,
@@ -327,7 +346,9 @@ export function tapPlayer(
     const ways = focus.card === null ? [] : aims(view, focus.card, pay, id);
     const [only] = ways;
     if (only !== undefined && focus.card !== null) {
-      return ways.length === 1
+      // A shot at a card is never fired before it is clear that it is.
+      const clear = ways.length === 1 && !shotAtCard(only);
+      return clear
         ? { send: only }
         : {
             focus: {
@@ -350,7 +371,8 @@ export function tapPlayer(
     if (all(view, 'take').some((move) => move.from === id)) {
       return { focus: { on: 'take', card: null, target: id, take: null } };
     }
-    return { send: { type: 'draw', from: id } };
+    const gift = all(view, 'give-life').find((move) => move.target === id);
+    return { send: gift ?? { type: 'draw', from: id } };
   }
   return { focus: { on: 'person', id } };
 }

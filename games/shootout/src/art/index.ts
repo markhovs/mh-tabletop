@@ -1,5 +1,6 @@
 import { cards } from '../content/cards';
 import { characters } from '../content/characters';
+import { events } from '../content/events';
 import { roles } from '../content/roles';
 
 /** The address of every picture in this folder, by its file. */
@@ -30,6 +31,7 @@ function picturesOf<K extends string>(folder: string, content: Record<K, unknown
 export const cardArt = picturesOf('cards', cards);
 export const characterArt = picturesOf('characters', characters);
 export const roleArt = picturesOf('roles', roles);
+export const eventArt = picturesOf('events', events);
 
 /** The back of every card. */
 export const back = findPicture(files, 'back');

@@ -50,6 +50,13 @@ export const intentSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('heal'), cards: z.tuple([zId, zId]) }),
   z.strictObject({ type: z.literal('discard'), cards: z.array(zId).max(80) }),
   z.strictObject({ type: z.literal('end') }),
+  z.strictObject({ type: z.literal('pass') }),
+  z.strictObject({ type: z.literal('drink') }),
+  z.strictObject({ type: z.literal('give-life'), target: zId }),
+  z.strictObject({ type: z.literal('become') }),
+  z.strictObject({ type: z.literal('guess'), colour: z.enum(['red', 'black']) }),
+  z.strictObject({ type: z.literal('swap'), cards: z.array(zId).max(80) }),
+  z.strictObject({ type: z.literal('name'), suit: z.enum(['♠', '♥', '♦', '♣']) }),
   z.strictObject({ type: z.literal('keep-playing') }),
 ]);
 
@@ -64,6 +71,11 @@ function copy(s: ShootoutState): ShootoutState {
     people: Object.fromEntries(people),
     deck: [...s.deck],
     discard: [...s.discard],
+    fell: [...s.fell],
+    events:
+      s.events === null
+        ? null
+        : { ...s.events, coming: [...s.events.coming], left: [...s.events.left] },
     turn: { ...s.turn, laid: [...s.turn.laid] },
     steps: s.steps.map((step) => ({ ...step })),
   };
@@ -74,7 +86,7 @@ const counts = Object.keys(deal).map(Number);
 export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> = {
   id: 'shootout',
   title: game.title,
-  version: 3,
+  version: 4,
   minPlayers: Math.min(...counts),
   maxPlayers: Math.max(...counts),
   players,

@@ -101,6 +101,8 @@ const person = (over: Partial<PersonView> = {}): PersonView => ({
   role: null,
   out: false,
   borrowed: null,
+  spare: null,
+  ghost: false,
   distance: 1,
   ...over,
 });
@@ -116,6 +118,7 @@ async function poster(
     role: 'outlaw',
     people: { [seatId]: person(over) },
     turn: { player: 'ana', number: 1 },
+    events: null,
     deckCount: 40,
     discard: null,
     settling: [],

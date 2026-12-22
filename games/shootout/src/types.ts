@@ -96,6 +96,41 @@ export type CharacterId =
   | 'share-draw'
   | 'draw-off-turn';
 
+/** An event that changes the rules for a round. */
+export type EventId =
+  | 'blessing'
+  | 'curse'
+  | 'ghost-town'
+  | 'gold-fever'
+  | 'hangover'
+  | 'trigger-happy'
+  | 'gang'
+  | 'doctor'
+  | 'preacher'
+  | 'sermon'
+  | 'thirst'
+  | 'train'
+  | 'handcuffs'
+  | 'fresh-start'
+  | 'twelve'
+  | 'old-mine'
+  | 'close-quarters'
+  | 'blood-brothers'
+  | 'back-from-grave'
+  | 'strong-drink'
+  | 'lasso'
+  | 'frontier-law'
+  | 'red-or-black'
+  | 'fresh-horses'
+  | 'ricochet'
+  | 'who-flinches'
+  | 'steady-aim'
+  | 'judge'
+  | 'unfinished'
+  | 'full-hand';
+
+export type Colour = 'red' | 'black';
+
 export type Role = 'sheriff' | 'deputy' | 'outlaw' | 'renegade';
 
 export interface Person {
@@ -109,32 +144,52 @@ export interface Person {
   out: boolean;
   /** Whose ability they have until their next turn, for those who borrow one. */
   borrowed?: CharacterId;
+  /** Who they could become with a fresh start; everyone knows. */
+  spare?: CharacterId;
+  /** Out, but playing one more turn as a ghost. */
+  ghost?: true;
   /** Cards they have still to draw once the duel they are in is over. */
   owed?: number;
 }
 
 /** Why a card is flipped from the deck. */
-export type Flip = 'dynamite' | 'jail' | 'barrel';
+export type Flip = 'dynamite' | 'jail' | 'barrel' | 'again';
 
 /**
  * Something that has to happen. Some steps happen by themselves, others wait
  * for their player; `n` numbers those, from the moment they first wait.
  */
-export type Step = { player: PlayerId; n?: number } & (
-  | { t: 'begin' }
+export type Step = {
+  player: PlayerId;
+  n?: number;
+} /** Start a turn; `extra` if it is one more for the same player. */ & (
+  | { t: 'begin'; extra?: true }
+  /** What comes before the turn's cards: an ability to borrow, a dynamite, a jail. */
+  | { t: 'prepare' }
   /** Flip a card and see what it brings. */
   | { t: 'flip'; why: Flip }
   /** Choose which of the flipped cards counts. */
   | { t: 'choose'; why: Flip; cards: CardId[] }
   /** Draw the turn's cards. */
   | { t: 'draw' }
-  /** Put one of these back on the deck, and keep the others. */
-  | { t: 'put-back'; cards: CardId[] }
+  /** Keep `keep` of these and put the others back: they name the odd one out. */
+  | { t: 'put-back'; cards: CardId[]; keep: number }
   | { t: 'play' }
   /** Discard down to one card per life; `begun` once a card has gone, and there is no going back to play. */
   | { t: 'discard'; begun?: true }
-  /** `by` shot at them: `needs` more dodges, with `barrels` left to try. */
-  | { t: 'dodge'; by: PlayerId; needs: number; barrels: number }
+  /**
+   * They are shot at, by nobody if an event does it: `needs` more dodges, with
+   * `barrels` left to try. It costs them a life, or the card the shot is `at`,
+   * or in a test of nerves (`flinch`) two lives, and it goes round until then.
+   */
+  | {
+      t: 'dodge';
+      by: PlayerId | null;
+      needs: number;
+      barrels: number;
+      at?: CardId;
+      flinch?: true;
+    }
   /** Play a shot or lose a life to `by`, who played the ambush. */
   | { t: 'ambush'; by: PlayerId }
   /** Their move in a duel with `against`, which `starter` began. */
@@ -150,6 +205,20 @@ export type Step = { player: PlayerId; n?: number } & (
    * sheriff who put out his own deputy, whose share goes to the discards.
    */
   | { t: 'inherit'; from: PlayerId; next: PlayerId; forfeits?: PlayerId }
+  /** Discard one of the green cards in front of them. */
+  | { t: 'shed' }
+  /** Give one of their lives to someone who misses one, or not. */
+  | { t: 'give-life' }
+  /** Become their second character, or not. */
+  | { t: 'become' }
+  /** Guess the colour of the top card instead of drawing; `right` were so far. */
+  | { t: 'guess'; right: number }
+  /** Swap any of their cards for new ones, or none. */
+  | { t: 'swap' }
+  /** Name the only suit they play this turn. */
+  | { t: 'suit' }
+  /** A ghost's turn is over, and so are they. */
+  | { t: 'fade' }
   /** Choose which card `target` loses to a brawl. */
   | { t: 'brawl'; target: PlayerId }
   /** Lose lives, through `by` unless it was nobody's doing. */
@@ -162,7 +231,8 @@ export type Step = { player: PlayerId; n?: number } & (
 export type Intent =
   /**
    * Play a card, on `target` if it needs one; `take` says which of their cards,
-   * and `pay` is the other card discarded with it, for those that need one.
+   * and `pay` is the other card discarded with it, for those that need one, or
+   * the second of two shots fired together.
    */
   | {
       type: 'play';
@@ -191,6 +261,15 @@ export type Intent =
   /** Some of the cards that are too many, or all of them at once. */
   | { type: 'discard'; cards: CardId[] }
   | { type: 'end' }
+  /** Says no to what is offered, or stops guessing. */
+  | { type: 'pass' }
+  /** Gain a life instead of drawing. */
+  | { type: 'drink' }
+  | { type: 'give-life'; target: PlayerId }
+  | { type: 'become' }
+  | { type: 'guess'; colour: Colour }
+  | { type: 'swap'; cards: CardId[] }
+  | { type: 'name'; suit: Suit }
   /** Takes back ending the turn, before anything is discarded. */
   | { type: 'keep-playing' };
 
@@ -216,7 +295,12 @@ export type Refusal =
   | 'unaffected'
   | 'quiet'
   | 'last_life'
-  | 'used_up';
+  | 'used_up'
+  | 'no_beer'
+  | 'no_shots'
+  | 'no_laying'
+  | 'other_suit'
+  | 'must_first';
 
 export type LogWhat =
   | 'turn'
@@ -244,7 +328,17 @@ export type LogWhat =
   | 'gives'
   | 'trades'
   | 'shoots'
-  | 'stores';
+  | 'stores'
+  | 'arrives'
+  | 'shares'
+  | 'becomes'
+  | 'stows'
+  | 'guesses'
+  | 'names'
+  | 'again'
+  | 'haunts'
+  | 'fades'
+  | 'returns';
 
 /** Something everyone saw. A card that moved unseen is only counted. */
 export interface LogEntry {
@@ -256,9 +350,41 @@ export interface LogEntry {
   /** The card that saved them lay in front of them, rather than in their hand. */
   laid?: true;
   count?: number;
+  event?: EventId;
+  /** The suit they named, or the character they became. */
+  suit?: Suit;
+  character?: CharacterId;
 }
 
 export type Side = 'law' | 'outlaws' | 'renegade';
+
+/** The events of a game. One is in force at a time, from the second round on. */
+export interface Events {
+  now: EventId | null;
+  /** The next one first. Everyone sees that one, and nobody any other. */
+  coming: EventId[];
+  /** The seats whose turn is still to come this round, also of those who are out. */
+  left: PlayerId[];
+}
+
+export interface Turn {
+  /** Whose it is, or was, once it is `over` and an event arrives before the next. */
+  player: PlayerId;
+  over?: true;
+  number: number;
+  /** How many shots they fired. */
+  shots: number;
+  /** The cards they laid that can't be used yet. */
+  laid: CardId[];
+  /** How often they used their ability. */
+  used: number;
+  /** One more turn for the same player. */
+  extra?: true;
+  /** The only suit they can play from their hand. */
+  suit?: Suit;
+  /** The card they have to play if they can. */
+  must?: CardId;
+}
 
 /** Plain data, so a room can store it and replay it. */
 export interface ShootoutState {
@@ -269,11 +395,11 @@ export interface ShootoutState {
   deck: CardId[];
   /** Top last. */
   discard: CardId[];
-  /**
-   * Whose turn it is; `laid` are the cards they laid that can't be used yet,
-   * and `used` how often they used their ability.
-   */
-  turn: { player: PlayerId; number: number; shots: number; laid: CardId[]; used: number };
+  /** Everyone who has ever been out, in that order. */
+  fell: PlayerId[];
+  /** `null` in a game without events. */
+  events: Events | null;
+  turn: Turn;
   /** What is still to happen; the last one is next. */
   steps: Step[];
   /** How many steps have waited for someone so far. */
@@ -300,6 +426,10 @@ export interface PersonView {
   out: boolean;
   /** Whose ability they have until their next turn, if they borrowed one. */
   borrowed: CharacterId | null;
+  /** Who they could become with a fresh start. */
+  spare: CharacterId | null;
+  /** Playing one more turn though they are out. */
+  ghost: boolean;
   /** How far they are for the viewer, while both are in the game. */
   distance: number | null;
 }
@@ -313,6 +443,19 @@ export interface ShootoutView {
   reach: number | null;
   people: Record<PlayerId, PersonView>;
   turn: { player: PlayerId; number: number };
+  /** `null` in a game without events. */
+  events: {
+    now: EventId | null;
+    /** The one that comes next, and how many there are with it. */
+    next: EventId | null;
+    left: number;
+    /** Whose turn comes after this one. */
+    after: PlayerId | null;
+    /** The only suit played from the hand this turn. */
+    suit: Suit | null;
+    /** The card that has to be played this turn, if it can. */
+    must: CardId | null;
+  } | null;
   deckCount: number;
   /** The top of the discard pile. */
   discard: CardId | null;
@@ -328,6 +471,10 @@ export interface ShootoutView {
     open: CardId[];
     /** What those were flipped for, if they were. */
     why: Flip | null;
+    /** The card a shot is aimed at, rather than its player. */
+    at: CardId | null;
+    /** Whether it is a test of nerves, which costs two lives. */
+    flinch: boolean;
   } | null;
   /** Cards only the viewer is looking at. */
   private: CardId[];

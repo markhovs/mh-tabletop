@@ -53,7 +53,7 @@ describe('a full table, watched', () => {
     for (const laid of [1, 6]) {
       it(`has room for all 8 with ${laid} cards each at ${width}×${height}`, async () => {
         await page.viewport(width, height);
-        const { screen } = await renderTable(entry, busy(8, laid, true));
+        const { screen } = await renderTable(entry, busy(8, laid, { watched: true }));
         await expect.element(screen.getByRole('region', { name: 'Deck' })).toBeVisible();
         await document.fonts.ready;
         await settled();

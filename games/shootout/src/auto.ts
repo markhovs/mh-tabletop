@@ -1,11 +1,15 @@
 import { createRng, type PlayerId } from '@mh-tabletop/platform';
 
-import { beerLives, countsAs, handLimit, is, shieldsOf } from './abilities';
+import { beerLives, handLimit, is, shieldsOf } from './abilities';
 import { kindOf } from './deck';
+import { pileOf } from './drawing';
+import { rules } from './events';
 import { losable } from './hits';
+import { misfit, move, mustPlay } from './moves';
 import { person, standing } from './state';
-import { borrowable } from './steps';
+import { borrowable, greenOf } from './steps';
 import type { CardId, Intent, ShootoutState, Step } from './types';
+import { waysToPlay } from './ways';
 
 /** How long a player has to react to someone else, in seconds. */
 const REACTION = 20;
@@ -18,6 +22,11 @@ const OWN: ReadonlySet<Step['t']> = new Set([
   'borrow',
   'give',
   'brawl',
+  'give-life',
+  'become',
+  'guess',
+  'swap',
+  'suit',
 ]);
 
 /** Your own turn gets the whole clock, a reaction is quicker. */
@@ -38,10 +47,12 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
   if (step === undefined) return giveIn;
 
   // Chance decides where it makes a difference, and the same way every time.
-  const any = (from: readonly CardId[]): CardId => {
+  const oneOf = <T>(from: readonly T[]): T | undefined => {
+    if (from.length === 0) return undefined;
     const rng = createRng(`${s.seed}:auto:${step.n}:${hand.length}`);
-    return from[rng.int(from.length)] ?? '';
+    return from[rng.int(from.length)];
   };
+  const any = (from: readonly CardId[]): CardId => oneOf(from) ?? '';
   const lost = (from: PlayerId): Intent => {
     const choices = losable(s, from);
     const rng = createRng(`${s.seed}:auto:${step.n}:${step.t}`);
@@ -53,10 +64,27 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
   };
 
   switch (step.t) {
-    case 'play':
-      return { type: 'end' };
+    case 'play': {
+      // Only what the rules make them play, at whomever chance picks.
+      const must = mustPlay(s, player);
+      const ways = must === null ? [] : waysToPlay(s, player, must);
+      const allowed = ways.filter((way) => typeof move(s, player, way) === 'function');
+      return oneOf(allowed) ?? { type: 'end' };
+    }
     case 'draw':
-      return { type: 'draw', from: 'deck' };
+      return { type: 'draw', from: pileOf(s) };
+    case 'guess':
+      return step.right > 0
+        ? { type: 'pass' }
+        : { type: 'guess', colour: oneOf(['red', 'black'] as const) ?? 'red' };
+    case 'give-life':
+    case 'become':
+    case 'swap':
+      return { type: 'pass' };
+    case 'suit':
+      return { type: 'name', suit: oneOf(['♠', '♥', '♣', '♦'] as const) ?? '♠' };
+    case 'shed':
+      return { type: 'take', from: player, card: any(greenOf(s, player)) };
     case 'discard': {
       const rng = createRng(`${s.seed}:auto:${step.n}:discard`);
       return {
@@ -81,7 +109,7 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
       return lost(step.target);
     case 'dodge': {
       if (step.barrels > 0) return { type: 'barrel' };
-      const fits = hand.filter((card) => countsAs(s, player, card, 'dodge'));
+      const fits = hand.filter((card) => misfit(s, step, card) === null);
       const [shield, ...shields] = shieldsOf(s, player);
       // Only what can stop the whole shot is worth spending.
       if (shield === undefined) return answer(fits, step.needs);
@@ -91,7 +119,7 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
     }
     case 'ambush':
     case 'duel':
-      return answer(hand.filter((card) => countsAs(s, player, card, 'shot')));
+      return answer(hand.filter((card) => misfit(s, step, card) === null));
     case 'last-chance':
       return lastChance(s, player) ?? giveIn;
     default:
@@ -103,7 +131,8 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
 function lastChance(s: ShootoutState, player: PlayerId): Intent | undefined {
   const { hand, lives } = person(s, player);
   const missing = 1 - lives;
-  const beers = standing(s).length > 2 ? hand.filter((c) => kindOf(c) === 'beer') : [];
+  const helps = standing(s).length > 2 && !rules(s, 'preacher');
+  const beers = helps ? hand.filter((c) => kindOf(c) === 'beer') : [];
   const rest = hand.filter((card) => !beers.includes(card));
   const pairs = is(s, player, 'heal') ? Math.floor(rest.length / 2) : 0;
   if (beers.length * beerLives(s, player) + pairs < missing) return undefined;

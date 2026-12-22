@@ -4,19 +4,12 @@
  */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import {
-  barrelsOf,
-  countsAs,
-  dodgesNeeded,
-  hasOnTable,
-  is,
-  shootsFreely,
-  touches,
-} from './abilities';
+import { countsAs, dodgesNeeded, hasOnTable, is, shotLimit, touches } from './abilities';
 import { cards } from './content/cards';
 import { kindOf, takeFromDeck } from './deck';
 import { distance, inReach } from './distance';
-import { deal, drink, gain, lose, removeFrom, takeFromHand } from './hits';
+import { rules } from './events';
+import { deal, drink, gain, lose, removeFrom, shotAt, takeFromHand } from './hits';
 import { log } from './log';
 import { next, others, person, standing } from './state';
 import type { CardId, CardKind, Refusal, ShootoutState, Step } from './types';
@@ -43,13 +36,6 @@ type Target<A extends Aim> = A extends 'nobody'
     : { target: PlayerId };
 
 const effect = <A extends Aim>(it: Effect<A>) => it;
-
-export const shotAt = (
-  s: ShootoutState,
-  player: PlayerId,
-  by: PlayerId,
-  needs: number,
-): Step => ({ t: 'dodge', player, by, needs, barrels: barrelsOf(s, player) });
 
 const lieDown = effect({
   aim: 'nobody',
@@ -152,12 +138,29 @@ const shot = effect({
   aim: 'player',
   refuses(s, player, { target }) {
     if (!inReach(s, player, target)) return 'out_of_reach';
-    return s.turn.shots > 0 && !shootsFreely(s, player) ? 'shot_already' : null;
+    return s.turn.shots >= shotLimit(s, player) ? 'shot_already' : null;
   },
   act(s, player, { target }) {
     s.turn.shots += 1;
     next(s, shotAt(s, target, player, dodgesNeeded(s, player)));
   },
+});
+
+/** A shot at a card in front of someone, however far: not the turn's shot. */
+const ricochet = effect({
+  aim: 'card',
+  refuses: (_, __, { take }) => (take === 'hand' ? 'nothing_to_take' : null),
+  act(s, player, { target, take }) {
+    next(s, { ...shotAt(s, target, player, dodgesNeeded(s, player)), at: take });
+  },
+});
+
+/** Two shots fired together: not the turn's shot, and it always takes two dodges. */
+const steady = effect({
+  aim: 'player',
+  refuses: (s, player, { target }) =>
+    inReach(s, player, target) ? null : 'out_of_reach',
+  act: (s, player, { target }) => next(s, shotAt(s, target, player, 2)),
 });
 
 const effects = {
@@ -296,13 +299,21 @@ interface Aimed {
   card: CardId;
   target?: PlayerId | undefined;
   take?: CardId | 'hand' | undefined;
+  pay?: CardId | undefined;
 }
 
 type AnyEffect = ReturnType<typeof effectOf> | ReturnType<typeof effectOfUse>;
 
 /** Why a card can't be played like this, or the function that plays it. */
-export const aimed = (s: ShootoutState, player: PlayerId, aim: Aimed) =>
-  aimWith(effectOf(s, player, aim.card), s, player, aim);
+export function aimed(s: ShootoutState, player: PlayerId, aim: Aimed) {
+  const usual = effectOf(s, player, aim.card);
+  if (usual !== effects.shot) return aimWith(usual, s, player, aim);
+  if (aim.take !== undefined && rules(s, 'ricochet')) {
+    return aimWith(ricochet, s, player, aim);
+  }
+  // Only two shots at once are paid for with another card.
+  return aimWith(aim.pay === undefined ? usual : steady, s, player, aim);
+}
 
 /** Why a card on the table can't be used like this, or the function that uses it. */
 export const aimedUse = (s: ShootoutState, player: PlayerId, aim: Aimed) =>

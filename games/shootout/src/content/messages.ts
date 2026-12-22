@@ -1,4 +1,6 @@
 import type { Refusal } from '../types';
+import { cards } from './cards';
+import { events } from './events';
 
 /** What a player is told about a move the rules don't allow. */
 export const refusals: Record<Refusal, string> = {
@@ -24,4 +26,9 @@ export const refusals: Record<Refusal, string> = {
   quiet: 'Nothing in front of you works on this turn.',
   last_life: 'Not with your last life.',
   used_up: 'That has been used as often as it may be this turn.',
+  no_beer: `${events.preacher.name}: no ${cards.beer.name}.`,
+  no_shots: `${events.sermon.name}: no ${cards.shot.name}s on your own turn.`,
+  no_laying: `${events.judge.name}: nothing may be laid down.`,
+  other_suit: `${events.handcuffs.name}: that isn’t the suit you named.`,
+  must_first: `${events['frontier-law'].name}: play the card you showed first.`,
 };

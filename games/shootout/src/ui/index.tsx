@@ -23,7 +23,8 @@ export const shootoutUi: GameUi<ShootoutView, Intent> = {
   Player: {
     view: Poster,
     size: yourPoster,
-    places: (count, stage, insets) => arrange(count, stage, insets).posters,
+    places: (count, stage, insets, view) =>
+      arrange(count, stage, insets, { events: view.events !== null }).posters,
   },
   Result,
   Rules,

@@ -19,22 +19,28 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
   const { focus, act } = useFocus(props);
   const person = view.people[seatId];
   if (person === undefined) return null;
-  const { character, lives, maxLives, cards, role, out, distance, borrowed } = person;
+  const { character, lives, maxLives, cards, role, distance, borrowed, ghost } = person;
+  // A ghost plays like everyone else.
+  const out = person.out && !ghost;
   const you = seatId === view.you;
   // Roles are what everyone looks at then, so nothing lies over them.
   const over = view.won !== null;
   // The star already says who the sheriff is.
-  const told = role !== null && (role !== 'sheriff' || you || out || over);
+  const told = role !== null && (role !== 'sheriff' || you || person.out || over);
   const near = distance !== null && view.reach !== null && distance <= view.reach;
   const size = titleSize(name, { room: 7, most: 1.15 });
   const inSight = targets(view, focus);
   const lit = inSight.has(seatId);
   // Everyone else steps back from a duel.
   const aside = duelists(view)?.includes(seatId) === false;
+  // Where turns go the other way, who is next needs saying.
+  const upNext =
+    view.events?.now === 'gold-fever' && view.events.after === seatId && !over;
   const faded = inSight.size > 0 && !lit && !you;
   return (
     <div
       data-poster={seatId}
+      data-ghost={ghost || undefined}
       className={cx(
         s.seat,
         active && s.active,
@@ -43,6 +49,8 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
         faded && s.faded,
         aside && s.aside,
         told && s.told,
+        ghost && s.ghost,
+        view.events?.now === 'hangover' && s.sober,
       )}
     >
       <div className={s.paper}>
@@ -100,6 +108,9 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
         <span data-star className={s.star} role="img" aria-label={roles.sheriff.name}>
           <Star />
         </span>
+      ) : null}
+      {ghost || upNext ? (
+        <span className={s.pennant}>{ghost ? words.ghost : words.upNext}</span>
       ) : null}
       {distance === null || over ? null : (
         <span

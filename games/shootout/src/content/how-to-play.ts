@@ -1,4 +1,5 @@
 import { cards } from './cards';
+import { eventDecks, events } from './events';
 import { roles } from './roles';
 import { weapon } from './weapon';
 
@@ -110,6 +111,25 @@ const cowtown: readonly Section[] = [
   },
 ];
 
+/** How events work. Each is listed after it, by the deck it comes in. */
+const rounds: readonly Section[] = [
+  {
+    title: 'An event each round',
+    lines: [
+      `The first round is played without one. From then on, every time it is the ${role('sheriff')}’s turn again a new event arrives, and it is in force until the next one does. If the ${role('sheriff')} isn’t in the game, it arrives before whoever began, or the next one still in.`,
+      'It lies beside the deck, and the one that comes after it looks out from under it. Tap it to read both.',
+      `The last event of a deck stays until the game is over: ${events.twelve.name} in ${eventDecks.town}, ${events['full-hand'].name} in ${eventDecks.wild}.`,
+    ],
+  },
+  {
+    title: 'The decks',
+    lines: [
+      `Play with ${eventDecks.town}, with ${eventDecks.wild}, or with both mixed: then twelve events of the two decks come, and one of the two last ones.`,
+      `With ${eventDecks.town}, everyone has a second character for ${events['fresh-start'].name}. Look at a player to see theirs.`,
+    ],
+  },
+];
+
 /** The rulebook: the base game first, then a chapter for each set that can be added to it. */
 export const chapters = {
   base: { title: 'The game', sections: basics },
@@ -119,6 +139,12 @@ export const chapters = {
       'More characters and cards, and games for three to eight. The host switches it on in the table settings.',
     sections: cowtown,
     copies: 'It also adds sixteen more copies of cards from the base game.',
+  },
+  events: {
+    title: 'Events',
+    intro:
+      'Something happens in town every round, and the rules change with it. The host chooses a deck in the table settings.',
+    sections: rounds,
   },
   /** On the chapter of a set the table plays with. */
   played: 'Played at this table',

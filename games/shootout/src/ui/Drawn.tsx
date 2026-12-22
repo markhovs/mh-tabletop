@@ -92,3 +92,19 @@ export function Sight() {
     </svg>
   );
 }
+
+/** An hourglass, on a card that can't be used before its player's next turn. */
+export function Hourglass() {
+  return (
+    <svg viewBox="0 0 24 32" aria-hidden="true">
+      <path
+        d="M4 2h16M4 30h16M6 2c0 9 12 9 12 14s-12 5-12 14M18 2c0 9-12 9-12 14s12 5 12 14"
+        fill="#f4e3ba"
+        stroke="#21160f"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      <path d="M9 26c1-3 5-3 6 0z" fill="#d8912b" />
+    </svg>
+  );
+}

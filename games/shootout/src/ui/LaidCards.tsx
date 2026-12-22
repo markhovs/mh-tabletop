@@ -1,10 +1,13 @@
 import { useReducedMotionSafe } from '@mh-tabletop/ui';
-import { type PointerEvent, useState } from 'react';
+import { type PointerEvent, useRef, useState } from 'react';
 
 import { cards } from '../content/cards';
+import { words } from '../content/table';
 import { kindOf } from '../deck';
 import type { CardId } from '../types';
 import { CardFace } from './CardFace';
+import { cx } from './cx';
+import { Hourglass } from './Drawn';
 import { fan, row } from './fan';
 import s from './laid.module.css';
 import { type Box, CARD_RATIO } from './layout';
@@ -21,6 +24,8 @@ export function LaidCards({
   box,
   width,
   stageWidth,
+  settling = new Set(),
+  pick,
 }: {
   label: string;
   /** Whose they are: what is dropped here is dropped on them. */
@@ -33,10 +38,22 @@ export function LaidCards({
   /** How wide a card is. */
   width: number;
   stageWidth: number;
+  /** Those that can't be used before their player's next turn. */
+  settling?: ReadonlySet<CardId>;
+  /** For your own: the cards that can be picked up, the one that is, and what a tap does. */
+  pick?: {
+    cards: ReadonlySet<CardId>;
+    /** Of those, the ones that can be used right now. */
+    ready: ReadonlySet<CardId>;
+    up: CardId | null;
+    onTap(card: CardId): void;
+  };
 }) {
   const calm = useReducedMotionSafe();
   // Where along the stage someone points, while they look through the cards.
   const [at, setAt] = useState<number | null>(null);
+  // Where the pointer went down, to tell a tap from a slide.
+  const down = useRef<number | null>(null);
   const cardsHere = { count: laid.length, width, place: box };
   const still = row(cardsHere);
   const shown =
@@ -49,6 +66,15 @@ export function LaidCards({
     setAt(box.x + event.clientX - left);
   };
   if (laid.length === 0) return null;
+  /** The card nearest to where the row was tapped, of those that can be picked up. */
+  const tapped = (clientX: number, left: number) => {
+    const x = box.x + clientX - left;
+    const nearest = laid
+      .map((card, i) => ({ card, at: Math.abs((shown[i]?.x ?? 0) - x) }))
+      .filter(({ card }) => pick?.cards.has(card) === true)
+      .toSorted((a, b) => a.at - b.at)[0];
+    return nearest !== undefined && nearest.at <= width ? nearest.card : null;
+  };
   const first = still[0] ?? 0;
   const span = (still.at(-1) ?? 0) - first + width;
   return (
@@ -58,12 +84,23 @@ export function LaidCards({
       className={s.row}
       data-open={at !== null || undefined}
       style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
-      onPointerDown={point}
+      onPointerDown={(event) => {
+        down.current = event.clientX;
+        point(event);
+      }}
       onPointerMove={(event) => {
         if (event.pointerType === 'mouse' || at !== null) point(event);
       }}
       // A finger keeps hold of the row it started on until it is lifted.
       onPointerUp={(event) => {
+        // Where the pointer barely moved, it was a tap on a card.
+        const from = down.current;
+        down.current = null;
+        if (pick !== undefined && from !== null && Math.abs(event.clientX - from) < 8) {
+          const { left } = event.currentTarget.getBoundingClientRect();
+          const card = tapped(event.clientX, left);
+          if (card !== null) pick.onTap(card);
+        }
         if (event.pointerType !== 'mouse') setAt(null);
       }}
       onPointerCancel={() => setAt(null)}
@@ -76,7 +113,11 @@ export function LaidCards({
           <li
             key={card}
             data-card={card}
-            className={s.card}
+            className={cx(
+              s.card,
+              pick?.ready.has(card) === true && s.ready,
+              pick?.up === card && s.up,
+            )}
             style={{
               opacity: arriving.has(card) ? 0 : undefined,
               left: (still[i] ?? 0) - width / 2 - box.x,
@@ -87,7 +128,19 @@ export function LaidCards({
               transitionDuration: calm ? '0s' : undefined,
             }}
           >
-            <span className="sr-only">{cards[kindOf(card)].name}</span>
+            {pick?.cards.has(card) === true ? (
+              // The row itself is felt by the pointer: this is for the keyboard.
+              <button type="button" className="sr-only" onClick={() => pick.onTap(card)}>
+                {words.pickUp(cards[kindOf(card)].name)}
+              </button>
+            ) : (
+              <span className="sr-only">{cards[kindOf(card)].name}</span>
+            )}
+            {settling.has(card) ? (
+              <span className={s.wait} role="img" aria-label={words.settling}>
+                <Hourglass />
+              </span>
+            ) : null}
             <CardFace card={card} size={popped ? 'hand' : 'laid'} />
           </li>
         );

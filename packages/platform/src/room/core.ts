@@ -1,3 +1,4 @@
+import { playerRange } from '../game';
 import { newId, newSeatSecret } from '../ids';
 import { optionsAllowed } from '../options';
 import { freeOwl, type Owl, owlFor } from '../owl';
@@ -440,29 +441,26 @@ function onMessage(
       if (!optionsAllowed(ctx.game.options ?? [], msg.settings.options)) {
         return refuse('illegal', 'This game doesn’t have that option.');
       }
+      if (taken(state.seats).length > playerRange(ctx.game, msg.settings.options).max) {
+        return refuse('illegal', 'There are too many players at the table for that.');
+      }
       return applySettings(state, msg.settings, ctx);
-    case 'start':
+    case 'start': {
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'lobby') return refuse('already_started');
-      if (taken(state.seats).length < ctx.game.minPlayers) {
-        return refuse(
-          'not_ready',
-          `This game needs at least ${ctx.game.minPlayers} players.`,
-        );
-      }
+      const few = tooFew(state, ctx);
+      if (few !== null) return refuse('not_ready', few);
       if (state.seats.some((s) => !s.ready)) return refuse('not_ready');
       return startGame(state, ctx);
-    case 'rematch':
+    }
+    case 'rematch': {
       if (!isHost) return refuse('not_host');
       if (state.phase !== 'finished')
         return refuse('illegal', 'The game is not over yet.');
-      if (taken(state.seats).length < ctx.game.minPlayers) {
-        return refuse(
-          'not_ready',
-          `This game needs at least ${ctx.game.minPlayers} players.`,
-        );
-      }
+      const few = tooFew(state, ctx);
+      if (few !== null) return refuse('not_ready', few);
       return startGame(state, ctx);
+    }
     case 'intent':
       return play(state, seat.id, msg.intent, ctx, refuse);
     case 'chat':
@@ -478,6 +476,14 @@ function onMessage(
   }
 }
 
+/** Why a game can't begin with the players seated, if there are too few. */
+function tooFew(state: RoomState, ctx: RoomCtx): string | null {
+  const { min } = playerRange(ctx.game, state.settings.options);
+  return taken(state.seats).length < min
+    ? `This game needs at least ${min} players.`
+    : null;
+}
+
 function join(
   state: RoomState,
   conn: string,
@@ -488,7 +494,7 @@ function join(
 ): RoomResult {
   if (state.phase === 'playing')
     return { state, out: [error(conn, 'join', 'already_started')] };
-  if (taken(state.seats).length >= ctx.game.maxPlayers)
+  if (taken(state.seats).length >= playerRange(ctx.game, state.settings.options).max)
     return { state, out: [error(conn, 'join', 'room_full')] };
   // Whoever asked for another seat, or watched, has this one now.
   const watchers = state.watchers.filter((w) => w.conn !== conn && w.page !== page);
@@ -766,7 +772,10 @@ function admit(
   };
   if (!msg.allow) return turnDown('not_admitted');
   // Others may have sat down since the seat was emptied.
-  if (seat.open && taken(state.seats).length >= ctx.game.maxPlayers) {
+  if (
+    seat.open &&
+    taken(state.seats).length >= playerRange(ctx.game, state.settings.options).max
+  ) {
     return turnDown('room_full');
   }
   // A new secret: the device the seat was on before can't take it back.

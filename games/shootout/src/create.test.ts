@@ -11,7 +11,7 @@ const names = ['ana', 'ben', 'cy', 'dana', 'eve', 'fay', 'gus'];
 
 describe('the deck', () => {
   it('has eighty different cards, each with its kind and its corner', () => {
-    const deck = buildDeck(false);
+    const deck = buildDeck(false, ['base']);
     expect(new Set(deck).size).toBe(80);
     expect(kindOf('dodge-0')).toBe('dodge');
     expect(faceOf('dodge-7')).toEqual({ value: '10', suit: '♣' });
@@ -19,8 +19,8 @@ describe('the deck', () => {
   });
 
   it('leaves the trickier cards out of the simple one', () => {
-    const kinds = new Set(buildDeck(true).map(kindOf));
-    expect(buildDeck(true)).toHaveLength(69);
+    const kinds = new Set(buildDeck(true, ['base']).map(kindOf));
+    expect(buildDeck(true, ['base'])).toHaveLength(69);
     for (const kind of ['duel', 'store', 'ambush', 'jail', 'dynamite'] as const) {
       expect(kinds.has(kind), kind).toBe(false);
     }
@@ -77,7 +77,7 @@ describe('the deal', () => {
   });
 
   it('refuses a table it has no roles for', () => {
-    expect(() => create(names.slice(0, 3), 'few', {})).toThrow(/3 players/);
+    expect(() => create(names.slice(0, 2), 'few', {})).toThrow(/2 players/);
   });
 });
 

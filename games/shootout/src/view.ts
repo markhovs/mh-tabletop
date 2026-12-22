@@ -1,8 +1,9 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { beerLives, handLimit } from './abilities';
 import { distance, reach } from './distance';
 import { legalIntents, stuckCards } from './legal';
-import { person } from './state';
+import { person, threeWay } from './state';
 import type { CardId, PersonView, ShootoutState, ShootoutView, Step } from './types';
 
 /** What only this player may know: their hand, and cards they look at alone. */
@@ -12,7 +13,8 @@ export function secretsOf(s: ShootoutState, player: PlayerId): CardId[] {
 
 function privateCards(s: ShootoutState, player: PlayerId | null): CardId[] {
   const step = s.steps.at(-1);
-  return step?.t === 'put-back' && step.player === player ? [...step.cards] : [];
+  const looking = step?.t === 'put-back' || step?.t === 'give';
+  return looking && step.player === player ? [...step.cards] : [];
 }
 
 /** What everyone sees the table wait for. */
@@ -26,8 +28,19 @@ function asking(s: ShootoutState, step: Step): ShootoutView['asking'] {
       return { ...asked, by: step.by };
     case 'duel':
       return { ...asked, by: step.against };
-    case 'last-chance':
-      return { ...asked, by: step.by, needs: 1 - person(s, player).lives };
+    case 'brawl':
+      return { ...asked, by: step.target };
+    case 'inherit':
+      return { ...asked, by: step.from };
+    case 'give':
+      return { ...asked, by: step.to[0] ?? null };
+    case 'discard':
+      return { ...asked, needs: person(s, player).hand.length - handLimit(s, player) };
+    case 'last-chance': {
+      // In beers: some characters gain more than one life from each.
+      const short = 1 - person(s, player).lives;
+      return { ...asked, by: step.by, needs: Math.ceil(short / beerLives(s, player)) };
+    }
     case 'pick':
       return { ...asked, open: [...step.cards] };
     case 'choose':
@@ -42,7 +55,8 @@ export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView
   const people: Record<PlayerId, PersonView> = {};
   for (const id of s.players) {
     const p = person(s, id);
-    const known = id === viewer || p.role === 'sheriff' || p.out || s.won !== null;
+    const known =
+      id === viewer || p.role === 'sheriff' || p.out || s.won !== null || threeWay(s);
     const measured = me !== undefined && !me.out && !p.out && id !== viewer;
     people[id] = {
       character: p.character,
@@ -53,6 +67,7 @@ export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView
       table: [...p.table],
       role: known ? p.role : null,
       out: p.out,
+      borrowed: p.borrowed ?? null,
       distance: measured && viewer !== null ? distance(s, viewer, id) : null,
     };
   }
@@ -66,6 +81,7 @@ export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView
     turn: { player: s.turn.player, number: s.turn.number },
     deckCount: s.deck.length,
     discard: s.discard.at(-1) ?? null,
+    settling: [...s.turn.laid],
     asking: step === undefined ? null : asking(s, step),
     private: privateCards(s, viewer),
     moves: viewer === null ? [] : legalIntents(s, viewer),

@@ -16,4 +16,12 @@ export const refusals: Record<Refusal, string> = {
   wrong_card: 'That card doesn’t help here.',
   healthy: 'You have all your lives.',
   too_many: 'That is more than you need to discard.',
+  no_pay: 'Choose another card from your hand to discard with it.',
+  needless_pay: 'That card is played on its own.',
+  not_on_table: 'That card doesn’t lie in front of you.',
+  settling: 'It can be used from your next turn.',
+  unaffected: 'Diamond cards can’t touch them.',
+  quiet: 'Nothing in front of you works on this turn.',
+  last_life: 'Not with your last life.',
+  used_up: 'That has been used as often as it may be this turn.',
 };

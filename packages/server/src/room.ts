@@ -10,6 +10,7 @@ import {
   type Outgoing,
   type Owl,
   parseClientMessage,
+  playerRange,
   type RoomInput,
   type RoomSettings,
   type RoomState,
@@ -134,7 +135,7 @@ export class Room extends DurableObject<Env> {
       gameId: state.gameId,
       phase: state.phase,
       seats: state.seats.filter((seat) => !seat.open).length,
-      maxPlayers: game.maxPlayers,
+      maxPlayers: playerRange(game, state.settings.options).max,
       away: state.seats
         .filter((seat) => !seat.connected && (!seat.open || state.phase === 'playing'))
         .map(({ id, name, owl, open }) => ({ id, name, owl, open })),

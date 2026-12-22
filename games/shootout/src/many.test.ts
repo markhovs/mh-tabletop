@@ -182,4 +182,15 @@ describe('a duel', () => {
     expect(kinds(who(s, 'cy').hand)).toEqual(['dodge']);
     expect(s.turn.player).toBe('ben');
   });
+
+  it('costs a sheriff nothing when a deputy who called them out goes out', () => {
+    const s = answers(
+      called({ role: 'deputy', lives: 1, hand: ['duel'] }, { role: 'sheriff' }),
+      'cy',
+      'shot',
+    );
+    expect(who(s, 'ana').out).toBe(true);
+    expect(kinds(who(s, 'cy').hand)).toEqual(['dodge']);
+    expect(kinds(who(s, 'cy').table)).toEqual(['barrel']);
+  });
 });

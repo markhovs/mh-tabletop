@@ -12,7 +12,7 @@ import { cx } from './cx';
 import { useFocus } from './Focus';
 import { LaidCards } from './LaidCards';
 import { arrange, type Box } from './layout';
-import { choose, duelists, offer } from './play';
+import { choose, duelists, offer, pickable, ready, tapLaid } from './play';
 import { Scene, useScene } from './Scene';
 import { Shelf } from './Shelf';
 import s from './table.module.css';
@@ -52,6 +52,14 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
     return () => window.removeEventListener('keydown', letGo);
   }, [holding, setFocus]);
   const offered = offer(view, focus);
+  const settling = new Set(view.settling);
+  const laidByYou = you === null ? [] : (view.people[you]?.table ?? []);
+  const pick = {
+    cards: new Set(laidByYou.filter((card) => pickable(view, card))),
+    ready: new Set(laidByYou.filter((card) => ready(view, card))),
+    up: focus?.on === 'card' && laidByYou.includes(focus.card) ? focus.card : null,
+    onTap: (card: string) => act(tapLaid(view, focus, card)),
+  };
   const looked = focus?.on === 'person' ? focus.id : null;
   const lookedAt = room.seats.find((seat) => seat.id === looked);
   return (
@@ -121,6 +129,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             box={box}
             width={places.mini}
             stageWidth={stage.width}
+            settling={settling}
           />
         );
       })}
@@ -128,11 +137,13 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
         <LaidCards
           label={words.inFrontOfYou}
           player={you}
-          laid={view.people[you]?.table ?? []}
+          laid={laidByYou}
           arriving={scene.arriving}
           box={places.yours}
           width={places.mini}
           stageWidth={stage.width}
+          settling={settling}
+          pick={pick}
         />
       )}
       {offered === null ? null : (
@@ -164,7 +175,13 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
         title={looked === you ? words.you : (lookedAt?.name ?? '')}
         side={layout === 'compact' ? 'bottom' : 'right'}
       >
-        {looked === null ? null : <CloseUp view={view} id={looked} />}
+        {looked === null ? null : (
+          <CloseUp
+            view={view}
+            id={looked}
+            nameOf={(id) => room.seats.find((seat) => seat.id === id)?.name ?? ''}
+          />
+        )}
       </Sheet>
     </div>
   );

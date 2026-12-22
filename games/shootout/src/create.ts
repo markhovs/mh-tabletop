@@ -9,13 +9,14 @@ import { type Carried, nextSheriff } from './carry';
 import { characters } from './content/characters';
 import { deal } from './content/roles';
 import { buildDeck } from './deck';
-import { options } from './options';
+import { options, setsOf } from './options';
 import type { CharacterId, Person, Role, ShootoutState } from './types';
 
 const isDealt = (count: number): count is keyof typeof deal => Object.hasOwn(deal, count);
 
 /**
- * Deals roles, characters and hands. The sheriff has one life more, and begins.
+ * Deals roles, characters and hands. The sheriff has one life more, and begins;
+ * three play without one, and the deputy begins.
  * Who was who in the game before only matters if the host wants it to.
  */
 export function create(
@@ -33,7 +34,11 @@ export function create(
     ),
   );
   const { simple, keep, around } = readOptions(options, chosen);
-  const turn = around && carried !== null ? nextSheriff(players, carried) : null;
+  const sets = setsOf(chosen);
+  const inGame = (character: CharacterId) =>
+    Object.hasOwn(characters, character) && sets.includes(characters[character].set);
+  const badge = roles.includes('sheriff') && around && carried !== null;
+  const turn = badge ? nextSheriff(players, carried) : null;
   if (turn !== null) {
     // They swap with whoever was dealt it, so the rest is still up to chance.
     const [from, to] = [roles.indexOf('sheriff'), players.indexOf(turn)];
@@ -41,18 +46,16 @@ export function create(
     roles[to] = 'sheriff';
   }
   const last = keep ? carried : null;
-  // A character that is no longer in the game, after an update, can't be kept.
+  // A character no longer in the game, after an update or with other sets, can't be kept.
   const stays = (id: PlayerId) => {
     const character = last?.survivors.includes(id) ? last.characters[id] : undefined;
-    return character !== undefined && Object.hasOwn(characters, character)
-      ? character
-      : undefined;
+    return character !== undefined && inGame(character) ? character : undefined;
   };
   const kept = players.map(stays);
   const cast = rng
-    .shuffle(Object.keys(characters) as CharacterId[])
+    .shuffle((Object.keys(characters) as CharacterId[]).filter(inGame))
     .filter((character) => !kept.includes(character));
-  const deck = rng.shuffle(buildDeck(simple));
+  const deck = rng.shuffle(buildDeck(simple, sets));
   /** A character nobody has, and not the one they just had. */
   const drawn = (id: PlayerId) => {
     const index = cast.findIndex((character) => character !== last?.characters[id]);
@@ -75,15 +78,17 @@ export function create(
       out: false,
     };
   }
-  const sheriff = players[roles.indexOf('sheriff')];
-  if (sheriff === undefined) throw new Error('no sheriff');
+  // The sheriff begins, or with three, who play without one, the deputy.
+  const first = roles.includes('sheriff') ? 'sheriff' : 'deputy';
+  const starter = players[roles.indexOf(first)];
+  if (starter === undefined) throw new Error(`no ${first}`);
   return {
     players: [...players],
     people,
     deck,
     discard: [],
-    turn: { player: sheriff, number: 0, shots: 0 },
-    steps: [{ t: 'begin', player: sheriff }],
+    turn: { player: starter, number: 0, shots: 0, laid: [], used: 0 },
+    steps: [{ t: 'begin', player: starter }],
     waits: 0,
     seed,
     chances: 0,

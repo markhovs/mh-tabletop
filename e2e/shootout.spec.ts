@@ -15,7 +15,10 @@ import {
 const HARM = /^(Shot|Gatling|Duel|Ambush),/;
 /** Answers that bring the end nearer, as they stand on the sign. */
 const GIVING_IN = /^(Take the hit|Go down|From the deck)$/;
-const CHOOSING = /^(Take it|Put it back|This one)$/;
+const CHOOSING = /^(Take it|Put it back|This one|This card|Give it to .+)$/;
+/** What a player is asked to choose a card for, as it stands on the sign. */
+const CHOOSE_A_CARD =
+  /^(Take a card|Put one back|.*Pick one|Choose a card for|Choose the card)/;
 const DISCARDING = /^Discard (it|them)$/;
 
 /** The table may move on just before a press: then there is nothing left to wait for. */
@@ -92,7 +95,15 @@ async function act(page: Page): Promise<boolean> {
     await button(DISCARDING).click(PATIENCE);
     return true;
   }
-  const sign = page.getByText(/^(Take a card|Put one back|.*Pick one)/);
+  if ((await page.getByText(/^Tap a lit player to read their ability/).count()) > 0) {
+    // Whose ability it is comes up to read first.
+    await button(/^Choose /)
+      .first()
+      .click(PATIENCE);
+    await button('Borrow it').click(PATIENCE);
+    return true;
+  }
+  const sign = page.getByText(CHOOSE_A_CARD);
   if ((await sign.count()) > 0) {
     const offered = page
       .getByRole('region', { name: 'Cards to choose from' })
@@ -182,6 +193,44 @@ test('four friends play a shootout on their own devices, to the end', async ({
       await expect(
         page.getByRole('list', { name: 'Who was who' }).getByRole('listitem'),
       ).toHaveCount(4);
+      return title.textContent();
+    }),
+  );
+  expect(new Set(endings).size).toBe(1);
+  expectNoProblems(players);
+});
+
+test('three friends play a Cowtown shootout, to the end', async ({
+  device,
+  browserName,
+}) => {
+  const ana = await device('Ana');
+  const ben = await device('Ben', PHONE);
+  const cy = await device('Cy', TABLET);
+  const players = [ana, ben, cy];
+  const link = await hostTable(ana, { game: 'shootout', switches: ['Cowtown'] });
+  for (const friend of [ben, cy]) await join(friend, link);
+  await start(players);
+  for (const { name, page } of players) {
+    const card = hand(page).getByRole('button').first();
+    await expect
+      .poll(() => visibleAt(card), { message: `${name} has cards`, timeout: 30_000 })
+      .not.toBeNull();
+  }
+  if (browserName === 'webkit') {
+    test.setTimeout(180_000);
+    await play(players, 12);
+    expectNoProblems(players);
+    return;
+  }
+  await play(players);
+  const endings = await Promise.all(
+    players.map(async ({ page }) => {
+      const title = page.getByRole('heading', { name: / wins?$/ });
+      await expect(title).toBeVisible();
+      await expect(
+        page.getByRole('list', { name: 'Who was who' }).getByRole('listitem'),
+      ).toHaveCount(3);
       return title.textContent();
     }),
   );

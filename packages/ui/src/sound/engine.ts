@@ -136,7 +136,8 @@ export function createSoundEngine({
         if (!bytes.has(url)) {
           bytes.set(
             url,
-            fetch(url).then(
+            // The table comes first; sounds are for later.
+            fetch(url, { priority: 'low' }).then(
               (response) => (response.ok ? response.arrayBuffer() : null),
               () => null,
             ),

@@ -17,7 +17,7 @@ import { Poster } from './Poster';
 afterEach(cleanup);
 
 /** One of each card. */
-const deck = buildDeck(false).filter((card) => card.endsWith('-0'));
+const deck = buildDeck(false, ['base', 'cowtown']).filter((card) => card.endsWith('-0'));
 
 /** Everything in `root` whose text is wider or taller than the room it has. */
 function spilled(root: Element) {
@@ -100,6 +100,7 @@ const person = (over: Partial<PersonView> = {}): PersonView => ({
   table: [],
   role: null,
   out: false,
+  borrowed: null,
   distance: 1,
   ...over,
 });
@@ -117,6 +118,7 @@ async function poster(
     turn: { player: 'ana', number: 1 },
     deckCount: 40,
     discard: null,
+    settling: [],
     asking: null,
     reach,
     private: [],

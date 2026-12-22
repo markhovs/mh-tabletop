@@ -23,6 +23,8 @@ export const story = {
   turn: () => 'starts a turn',
   plays: ({ card, target }: Told) =>
     target === null ? `plays ${card}` : `plays ${card} on ${target}`,
+  uses: ({ card, target }: Told) =>
+    target === null ? `uses ${card}` : `uses ${card} on ${target}`,
   answers: ({ card }: Told) => `answers with ${card}`,
   dodges: ({ card }: Told) => (card === null ? 'dodges' : `dodges with ${card}`),
   draws: ({ count }: Told) => `draws ${some(count, 'a card', 'cards')}`,
@@ -47,15 +49,29 @@ export const story = {
     `is out${target === null ? '' : `, thanks to ${target}`}. Role: ${role}`,
   punished: () =>
     `put out a ${roles.deputy.name.toLowerCase()} and loses every card for it`,
+  borrows: ({ target }: Told) => `borrows the ability of ${target}`,
+  gives: ({ target }: Told) => `gives ${target} a card`,
+  trades: ({ card }: Told) =>
+    card === null ? 'gives up a life for two cards' : `trades ${card} for two cards`,
+  shoots: ({ target }: Told) => `discards two cards to shoot at ${target}`,
+  stores: ({ card }: Told) => `opens a ${name('store')} with ${card}`,
 };
 
 const several = (role: keyof typeof roles) => `${roles[role].name.toLowerCase()}s`;
+
+/** Who won a game for three, and why: their own target, or being the last one left. */
+export const endingsOfThree = {
+  title: (role: Exclude<keyof typeof roles, 'sheriff'>) =>
+    `The ${roles[role].name.toLowerCase()} wins`,
+  ownTarget: 'They put out the one they were after themselves.',
+  lastStanding: 'Nobody else is left standing.',
+};
 
 /** Who won, and why. */
 export const endings: Record<Side, { title: string; why: string }> = {
   law: {
     title: 'The law wins',
-    why: `All ${several('outlaw')} and the ${roles.renegade.name.toLowerCase()} are out.`,
+    why: `No ${roles.outlaw.name.toLowerCase()} or ${roles.renegade.name.toLowerCase()} is left.`,
   },
   outlaws: {
     title: `The ${several('outlaw')} win`,

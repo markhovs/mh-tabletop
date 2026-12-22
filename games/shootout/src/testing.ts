@@ -18,6 +18,8 @@ import type {
 export interface TestSeat {
   role?: Role;
   character?: CharacterId;
+  /** Whose ability they have, for those who borrow one. */
+  borrowed?: CharacterId;
   lives?: number;
   /** Cards by kind (`shot`), by corner (`5♥`), or exactly (`shot-3`). */
   hand?: string[];
@@ -54,7 +56,7 @@ export function table(
     at?: 'play' | 'begin';
   } = {},
 ): ShootoutState {
-  const unused = buildDeck(false);
+  const unused = buildDeck(false, ['base', 'cowtown']);
   const find = (wanted: string): CardId => {
     const index = unused.findIndex((card) => {
       const { value, suit } = faceOf(card);
@@ -75,6 +77,7 @@ export function table(
       hand: (seat.hand ?? []).map(find),
       table: (seat.table ?? []).map(find),
       out,
+      ...(seat.borrowed === undefined ? {} : { borrowed: seat.borrowed }),
     };
   }
   const top = deck.map(find);
@@ -91,7 +94,7 @@ export function table(
     people,
     deck: [...top, ...unused],
     discard: thrown,
-    turn: { player: turn, number: 1, shots: 0 },
+    turn: { player: turn, number: 1, shots: 0, laid: [], used: 0 },
     steps,
     waits: 0,
     seed: 'test',
@@ -129,15 +132,44 @@ export function held(s: ShootoutState, player: PlayerId, kind: CardKind): CardId
   return card;
 }
 
-/** Plays a card by its kind. */
+/** Plays a card by its kind; `pay` is the kind of another card in hand to discard with it. */
 export function plays(
+  s: ShootoutState,
+  player: PlayerId,
+  kind: CardKind,
+  { pay, ...more }: { target?: PlayerId; take?: CardId | 'hand'; pay?: CardKind } = {},
+): ShootoutState {
+  const card = held(s, player, kind);
+  const paid = person(s, player).hand.find((c) => c !== card && kindOf(c) === pay);
+  if (pay !== undefined && paid === undefined)
+    throw new Error(`${player} has no ${pay} to pay with`);
+  return does(s, player, {
+    type: 'play',
+    card,
+    ...more,
+    ...(paid === undefined ? {} : { pay: paid }),
+  });
+}
+
+/** Uses a card on the player's table by its kind. */
+export function uses(
   s: ShootoutState,
   player: PlayerId,
   kind: CardKind,
   more: { target?: PlayerId; take?: CardId | 'hand' } = {},
 ): ShootoutState {
-  return does(s, player, { type: 'play', card: held(s, player, kind), ...more });
+  const card = person(s, player).table.find((c) => kindOf(c) === kind);
+  if (card === undefined) throw new Error(`${player} has no ${kind} on the table`);
+  return does(s, player, { type: 'use', card, ...more });
 }
+
+/** Chooses a card of `from`'s, on their table or from their hand. */
+export const takes = (
+  s: ShootoutState,
+  player: PlayerId,
+  from: PlayerId,
+  card: CardId | 'hand',
+) => does(s, player, { type: 'take', from, card });
 
 /** Answers with a card by its kind. */
 export const answers = (s: ShootoutState, player: PlayerId, kind: CardKind) =>

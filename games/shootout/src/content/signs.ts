@@ -28,6 +28,8 @@ export const signs = {
     name === null
       ? `You’re going down! Drink ${times(beers, 'a beer', 'beers')}`
       : `${name} is going down`,
+  /** The same, where only paying with cards can still help. */
+  lastCards: 'You’re going down! Pay for a life with two cards',
   store: (name: Name) => (name === null ? 'Take a card' : `${name} takes a card`),
   putBack: (name: Name) =>
     name === null ? 'Put one back on the deck' : `${name} looks at three cards`,
@@ -37,6 +39,33 @@ export const signs = {
       : `${name} is drawing`,
   firstFromDiscard: (name: Name) =>
     name === null ? 'Where does your first card come from?' : `${name} is drawing`,
+  firstFromTable: (name: Name) =>
+    name === null
+      ? 'Draw from the deck, or take a card from in front of a lit player'
+      : `${name} is drawing`,
+  borrow: (name: Name) =>
+    name === null
+      ? 'Tap a lit player to read their ability'
+      : `${name} picks an ability to borrow`,
+  give: (name: Name, to: Name) =>
+    name === null ? `Choose a card for ${who(to)}` : `${name} hands out cards`,
+  brawl: (name: Name, target: Name) =>
+    name === null
+      ? `Choose the card ${who(target)} loses`
+      : `${name} picks a card ${target === null ? 'you lose' : `${target} loses`}`,
+  inherit: (name: Name, from: Name) =>
+    name === null
+      ? `Take a card ${who(from)} left behind`
+      : `${name} takes a card ${who(from)} left behind`,
+  /** While a card waits for the other card to discard with it. */
+  payWith: (card: string) => `Choose a card to discard with ${card}`,
+  ability: {
+    'life-for-cards': () => 'Give up a life for two cards?',
+    'two-for-shot': (chosen: number) =>
+      chosen < 2 ? 'Choose two cards to discard' : 'Tap a lit player to shoot at',
+    'green-for-cards': () => 'Choose a green card to trade for two',
+    'any-store': () => 'Choose a card to open a store with',
+  },
   flipped: {
     barrel: (name: Name) =>
       name === null ? 'A heart saves you. Pick one' : `${name} hides behind a barrel`,
@@ -48,13 +77,16 @@ export const signs = {
         : `${name} holds the dynamite`,
   },
   takeFrom: (name: string) => `Which of ${name}’s cards?`,
+  takeOwn: 'Which of your cards?',
   payForLife: 'Discard two cards to gain a life',
 };
 
 /** What stands under a card you hold up. */
 export const hints = {
   aim: 'Tap a lit player, or drop it on one.',
+  borrow: (name: string) => `${name}’s ability, yours until your next turn.`,
   fromHand: 'A card from the hand',
+  payWith: 'Tap another card in your hand to discard with it.',
   anyFromHand: (n: number) => `Any of ${n}, and nobody sees which.`,
 };
 
@@ -83,4 +115,18 @@ export const buttons = {
   payForLife: 'Pay for a life',
   gainLife: 'Gain a life',
   neverMind: 'Never mind',
+  borrow: 'Borrow it',
+  use: 'Use it',
+  cancelWith: (card: string) => `Use the ${card}`,
+  giveTo: (name: string) => `Give it to ${name}`,
+  thisCard: 'This card',
+  ability: {
+    'life-for-cards': 'A life for two cards',
+    'two-for-shot': 'Two cards for a shot',
+    'green-for-cards': 'Trade a green card',
+    'any-store': 'Open a store',
+  },
+  trade: 'Trade it',
+  giveUpLife: 'Give up a life',
+  openStore: 'Open the store',
 };

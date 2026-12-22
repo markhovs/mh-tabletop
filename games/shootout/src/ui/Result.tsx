@@ -3,17 +3,32 @@ import type { CSSProperties } from 'react';
 
 import { characterArt } from '../art';
 import { roles } from '../content/roles';
-import { endings } from '../content/story';
+import { endings, endingsOfThree } from '../content/story';
 import { words } from '../content/table';
 import type { ShootoutView } from '../types';
 import { cx } from './cx';
 import { titleSize } from './fit';
+import { isThreeWay } from './three';
 import s from './result.module.css';
+
+/** How a game for three ended, if it was one. */
+function endingOf(view: ShootoutView): { title: string; why: string } | null {
+  const [winner] = view.won?.players ?? [];
+  const role = view.people[winner ?? '']?.role;
+  if (!isThreeWay(view) || role === undefined || role === null || role === 'sheriff')
+    return null;
+  const left = Object.values(view.people).filter((p) => !p.out).length;
+  return {
+    title: endingsOfThree.title(role),
+    why: left > 1 ? endingsOfThree.ownTarget : endingsOfThree.lastStanding,
+  };
+}
 
 /** Who won and why, with everyone's role turned over. */
 export function Result({ view, room, you }: ResultProps<ShootoutView>) {
   if (view.won === null) return null;
   const { side, players: winners } = view.won;
+  const ending = endingOf(view);
   const everyone = room.seats.flatMap((seat) => {
     const person = view.people[seat.id];
     return person === undefined
@@ -22,8 +37,8 @@ export function Result({ view, room, you }: ResultProps<ShootoutView>) {
   });
   return (
     <div className={s.result}>
-      <h2 className={s.title}>{endings[side].title}</h2>
-      <p>{endings[side].why}</p>
+      <h2 className={s.title}>{ending?.title ?? endings[side].title}</h2>
+      <p>{ending?.why ?? endings[side].why}</p>
       <ul
         aria-label={words.whoWasWho}
         className={s.people}

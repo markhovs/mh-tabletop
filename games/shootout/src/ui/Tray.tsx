@@ -14,7 +14,7 @@ import { useFocus } from './Focus';
 import { handCard } from './layout';
 import { Press } from './Press';
 import { elementAt } from './places';
-import { ownMove, playable, tapCard, tapPlayer, targets, up } from './play';
+import { abilityOf, dropped, playable, startAbility, tapCard, up } from './play';
 import { cameFrom, newSince, type Spot } from './script';
 import { bill, sign } from './sign';
 import { useDealtSound } from './sound/play';
@@ -58,17 +58,9 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
 
   /** On a player, a card is aimed at them. Anywhere else on the table it is just played. */
   const drop = (card: CardId, at: { x: number; y: number }) => {
-    const aim = { on: 'card', card } as const;
-    const player = playerAt(at);
-    const move = ownMove(view, card);
-    if (player !== null && targets(view, aim).has(player)) {
-      act(tapPlayer(view, aim, player));
-    } else if (
-      move !== null &&
-      at.y < (holding.current?.getBoundingClientRect().top ?? 0)
-    ) {
-      act({ send: move });
-    }
+    const onTable = at.y < (holding.current?.getBoundingClientRect().top ?? 0);
+    const outcome = dropped(view, focus, card, playerAt(at), onTable);
+    if (outcome !== null) act(outcome);
   };
 
   const end = (
@@ -79,6 +71,19 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
       {buttons.endTurn}
     </Press>
   );
+  const ability = abilityOf(view);
+  const start = startAbility(view);
+  const press =
+    ability === null ? null : (
+      <Press
+        disabled={busy || start === null}
+        onClick={() => {
+          if (start !== null) act(start);
+        }}
+      >
+        {buttons.ability[ability]}
+      </Press>
+    );
   const said = <p className={s.sign}>{sign(view, focus, nameOf)}</p>;
   const grown = open === null ? null : <Bill bill={open} busy={busy} act={act} />;
   const hand = (
@@ -123,6 +128,7 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
             )}
           >
             {end}
+            {press}
             {said}
           </div>
           {grown}
@@ -137,6 +143,7 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
       <div className={cx('flex w-44 shrink-0 flex-col gap-2 pb-2', s.low)}>
         {said}
         {end}
+        {press}
       </div>
       {grown === null ? null : <div className={s.above}>{grown}</div>}
     </div>
@@ -149,7 +156,10 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
         </div>
         {hand}
       </div>
-      <div className="pb-4">{end}</div>
+      <div className="flex flex-col gap-2 pb-4">
+        {press}
+        {end}
+      </div>
     </div>
   );
 }

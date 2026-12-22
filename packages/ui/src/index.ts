@@ -5,6 +5,7 @@ export type {
   PlayerProps,
   Refusal,
   ResultProps,
+  RulesProps,
   ScoreProps,
   SeatAnchors,
   Seating,

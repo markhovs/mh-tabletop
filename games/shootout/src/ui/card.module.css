@@ -36,6 +36,11 @@
   background: radial-gradient(circle at 28% 18%, #c5cdb9, #a9b6a4 72%, #8d9c8c);
 }
 
+/* Cards used from a later turn are printed on blue. */
+.later .print {
+  background: radial-gradient(circle at 28% 18%, #c3ccd6, #a8b5c2 72%, #8d9cab);
+}
+
 .title {
   display: grid;
   place-items: center;
@@ -81,6 +86,10 @@
 
 .stays .corner {
   background: #b4bfad;
+}
+
+.later .corner {
+  background: #b3bfcb;
 }
 
 .corner svg {

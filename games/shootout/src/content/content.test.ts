@@ -33,6 +33,7 @@ const DECK = {
 };
 
 const entries = Object.entries(cards);
+const base = entries.filter(([, card]) => card.set === 'base');
 const named = [
   ...entries,
   ...Object.entries(characters),
@@ -42,15 +43,15 @@ const named = [
 ];
 
 describe('the cards', () => {
-  it('are the eighty of the full deck', () => {
+  it('are the eighty of the full deck in the base game', () => {
     const copies = Object.fromEntries(
-      entries.map(([kind, card]) => [kind, [...card.copies].sort()]),
+      base.map(([kind, card]) => [kind, [...card.copies].sort()]),
     );
     const expected = Object.fromEntries(
       Object.entries(DECK).map(([kind, faces]) => [kind, faces.split(' ').sort()]),
     );
     expect(copies).toEqual(expected);
-    expect(entries.flatMap(([, card]) => card.copies)).toHaveLength(80);
+    expect(base.flatMap(([, card]) => card.copies)).toHaveLength(80);
   });
 
   it.each(entries)('%s has a range only if it is a weapon on the table', (_, card) => {
@@ -81,8 +82,10 @@ describe('names and texts', () => {
 });
 
 describe('the characters', () => {
-  it('are sixteen, with four lives, or three for the two that are hardest to hurt', () => {
-    const lives = Object.entries(characters).map(([id, c]) => [id, c.lives]);
+  it('are sixteen in the base game, with four lives, or three for the two hardest to hurt', () => {
+    const lives = Object.entries(characters)
+      .filter(([, c]) => c.set === 'base')
+      .map(([id, c]) => [id, c.lives]);
     expect(lives).toHaveLength(16);
     expect(lives.filter(([, n]) => n !== 4)).toEqual([
       ['take-from-attacker', 3],
@@ -92,21 +95,25 @@ describe('the characters', () => {
 });
 
 describe('the roles', () => {
-  it.each(Object.entries(deal))(
-    'add up for %s players, with one sheriff',
-    (n, counts) => {
-      expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(Number(n));
-      expect(counts.sheriff).toBe(1);
-      expect(counts.renegade).toBe(1);
-    },
-  );
+  const plain = Object.entries(deal).filter(([n]) => Number(n) >= 4 && Number(n) <= 7);
+
+  it.each(plain)('add up for %s players, with one sheriff', (n, counts) => {
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(Number(n));
+    expect(counts.sheriff).toBe(1);
+    expect(counts.renegade).toBe(1);
+  });
 
   it('bring the second deputy at seven and the third outlaw at six', () => {
-    expect(Object.values(deal).map((d) => [d.outlaw, d.deputy])).toEqual([
+    expect(plain.map(([, d]) => [d.outlaw, d.deputy])).toEqual([
       [2, 0],
       [2, 1],
       [3, 1],
       [3, 2],
     ]);
+  });
+
+  it('play three without a sheriff, and eight with two renegades', () => {
+    expect(deal[3]).toEqual({ sheriff: 0, deputy: 1, outlaw: 1, renegade: 1 });
+    expect(deal[8]).toEqual({ sheriff: 1, deputy: 2, outlaw: 3, renegade: 2 });
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { shootout } from '../../rules';
 import { does, table } from '../../testing';
-import type { ShootoutState } from '../../types';
+import type { CardKind, ShootoutState } from '../../types';
 import { FLIGHT_TIME } from '../script';
 import { changes, score } from './score';
 
@@ -40,6 +40,58 @@ describe('the sound of a scene', () => {
     ).toEqual([{ at: 0, sound: 'whoosh', who: 'p2' }]);
   });
 
+  it('hears a card as itself when it is played, and as a card when it is thrown away', () => {
+    const from = { hand: 'p1' };
+    expect(
+      score([
+        {
+          at: 0,
+          act: { do: 'fly', card: 'whisky-0', from, to: 'discard', how: 'played' },
+        },
+        { at: 1000, act: { do: 'fly', card: 'whisky-0', from, to: 'discard' } },
+      ]),
+    ).toEqual([
+      { at: 0, sound: 'whoosh', who: 'p1' },
+      { at: FLIGHT_TIME, sound: 'card', kind: 'whisky', who: null },
+      { at: 1000, sound: 'whoosh', who: 'p1' },
+      { at: 1000 + FLIGHT_TIME, sound: 'down', who: null },
+    ]);
+  });
+
+  it('readies what is laid, and hears what is used later only then', () => {
+    const lands = (card: string, how: 'laid' | 'played') =>
+      score([
+        {
+          at: 0,
+          act: { do: 'fly', card, from: { hand: 'p1' }, to: { table: 'p1' }, how },
+        },
+      ]).at(-1);
+    expect(lands('range3-0', 'laid')).toMatchObject({ sound: 'card', kind: 'range3' });
+    expect(lands('canteen-0', 'laid')).toMatchObject({ sound: 'down' });
+    expect(lands('canteen-0', 'played')).toMatchObject({
+      sound: 'card',
+      kind: 'canteen',
+    });
+    // Its shot is what is heard of it.
+    expect(lands('buffalo-rifle-0', 'played')).toMatchObject({ sound: 'down' });
+  });
+
+  it('stops a bullet with whatever stopped it', () => {
+    const saved = (kind: CardKind) =>
+      score([{ at: 0, act: { do: 'dodge', who: 'p3', by: 'p1', with: kind } }]);
+    expect(saved('bible')).toEqual([{ at: 0, sound: 'saved', kind: 'bible', who: 'p3' }]);
+    expect(saved('sidestep')).toMatchObject([{ sound: 'saved', kind: 'sidestep' }]);
+    expect(saved('dodge')).toMatchObject([{ sound: 'whiz' }]);
+  });
+
+  it('hears one burst of the gatling for all its shots', () => {
+    const shots = [0, 1, 2].map((round) => ({
+      at: round * 170,
+      act: { do: 'shoot', by: 'p1', at: null, gun: null, round } as const,
+    }));
+    expect(score(shots)).toEqual([{ at: 0, sound: 'gatling', who: 'p1' }]);
+  });
+
   it('fires each weapon as itself, the first one without a weapon', () => {
     expect(
       score([
@@ -56,7 +108,7 @@ describe('the sound of a scene', () => {
     const who = 'p3';
     expect(
       score([
-        { at: 0, act: { do: 'dodge', who, by: 'p1' } },
+        { at: 0, act: { do: 'dodge', who, by: 'p1', with: 'dodge' } },
         { at: 1, act: { do: 'hit', who, lives: 2 } },
         { at: 2, act: { do: 'heal', who } },
         { at: 3, act: { do: 'fuse', who, card: 'c9' } },
@@ -67,14 +119,17 @@ describe('the sound of a scene', () => {
         { at: 8, act: { do: 'bars', who, how: 'open' } },
         { at: 9, act: { do: 'nail', who } },
         { at: 10, act: { do: 'star', who } },
-      ]).map(({ sound, who: from }) => `${sound} ${from}`),
+      ])
+        .toSorted((a, b) => Number(b.who === null) - Number(a.who === null))
+        .map(({ sound, who: from }) => `${sound} ${from}`),
     ).toEqual([
       // A nail means the game is opening: the doors swing first.
       'door null',
+      'shuffle null',
       ...[
         'whiz',
         'thud',
-        'clink',
+        'life',
         'fuse',
         'blast',
         'bell',
@@ -87,12 +142,25 @@ describe('the sound of a scene', () => {
     ]);
   });
 
+  it('hears a fist miss through the air, a life given up, and an ability borrowed', () => {
+    const who = 'p3';
+    expect(
+      score([
+        { at: 0, act: { do: 'dodge', who, by: 'p1', with: 'barrel', bare: true } },
+        { at: 1, act: { do: 'spend', who } },
+        { at: 2, act: { do: 'borrow', who } },
+      ]).map(({ sound }) => sound),
+    ).toEqual(['whoosh', 'tink', 'borrow']);
+  });
+
   it('opens a game with the saloon doors swinging, before the posters go up', () => {
     const notes = score([
       { at: 200, act: { do: 'nail', who: 'p1' } },
       { at: 310, act: { do: 'nail', who: 'p2' } },
     ]);
     expect(notes[0]).toEqual({ at: 0, sound: 'door', who: null });
+    // The deck is shuffled as they swing.
+    expect(notes.filter(({ sound }) => sound === 'shuffle')).toHaveLength(1);
     expect(notes.filter(({ sound }) => sound === 'door')).toHaveLength(1);
     expect(score([{ at: 0, act: { do: 'star', who: 'p1' } }])).toEqual([
       { at: 0, sound: 'star', who: 'p1' },
@@ -109,7 +177,7 @@ describe('the sound of a scene', () => {
     expect(
       score([
         { at: 0, act: { do: 'show', card: 'c4', to: 'discard' } },
-        { at: 900, act: { do: 'role', who: 'p1', role: 'sheriff' } },
+        { at: 900, act: { do: 'role', who: 'p1', role: 'sheriff', three: false } },
       ]),
     ).toEqual([{ at: 0, sound: 'down', who: null }]);
   });

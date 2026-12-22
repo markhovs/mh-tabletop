@@ -1,6 +1,6 @@
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import { shootout } from '@mh-tabletop/game-shootout';
-import { DEFAULT_SETTINGS, owlFor } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, owlFor, playerRange } from '@mh-tabletop/platform';
 import { themeProblems } from '@mh-tabletop/ui';
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +18,18 @@ describe('the game registry', () => {
     expect(sandbox?.minPlayers).toBe(sandboxGame.minPlayers);
     expect(sandbox?.maxPlayers).toBe(sandboxGame.maxPlayers);
     expect(sandbox?.timers).toBe(true);
+  });
+
+  it('seats as many as the rules do for each choice of options', () => {
+    const entry = gameEntry('shootout');
+    if (entry === undefined) throw new Error('no shootout');
+    expect([entry.minPlayers, entry.maxPlayers]).toEqual([
+      shootout.minPlayers,
+      shootout.maxPlayers,
+    ]);
+    for (const options of [{}, { cowtown: true }]) {
+      expect(playerRange(entry, options)).toEqual(playerRange(shootout, options));
+    }
   });
 
   it('offers exactly the options each game’s rules know, and begins as they suggest', () => {

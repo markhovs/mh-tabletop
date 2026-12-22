@@ -279,6 +279,20 @@ describe('describing a room', () => {
     expect(text).not.toContain(seatSecret);
   });
 
+  it('tells as many seats as the table’s options allow', async () => {
+    const seats = async (options: object) => {
+      const created = await createRoom({
+        gameId: 'shootout',
+        hostName: 'Host',
+        settings: { ...DEFAULT_SETTINGS, options },
+      });
+      const { code } = (await created.json()) as { code: string };
+      return ((await (await info(code)).json()) as { maxPlayers: number }).maxPlayers;
+    };
+    expect(await seats({})).toBe(7);
+    expect(await seats({ cowtown: true })).toBe(8);
+  });
+
   it('answers 404 for an unknown or malformed code', async () => {
     expect((await info('ABCDEFGH')).status).toBe(404);
     expect((await info('nope')).status).toBe(404);

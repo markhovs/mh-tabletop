@@ -220,6 +220,25 @@ describe('choosing', () => {
     expect(sent).toEqual([{ type: 'draw', from: 'cy' }]);
   });
 
+  it('reads an ability before borrowing it', async () => {
+    const start = four(
+      { ana: { character: 'borrow' }, ben: { character: 'heal' } },
+      { at: 'begin' },
+    );
+    const { screen, sent, button, tap } = await play(start);
+    await tap(button('Choose Ben'));
+    const bill = screen.getByRole('region', { name: 'Doc Tully' });
+    await expect
+      .element(bill)
+      .toMatchTextContent(/discards two cards to gain a life.*Ben’s ability/);
+    expect(sent).toEqual([]);
+    await tap(button('Borrow it'));
+    expect(sent).toEqual([{ type: 'borrow', character: 'heal' }]);
+    await expect
+      .element(screen.getByRole('img', { name: /Has the ability of Doc Tully/ }))
+      .toBeVisible();
+  });
+
   it('pays for a life with two cards', async () => {
     const start = four({
       ana: { character: 'heal', lives: 2, hand: ['shot', 'duel', 'beer'] },
@@ -358,18 +377,27 @@ describe('around the table', () => {
       .toBeVisible();
     for (const [list, entry] of [
       ['The roles', 'Keep the sheriff alive.'],
-      ['All cards', 'Shoot at everyone else.'],
-      ['All characters', 'Draws a card for every life lost.'],
+      ['The cards', 'A round for the house: everyone gains a life.'],
+      ['The characters', 'Draws a card for every life lost.'],
     ] as const) {
       await sheet.getByText(list, { exact: true }).click();
       await expect.element(sheet.getByText(entry, { exact: false })).toBeVisible();
     }
+    // Cowtown follows as a chapter of its own, closed at a table that doesn't play it.
+    await expect.element(sheet.getByText('Played at this table')).not.toBeInTheDocument();
+    await sheet.getByRole('heading', { name: 'Cowtown' }).click();
+    await sheet.getByText('Cowtown’s cards', { exact: true }).click();
+    await expect
+      .element(
+        sheet.getByText('Shoot someone one place away. It isn’t', { exact: false }),
+      )
+      .toBeVisible();
     // The recordings' makers, last.
     const credits = sheet.getByText('The Free Firearm Sound Library', { exact: false });
     credits.element().scrollIntoView();
     await expect.element(credits).toBeVisible();
     await expect
-      .element(sheet.getByText('the cards, doors and iron from Kenney', { exact: false }))
+      .element(sheet.getByText('everything else from Kenney', { exact: false }))
       .toBeVisible();
   });
 });

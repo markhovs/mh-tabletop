@@ -20,7 +20,8 @@ describe('the pictures', () => {
     const all = [cardArt, characterArt, roleArt, room].flatMap((art) =>
       Object.values(art),
     );
-    expect(new Set([...all, back]).size).toBe(22 + 16 + 4 + 2 + 1);
+    // Cards and characters of the base game, then of Cowtown; roles, rooms and the back.
+    expect(new Set([...all, back]).size).toBe(22 + 22 + 16 + 18 + 4 + 2 + 1);
   });
 
   it('are all used', () => {

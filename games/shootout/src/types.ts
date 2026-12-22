@@ -6,6 +6,9 @@ export type Value =
 /** A value and a suit, as printed in a card's corner: `10♣`. */
 export type Face = `${Value}${Suit}`;
 
+/** The base game, or an expansion the host can add to it. */
+export type SetId = 'base' | 'cowtown';
+
 export type CardKind =
   | 'shot'
   | 'dodge'
@@ -28,7 +31,30 @@ export type CardKind =
   | 'range2'
   | 'range3'
   | 'range4'
-  | 'range5';
+  | 'range5'
+  // Cowtown
+  | 'binoculars'
+  | 'hideout'
+  | 'sidestep'
+  | 'punch'
+  | 'long-shot'
+  | 'honky-tonk'
+  | 'tequila'
+  | 'whisky'
+  | 'brawl'
+  | 'bible'
+  | 'iron-plate'
+  | 'sombrero'
+  | 'ten-gallon-hat'
+  | 'buffalo-rifle'
+  | 'can-can'
+  | 'canteen'
+  | 'covered-wagon'
+  | 'derringer'
+  | 'howitzer'
+  | 'knife'
+  | 'pepperbox'
+  | 'mail-rider';
 
 /** One card of the deck: its kind and which copy it is, such as `dodge-7`. */
 export type CardId = string;
@@ -49,7 +75,26 @@ export type CharacterId =
   | 'two-dodges'
   | 'last-card'
   | 'take-the-fallen'
-  | 'many-shots';
+  | 'many-shots'
+  // Cowtown
+  | 'diamond-proof'
+  | 'still-tables'
+  | 'draw-per-wound'
+  | 'any-dodge'
+  | 'heal-on-death'
+  | 'draw-on-death'
+  | 'draw-three'
+  | 'keep-ten'
+  | 'double-beer'
+  | 'one-only'
+  | 'life-for-cards'
+  | 'two-for-shot'
+  | 'green-for-cards'
+  | 'any-store'
+  | 'draw-from-table'
+  | 'borrow'
+  | 'share-draw'
+  | 'draw-off-turn';
 
 export type Role = 'sheriff' | 'deputy' | 'outlaw' | 'renegade';
 
@@ -62,6 +107,10 @@ export interface Person {
   /** What lies in front of them, oldest first. */
   table: CardId[];
   out: boolean;
+  /** Whose ability they have until their next turn, for those who borrow one. */
+  borrowed?: CharacterId;
+  /** Cards they have still to draw once the duel they are in is over. */
+  owed?: number;
 }
 
 /** Why a card is flipped from the deck. */
@@ -92,6 +141,17 @@ export type Step = { player: PlayerId; n?: number } & (
   | { t: 'duel'; against: PlayerId; starter: PlayerId }
   /** Take one of the cards turned up; then everyone in `next` does. */
   | { t: 'pick'; cards: CardId[]; next: PlayerId[] }
+  /** Choose whose ability to have until the next turn. */
+  | { t: 'borrow' }
+  /** Give one of `cards` to the first of `to`; whatever is left when nobody is, they keep. */
+  | { t: 'give'; cards: CardId[]; to: PlayerId[] }
+  /**
+   * Take one of the cards `from` left behind; then `next` does. `forfeits`: a
+   * sheriff who put out his own deputy, whose share goes to the discards.
+   */
+  | { t: 'inherit'; from: PlayerId; next: PlayerId; forfeits?: PlayerId }
+  /** Choose which card `target` loses to a brawl. */
+  | { t: 'brawl'; target: PlayerId }
   /** Lose lives, through `by` unless it was nobody's doing. */
   | { t: 'hurt'; lives: number; by: PlayerId | null }
   /** Out of lives: the last chance to gain some. `lost` is what the hit took. */
@@ -100,8 +160,17 @@ export type Step = { player: PlayerId; n?: number } & (
 );
 
 export type Intent =
-  /** Play a card, on `target` if it needs one; `take` says which of their cards. */
-  | { type: 'play'; card: CardId; target?: PlayerId; take?: CardId | 'hand' }
+  /**
+   * Play a card, on `target` if it needs one; `take` says which of their cards,
+   * and `pay` is the other card discarded with it, for those that need one.
+   */
+  | {
+      type: 'play';
+      card: CardId;
+      target?: PlayerId;
+      take?: CardId | 'hand';
+      pay?: CardId;
+    }
   /** Answer with a card: a dodge, a shot, or a beer on a last chance. */
   | { type: 'answer'; card: CardId }
   | { type: 'barrel' }
@@ -110,6 +179,14 @@ export type Intent =
   | { type: 'draw'; from: 'deck' | 'discard' | PlayerId }
   /** Choose one of the cards on offer. */
   | { type: 'pick'; card: CardId }
+  /** Use a character's ability: `cards` it costs, at `target` if it needs one. */
+  | { type: 'ability'; cards?: CardId[]; target?: PlayerId }
+  /** Have this character's ability until the next turn. */
+  | { type: 'borrow'; character: CharacterId }
+  /** Use a card that lies in front of you, on `target` if it needs one. */
+  | { type: 'use'; card: CardId; target?: PlayerId; take?: CardId | 'hand' }
+  /** Choose a card of `from`'s: one on their table, or one from their hand unseen. */
+  | { type: 'take'; from: PlayerId; card: CardId | 'hand' }
   | { type: 'heal'; cards: [CardId, CardId] }
   /** Some of the cards that are too many, or all of them at once. */
   | { type: 'discard'; cards: CardId[] }
@@ -131,11 +208,20 @@ export type Refusal =
   | 'not_the_sheriff'
   | 'wrong_card'
   | 'healthy'
-  | 'too_many';
+  | 'too_many'
+  | 'no_pay'
+  | 'needless_pay'
+  | 'not_on_table'
+  | 'settling'
+  | 'unaffected'
+  | 'quiet'
+  | 'last_life'
+  | 'used_up';
 
 export type LogWhat =
   | 'turn'
   | 'plays'
+  | 'uses'
   | 'answers'
   | 'dodges'
   | 'draws'
@@ -153,7 +239,12 @@ export type LogWhat =
   | 'locked'
   | 'heals'
   | 'out'
-  | 'punished';
+  | 'punished'
+  | 'borrows'
+  | 'gives'
+  | 'trades'
+  | 'shoots'
+  | 'stores';
 
 /** Something everyone saw. A card that moved unseen is only counted. */
 export interface LogEntry {
@@ -162,6 +253,8 @@ export interface LogEntry {
   player: PlayerId;
   target?: PlayerId;
   card?: CardId;
+  /** The card that saved them lay in front of them, rather than in their hand. */
+  laid?: true;
   count?: number;
 }
 
@@ -176,7 +269,11 @@ export interface ShootoutState {
   deck: CardId[];
   /** Top last. */
   discard: CardId[];
-  turn: { player: PlayerId; number: number; shots: number };
+  /**
+   * Whose turn it is; `laid` are the cards they laid that can't be used yet,
+   * and `used` how often they used their ability.
+   */
+  turn: { player: PlayerId; number: number; shots: number; laid: CardId[]; used: number };
   /** What is still to happen; the last one is next. */
   steps: Step[];
   /** How many steps have waited for someone so far. */
@@ -201,6 +298,8 @@ export interface PersonView {
   /** `null` while it is a secret. */
   role: Role | null;
   out: boolean;
+  /** Whose ability they have until their next turn, if they borrowed one. */
+  borrowed: CharacterId | null;
   /** How far they are for the viewer, while both are in the game. */
   distance: number | null;
 }
@@ -217,7 +316,9 @@ export interface ShootoutView {
   deckCount: number;
   /** The top of the discard pile. */
   discard: CardId | null;
-  /** Who the table waits for and why: `needs` more cards, because of `by`. */
+  /** Cards on the table that were laid this turn and can't be used yet. */
+  settling: CardId[];
+  /** Who the table waits for and why: `needs` more cards, because of `by`, or about them. */
   asking: {
     t: Step['t'];
     player: PlayerId;

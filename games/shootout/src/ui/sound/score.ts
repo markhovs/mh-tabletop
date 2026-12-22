@@ -4,8 +4,10 @@
  */
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { kindOf } from '../../deck';
 import type { CardKind, ShootoutView } from '../../types';
 import { type Act, type Cue, FLIGHT_TIME, type Spot } from '../script';
+import { type HeardKind, heardAs, isSaving, type SavingKind } from './signatures';
 
 /** Sounds that need no more than where they come from. */
 export type Plain =
@@ -14,7 +16,14 @@ export type Plain =
   | 'down'
   | 'whiz'
   | 'thud'
-  | 'clink'
+  /** One long burst of the gatling. */
+  | 'gatling'
+  /** Someone gains a life. */
+  | 'life'
+  /** Someone has another's ability. */
+  | 'borrow'
+  /** A spent bullet drops on the floor. */
+  | 'tink'
   | 'fuse'
   | 'blast'
   | 'bell'
@@ -26,6 +35,8 @@ export type Plain =
   | 'star'
   /** The saloon's swinging doors, as a game opens. */
   | 'door'
+  /** The deck is shuffled for a new game. */
+  | 'shuffle'
   /** The turn comes to you. */
   | 'chime'
   /** How a game ends, by the side that won. */
@@ -36,11 +47,24 @@ export type Plain =
 export type Note =
   | { at: number; sound: Plain; who: PlayerId | null }
   /** Which weapon fires; without one, the one everyone starts with. */
-  | { at: number; sound: 'shot'; who: PlayerId; gun: CardKind | null };
+  | { at: number; sound: 'shot'; who: PlayerId; gun: CardKind | null }
+  /** A card is played, with a sound of its own. */
+  | { at: number; sound: 'card'; who: PlayerId | null; kind: HeardKind }
+  /** Something in front of them stops the bullet. */
+  | { at: number; sound: 'saved'; who: PlayerId; kind: SavingKind };
 
 /** Whose spot it is, to hear it from their side of the table. */
 const ownerOf = (spot: Spot): PlayerId | null =>
   typeof spot === 'string' ? null : 'hand' in spot ? spot.hand : spot.table;
+
+/** A card reaches the table: as itself if it is played, or just a card. */
+function landed({ card, to, how }: Extract<Act, { do: 'fly' }>, at: number): Note {
+  const who = ownerOf(to);
+  const kind = card === null || how === undefined ? null : kindOf(card);
+  return kind !== null && how !== undefined && heardAs(kind, how)
+    ? { at, sound: 'card', who, kind }
+    : { at, sound: 'down', who };
+}
 
 function heard(act: Act, at: number): Note[] {
   switch (act.do) {
@@ -49,21 +73,29 @@ function heard(act: Act, at: number): Note[] {
       const lands = typeof act.to === 'string' || 'table' in act.to;
       return [
         { at, sound: thrown ? 'whoosh' : 'dealt', who: ownerOf(act.from) },
-        ...(lands
-          ? [{ at: at + FLIGHT_TIME, sound: 'down', who: ownerOf(act.to) } as const]
-          : []),
+        ...(lands ? [landed(act, at + FLIGHT_TIME)] : []),
       ];
     }
     case 'show':
       return [{ at, sound: 'down', who: null }];
     case 'shoot':
+      // One burst is heard for all the shots of a crank.
+      if (act.round === 0) return [{ at, sound: 'gatling', who: act.by }];
+      if (act.round !== undefined) return [];
       return [{ at, sound: 'shot', who: act.by, gun: act.gun }];
     case 'dodge':
-      return [{ at, sound: 'whiz', who: act.who }];
+      if (act.bare) return [{ at, sound: 'whoosh', who: act.who }];
+      return isSaving(act.with)
+        ? [{ at, sound: 'saved', who: act.who, kind: act.with }]
+        : [{ at, sound: 'whiz', who: act.who }];
     case 'hit':
       return [{ at, sound: 'thud', who: act.who }];
+    case 'spend':
+      return [{ at, sound: 'tink', who: act.who }];
+    case 'borrow':
+      return [{ at, sound: 'borrow', who: act.who }];
     case 'heal':
-      return [{ at, sound: 'clink', who: act.who }];
+      return [{ at, sound: 'life', who: act.who }];
     case 'blast':
       return [{ at, sound: 'blast', who: act.who }];
     case 'fuse':
@@ -102,12 +134,20 @@ export function changes(before: ShootoutView, now: ShootoutView, after: number):
     : [];
 }
 
+/** How long the doors swing before the cards are shuffled, in ms. */
+const SHUFFLE = 500;
+
 /** Every sound of a scene, in the order they begin; a game opens with the doors. */
 export function score(cues: readonly Cue[]): Note[] {
   const notes = cues.flatMap(({ at, act }) => heard(act, at));
   const opens = cues.some(({ act }) => act.do === 'nail');
   return [
-    ...(opens ? [{ at: 0, sound: 'door', who: null } as const] : []),
+    ...(opens
+      ? [
+          { at: 0, sound: 'door', who: null } as const,
+          { at: SHUFFLE, sound: 'shuffle', who: null } as const,
+        ]
+      : []),
     ...notes,
   ].sort((a, b) => a.at - b.at);
 }

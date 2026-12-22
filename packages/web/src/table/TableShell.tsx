@@ -1,4 +1,4 @@
-import type { ClientMessage, RoomView } from '@mh-tabletop/platform';
+import { type ClientMessage, playerRange, type RoomView } from '@mh-tabletop/platform';
 import { Button, type GameUi, type LogEntry, Sheet, useToasts } from '@mh-tabletop/ui';
 import { themeStyle } from '@mh-tabletop/ui/theme';
 import { CatchBoundary } from '@tanstack/react-router';
@@ -307,7 +307,7 @@ function Table({
                 view={view}
                 ui={ui}
                 send={(msg) => client.send(msg)}
-                minPlayers={entry.minPlayers}
+                minPlayers={playerRange(entry, view.settings.options).min}
                 onSettings={() => setPanel('settings')}
                 onSit={sitDown(view, entry, client)}
                 waiting={snapshot.waiting === 'rematch'}

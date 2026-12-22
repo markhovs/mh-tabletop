@@ -1,9 +1,11 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { gunKinds } from '../guns';
 import { FILES, type FileName, soundFiles } from './files';
 import { notesOf, TUNES } from './music';
 import { perform, playTune } from './recipes';
 import type { Note } from './score';
+import { heardKinds, savingKinds } from './signatures';
 
 /** Web Audio is missing from some test browsers (WebKit on Windows); real ones have it. */
 const audible = typeof OfflineAudioContext !== 'undefined';
@@ -16,17 +18,23 @@ const LASTS: Record<Note['sound'], number> = {
   down: 1.2,
   whiz: 1,
   thud: 1,
-  clink: 1.6,
+  life: 2.2,
+  tink: 1.2,
   fuse: 2,
-  blast: 3,
+  blast: 3.2,
   bell: 4.5,
   duel: 2.6,
   shut: 2.2,
   held: 1.2,
   open: 1.6,
   nail: 1,
-  star: 1.2,
-  shot: 3,
+  star: 1.4,
+  borrow: 1.6,
+  gatling: 2.4,
+  shuffle: 2.6,
+  card: 2.8,
+  saved: 1.8,
+  shot: 3.2,
   door: 2.4,
   chime: 1.8,
   law: 4.5,
@@ -36,11 +44,9 @@ const LASTS: Record<Note['sound'], number> = {
 
 const notes: Note[] = [
   { at: 0, sound: 'shot', who: 'p1', gun: null },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'repeater' },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'range2' },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'range3' },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'range4' },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'range5' },
+  ...heardKinds.map((kind): Note => ({ at: 0, sound: 'card', who: 'p1', kind })),
+  ...savingKinds.map((kind): Note => ({ at: 0, sound: 'saved', who: 'p1', kind })),
+  ...gunKinds.map((gun): Note => ({ at: 0, sound: 'shot', who: 'p1', gun })),
   ...(
     [
       'dealt',
@@ -48,7 +54,8 @@ const notes: Note[] = [
       'down',
       'whiz',
       'thud',
-      'clink',
+      'life',
+      'tink',
       'fuse',
       'blast',
       'bell',
@@ -58,6 +65,9 @@ const notes: Note[] = [
       'open',
       'nail',
       'star',
+      'borrow',
+      'gatling',
+      'shuffle',
       'door',
       'chime',
       'law',
@@ -100,7 +110,15 @@ describe.runIf(audible)('every sound', () => {
 
   it.each(
     notes.map(
-      (note) => [note.sound === 'shot' ? `shot ${note.gun}` : note.sound, note] as const,
+      (note) =>
+        [
+          note.sound === 'shot'
+            ? `shot ${note.gun}`
+            : 'kind' in note
+              ? `${note.sound} ${note.kind}`
+              : note.sound,
+          note,
+        ] as const,
     ),
   )('%s is heard, never clips, and is over in time', async (_name, note) => {
     const lasts = LASTS[note.sound];
@@ -144,6 +162,31 @@ describe.runIf(audible)('every sound', () => {
     await stopAt;
     expect(measure(rendered, 2).loudness).toBeGreaterThan(0.002);
     expect(measure(rendered, 4).after).toBeLessThan(0.01);
+  });
+
+  it('glides from where it begins, however long before it is planned', () => {
+    // Without a value at its start, a ramp runs from the moment it is planned.
+    const set = vi.spyOn(AudioParam.prototype, 'setValueAtTime');
+    const ramp = vi.spyOn(AudioParam.prototype, 'exponentialRampToValueAtTime');
+    for (const note of notes) {
+      perform(note, mixerOf(new OfflineAudioContext(2, RATE, RATE)), 1, 0);
+      const begun = new Set(set.mock.contexts);
+      const adrift = ramp.mock.contexts.filter((param) => !begun.has(param));
+      expect(adrift, JSON.stringify(note)).toHaveLength(0);
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('echoes only where it is played, so music switched off takes its own echo along', async () => {
+    const context = new OfflineAudioContext(2, RATE * 2, RATE);
+    const effects = context.createGain();
+    const music = context.createGain();
+    effects.connect(context.destination);
+    const chime: Note = { at: 0, sound: 'chime', who: null };
+    perform(chime, { ...mixerOf(context), out: effects }, 1.9, 0);
+    perform(chime, { ...mixerOf(context), out: music }, 0, 0);
+    // Nothing listens to the music, so nothing of it is heard.
+    expect(measure(await context.startRendering(), 1.8).loudness).toBe(0);
   });
 
   it('comes from the side it is played on', async () => {

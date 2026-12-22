@@ -1,4 +1,10 @@
-export type { ApplyResult, GameModule, PlayerId } from './game';
+export {
+  type ApplyResult,
+  type GameModule,
+  type PlayerId,
+  type PlayerRange,
+  playerRange,
+} from './game';
 export { isRoomCode, newId, newRoomCode, newSeatSecret } from './ids';
 export {
   type GameOption,

@@ -3,19 +3,23 @@ import { z } from 'zod';
 
 import { autoMove, stepSeconds } from './auto';
 import { type Carried, carryOver } from './carry';
-import { summaryOf } from './score';
+import { characters } from './content/characters';
 import { game } from './content/game';
 import { refusals } from './content/messages';
 import { deal } from './content/roles';
 import { create } from './create';
 import { legalIntents, optionalPlayers } from './legal';
 import { move } from './moves';
-import { defaults, options } from './options';
+import { defaults, options, players } from './options';
+import { summaryOf } from './score';
 import { run } from './steps';
-import type { Intent, ShootoutState, ShootoutView } from './types';
+import type { CharacterId, Intent, ShootoutState, ShootoutView } from './types';
 import { secretsOf, viewFor } from './view';
 
 const zId = z.string().max(64);
+const zCharacter = z.custom<CharacterId>(
+  (value) => typeof value === 'string' && Object.hasOwn(characters, value),
+);
 
 export const intentSchema = z.discriminatedUnion('type', [
   z.strictObject({
@@ -23,12 +27,26 @@ export const intentSchema = z.discriminatedUnion('type', [
     card: zId,
     target: zId.exactOptional(),
     take: zId.exactOptional(),
+    pay: zId.exactOptional(),
   }),
   z.strictObject({ type: z.literal('answer'), card: zId }),
   z.strictObject({ type: z.literal('barrel') }),
   z.strictObject({ type: z.literal('give-in') }),
   z.strictObject({ type: z.literal('draw'), from: zId }),
   z.strictObject({ type: z.literal('pick'), card: zId }),
+  z.strictObject({ type: z.literal('take'), from: zId, card: zId }),
+  z.strictObject({
+    type: z.literal('ability'),
+    cards: z.array(zId).max(2).exactOptional(),
+    target: zId.exactOptional(),
+  }),
+  z.strictObject({ type: z.literal('borrow'), character: zCharacter }),
+  z.strictObject({
+    type: z.literal('use'),
+    card: zId,
+    target: zId.exactOptional(),
+    take: zId.exactOptional(),
+  }),
   z.strictObject({ type: z.literal('heal'), cards: z.tuple([zId, zId]) }),
   z.strictObject({ type: z.literal('discard'), cards: z.array(zId).max(80) }),
   z.strictObject({ type: z.literal('end') }),
@@ -46,7 +64,7 @@ function copy(s: ShootoutState): ShootoutState {
     people: Object.fromEntries(people),
     deck: [...s.deck],
     discard: [...s.discard],
-    turn: { ...s.turn },
+    turn: { ...s.turn, laid: [...s.turn.laid] },
     steps: s.steps.map((step) => ({ ...step })),
   };
 }
@@ -56,9 +74,10 @@ const counts = Object.keys(deal).map(Number);
 export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> = {
   id: 'shootout',
   title: game.title,
-  version: 2,
+  version: 3,
   minPlayers: Math.min(...counts),
   maxPlayers: Math.max(...counts),
+  players,
   intentSchema,
   options,
   defaults,

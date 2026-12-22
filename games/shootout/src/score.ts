@@ -5,21 +5,22 @@ import type { ShootoutState, Side } from './types';
 /** What the table's score keeps of a finished shootout, beside who played and who won. */
 export interface ShootoutSummary {
   side: Side;
-  sheriff: PlayerId;
+  /** `null` in a game for three, which has none. */
+  sheriff: PlayerId | null;
 }
 
 const SIDES: readonly Side[] = ['law', 'outlaws', 'renegade'];
 
 export function summaryOf(s: ShootoutState): ShootoutSummary | null {
   const sheriff = Object.entries(s.people).find(([, p]) => p.role === 'sheriff')?.[0];
-  return s.won === null || sheriff === undefined ? null : { side: s.won.side, sheriff };
+  return s.won === null ? null : { side: s.won.side, sheriff: sheriff ?? null };
 }
 
 /** A kept summary, if it is one this version understands. */
 function read({ summary }: FinishedGame): ShootoutSummary | null {
   if (typeof summary !== 'object' || summary === null) return null;
   const { side, sheriff } = summary as Record<string, unknown>;
-  return SIDES.includes(side as Side) && typeof sheriff === 'string'
+  return SIDES.includes(side as Side) && (typeof sheriff === 'string' || sheriff === null)
     ? { side: side as Side, sheriff }
     : null;
 }

@@ -1,4 +1,4 @@
-import type { RoomView } from '@mh-tabletop/platform';
+import { playerRange, type RoomView } from '@mh-tabletop/platform';
 import type { LogEntry } from '@mh-tabletop/ui';
 import { Button, useToasts } from '@mh-tabletop/ui';
 import { useNavigate } from '@tanstack/react-router';
@@ -226,7 +226,7 @@ export function TablePage({
           <Lobby
             view={view}
             send={(msg) => client.send(msg)}
-            minPlayers={entry.minPlayers}
+            minPlayers={playerRange(entry, view.settings.options).min}
             connected={snapshot.synced}
             disconnectedSince={snapshot.disconnectedSince}
             refusal={snapshot.refusal}

@@ -1,17 +1,29 @@
 import { createRng, type PlayerId } from '@mh-tabletop/platform';
 
-import { countsAs, is } from './abilities';
+import { beerLives, countsAs, handLimit, is, shieldsOf } from './abilities';
 import { kindOf } from './deck';
+import { losable } from './hits';
 import { person, standing } from './state';
-import type { CardId, Intent, ShootoutState } from './types';
+import { borrowable } from './steps';
+import type { CardId, Intent, ShootoutState, Step } from './types';
 
 /** How long a player has to react to someone else, in seconds. */
 const REACTION = 20;
 
+/** What a player decides about their own turn. */
+const OWN: ReadonlySet<Step['t']> = new Set([
+  'play',
+  'draw',
+  'discard',
+  'borrow',
+  'give',
+  'brawl',
+]);
+
 /** Your own turn gets the whole clock, a reaction is quicker. */
 export function stepSeconds(s: ShootoutState, turnSec: number): number {
   const step = s.steps.at(-1)?.t;
-  const own = step === 'play' || step === 'draw' || step === 'discard';
+  const own = step !== undefined && OWN.has(step);
   return own ? turnSec : Math.min(REACTION, turnSec);
 }
 
@@ -30,6 +42,11 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
     const rng = createRng(`${s.seed}:auto:${step.n}:${hand.length}`);
     return from[rng.int(from.length)] ?? '';
   };
+  const lost = (from: PlayerId): Intent => {
+    const choices = losable(s, from);
+    const rng = createRng(`${s.seed}:auto:${step.n}:${step.t}`);
+    return { type: 'take', from, card: choices[rng.int(choices.length)] ?? 'hand' };
+  };
   const answer = (fits: readonly CardId[], needed = 1): Intent => {
     const [card] = fits;
     return card === undefined || fits.length < needed ? giveIn : { type: 'answer', card };
@@ -42,20 +59,36 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
       return { type: 'draw', from: 'deck' };
     case 'discard': {
       const rng = createRng(`${s.seed}:auto:${step.n}:discard`);
-      const { lives } = person(s, player);
-      return { type: 'discard', cards: rng.shuffle([...hand]).slice(lives) };
+      return {
+        type: 'discard',
+        cards: rng.shuffle([...hand]).slice(handLimit(s, player)),
+      };
     }
     case 'pick':
     case 'choose':
     case 'put-back':
+    case 'give':
       return { type: 'pick', card: any(step.cards) };
-    case 'dodge':
-      return step.barrels > 0
-        ? { type: 'barrel' }
-        : answer(
-            hand.filter((card) => countsAs(s, player, card, 'dodge')),
-            step.needs,
-          );
+    case 'borrow': {
+      const choices = borrowable(s, player);
+      const rng = createRng(`${s.seed}:auto:${step.n}:borrow`);
+      return { type: 'borrow', character: choices[rng.int(choices.length)] ?? 'borrow' };
+    }
+    case 'inherit':
+      return lost(step.from);
+    case 'brawl':
+      // The card was played: someone has to lose one, chance says which.
+      return lost(step.target);
+    case 'dodge': {
+      if (step.barrels > 0) return { type: 'barrel' };
+      const fits = hand.filter((card) => countsAs(s, player, card, 'dodge'));
+      const [shield, ...shields] = shieldsOf(s, player);
+      // Only what can stop the whole shot is worth spending.
+      if (shield === undefined) return answer(fits, step.needs);
+      return fits.length + shields.length + 1 < step.needs
+        ? giveIn
+        : { type: 'use', card: shield };
+    }
     case 'ambush':
     case 'duel':
       return answer(hand.filter((card) => countsAs(s, player, card, 'shot')));
@@ -73,7 +106,7 @@ function lastChance(s: ShootoutState, player: PlayerId): Intent | undefined {
   const beers = standing(s).length > 2 ? hand.filter((c) => kindOf(c) === 'beer') : [];
   const rest = hand.filter((card) => !beers.includes(card));
   const pairs = is(s, player, 'heal') ? Math.floor(rest.length / 2) : 0;
-  if (beers.length + pairs < missing) return undefined;
+  if (beers.length * beerLives(s, player) + pairs < missing) return undefined;
   const [beer] = beers;
   if (beer !== undefined) return { type: 'answer', card: beer };
   const [one, two] = rest;

@@ -110,19 +110,28 @@ async function createRoom(request: Request, ctx: ExecutionContext): Promise<Resp
   if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400);
   if (!optionsAllowed(game.options ?? [], settings.options)) return status(400);
 
-  // Codes are random over 32^8; a clash is rare, so a few tries always suffice.
+  // Codes are random over 32^8, so a clash is rare; so is a room that fails to
+  // start, which Cloudflare's own faults can cause. Another code gets past both,
+  // and what may be left of the first is cleared away like any idle room.
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newRoomCode();
-    const created = await ctx.exports.Room.getByName(code).create({
-      code,
-      gameId,
-      hostName,
-      hostOwl,
-      settings,
-      password,
-    });
-    if (created !== null) {
-      return Response.json({ code, ...created }, { status: 201 });
+    try {
+      const created = await ctx.exports.Room.getByName(code).create({
+        code,
+        gameId,
+        hostName,
+        hostOwl,
+        settings,
+        password,
+      });
+      if (created !== null) return Response.json({ code, ...created }, { status: 201 });
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: 'create_failed',
+          error: error instanceof Error ? error.message : 'unknown',
+        }),
+      );
     }
   }
   return status(503);

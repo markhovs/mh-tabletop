@@ -119,9 +119,16 @@ function passed(
   ];
 }
 
+/** What saved someone: a barrel, if it was no card; from the hand, most cards are only a dodge. */
+function savedBy(card: CardId | null, laid = false): CardKind {
+  if (card === null) return 'barrel';
+  const kind = kindOf(card);
+  return laid || kind === 'sidestep' ? kind : 'dodge';
+}
+
 /** What an entry looks like, each act with the time until the next. */
 function acted(
-  { id, what, player, target, card, count = 1 }: LogEntry,
+  { id, what, player, target, card, laid, count = 1 }: LogEntry,
   { you, people, log }: Seen,
 ): (readonly [Act, number])[] {
   const fly = (
@@ -225,19 +232,13 @@ function acted(
         // A card used from the table leaves the table.
         ...(played === null
           ? []
-          : fly(
-              cards[kindOf(played)].use === undefined ? hand : { table: player },
-              'discard',
-              played,
-              200,
-            )),
+          : fly(laid ? { table: player } : hand, 'discard', played, 200)),
         [
           {
             do: 'dodge',
             who: player,
             by: target ?? null,
-            // Without a card, it was a barrel.
-            with: played === null ? 'barrel' : kindOf(played),
+            with: savedBy(played, laid),
             ...(bare(log, id, target) && { bare: true }),
           },
           200,

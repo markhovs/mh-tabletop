@@ -12,7 +12,7 @@ import {
   uses,
   who,
 } from '../testing';
-import type { ShootoutState } from '../types';
+import type { CardKind, ShootoutState } from '../types';
 import { cameFrom, FLIGHT_TIME, LONGEST, newSince, opening, script } from './script';
 
 const four = (ana: TestSeat, ben: TestSeat = {}, deck: string[] = []) =>
@@ -369,6 +369,29 @@ describe('Cowtown’s cards and abilities', () => {
       at: 200,
       act: { do: 'dodge', who: 'ben', by: 'ana', with: 'iron-plate' },
     });
+  });
+
+  it('knows a card thrown from the hand from one that lay on the table', () => {
+    const duck = (card: CardKind) => {
+      const s = plays(
+        four({ hand: ['shot'] }, { character: 'any-dodge', hand: [card] }),
+        'ana',
+        'shot',
+        { target: 'ben' },
+      );
+      const after = answers(s, 'ben', card);
+      return script(newSince(after.log, s.logged), shootout.viewFor(after, 'cy')).map(
+        ({ act }) => act,
+      );
+    };
+    // Any card will do for them, and none of these stops the bullet itself.
+    for (const card of ['barrel', 'bible', 'iron-plate'] as const) {
+      expect(duck(card)).toMatchObject([
+        { do: 'fly', from: { hand: 'ben' }, to: 'discard' },
+        { do: 'dodge', who: 'ben', with: 'dodge' },
+      ]);
+    }
+    expect(duck('sidestep')[1]).toMatchObject({ do: 'dodge', with: 'sidestep' });
   });
 
   it('tells a card laid from one used later', () => {

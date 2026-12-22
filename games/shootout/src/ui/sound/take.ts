@@ -15,7 +15,8 @@ export const pick = <T>(first: T, ...others: readonly T[]): T =>
 export const hzOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
 const noises = new WeakMap<BaseAudioContext, AudioBuffer>();
-const rooms = new WeakMap<BaseAudioContext, ConvolverNode>();
+/** The echo of the effects, and that of the music: each is switched off with its own. */
+const rooms = new WeakMap<AudioNode, ConvolverNode>();
 
 /** How long the hiss is that sounds are cut from, in seconds. */
 const HISS = 3;
@@ -31,9 +32,9 @@ function noiseOf(context: BaseAudioContext) {
   return buffer;
 }
 
-/** The saloon's echo, made once for each context and shared by every sound. */
+/** The saloon's echo, made once for wherever sounds are played into. */
 function roomOf(context: BaseAudioContext, out: AudioNode) {
-  let room = rooms.get(context);
+  let room = rooms.get(out);
   if (room === undefined) {
     room = context.createConvolver();
     const length = Math.floor(context.sampleRate * 1.2);
@@ -44,7 +45,7 @@ function roomOf(context: BaseAudioContext, out: AudioNode) {
     }
     room.buffer = echo;
     room.connect(out);
-    rooms.set(context, room);
+    rooms.set(out, room);
   }
   return room;
 }

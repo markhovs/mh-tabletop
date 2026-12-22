@@ -116,6 +116,7 @@ function cannon(take: Take) {
   roll.frequency.exponentialRampToValueAtTime(60, start + 1.6);
   take.noise(0.12, 1.7, roll);
   const body = take.tone('sine', 80, 0.12, 0.7, take.fading(0.37, 0.12, 0.7));
+  body.frequency.setValueAtTime(80, start);
   body.frequency.exponentialRampToValueAtTime(30, start + 0.6);
   take.file('pot', 0.5, 0.15, 0.6);
 }
@@ -188,6 +189,7 @@ function blast(take: Take) {
   rumble.frequency.exponentialRampToValueAtTime(70, take.at + 2);
   take.noise(0, 2.2, rumble);
   const body = take.tone('sine', 110, 0, 0.8, take.fading(0.45, 0, 0.8));
+  body.frequency.setValueAtTime(110, take.at);
   body.frequency.exponentialRampToValueAtTime(32, take.at + 0.7);
   for (let i = 0; i < 7; i++) {
     const splinter = pick<FileName>('plank-1', 'plank-2', 'wood-light');

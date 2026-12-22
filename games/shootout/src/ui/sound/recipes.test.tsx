@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { gunKinds } from '../guns';
 import { FILES, type FileName, soundFiles } from './files';
@@ -162,6 +162,31 @@ describe.runIf(audible)('every sound', () => {
     await stopAt;
     expect(measure(rendered, 2).loudness).toBeGreaterThan(0.002);
     expect(measure(rendered, 4).after).toBeLessThan(0.01);
+  });
+
+  it('glides from where it begins, however long before it is planned', () => {
+    // Without a value at its start, a ramp runs from the moment it is planned.
+    const set = vi.spyOn(AudioParam.prototype, 'setValueAtTime');
+    const ramp = vi.spyOn(AudioParam.prototype, 'exponentialRampToValueAtTime');
+    for (const note of notes) {
+      perform(note, mixerOf(new OfflineAudioContext(2, RATE, RATE)), 1, 0);
+      const begun = new Set(set.mock.contexts);
+      const adrift = ramp.mock.contexts.filter((param) => !begun.has(param));
+      expect(adrift, JSON.stringify(note)).toHaveLength(0);
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('echoes only where it is played, so music switched off takes its own echo along', async () => {
+    const context = new OfflineAudioContext(2, RATE * 2, RATE);
+    const effects = context.createGain();
+    const music = context.createGain();
+    effects.connect(context.destination);
+    const chime: Note = { at: 0, sound: 'chime', who: null };
+    perform(chime, { ...mixerOf(context), out: effects }, 1.9, 0);
+    perform(chime, { ...mixerOf(context), out: music }, 0, 0);
+    // Nothing listens to the music, so nothing of it is heard.
+    expect(measure(await context.startRendering(), 1.8).loudness).toBe(0);
   });
 
   it('comes from the side it is played on', async () => {

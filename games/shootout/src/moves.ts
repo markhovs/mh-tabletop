@@ -174,7 +174,7 @@ function answer(s: ShootoutState, step: Step, { card }: Of<'answer'>) {
   return () => {
     throwAway(s, player, card);
     if (step.t === 'dodge') {
-      dodged(s, card);
+      dodged(s, { card });
       if (kindOf(card) === 'sidestep') deal(s, player, 1);
       offTurn(s, player);
       return;
@@ -283,7 +283,7 @@ function use(s: ShootoutState, step: Step, intent: Of<'use'>) {
     if (target !== undefined || intent.take !== undefined) return 'needless_target';
     return () => {
       throwAwayLaid(s, player, card);
-      dodged(s, card);
+      dodged(s, { card, laid: true });
       if (kindOf(card) === 'bible') deal(s, player, 1);
       offTurn(s, player);
     };

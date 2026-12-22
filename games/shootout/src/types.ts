@@ -253,6 +253,8 @@ export interface LogEntry {
   player: PlayerId;
   target?: PlayerId;
   card?: CardId;
+  /** The card that saved them lay in front of them, rather than in their hand. */
+  laid?: true;
   count?: number;
 }
 

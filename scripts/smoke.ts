@@ -243,12 +243,30 @@ async function newTable(
   return (await created.json()) as { code: string; seatSecret: string };
 }
 
-/** Opens the table played next and returns the host's seat secret. */
+/** Which deploy answers at a table. */
+async function versionAt(table: string): Promise<string> {
+  const [player, version] = await connect('Probe', table);
+  player.ws.close(1000);
+  return version;
+}
+
+/**
+ * Opens the table played next and returns the host's seat secret. While a deploy
+ * spreads, a table can still open on the one before it: then another is opened.
+ */
 async function createRoom(extra: TableOptions = {}): Promise<string> {
-  const room = await newTable(extra);
-  code = room.code;
-  console.log(`room ${code}`);
-  return room.seatSecret;
+  const deployed = process.env.SMOKE_VERSION;
+  for (const deadline = Date.now() + 60_000; ; ) {
+    const room = await newTable(extra);
+    if (deployed === undefined || (await versionAt(room.code)) === deployed) {
+      code = room.code;
+      console.log(`room ${code}`);
+      return room.seatSecret;
+    }
+    if (Date.now() > deadline) fail(`no new table on version ${deployed} for a minute`);
+    console.log(`room ${room.code} is still on another version`);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
 }
 
 /** Comes in with this message and gets a seat. */
@@ -292,9 +310,7 @@ async function awaitVersion(version: string): Promise<void> {
     // A new address may turn the first tables down.
     const table = await newTable({}).catch(() => null);
     if (table === null) return false;
-    const [player, answered] = await connect('Probe', table.code);
-    player.ws.close(1000);
-    return answered === version;
+    return (await versionAt(table.code)) === version;
   }, `new tables on version ${version}`);
   console.log('new tables open on it');
 }

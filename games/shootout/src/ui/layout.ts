@@ -9,6 +9,12 @@ export interface Box {
 }
 
 export interface Places {
+  /**
+   * Where the event lies, and the sign with its name over it; `line` if there
+   * is room for what it does, too. The event itself has no width where only
+   * its sign fits. `null` in a game without events.
+   */
+  board: { event: Box; sign: Box; line: boolean } | null;
   /** Everyone else's posters, clockwise from the player after you. */
   posters: Box[];
   /** What lies in front of each of them, in the same order. */
@@ -75,7 +81,47 @@ const PLANS: readonly (readonly [Plan, number])[] = [
   ['beside', 1],
 ];
 
-interface Sizes {
+/** How an event lies beside the piles. */
+interface Shape {
+  /** How much wider than high it is; 0 where only its sign fits. */
+  ratio: number;
+  /** Between it and the piles, in gaps. */
+  apart: number;
+  /** It lies over the piles, rather than to their left. */
+  above: boolean;
+  /** With how much it counts, against larger posters. */
+  worth: number;
+}
+
+const BESIDE: Shape = { ratio: 1.2, apart: 1.5, above: false, worth: 1 };
+const SHAPES: readonly Shape[] = [
+  BESIDE,
+  { ...BESIDE, above: true },
+  { ratio: 0.72, apart: 0.75, above: false, worth: 0.8 },
+  { ratio: 0, apart: 1.5, above: false, worth: 0.7 },
+];
+
+/** From this pile width on, in px, there is room to spare. */
+const ROOMY = 70;
+/** How high an event's sign is at least, with one line and with two, in px. */
+const SIGN = 24;
+const SIGN_OF_TWO = SIGN + 18;
+/** The longest name on it needs this much, as small as it is still readable. */
+const LONGEST_NAME = 178;
+/** And what an event does needs this much. */
+const LONGEST_LINE = 238;
+/** On a phone on its side the sign hangs this far over the piles' upper edge. */
+const HANGS = 14;
+
+/** What the table is to have on it. */
+interface Laid {
+  /** How events lie, or `null` without any. */
+  shape: Shape | null;
+  /** The screen is as low as a phone on its side. */
+  low: boolean;
+}
+
+interface Sizes extends Laid {
   poster: { width: number; height: number };
   cell: { width: number; height: number };
   /** Between a poster and the cards under it: the turn's clock runs there. */
@@ -85,11 +131,12 @@ interface Sizes {
   pile: number;
 }
 
-function sizesFor(width: number, unit: number): Sizes {
+function sizesFor(width: number, unit: number, laid: Laid): Sizes {
   const card = poster(width);
   const under = unit * 0.875;
   const mini = Math.round(width * MINI);
   return {
+    ...laid,
     poster: card,
     cell: {
       width: width * CELL + unit * 0.25,
@@ -103,14 +150,46 @@ function sizesFor(width: number, unit: number): Sizes {
   };
 }
 
+/** An event, as large as the piles it lies beside. */
+function eventSize({ pile, gap, shape }: Sizes) {
+  if (shape === null) return { width: 0, height: 0 };
+  const { ratio, apart, above } = shape;
+  if (above) {
+    const width = Math.round(pile * 2 + gap * apart);
+    return { width, height: Math.round(width / ratio) };
+  }
+  const height = Math.round(pile * CARD_RATIO);
+  return { width: Math.round(height * ratio), height };
+}
+
+const signOf = (pile: number) => (pile >= ROOMY ? Math.round(pile * 0.24) + 26 : SIGN);
+
+/** How far the sign over an event moves everything below it. */
+function signNeeds({ pile, gap, shape, low }: Sizes): number {
+  if (shape === null) return 0;
+  if (low) return SIGN - HANGS;
+  return (shape.above && pile < ROOMY ? SIGN_OF_TWO : signOf(pile)) + gap * 0.75;
+}
+
+/** The two piles, with the event and its sign if there are events. */
+function pilesNeed(sizes: Sizes) {
+  const { pile, gap, shape } = sizes;
+  const { apart = 1.5, above = false } = shape ?? {};
+  const event = eventSize(sizes);
+  const width = pile * 2 + gap * apart;
+  const height = pile * CARD_RATIO + signNeeds(sizes);
+  if (above) return { width, height: height + event.height + gap };
+  return { width: width + (event.width > 0 ? event.width + gap * apart : 0), height };
+}
+
 /** What the middle holds: the two piles, and below them your cards. */
-function middleNeeds({ pile, mini, gap }: Sizes) {
-  const piles = { width: pile * 2 + gap * 1.5, height: pile * CARD_RATIO };
+function middleNeeds(sizes: Sizes) {
+  const { mini, gap } = sizes;
+  const piles = pilesNeed(sizes);
   const yours = { width: mini * YOURS, height: mini * CARD_RATIO };
   return {
     width: Math.max(piles.width, yours.width),
     height: piles.height + gap * 2 + yours.height,
-    piles,
     yours,
   };
 }
@@ -162,9 +241,9 @@ function middleOf(plan: Plan, count: number, sizes: Sizes, open: Box): Box | nul
 }
 
 /** How large posters can be with `plan`, and the middle that leaves; `null` if they can't. */
-function largest(plan: Plan, count: number, open: Box, unit: number) {
+function largest(plan: Plan, count: number, open: Box, unit: number, laid: Laid) {
   for (let width = Math.round(unit * LARGEST); width >= SMALLEST; width--) {
-    const sizes = sizesFor(width, unit);
+    const sizes = sizesFor(width, unit, laid);
     const middle = middleOf(plan, count, sizes, open);
     if (middle !== null && fitsIn(middleNeeds(sizes), middle)) {
       return { plan, sizes, middle };
@@ -173,21 +252,25 @@ function largest(plan: Plan, count: number, open: Box, unit: number) {
   return null;
 }
 
-function choose(count: number, open: Box, unit: number) {
+function choose(count: number, open: Box, { unit, piece }: StageSize, events: boolean) {
+  const low = piece < 1;
   // For a screen smaller than any phone, where things can't help but overlap.
   let best = {
     plan: { rows: 2 } as Plan,
-    sizes: sizesFor(SMALLEST, unit),
+    sizes: sizesFor(SMALLEST, unit, { shape: events ? BESIDE : null, low }),
     middle: open,
   };
   let score = 0;
-  for (const [plan, weight] of PLANS) {
-    const found = largest(plan, count, open, unit);
-    if (found === null) continue;
-    const worth = Math.min(found.sizes.poster.width, unit * AMPLE) * weight;
-    if (worth > score) {
-      best = found;
-      score = worth;
+  for (const shape of events ? SHAPES : [null]) {
+    for (const [plan, weight] of PLANS) {
+      const found = largest(plan, count, open, unit, { shape, low });
+      if (found === null) continue;
+      const size = Math.min(found.sizes.poster.width, unit * AMPLE);
+      const worth = size * weight * (shape?.worth ?? 1);
+      if (worth > score) {
+        best = found;
+        score = worth;
+      }
     }
   }
   return best;
@@ -276,16 +359,71 @@ function rounded({ x, y, width, height }: Box): Box {
 }
 
 /**
+ * The piles in the middle of `room`, which ends above your cards, and with them
+ * the event if there are any: under its sign, beside the piles or over them.
+ */
+function pilesIn(room: Box, sizes: Sizes) {
+  const { pile, gap, shape, low } = sizes;
+  const piles = pilesNeed(sizes);
+  const centre = room.x + room.width / 2;
+  const left = centre - piles.width / 2;
+  const spare = room.height - piles.height;
+  const top = room.y + spare / 2;
+  const card = { width: pile, height: pile * CARD_RATIO };
+  if (shape === null) {
+    return {
+      board: null,
+      deck: { x: left, y: top, ...card },
+      discard: { x: left + pile + gap * 1.5, y: top, ...card },
+    };
+  }
+  const event = eventSize(sizes);
+  const beside = !shape.above && event.width > 0;
+  const roomy = !low && pile >= ROOMY;
+  // A sign may reach past the piles, up to the posters beside the middle.
+  const free = room.width + gap;
+  const line = !low && (roomy || shape.above || (spare > 24 && room.width > 215));
+  const two = line && !roomy;
+  const signY = two && !shape.above ? top - 9 : top;
+  const sign = {
+    height: roomy
+      ? signOf(pile)
+      : two
+        ? SIGN_OF_TWO
+        : // The longest name goes on two lines there.
+          free < LONGEST_NAME
+          ? SIGN + 8
+          : SIGN,
+    width: roomy
+      ? Math.min(room.width, Math.max(pile * 4, piles.width))
+      : Math.min(free, Math.max(line ? LONGEST_LINE : LONGEST_NAME, piles.width)),
+  };
+  const below = low ? signY + sign.height - HANGS : signY + sign.height + gap * 0.75;
+  const deckX = left + (beside ? event.width + gap * shape.apart : 0);
+  const deckY = below + (shape.above ? event.height + gap : 0);
+  return {
+    board: {
+      event: rounded({ x: left, y: below, ...event }),
+      sign: rounded({ x: centre - sign.width / 2, y: signY, ...sign }),
+      line,
+    },
+    deck: { x: deckX, y: deckY, ...card },
+    discard: { x: deckX + pile + gap * shape.apart, y: deckY, ...card },
+  };
+}
+
+/**
  * Where everything on the table goes, for `count` people besides you. Their
  * posters are as large as they can be with their cards under them, and the
  * piles in the middle. Your own cards lie in front of you: at the table's lower
  * edge, above your poster if `you` says where that is, or else in the middle.
+ * With `events`, the one in force lies with the piles.
  */
 export function arrange(
   count: number,
   stage: StageSize,
   insets: StageInsets,
-  you?: number,
+  { you, events = false }: { you?: number | undefined; events?: boolean } = {},
 ): Places {
   const open: Box = {
     x: insets.left,
@@ -293,7 +431,7 @@ export function arrange(
     width: Math.max(0, stage.width - insets.left - insets.right),
     height: Math.max(0, stage.height - insets.top - insets.bottom),
   };
-  const { plan, sizes, middle: room } = choose(count, open, stage.unit);
+  const { plan, sizes, middle: room } = choose(count, open, stage, events);
   const { cell, under, gap, mini, pile } = sizes;
   const seats = seatsOf(plan, count, sizes, open);
   // Where the sides come closer on a wide screen, the middle is what is left between them.
@@ -302,7 +440,7 @@ export function arrange(
       ? 0
       : Math.max(0, (seats[0]?.x ?? 0) + cell.width / 2 + gap - room.x);
   const middle = { ...room, x: room.x + inward, width: room.width - inward * 2 };
-  const { piles, yours } = middleNeeds(sizes);
+  const { yours } = middleNeeds(sizes);
 
   // Your cards along the lower edge, the piles in the middle of what is left.
   const yoursTop = middle.y + middle.height - yours.height - gap / 2;
@@ -312,14 +450,12 @@ export function arrange(
   const farLeft = middle.x + clear + yoursWidth / 2;
   const farRight = middle.x + middle.width - clear - yoursWidth / 2;
   const centre = middle.x + middle.width / 2;
-  const left = centre - piles.width / 2;
-  const pileAt = (x: number) => ({
-    x,
-    y: middle.y + (yoursTop - gap - middle.y - piles.height) / 2,
-    width: pile,
-    height: piles.height,
-  });
+  const { board, deck, discard } = pilesIn(
+    { ...middle, height: yoursTop - gap - middle.y },
+    sizes,
+  );
   return {
+    board,
     posters: seats.map(({ x, y }) =>
       rounded({ x: x - sizes.poster.width / 2, y, ...sizes.poster }),
     ),
@@ -337,8 +473,8 @@ export function arrange(
       width: yoursWidth,
       height: yours.height,
     }),
-    deck: rounded(pileAt(left)),
-    discard: rounded(pileAt(left + pile + gap * 1.5)),
+    deck: rounded(deck),
+    discard: rounded(discard),
     shelf: rounded({
       x: open.x,
       y: middle.y,

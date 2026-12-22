@@ -75,11 +75,14 @@ export async function hostTable(
     password,
     rounds,
     switches = [],
+    choices = {},
   }: {
     game?: string;
     password?: string;
     rounds?: string;
     switches?: readonly string[];
+    /** What to choose for settings with more than two ways, by their label. */
+    choices?: Readonly<Record<string, string>>;
   } = {},
 ): Promise<string> {
   const { page } = host;
@@ -90,6 +93,9 @@ export async function hostTable(
   }
   if (password !== undefined) {
     await page.getByRole('textbox', { name: 'Table password (optional)' }).fill(password);
+  }
+  for (const [name, label] of Object.entries(choices)) {
+    await page.getByRole('combobox', { name }).selectOption(label);
   }
   for (const name of switches) await page.getByRole('switch', { name }).check();
   await page.getByRole('button', { name: 'Create table' }).click();

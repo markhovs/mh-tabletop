@@ -168,6 +168,8 @@ describe('what the table waits for', () => {
       needs: 2,
       open: [],
       why: null,
+      at: null,
+      flinch: false,
     };
     expect(seen(s, 'cy').asking).toEqual(asking);
     expect(seen(s, 'ben').asking).toEqual(asking);

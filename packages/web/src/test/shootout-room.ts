@@ -1,4 +1,5 @@
 import { shootout } from '@mh-tabletop/game-shootout';
+import type { EventId } from '@mh-tabletop/game-shootout/testing';
 
 import { gameEntry } from '../games';
 import { crowd } from './crowd';
@@ -39,11 +40,22 @@ const seenBy = (
 export const seenByAna = (state: ReturnType<typeof shootout.create>, ids: string[]) =>
   seenBy(state, ids);
 
-/** A game in which everyone has `laid` cards in front of them, seen by the first player or someone watching. */
-export function busy(players: number, laid: number, watched = false) {
+/**
+ * A game in which everyone has `laid` cards in front of them, seen by the first
+ * player or someone watching, and with `event` in force if there is one.
+ */
+export function busy(
+  players: number,
+  laid: number,
+  { watched = false, event }: { watched?: boolean; event?: EventId } = {},
+) {
   const ids = crowd(players).map((seat) => seat.id);
   // Three and eight play only with Cowtown.
-  const state = shootout.create(ids, 'crowded', { cowtown: players < 4 || players > 7 });
+  const state = shootout.create(ids, 'crowded', {
+    cowtown: players < 4 || players > 7,
+    events: event === undefined ? 'off' : 'both',
+  });
+  if (event !== undefined && state.events !== null) state.events.now = event;
   for (const person of Object.values(state.people)) person.table = LAID.slice(0, laid);
   state.discard = ['beer-2'];
   return watched ? seenBy(state, ids, null) : seenByAna(state, ids);

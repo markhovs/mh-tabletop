@@ -1,9 +1,13 @@
-import type { PlayerId } from '@mh-tabletop/platform';
+import type { GameOptions, PlayerId } from '@mh-tabletop/platform';
+import { fuzzGame } from '@mh-tabletop/platform/testing';
 import { expect } from 'vitest';
 
+import { type EventDeck, events } from './content/events';
+import { buildDeck } from './deck';
+import { setsOf } from './options';
 import { shootout } from './rules';
 import { allCards } from './testing';
-import type { Intent, ShootoutState } from './types';
+import type { EventId, Intent, ShootoutState } from './types';
 
 /** What has to hold after every move, whatever happened. */
 function check(s: ShootoutState, deck: readonly string[]): void {
@@ -20,7 +24,7 @@ function check(s: ShootoutState, deck: readonly string[]): void {
       const dying = s.steps.some(
         (step) => step.t === 'last-chance' && step.player === id,
       );
-      if (!dying) expect(p.lives, id).toBeGreaterThan(0);
+      if (!dying) expect(p.lives, id).toBeGreaterThanOrEqual(p.ghost === true ? 0 : 1);
     }
   }
   if (s.won !== null) return;
@@ -40,3 +44,35 @@ export const checked = (deck: readonly string[], rules = shootout) => ({
     return result;
   },
 });
+
+/** The rules, with one event coming round after round. */
+const withEvent = (event: EventId) => ({
+  ...shootout,
+  create(players: readonly PlayerId[], seed: string, chosen: GameOptions) {
+    const s = shootout.create(players, `${seed}:${event}`, chosen);
+    if (s.events !== null) s.events.coming = Array(40).fill(event);
+    return s;
+  },
+});
+
+/** The events of one deck. */
+export const eventsOf = (deck: EventDeck) =>
+  (Object.keys(events) as EventId[]).filter((id) => events[id].deck === deck);
+
+/** Plays random games of three sizes with one event in force round after round. */
+export function fuzzEvent(event: EventId): void {
+  for (const [players, cowtown] of [
+    [3, true],
+    [5, false],
+    [8, true],
+  ] as const) {
+    const options = { events: 'town', cowtown };
+    const deck = buildDeck(false, setsOf(options)).sort();
+    fuzzGame(checked(deck, withEvent(event)), {
+      games: 6,
+      players,
+      seed: `event-${players}`,
+      options,
+    });
+  }
+}

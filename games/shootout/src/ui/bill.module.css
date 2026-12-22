@@ -61,3 +61,35 @@
   /* Two of them fit side by side on a small phone. */
   font-size: clamp(0.78em, 3.4vw, 0.9em);
 }
+
+/* Who you could become. */
+.portrait {
+  flex: none;
+  width: 84px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #dfc796;
+  border: 2px solid #21160f;
+  outline: 1.5px solid #dfc796;
+}
+
+/* A suit to name. */
+.suit {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -2px -4px;
+  background: #dfc796;
+  border: 1.5px solid #21160f;
+}
+
+.suit svg {
+  width: 24px;
+  height: 24px;
+  color: #21160f;
+}
+
+.suit.red svg {
+  color: #b3301f;
+}

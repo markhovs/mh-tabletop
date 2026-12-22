@@ -48,3 +48,27 @@
 .above p + p::before {
   content: ' ';
 }
+
+/* Two buttons beside the sign: their labels go on two lines. */
+.tight button,
+.column button {
+  line-height: 1.1;
+  text-wrap: balance;
+  white-space: normal;
+}
+
+/* Where there is room for one, they are smaller, too. */
+.tight button {
+  flex: 1 1 auto;
+  max-width: 10.5em;
+  padding-inline: 0.5em;
+  font-size: 0.75em;
+}
+
+.tight button:first-child {
+  max-width: 5.2em;
+}
+
+.column {
+  max-width: 11.5rem;
+}

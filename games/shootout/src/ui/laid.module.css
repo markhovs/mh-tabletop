@@ -1,5 +1,7 @@
+/* What it is felt by lies over its own cards, and never over anything else. */
 .row {
   position: absolute;
+  isolation: isolate;
   pointer-events: none;
 }
 
@@ -50,4 +52,21 @@
 .card:has(:focus-visible) {
   outline: 2px solid #f4e3ba;
   outline-offset: 2px;
+}
+
+/* Under a rope, cards do nothing. */
+.tied .card {
+  filter: brightness(0.5) saturate(0.35) drop-shadow(0 2px 3px #0009);
+}
+
+.rope {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  height: 5px;
+  pointer-events: none;
+  background: repeating-linear-gradient(115deg, #e2a94f 0 4px, #6d4424 4px 6px);
+  border: 1px solid #21160f;
+  border-radius: 3px;
+  translate: 0 -50%;
 }

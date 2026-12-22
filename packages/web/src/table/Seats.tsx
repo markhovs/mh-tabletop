@@ -284,7 +284,9 @@ export function Seats({
       ? { x: stage.unit * 3.5, y: avatar + stage.unit * 0.375 }
       : { x: box.width / 2, y: box.height / 2 };
   const places =
-    ui.Player?.places?.(others.length, stage, insets) ??
+    (view.game === null
+      ? undefined
+      : ui.Player?.places?.(others.length, stage, insets, view.game)) ??
     aroundPositions(others.length, stage, insets.top, half).map(({ x, y }) => ({
       x: x - half.x,
       y: y - half.y,

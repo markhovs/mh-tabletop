@@ -1,0 +1,274 @@
+/* Each deck is printed in its own colour. */
+.town {
+  --edge: #8f2a1b;
+  --edge-dark: #5c170e;
+}
+
+.wild {
+  --edge: #2f5f63;
+  --edge-dark: #173538;
+}
+
+/* On the table: the sign can be pressed, and the picture that hangs from it. */
+.board {
+  position: absolute;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.pile {
+  position: absolute;
+}
+
+.handbill {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: max(3px, 4%);
+  background: var(--edge);
+  border: 1.5px solid #21160f;
+  outline: 1px solid #dfc79688;
+  filter: drop-shadow(0 2px 3px #000a);
+}
+
+.handbill img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: radial-gradient(circle at 30% 15%, #ead5a8, #d8be8b 80%);
+  border: 1px solid #21160f;
+}
+
+/* The next one looks out from under the one in force. */
+.under {
+  filter: brightness(0.72) drop-shadow(0 2px 3px #000a);
+  transform: rotate(-8deg) translate(-9%, -4%);
+  transform-origin: 100% 100%;
+}
+
+.waits {
+  filter: brightness(0.8) drop-shadow(0 2px 3px #000a);
+}
+
+.sign {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1em;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  color: #f4e3ba;
+  text-align: center;
+  background: linear-gradient(var(--edge), var(--edge-dark));
+  border: 2px solid #21160f;
+  border-radius: 2px;
+  outline: 1px solid #dfc79655;
+  box-shadow: 0 3px 6px #0009;
+}
+
+.sign b {
+  display: flex;
+  gap: 0.3em;
+  align-items: center;
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-weight: 400;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.sign span {
+  font-family: 'Old Standard TT', Georgia, serif;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.stacked b {
+  display: block;
+  line-height: 1.05;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+/* Before any is in force: only announced. */
+.later {
+  color: #e8d3a2;
+  background: #3a2413;
+  border-color: #dfc79677;
+  border-style: dashed;
+  outline: 0;
+}
+
+/* In force until the game is over. */
+.last {
+  box-shadow:
+    0 0 0 2px #e2a94f,
+    0 3px 10px #000b;
+}
+
+.board:focus-visible .sign {
+  outline: 3px solid #e2a94f;
+}
+
+/* The only suit that is played this turn. */
+.named {
+  display: grid;
+  place-items: center;
+  width: 1.35em;
+  height: 1.35em;
+  color: #21160f;
+  background: #dfc796;
+  border-radius: 2px;
+}
+
+.named svg {
+  width: 1em;
+  height: 1em;
+}
+
+.named.red {
+  color: #b3301f;
+}
+
+/* In full: as wide as its place, and everything on it grows with it. */
+.full {
+  padding: 0.45rem;
+  container-type: inline-size;
+  background: var(--edge);
+  border: 2px solid #21160f;
+  border-radius: 3px;
+}
+
+.paper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  align-items: center;
+  padding: 0.5em 0.55em 0.65em;
+  font-size: calc(100cqw / 15);
+  color: #21160f;
+  text-align: center;
+  background: radial-gradient(circle at 30% 15%, #ead5a8, #d8be8b 75%, #c2a36c);
+  border: 1.5px solid #21160f;
+}
+
+.paper b {
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-weight: 400;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.paper img {
+  display: block;
+  width: 100%;
+  border: 2px solid #21160f;
+}
+
+.paper p {
+  font-family: 'Old Standard TT', Georgia, serif;
+  font-size: max(15px, 1.02em);
+  line-height: 1.22;
+  text-wrap: balance;
+}
+
+/* To read, in the sheet. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  font-family: 'Old Standard TT', Georgia, serif;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.panel h3 {
+  font-family: 'Holtwood One SC', Georgia, serif;
+  font-size: 1rem;
+}
+
+.big {
+  width: min(100%, 20rem);
+  margin-inline: auto;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 6.6rem 1fr;
+  gap: 0.9rem;
+  align-items: center;
+}
+
+.row .handbill {
+  position: relative;
+  aspect-ratio: 1.2;
+}
+
+.after {
+  opacity: 0.8;
+}
+
+/* As it arrives, over the whole table. */
+.arrival {
+  position: absolute;
+  inset: 0;
+  perspective: 1200px;
+}
+
+.flying {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(320px, 70%);
+  opacity: 0;
+  filter: drop-shadow(0 14px 26px #000c);
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background: #0d0704;
+  opacity: 0;
+  animation: shade both;
+}
+
+@keyframes shade {
+  14%,
+  82% {
+    opacity: 0.55;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* On a phone on its side, the picture stands beside the words. */
+@media (max-height: 479px) {
+  .flying {
+    width: min(430px, 66%);
+  }
+
+  .paper {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 0.2em 0.8em;
+    font-size: calc(100cqw / 27);
+    text-align: left;
+  }
+
+  .paper img {
+    grid-row: 1 / 3;
+  }
+
+  .paper b {
+    align-self: end;
+  }
+
+  .paper p {
+    text-wrap: pretty;
+  }
+}

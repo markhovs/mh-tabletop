@@ -1,10 +1,19 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { beerLives, is } from './abilities';
+import { barrelsOf, beerLives, is } from './abilities';
 import { chance, takeFromDeck } from './deck';
+import { onTurn } from './events';
 import { log } from './log';
 import { HUNTS, next, others, person, pull, standing, threeWay } from './state';
 import type { CardId, Role, ShootoutState, Side, Step } from './types';
+
+/** A shot at `player`, by nobody if an event fires it. */
+export const shotAt = (
+  s: ShootoutState,
+  player: PlayerId,
+  by: PlayerId | null,
+  needs: number,
+) => ({ t: 'dodge', player, by, needs, barrels: barrelsOf(s, player) }) satisfies Step;
 
 /** Deals `count` cards from the deck to a player. */
 export function deal(s: ShootoutState, id: PlayerId, count: number): CardId[] {
@@ -46,7 +55,7 @@ export function lose(
 
 /** A card a player gave up of their own accord: some draw for it, when it isn't their turn. */
 export function offTurn(s: ShootoutState, id: PlayerId): void {
-  if (!is(s, id, 'draw-off-turn') || id === s.turn.player) return;
+  if (!is(s, id, 'draw-off-turn') || onTurn(s, id)) return;
   const p = person(s, id);
   // In a duel, the cards come once it is over.
   if (s.steps.some((step) => step.t === 'duel')) p.owed = (p.owed ?? 0) + 1;
@@ -99,11 +108,16 @@ export function inherit(
 }
 
 /** Moves a card from someone's hand to `to`'s, unseen. */
-export function takeFromHand(s: ShootoutState, to: PlayerId, from: PlayerId): void {
+export function takeFromHand(
+  s: ShootoutState,
+  to: PlayerId,
+  from: PlayerId,
+): CardId | undefined {
   const card = removeFrom(s, from, 'hand');
-  if (card === undefined) return;
+  if (card === undefined) return undefined;
   person(s, to).hand.push(card);
   log(s, 'takes', to, { target: from });
+  return card;
 }
 
 /** Gives a player a life, up to as many as they started with. */
@@ -133,12 +147,18 @@ export function consoled(
   }
 }
 
-/** Takes a player out of the game, with everything that follows from it. */
+/** Takes a player out of the game, also a ghost once more, with everything that follows from it. */
 export function goOut(s: ShootoutState, id: PlayerId, by: PlayerId | null): void {
   const p = person(s, id);
   p.out = true;
   p.lives = 0;
-  log(s, 'out', id, by === null ? {} : { target: by });
+  if (!s.fell.includes(id)) s.fell.push(id);
+  if (p.ghost === true) {
+    delete p.ghost;
+    log(s, 'fades', id);
+  } else {
+    log(s, 'out', id, by === null ? {} : { target: by });
+  }
   // Nothing is asked of them any more, nor taken from them in a brawl.
   s.steps = s.steps.filter(
     (step) => step.player !== id && !(step.t === 'brawl' && step.target === id),

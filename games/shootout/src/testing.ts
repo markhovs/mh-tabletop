@@ -8,6 +8,7 @@ import type {
   CardId,
   CardKind,
   CharacterId,
+  EventId,
   Intent,
   Person,
   Role,
@@ -18,6 +19,8 @@ import type {
 export interface TestSeat {
   role?: Role;
   character?: CharacterId;
+  /** Who they could become with a fresh start. */
+  spare?: CharacterId;
   /** Whose ability they have, for those who borrow one. */
   borrowed?: CharacterId;
   lives?: number;
@@ -40,7 +43,9 @@ const ROLES: readonly Role[] = [
 /**
  * A table in an exact position, with `turn` about to play, or about to begin
  * their turn. `deck` is drawn next, top first, and the other cards lie under
- * it. Whoever gets no character has one that only matters when drawing.
+ * it. Whoever gets no character has one that only matters when drawing. `event`
+ * is in force and `coming` follow it, one a round; without either, the game has
+ * no events. Those who are out went in the order of their seats.
  */
 export function table(
   seats: Record<PlayerId, TestSeat>,
@@ -49,11 +54,15 @@ export function table(
     deck = [],
     discard = [],
     at = 'play',
+    event,
+    coming,
   }: {
     turn?: PlayerId;
     deck?: string[];
     discard?: string[];
     at?: 'play' | 'begin';
+    event?: EventId;
+    coming?: EventId[];
   } = {},
 ): ShootoutState {
   const unused = buildDeck(false, ['base', 'cowtown']);
@@ -78,6 +87,7 @@ export function table(
       table: (seat.table ?? []).map(find),
       out,
       ...(seat.borrowed === undefined ? {} : { borrowed: seat.borrowed }),
+      ...(seat.spare === undefined ? {} : { spare: seat.spare }),
     };
   }
   const top = deck.map(find);
@@ -89,9 +99,19 @@ export function table(
           { t: 'discard', player: turn },
           { t: 'play', player: turn },
         ];
+  const players = Object.keys(seats);
   const s: ShootoutState = {
-    players: Object.keys(seats),
+    players,
     people,
+    fell: players.filter((id) => seats[id]?.out === true),
+    events:
+      event === undefined && coming === undefined
+        ? null
+        : {
+            now: event ?? null,
+            coming: coming ?? [],
+            left: players.slice(players.indexOf(turn) + 1),
+          },
     deck: [...top, ...unused],
     discard: thrown,
     turn: { player: turn, number: 1, shots: 0, laid: [], used: 0 },
@@ -196,3 +216,8 @@ export function allCards(s: ShootoutState): CardId[] {
     ...s.steps.flatMap((step) => ('cards' in step ? step.cards : [])),
   ];
 }
+
+/** Ends the turn of whoever is playing. */
+export const ends = (s: ShootoutState) => does(s, s.turn.player, { type: 'end' });
+
+export type { EventId };

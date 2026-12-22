@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 
 import { back } from '../art';
 import type { CardId, ShootoutView } from '../types';
+import { Arrival } from './Arrival';
 import { arc, type Place } from './arc';
 import { CardFace } from './CardFace';
 import { useLeaving } from './Focus';
@@ -33,6 +34,14 @@ interface Played {
 /** How many earlier scenes may still be going on. */
 const PAST = 3;
 
+const arrives = ({ cues }: Played) => cues.some(({ act }) => act.do === 'arrive');
+
+/** The latest of `past` scenes, and the one with the last event: that takes long to read. */
+const stillOn = (past: readonly Played[]): Played[] => {
+  const arrival = past.find(arrives);
+  return past.filter((scene, i) => i < PAST || scene === arrival);
+};
+
 /**
  * Follows the log, and has something to play whenever it grows. The table
  * always shows how things are; `arriving` are the cards that are still on their
@@ -43,8 +52,9 @@ export function useScene(view: ShootoutView) {
   const calm = useReducedMotionSafe();
   const newest = view.log.at(-1)?.id ?? 0;
   // Without movement, what is there to be read is still held up.
+  const readable: readonly Act['do'][] = ['show', 'role', 'arrive'];
   const played = (cues: Cue[]) =>
-    calm ? cues.filter(({ act }) => act.do === 'show' || act.do === 'role') : cues;
+    calm ? cues.filter(({ act }) => readable.includes(act.do)) : cues;
   // What is heard is never calmed: only what moves is.
   const [scene, setScene] = useState<
     Played & { heard: Cue[]; landed: CardId[]; past: Played[] }
@@ -59,7 +69,7 @@ export function useScene(view: ShootoutView) {
       heard,
       cues: played(heard),
       landed: [],
-      past: [{ number: scene.number, cues: scene.cues }, ...scene.past].slice(0, PAST),
+      past: stillOn([{ number: scene.number, cues: scene.cues }, ...scene.past]),
     });
   }
   useSoundFiles();
@@ -110,6 +120,7 @@ export function Scene({
         const key = i;
         const shared = { at, you, width, turn: i };
         if (act.do === 'role') return <RoleCard key={key} at={at} act={act} />;
+        if (act.do === 'arrive') return <Arrival key={key} at={at} event={act.event} />;
         if (act.do !== 'fly' && act.do !== 'show') {
           return <Moment key={key} act={act} at={at} you={you} turn={i} />;
         }

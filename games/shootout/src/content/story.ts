@@ -1,4 +1,4 @@
-import type { CardKind, Side } from '../types';
+import type { CardKind, Side, Suit } from '../types';
 import { cards } from './cards';
 import { roles } from './roles';
 
@@ -13,6 +13,11 @@ interface Told {
   count: number;
   /** What the player turned out to be. */
   role: string | null;
+  /** The event it is about. */
+  event: string | null;
+  suit: Suit | null;
+  /** Who they became. */
+  character: string | null;
 }
 
 const some = (n: number, one: string, more: string) => (n === 1 ? one : `${n} ${more}`);
@@ -55,6 +60,17 @@ export const story = {
     card === null ? 'gives up a life for two cards' : `trades ${card} for two cards`,
   shoots: ({ target }: Told) => `discards two cards to shoot at ${target}`,
   stores: ({ card }: Told) => `opens a ${name('store')} with ${card}`,
+  arrives: ({ event }: Told) => `starts a new round: ${event}`,
+  shares: ({ target }: Told) => `gives a life to ${target}`,
+  becomes: ({ character }: Told) => `is now ${character}, with 2 lives`,
+  stows: ({ count }: Told) => `puts ${some(count, 'a card', 'cards')} back on the deck`,
+  guesses: ({ card, face, count }: Told) =>
+    `guesses ${count === 1 ? 'right' : 'wrong'}: ${card}, ${face}`,
+  names: ({ suit }: Told) => `can only play ${suit} this turn`,
+  again: () => 'gets another turn',
+  haunts: () => 'is back for a turn, as a ghost',
+  fades: () => 'is gone again',
+  returns: () => 'is back from the grave, with 2 lives',
 };
 
 const several = (role: keyof typeof roles) => `${roles[role].name.toLowerCase()}s`;

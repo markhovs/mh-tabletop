@@ -520,7 +520,7 @@ console.log('Eve joined between games and played the next one');
 
 leaveTable();
 
-for (const cowtown of [false, true]) {
+for (const added of [false, true]) {
   const seatSecret = await createRoom({
     gameId: 'shootout',
     settings: {
@@ -528,7 +528,7 @@ for (const cowtown of [false, true]) {
       disconnectGraceSec: 60,
       seatOrder: 'random',
       watching: true,
-      options: { cowtown },
+      options: { cowtown: added, events: added ? 'both' : 'off' },
     },
   });
   for (const [i, name] of [...NAMES, 'Dana'].entries()) {
@@ -547,7 +547,8 @@ for (const cowtown of [false, true]) {
   send(players[0] as Player, { t: 'start' });
   await everyoneSeesTheRoom();
   const shootout = await playShootout();
-  const name = cowtown ? 'Cowtown shootout' : 'shootout';
+  if (added !== (shootout.game?.events != null)) fail('the wrong game was dealt');
+  const name = added ? 'Cowtown shootout with events' : 'shootout';
   console.log(`${name} over: ${shootout.game?.won?.side} won`);
   leaveTable();
 }

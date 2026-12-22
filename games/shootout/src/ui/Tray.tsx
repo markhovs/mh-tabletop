@@ -11,6 +11,7 @@ import { CardFace } from './CardFace';
 import { cx } from './cx';
 import { playerAt } from './dropped';
 import { useFocus } from './Focus';
+import { countsAs, InForce } from './in-force';
 import { handCard } from './layout';
 import { Press } from './Press';
 import { elementAt } from './places';
@@ -29,6 +30,7 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
   const { focus, busy, act } = useFocus(props);
   const holding = useRef<HTMLDivElement>(null);
   const nameOf = (id: string) => room.seats.find((seat) => seat.id === id)?.name ?? '';
+  const inForce = view.events?.now ?? null;
   const upright = stage.width < 640;
   const short = stage.piece < 1;
   const open = bill(view, focus, nameOf);
@@ -87,32 +89,35 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
   const said = <p className={s.sign}>{sign(view, focus, nameOf)}</p>;
   const grown = open === null ? null : <Bill bill={open} busy={busy} act={act} />;
   const hand = (
-    <div ref={holding} data-spot="hand" className="min-w-0 max-w-full">
-      <Hand
-        label={words.hand}
-        cards={view.hand.map((card) => {
-          const { value, suit } = faceOf(card);
-          return {
-            id: card,
-            label: `${cards[kindOf(card)].name}, ${value}${suit}`,
-            face: (
-              <span data-held={card} className="block size-full">
-                <CardFace card={card} />
-              </span>
-            ),
-            disabled: !playable(view, focus, card),
-          };
-        })}
-        disabled={busy}
-        lifted={up(view, focus)}
-        onLift={(card) =>
-          act(card === null ? { focus: null } : tapCard(view, focus, card))
-        }
-        onPlay={(card) => act(tapCard(view, focus, card))}
-        onDrop={drop}
-        dealFrom={dealFrom}
-      />
-    </div>
+    <InForce value={inForce}>
+      <div ref={holding} data-spot="hand" className="min-w-0 max-w-full">
+        <Hand
+          label={words.hand}
+          cards={view.hand.map((card) => {
+            const { value, suit: printed } = faceOf(card);
+            const suit = countsAs(printed, inForce);
+            return {
+              id: card,
+              label: `${cards[kindOf(card)].name}, ${value}${suit}`,
+              face: (
+                <span data-held={card} className="block size-full">
+                  <CardFace card={card} />
+                </span>
+              ),
+              disabled: !playable(view, focus, card),
+            };
+          })}
+          disabled={busy}
+          lifted={up(view, focus)}
+          onLift={(card) =>
+            act(card === null ? { focus: null } : tapCard(view, focus, card))
+          }
+          onPlay={(card) => act(tapCard(view, focus, card))}
+          onDrop={drop}
+          dealFrom={dealFrom}
+        />
+      </div>
+    </InForce>
   );
   // The hand sizes itself from one step of the frame: a card is 16 of them wide.
   const style = { '--og-step': `${handCard(stage) / 16}px` } as CSSProperties;
@@ -127,8 +132,14 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
               grown !== null && 'invisible',
             )}
           >
-            {end}
-            {press}
+            {press === null ? (
+              end
+            ) : (
+              <div className={cx('flex shrink-0 gap-3', s.tight)}>
+                {end}
+                {press}
+              </div>
+            )}
             {said}
           </div>
           {grown}
@@ -142,8 +153,14 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
       {hand}
       <div className={cx('flex w-44 shrink-0 flex-col gap-2 pb-2', s.low)}>
         {said}
-        {end}
-        {press}
+        {press === null ? (
+          end
+        ) : (
+          <div className={cx('flex gap-3', s.tight)}>
+            {end}
+            {press}
+          </div>
+        )}
       </div>
       {grown === null ? null : <div className={s.above}>{grown}</div>}
     </div>
@@ -156,7 +173,9 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
         </div>
         {hand}
       </div>
-      <div className="flex flex-col gap-2 pb-4">
+      <div
+        className={cx('flex shrink-0 flex-col gap-2 pb-4', press !== null && s.column)}
+      >
         {press}
         {end}
       </div>

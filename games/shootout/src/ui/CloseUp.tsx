@@ -36,6 +36,7 @@ export function CloseUp({
     distance,
     table,
     borrowed,
+    spare,
   } = person;
   const hunted = huntOf(view, id);
   const you = id === view.you;
@@ -53,6 +54,14 @@ export function CloseUp({
             <p>
               <b>{words.borrowing(characters[borrowed].name)}:</b>{' '}
               {characters[borrowed].text}
+            </p>
+          )}
+          {spare === null ? null : (
+            <p>
+              <b>
+                {words.secondCharacter}: {characters[spare].name}.
+              </b>{' '}
+              {characters[spare].text}
             </p>
           )}
           <p className={s.lives} role="img" aria-label={words.lives(lives, maxLives)}>

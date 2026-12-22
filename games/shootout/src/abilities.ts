@@ -5,23 +5,27 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
 import { cards } from './content/cards';
-import { faceOf, kindOf } from './deck';
+import { kindOf } from './deck';
+import { onTurn, rules, suitOf } from './events';
 import { person } from './state';
 import type { CardId, CardKind, CharacterId, ShootoutState } from './types';
 
-/** Whether they have this ability: as their own, or borrowed until their next turn. */
+/** Whether they have this ability now: as their own, or borrowed until their next turn. */
 export const is = (s: ShootoutState, id: PlayerId, character: CharacterId) => {
   const p = person(s, id);
-  return p.character === character || p.borrowed === character;
+  return !rules(s, 'hangover') && (p.character === character || p.borrowed === character);
 };
 
 /** Whether a card of this kind lies in front of them, whether it does anything or not. */
 export const hasOnTable = (s: ShootoutState, id: PlayerId, kind: CardKind) =>
   person(s, id).table.some((card) => kindOf(card) === kind);
 
-/** Whether what lies in front of them does nothing now: it's the turn of someone who stills it. */
+/** Whether what lies in front of them does nothing now: an event or whoever's turn it is stills it. */
 export const quiet = (s: ShootoutState, id: PlayerId) =>
-  id !== s.turn.player && is(s, s.turn.player, 'still-tables');
+  rules(s, 'lasso') ||
+  (id !== s.turn.player &&
+    onTurn(s, s.turn.player) &&
+    is(s, s.turn.player, 'still-tables'));
 
 /** Whether a card of this kind in front of them does what it does now. */
 export const works = (s: ShootoutState, id: PlayerId, kind: CardKind) =>
@@ -37,7 +41,7 @@ export const shieldsOf = (s: ShootoutState, id: PlayerId): CardId[] =>
 
 /** Whether a card that `by` plays or uses reaches `target`: diamonds don't, for some. */
 export const touches = (s: ShootoutState, by: PlayerId, card: CardId, target: PlayerId) =>
-  target === by || !is(s, target, 'diamond-proof') || faceOf(card).suit !== '♦';
+  target === by || !is(s, target, 'diamond-proof') || suitOf(s, card) !== '♦';
 
 /** How many barrels they can try against one shot. */
 export const barrelsOf = (s: ShootoutState, id: PlayerId) =>
@@ -67,9 +71,12 @@ export function countsAs(
   return own === kind || (is(s, id, 'swap') && (own === 'shot' || own === 'dodge'));
 }
 
-/** Whether they can shoot more than once a turn. */
-export const shootsFreely = (s: ShootoutState, id: PlayerId) =>
-  is(s, id, 'many-shots') || works(s, id, 'repeater');
+/** How many shots they may play on their turn. */
+export function shotLimit(s: ShootoutState, id: PlayerId): number {
+  if (is(s, id, 'many-shots') || works(s, id, 'repeater'))
+    return Number.POSITIVE_INFINITY;
+  return rules(s, 'trigger-happy') ? 2 : 1;
+}
 
 /** How many dodges it takes to escape their shot. */
 export const dodgesNeeded = (s: ShootoutState, id: PlayerId) =>
@@ -79,11 +86,14 @@ export const dodgesNeeded = (s: ShootoutState, id: PlayerId) =>
 export const flipsOf = (s: ShootoutState, id: PlayerId) =>
   is(s, id, 'two-flips') ? 2 : 1;
 
-/** How many cards they draw from the deck at the start of their turn. */
-export function drawCount(s: ShootoutState, id: PlayerId): number {
-  if (is(s, id, 'draw-three')) return 3;
-  const { lives, maxLives } = person(s, id);
-  return is(s, id, 'draw-per-wound') ? 1 + Math.max(0, maxLives - lives) : 2;
+/** How many cards they draw at the start of their turn, or keep of those they look at. */
+export const drawCount = (s: ShootoutState, id: PlayerId): number =>
+  usualDraw(s, id) + Number(rules(s, 'train')) - Number(rules(s, 'thirst'));
+
+function usualDraw(s: ShootoutState, id: PlayerId): number {
+  const { lives, maxLives, ghost } = person(s, id);
+  if (is(s, id, 'draw-per-wound')) return 1 + Math.max(0, maxLives - lives);
+  return ghost === true || is(s, id, 'draw-three') ? 3 : 2;
 }
 
 /** How many cards they may keep when their turn ends. */

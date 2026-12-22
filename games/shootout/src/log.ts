@@ -10,7 +10,7 @@ export function log(
   s: ShootoutState,
   what: LogWhat,
   player: PlayerId,
-  more: Pick<LogEntry, 'target' | 'card' | 'count'> = {},
+  more: Omit<LogEntry, 'id' | 'what' | 'player'> = {},
 ): void {
   s.logged += 1;
   s.log = [...s.log, { id: s.logged, what, player, ...more }].slice(-KEPT);

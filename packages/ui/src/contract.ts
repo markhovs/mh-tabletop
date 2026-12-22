@@ -168,12 +168,14 @@ export interface GameUi<V, I> {
     /**
      * Where `count` others are drawn and how large, in stage coordinates and in
      * turn order from the player after you (from the first, for someone who
-     * watches). Without it they sit around the edge, each in a box of `size`.
+     * watches), in the game as `view` shows it. Without it they sit around the
+     * edge, each in a box of `size`.
      */
     places?(
       count: number,
       stage: StageSize,
       insets: StageInsets,
+      view: V,
     ): readonly { x: number; y: number; width: number; height: number }[];
   };
   Result?: ComponentType<ResultProps<V>>;

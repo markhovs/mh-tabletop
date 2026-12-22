@@ -16,7 +16,7 @@ export function carryOver(s: ShootoutState, before: Carried | null): Carried {
   const sheriffs = people.flatMap(([id, p]) => (p.role === 'sheriff' ? [id] : []));
   return {
     characters: Object.fromEntries(people.map(([id, p]) => [id, p.character])),
-    survivors: people.flatMap(([id, p]) => (p.out ? [] : [id])),
+    survivors: people.flatMap(([id, p]) => (p.out || p.ghost === true ? [] : [id])),
     sheriffs: [
       ...(before?.sheriffs ?? []).filter((id) => !sheriffs.includes(id)),
       ...sheriffs,

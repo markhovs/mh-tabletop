@@ -6,6 +6,7 @@ import s from './card.module.css';
 import { cx } from './cx';
 import { Sight, SuitMark } from './Drawn';
 import { titleSize } from './fit';
+import { useSuit } from './in-force';
 
 /** `hand`: to recognise. `laid`: only its drawing, as small as it gets. */
 export type CardSize = 'hand' | 'laid';
@@ -16,7 +17,8 @@ const TITLE = { room: 13.4, most: 2.15, stacked: 1.45 };
 export function CardFace({ card, size = 'hand' }: { card: CardId; size?: CardSize }) {
   const kind = kindOf(card);
   const { name, stays, range, use } = cards[kind];
-  const { value, suit } = faceOf(card);
+  const { value, suit: printed } = faceOf(card);
+  const { suit, changed } = useSuit(printed);
   return (
     <span
       className={cx(s.card, s[size], stays && (use === undefined ? s.stays : s.later))}
@@ -31,7 +33,13 @@ export function CardFace({ card, size = 'hand' }: { card: CardId; size?: CardSiz
         <span className={s.art}>
           <img src={cardArt[kind]} alt="" draggable={false} />
         </span>
-        <span className={cx(s.corner, (suit === '♥' || suit === '♦') && s.red)}>
+        <span
+          className={cx(
+            s.corner,
+            (suit === '♥' || suit === '♦') && s.red,
+            changed && s.changed,
+          )}
+        >
           {value}
           <SuitMark suit={suit} />
         </span>

@@ -5,7 +5,7 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
 import { kindOf } from '../../deck';
-import type { CardKind, ShootoutView } from '../../types';
+import type { CardKind, EventId, ShootoutView } from '../../types';
 import { type Act, type Cue, FLIGHT_TIME, type Spot } from '../script';
 import { type HeardKind, heardAs, isSaving, type SavingKind } from './signatures';
 
@@ -50,6 +50,8 @@ export type Note =
   | { at: number; sound: 'shot'; who: PlayerId; gun: CardKind | null }
   /** A card is played, with a sound of its own. */
   | { at: number; sound: 'card'; who: PlayerId | null; kind: HeardKind }
+  /** A new event is held up. */
+  | { at: number; sound: 'arrival'; who: null; event: EventId }
   /** Something in front of them stops the bullet. */
   | { at: number; sound: 'saved'; who: PlayerId; kind: SavingKind };
 
@@ -65,6 +67,9 @@ function landed({ card, to, how }: Extract<Act, { do: 'fly' }>, at: number): Not
     ? { at, sound: 'card', who, kind }
     : { at, sound: 'down', who };
 }
+
+/** How long a new event takes to turn its face up, in ms. */
+const TURNS_UP = 100;
 
 function heard(act: Act, at: number): Note[] {
   switch (act.do) {
@@ -110,6 +115,8 @@ function heard(act: Act, at: number): Note[] {
       return [{ at, sound: 'nail', who: act.who }];
     case 'star':
       return [{ at, sound: 'star', who: act.who }];
+    case 'arrive':
+      return [{ at: at + TURNS_UP, sound: 'arrival', event: act.event, who: null }];
     case 'role':
       return [];
   }

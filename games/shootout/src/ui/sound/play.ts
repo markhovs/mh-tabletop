@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 
 import type { CardId, ShootoutView } from '../../types';
 import { posterOf, sceneBox } from '../places';
-import type { Cue, Spot } from '../script';
+import { type Cue, overAt, type Spot } from '../script';
 import { soundFiles } from './files';
 import { TUNES } from './music';
 import { Pianist } from './pianist';
@@ -79,8 +79,7 @@ export function useMomentSound(view: ShootoutView, scene: readonly Cue[]) {
     if (before.current === view) return;
     const was = before.current;
     before.current = view;
-    const end = Math.max(0, ...scene.map(({ at }) => at));
-    hear(changes(was, view, end));
+    hear(changes(was, view, overAt(scene)));
   }, [view, scene]);
 }
 

@@ -60,8 +60,9 @@ describe.each(screens)('the table on $name', (screen) => {
     height: stage.height - insets.top - insets.bottom,
   };
 
-  // Three to six opponents, or all seven for someone who watches.
-  it.each([3, 4, 5, 6, 7])('keeps everything clear with %s others', (others) => {
+  // Two to seven opponents. Someone who watches eight has no hand below the
+  // table, so that is measured in the browser, with the room the frame leaves.
+  it.each([2, 3, 4, 5, 6, 7])('keeps everything clear with %s others', (others) => {
     const all = things(place(screen, others));
     expect(all).toHaveLength(others * 2 + 3);
     expect(all.filter(([, box]) => !within(open, box)).map(([name]) => name)).toEqual([]);
@@ -74,16 +75,21 @@ describe.each(screens)('the table on $name', (screen) => {
     expect(clashes).toEqual([]);
   });
 
-  it.each([3, 4, 5, 6])('draws posters large enough to read with %s others', (others) => {
-    const { posters, pile } = place(screen, others);
-    for (const { width, height } of posters) {
-      expect(width).toBeGreaterThanOrEqual(64);
-      expect(height).toBeGreaterThan(width);
-    }
-    expect(pile).toBeGreaterThanOrEqual(44);
-  });
+  it.each([2, 3, 4, 5, 6, 7])(
+    'draws posters large enough to read with %s others',
+    (others) => {
+      const { posters, pile } = place(screen, others);
+      // A full table of eight on a small phone comes down to where a name is still readable.
+      const least = others < 7 ? 64 : 56;
+      for (const { width, height } of posters) {
+        expect(width).toBeGreaterThanOrEqual(least);
+        expect(height).toBeGreaterThan(width);
+      }
+      expect(pile).toBeGreaterThanOrEqual(44);
+    },
+  );
 
-  it.each([3, 4, 5, 6])('seats %s others clockwise, from your left', (others) => {
+  it.each([2, 3, 4, 5, 6, 7])('seats %s others clockwise, from your left', (others) => {
     const { posters } = place(screen, others);
     const left = posters[0];
     const right = posters.at(-1);
@@ -103,7 +109,7 @@ describe.each(screens)('the table on $name', (screen) => {
     expect(open.y + open.height - (yours.y + yours.height)).toBeLessThan(mini);
   });
 
-  it.each([3, 4, 5, 6])(
+  it.each([2, 3, 4, 5, 6, 7])(
     'keeps your cards apart from those beside them, of %s',
     (others) => {
       const { laid, yours, mini } = place(screen, others);

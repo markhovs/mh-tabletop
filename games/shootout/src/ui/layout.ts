@@ -32,6 +32,8 @@ const POSTER_RATIO = 1.28;
 const CELL = 1.16;
 const MINI = 0.44;
 const PILE = 0.7;
+/** The piles are never narrower than this, in px. */
+const PILE_LEAST = 44;
 /** How wide your own row of cards is at least, in cards: they overlap to fit. */
 const YOURS = 3;
 
@@ -96,7 +98,8 @@ function sizesFor(width: number, unit: number): Sizes {
     under,
     gap: unit * 0.5,
     mini,
-    pile: Math.round(width * PILE),
+    // Where posters are at their smallest, the top of the discards can still be read.
+    pile: Math.max(PILE_LEAST, Math.round(width * PILE)),
   };
 }
 

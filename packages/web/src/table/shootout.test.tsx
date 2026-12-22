@@ -13,26 +13,35 @@ const entry = found;
 /** At most one weapon and one of each other card can lie in front of someone. */
 const LAID = ['range5-0', 'barrel-0', 'mustang-0', 'scope-0', 'jail-0', 'dynamite-0'];
 
-const seenByAna = (state: ReturnType<typeof shootout.create>, ids: string[]) =>
+const seenBy = (
+  state: ReturnType<typeof shootout.create>,
+  ids: string[],
+  you: string | null = 'seat_ana',
+) =>
   playingView({
     gameId: 'shootout',
     seats: crowd(ids.length),
     players: ids,
+    you,
+    watcher: you === null ? 'watcher' : null,
     turn: {
       activeSeatIds: [state.turn.player],
       deadline: Date.now() + 40_000,
       seconds: 60,
     },
-    game: shootout.viewFor(state, 'seat_ana'),
+    game: shootout.viewFor(state, you),
   });
+const seenByAna = (state: ReturnType<typeof shootout.create>, ids: string[]) =>
+  seenBy(state, ids);
 
-/** A game in which everyone has `laid` cards in front of them, seen by the first player. */
-function busy(players: number, laid: number) {
+/** A game in which everyone has `laid` cards in front of them, seen by the first player or someone watching. */
+function busy(players: number, laid: number, watched = false) {
   const ids = crowd(players).map((seat) => seat.id);
-  const state = shootout.create(ids, 'crowded', {});
+  // Three and eight play only with Cowtown.
+  const state = shootout.create(ids, 'crowded', { cowtown: players < 4 || players > 7 });
   for (const person of Object.values(state.people)) person.table = LAID.slice(0, laid);
   state.discard = ['beer-2'];
-  return seenByAna(state, ids);
+  return watched ? seenBy(state, ids, null) : seenByAna(state, ids);
 }
 
 afterEach(() => page.viewport(414, 896));
@@ -164,12 +173,16 @@ describe('the end of a full game', () => {
 describe('a busy shootout', () => {
   for (const [width, height] of SCREENS) {
     for (const [players, laid] of [
+      [3, 0],
+      [3, 6],
       [4, 0],
       [4, 6],
       [5, 3],
       [6, 3],
       [7, 1],
       [7, 6],
+      [8, 1],
+      [8, 6],
     ] as const) {
       it(`has room for ${players} with ${laid} cards each at ${width}×${height}`, async () => {
         await page.viewport(width, height);
@@ -210,6 +223,54 @@ describe('a busy shootout', () => {
           ['Menu', button('Menu')],
           ['Chat', button('Chat')],
           ['Log', button('Log')],
+        ];
+        expect(clashes(things)).toEqual([]);
+        const outside = things.filter(
+          ([, box]) =>
+            box.left < 0 || box.top < 0 || box.right > width || box.bottom > height,
+        );
+        expect(outside.map(([name]) => name)).toEqual([]);
+      });
+    }
+  }
+});
+
+describe('a full table, watched', () => {
+  for (const [width, height] of SCREENS) {
+    for (const laid of [1, 6]) {
+      it(`has room for all 8 with ${laid} cards each at ${width}×${height}`, async () => {
+        await page.viewport(width, height);
+        const { screen } = await renderTable(entry, busy(8, laid, true));
+        await expect.element(screen.getByRole('region', { name: 'Deck' })).toBeVisible();
+        await document.fonts.ready;
+        await settled();
+        const rect = (el: Element) => el.getBoundingClientRect();
+        const laidCards = [...document.querySelectorAll('[aria-label^="In front of"]')];
+        expect(laidCards).toHaveLength(8);
+        expect(document.querySelectorAll('[data-seat-anchor]')).toHaveLength(8);
+        const things: [string, DOMRect][] = [
+          ...[...document.querySelectorAll('[data-seat-anchor]')].map(
+            (el): [string, DOMRect] => [
+              el.getAttribute('data-seat-anchor') ?? '',
+              rect(el),
+            ],
+          ),
+          ...laidCards.map((list): [string, DOMRect] => {
+            const boxes = [...list.children].map(rect);
+            const left = Math.min(...boxes.map((b) => b.left));
+            const right = Math.max(...boxes.map((b) => b.right));
+            const { top, height: tall } = rect(list.children[0] ?? list);
+            return [
+              list.getAttribute('aria-label') ?? '',
+              new DOMRect(left, top, right - left, tall),
+            ];
+          }),
+          ['the deck', rect(screen.getByRole('region', { name: 'Deck' }).element())],
+          [
+            'the discards',
+            rect(screen.getByRole('region', { name: 'Discard pile' }).element()),
+          ],
+          ['Menu', rect(screen.getByRole('button', { name: 'Menu' }).element())],
         ];
         expect(clashes(things)).toEqual([]);
         const outside = things.filter(

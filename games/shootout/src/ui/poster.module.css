@@ -166,6 +166,11 @@
   line-height: 1;
 }
 
+/* Above the role, where one is shown. */
+.told .mark {
+  bottom: 49%;
+}
+
 .count {
   right: -8%;
   width: 1.75em;
@@ -241,15 +246,16 @@
   object-fit: cover;
 }
 
-/* With three at the table, the one you are after. */
+/* With three at the table, the one you are after: the reverse of the sight that says how far. */
 .hunted {
   position: absolute;
-  top: -9%;
-  left: -9%;
-  width: 40%;
+  top: -7%;
+  left: -8%;
+  width: 32%;
   aspect-ratio: 1;
-  color: #b3301f;
-  background: #f1dfb6;
+  padding: 4%;
+  color: #f4e3ba;
+  background: #b3301f;
   border-radius: 50%;
   box-shadow: 0 0 0 1.5px #21160f;
   filter: drop-shadow(0 2px 2px #0009);

@@ -55,9 +55,9 @@ summary.heading h3 {
   border-radius: 999px;
 }
 
-/* An open chapter keeps its parts apart, as the base game's are. */
-details.chapter[open] {
-  gap: 1.1rem;
+/* A chapter that opens and closes holds its parts in one more box, spaced as the base game's. */
+details.chapter > .chapter {
+  margin-top: 1.1rem;
 }
 
 .title {

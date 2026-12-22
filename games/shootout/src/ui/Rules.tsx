@@ -103,15 +103,17 @@ export function Rules({ options }: RulesProps) {
           <h3>{cowtown.title}</h3>
           {here ? <span className={s.played}>{chapters.played}</span> : null}
         </summary>
-        <p>{cowtown.intro}</p>
-        <Sections sections={cowtown.sections} />
-        <Lists
-          of={ofSet('cowtown', {
-            cards: lists.setCards(cowtown.title),
-            characters: lists.setCharacters(cowtown.title),
-          })}
-        />
-        <p>{cowtown.copies}</p>
+        <div className={s.chapter}>
+          <p>{cowtown.intro}</p>
+          <Sections sections={cowtown.sections} />
+          <Lists
+            of={ofSet('cowtown', {
+              cards: lists.setCards(cowtown.title),
+              characters: lists.setCharacters(cowtown.title),
+            })}
+          />
+          <p>{cowtown.copies}</p>
+        </div>
       </details>
       <p className={s.credits}>{credits}</p>
     </div>

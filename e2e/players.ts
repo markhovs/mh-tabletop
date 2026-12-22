@@ -67,7 +67,13 @@ export async function hostTable(
     game = 'sandbox',
     password,
     rounds,
-  }: { game?: string; password?: string; rounds?: string } = {},
+    switches = [],
+  }: {
+    game?: string;
+    password?: string;
+    rounds?: string;
+    switches?: readonly string[];
+  } = {},
 ): Promise<string> {
   const { page } = host;
   await page.goto(`/new/${game}`);
@@ -78,6 +84,7 @@ export async function hostTable(
   if (password !== undefined) {
     await page.getByRole('textbox', { name: 'Table password (optional)' }).fill(password);
   }
+  for (const name of switches) await page.getByRole('checkbox', { name }).check();
   await page.getByRole('button', { name: 'Create table' }).click();
   await expect(page.getByRole('list', { name: 'Players' })).toBeVisible();
   return page.url();

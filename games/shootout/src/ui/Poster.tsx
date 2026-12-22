@@ -42,6 +42,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
         lit && s.lit,
         faded && s.faded,
         aside && s.aside,
+        told && s.told,
       )}
     >
       <div className={s.paper}>

@@ -31,10 +31,11 @@ function Self({ view: { role, face }, layout }: Pick<Props, 'view' | 'layout'>) 
 }
 
 function Other({ seatId, name, owl, view, send, pending, connected }: Props) {
-  const { now, step, still, direct, pick } = usePlaying(view);
+  const { now, step, still, covered, direct, pick } = usePlaying(view);
   const doors = now.doors[seatId];
   if (doors === undefined) return null;
-  const may = still && pending === null && connected && opensFor(view, seatId);
+  const may =
+    still && !covered && pending === null && connected && opensFor(view, seatId);
   const holds = now.key === seatId;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for forms

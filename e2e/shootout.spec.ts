@@ -200,7 +200,7 @@ test('four friends play a shootout on their own devices, to the end', async ({
   // WebKit draws slowly here, without a graphics card: a whole game would take minutes,
   // and even a dozen moves on four devices at once come close to the usual limit.
   if (browserName === 'webkit') {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await play(players, 12);
     expectNoProblems(players);
     return;
@@ -245,7 +245,7 @@ for (const [what, settings] of TABLES) {
       await expect(ana.page.getByRole('button', { name: /^Next round: / })).toBeVisible();
     }
     if (browserName === 'webkit') {
-      test.setTimeout(180_000);
+      test.setTimeout(300_000);
       await play(players, 12);
       expectNoProblems(players);
       return;

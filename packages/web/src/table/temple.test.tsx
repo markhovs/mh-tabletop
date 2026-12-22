@@ -12,6 +12,7 @@ import {
   opening,
   played,
   seenBy,
+  type State,
 } from '../test/temple-room';
 
 afterEach(() => page.viewport(414, 896));
@@ -83,7 +84,108 @@ describe('a new game', () => {
   });
 });
 
+/** Ana, who has met herself, says she knows what she has. */
+async function sayReady({
+  screen,
+}: Pick<Awaited<ReturnType<typeof playTable>>, 'screen'>) {
+  await screen.getByRole('button', { name: 'Ready' }).click();
+}
+const lookingAgain = (players: number): State => ({ ...begin(players), round: 2 });
+
+describe('looking at what you have', () => {
+  it.each([
+    ['', false, 2_400],
+    [', with less motion', true, 900],
+  ])('ends however late the answer comes%s', async (_, calm, answersIn) => {
+    await commands.reducedMotion(calm);
+    onTestFinished(() => commands.reducedMotion(false));
+    const table = await playTable(entry, played(lookingAgain(4)), { answersIn });
+    await sayReady(table);
+    await expect
+      .element(table.screen.getByText('Bartholomew, Cleo and Dev are still looking'))
+      .toBeVisible();
+    expect(
+      table.screen.getByRole('heading', { name: 'Your chambers' }).elements(),
+    ).toEqual([]);
+  });
+
+  it('is over for you when you said so, also when others are answered first', async () => {
+    const table = await playTable(entry, played(lookingAgain(4)), { answersIn: 1_500 });
+    await sayReady(table);
+    table.others((state) => act(state, BEN, { type: 'ready' }));
+    expect(table.screen.getByRole('button', { name: 'Ready' }).elements()).toEqual([]);
+    await expect
+      .element(table.screen.getByText('Cleo and Dev are still looking'))
+      .toBeVisible();
+  });
+
+  it('can be said again when the connection was lost with the answer', async () => {
+    const table = await playTable(entry, played(lookingAgain(4)), { answersIn: 60_000 });
+    await sayReady(table);
+    table.connect(false);
+    table.connect(true);
+    await expect
+      .element(table.screen.getByRole('button', { name: 'Ready' }))
+      .toBeEnabled();
+  });
+
+  it('keeps doors shut until your own are closed', async () => {
+    await page.viewport(1280, 800);
+    const start = { ...everyoneReady(lookingAgain(4), ['seat_ana']), key: 'seat_ana' };
+    const table = await playTable(entry, played(start));
+    await sayReady(table);
+    const doors = table.screen.getByRole('button', { name: /^Open chamber/ });
+    await expect
+      .element(table.screen.getByRole('heading', { name: 'Your chambers' }))
+      .toBeVisible();
+    expect(doors.elements()).toEqual([]);
+    await expect.element(doors.first()).toBeVisible();
+    expect(
+      table.screen.getByRole('heading', { name: 'Your chambers' }).elements(),
+    ).toEqual([]);
+  });
+
+  it('is where the keyboard is, unless you are writing', async () => {
+    const { screen } = await playTable(entry, played(begin(4)));
+    await expect.element(screen.getByRole('region', { name: /^You are/ })).toHaveFocus();
+    await screen.getByRole('button', { name: 'Got it' }).click();
+    await expect
+      .element(screen.getByRole('region', { name: 'Your chambers' }))
+      .toHaveFocus();
+    await screen.getByRole('button', { name: 'Ready' }).click();
+    await expect
+      .element(screen.getByRole('region', { name: 'Your chambers' }))
+      .toHaveFocus();
+  });
+});
+
 describe('opening a chamber', () => {
+  it('is not disturbed by news that is not about the game', async () => {
+    await page.viewport(1280, 800);
+    const { screen, others } = await playTable(entry, played(opening(4)));
+    const door = screen.getByRole('button', { name: 'Open chamber 3' }).first();
+    await expect.element(door).toBeVisible();
+    const before = door.element() as HTMLElement;
+    before.focus();
+    others((state) => ({ ...state }));
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('puts the sheet away for good when the table moves for you', async () => {
+    await page.viewport(390, 664);
+    const { screen, others } = await playTable(entry, played(opening(6)));
+    await screen.getByRole('button', { name: 'Choose Cleo' }).click();
+    const sheet = screen.getByRole('dialog', { name: 'Cleo’s chambers' });
+    await expect.element(sheet).toBeVisible();
+    others((state) => act(state, 'seat_ana', { type: 'open', of: BEN, door: 0 }));
+    await expect.element(screen.getByText('Bartholomew has the key')).toBeVisible();
+    others((state) => ({ ...state, key: 'seat_ana' }));
+    await expect
+      .element(screen.getByRole('button', { name: 'Choose Cleo' }))
+      .toBeVisible();
+    expect(sheet.elements()).toEqual([]);
+  });
+
   it('takes one tap on a large screen, and shows what was in it only after the slab moved', async () => {
     await page.viewport(1280, 800);
     const start = hide(opening(4), BEN, 2, 'gold');

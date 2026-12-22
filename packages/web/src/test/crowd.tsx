@@ -1,5 +1,5 @@
 import { owlFor, type RoomView } from '@mh-tabletop/platform';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { expect } from 'vitest';
 
@@ -38,10 +38,14 @@ function QuietTable({
   entry,
   view,
   act = () => {},
+  pending = null,
+  synced = true,
 }: {
   entry: GameEntry;
   view: RoomView<unknown>;
   act?(intent: unknown): void;
+  pending?: unknown;
+  synced?: boolean;
 }) {
   return (
     <TableShell
@@ -52,12 +56,12 @@ function QuietTable({
         view: null,
         chat: [],
         refusal: null,
-        pending: null,
+        pending,
         clockOffset: 0,
         outdated: false,
         chatSeenAt: 0,
         disconnectedSince: null,
-        synced: true,
+        synced,
         claiming: null,
         watching: false,
         waiting: null,
@@ -80,43 +84,87 @@ function QuietTable({
 export const renderTable = (entry: GameEntry, view: RoomView<unknown>) =>
   renderWithRouter(<QuietTable entry={entry} view={view} />);
 
-/** A game as one player sees it, whose moves are carried out on the spot. */
+/** A game as one player sees it, who makes moves. */
 export interface Played<S> {
   start: S;
   view(state: S): RoomView<unknown>;
   move(state: S, intent: unknown): S;
 }
 
+/** What can happen to a table from outside. */
+interface Outside<S> {
+  change(how: (state: S) => S): void;
+  connect(synced: boolean): void;
+}
+
 function PlayedTable<S>({
   entry,
   game,
+  answersIn,
   onReady,
 }: {
   entry: GameEntry;
   game: Played<S>;
-  onReady(change: (how: (state: S) => S) => void): void;
+  answersIn: number;
+  onReady(outside: Outside<S>): void;
 }) {
   const [state, setState] = useState(game.start);
-  useEffect(() => onReady(setState), [onReady]);
+  const [pending, setPending] = useState<unknown>(null);
+  const [synced, setSynced] = useState(true);
+  // Like the page: any news of the room takes the place of the answer.
+  const change = useCallback((how: (state: S) => S) => {
+    setState(how);
+    setPending(null);
+  }, []);
+  useEffect(
+    () =>
+      onReady({
+        change,
+        connect: (up) => {
+          setSynced(up);
+          setPending(null);
+        },
+      }),
+    [onReady, change],
+  );
   return (
     <QuietTable
       entry={entry}
       view={game.view(state)}
-      act={(intent) => setState(game.move(state, intent))}
+      pending={pending}
+      synced={synced}
+      act={(intent) => {
+        const answer = () => change((now) => game.move(now, intent));
+        if (answersIn === 0) return answer();
+        setPending(intent);
+        setTimeout(answer, answersIn);
+      }}
     />
   );
 }
 
-/** With `others`, someone else at the table makes a move. */
-export async function playTable<S>(entry: GameEntry, game: Played<S>) {
-  let change = (_: (state: S) => S) => {};
-  const onReady = (how: typeof change) => {
-    change = how;
+/**
+ * Moves are carried out on the spot, or after `answersIn` ms. With `others`,
+ * someone else at the table makes a move; `connect` loses the connection, or
+ * brings it back.
+ */
+export async function playTable<S>(
+  entry: GameEntry,
+  game: Played<S>,
+  { answersIn = 0 } = {},
+) {
+  let outside: Outside<S> = { change: () => {}, connect: () => {} };
+  const onReady = (given: Outside<S>) => {
+    outside = given;
   };
   const { screen } = await renderWithRouter(
-    <PlayedTable entry={entry} game={game} onReady={onReady} />,
+    <PlayedTable entry={entry} game={game} answersIn={answersIn} onReady={onReady} />,
   );
-  return { screen, others: (how: (state: S) => S) => flushSync(() => change(how)) };
+  return {
+    screen,
+    others: (how: (state: S) => S) => flushSync(() => outside.change(how)),
+    connect: (synced: boolean) => flushSync(() => outside.connect(synced)),
+  };
 }
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));

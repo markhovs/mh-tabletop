@@ -20,10 +20,12 @@ import { isYours, mustLook, opensFor } from './turns';
 
 /** The hall, with the altar in the middle and everyone around it. */
 export function Table(props: TableProps<TempleView, TempleIntent>) {
-  const { view, room, you, send, pending, connected, stage, insets, layout } = props;
-  const { now, step, still, receive, finish, picked, pick, direct, setDirect } =
-    usePlaying(view);
-  useReceived(view, receive);
+  const { view, room, you, send, pending, refusal, connected, stage, insets, layout } =
+    props;
+  const playing = usePlaying(view);
+  const { now, step, still, finish, picked, pick, direct, setDirect, setCovered } =
+    playing;
+  useReceived(view, playing);
   const sparks = useRef<HTMLCanvasElement>(null);
   const others = room.players.filter((id) => id !== room.you);
   const places = arrange(others.length, stage, insets);
@@ -36,13 +38,20 @@ export function Table(props: TableProps<TempleView, TempleIntent>) {
 
   // It takes a moment until your chambers are closed, whoever is already on their way.
   const [met, setMet] = useState(false);
-  const [looking, setLooking] = useState<number | null>(null);
-  if (still && mustLook(view) && looking !== view.round) setLooking(view.round);
-  const meeting = looking === 1 && !met && mustLook(view);
-  const closing = pending?.type === 'ready' || !mustLook(view);
+  const [look, setLook] = useState<Look | null>(null);
+  const next = nextLook(look, {
+    view,
+    still,
+    // Your word was not taken, or was lost on the way.
+    unheard: pending === null && (refusal !== null || !connected),
+  });
+  if (next !== look) setLook(next);
+  const waiting = look !== null;
+  const meeting = look?.round === 1 && !met && mustLook(view);
+  useLayoutEffect(() => setCovered(waiting), [waiting, setCovered]);
 
   const wasOver = useRef(view.over !== null).current;
-  const yours = still && looking === null && isYours(view);
+  const yours = still && !waiting && isYours(view);
   useSoundFiles();
   useMood(now.over === null ? lit : 0);
   useEffect(() => {
@@ -50,9 +59,13 @@ export function Table(props: TableProps<TempleView, TempleIntent>) {
   }, [yours]);
 
   const nameOf = (id: string) => room.seats.find((seat) => seat.id === id)?.name ?? '';
-  const say = sayAt(line({ now, step, you, direct, nameOf, looking }), places.say, stage);
+  const say = sayAt(line({ now, step, you, direct, nameOf, waiting }), places.say, stage);
   const choosing = picked !== null && still && opensFor(view, picked) ? picked : null;
-  const waiting = looking !== null;
+  // Whatever was on your mind, the table has moved on.
+  const late = picked !== null && choosing === null;
+  useEffect(() => {
+    if (late) pick(null);
+  }, [late, pick]);
   return (
     <div data-table className={s.table}>
       <Hall view={now} lit={lit} stage={stage} places={places} />
@@ -80,15 +93,18 @@ export function Table(props: TableProps<TempleView, TempleIntent>) {
           onSeen={() => setMet(true)}
         />
       ) : null}
-      {waiting && !meeting && view.holds !== null ? (
+      {look !== null && !meeting && view.holds !== null ? (
         <LookCard
-          key={looking}
+          key={look.round}
           holds={view.holds}
           stage={stage}
-          closing={closing}
+          closing={look.said || !mustLook(view)}
           disabled={pending !== null || !connected}
-          onReady={() => send({ type: 'ready' })}
-          onShut={() => setLooking(null)}
+          onReady={() => {
+            send({ type: 'ready' });
+            setLook({ ...look, said: true });
+          }}
+          onShut={() => setLook((now) => now && { ...now, shut: true })}
         />
       ) : null}
       {now.over === null || step !== null ? null : (
@@ -143,6 +159,27 @@ export function Table(props: TableProps<TempleView, TempleIntent>) {
   );
 }
 
+/** Your look at what you have in a round. */
+interface Look {
+  round: number;
+  /** You said that you know it. */
+  said: boolean;
+  /** Your doors are closed and mixed. */
+  shut: boolean;
+}
+
+/** It begins once the doors are dealt, and ends when they are closed and the table knows it. */
+function nextLook(
+  look: Look | null,
+  { view, still, unheard }: { view: TempleView; still: boolean; unheard: boolean },
+): Look | null {
+  if (!mustLook(view)) return look?.shut ? null : look;
+  if (still && look?.round !== view.round) {
+    return { round: view.round, said: false, shut: false };
+  }
+  return look?.said && unheard ? { ...look, said: false, shut: false } : look;
+}
+
 function Playing({
   step: { act },
   onDark,
@@ -176,18 +213,18 @@ function line({
   you,
   direct,
   nameOf,
-  looking,
+  waiting,
 }: {
   now: TempleView;
   step: Step | null;
   you: string | null;
   direct: boolean;
   nameOf(id: string): string;
-  looking: number | null;
+  waiting: boolean;
 }): string {
   if (step?.act.do === 'round-over') return words.roundOver(now.round);
   if (step?.act.do === 'deal') return words.dealt(now.round, ROUNDS[now.round - 1] ?? 0);
-  if (step !== null || now.over !== null || looking !== null) return '';
+  if (step !== null || now.over !== null || waiting) return '';
   if (now.phase === 'looking') {
     const still = Object.keys(now.doors).filter(
       (id) => id !== you && !now.ready.includes(id),

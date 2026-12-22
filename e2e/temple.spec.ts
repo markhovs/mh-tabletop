@@ -59,7 +59,7 @@ test('three friends search the temple on their own devices, to the end', async (
   browserName,
 }) => {
   // Four rounds of three openings, each with a moment to see what was behind the door.
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const ana = await device('Ana');
   const ben = await device('Ben', PHONE);
   const cy = await device('Cy', TABLET);

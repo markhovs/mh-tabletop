@@ -1,5 +1,5 @@
 import type { StageSize } from '@mh-tabletop/ui';
-import { type CSSProperties, useId, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 
 import { portraitOf } from '../art';
 import { roles, words } from '../content/words';
@@ -11,6 +11,17 @@ import { DOOR_RATIO } from './layout';
 import { Press } from './Press';
 import { hear } from './sound/play';
 import { useScript } from './use-script';
+
+/** Brings the keyboard to a card, unless someone is busy elsewhere, such as writing in the chat. */
+function useFocus(again: boolean) {
+  const card = useRef<HTMLElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: its button left, and took the focus with it
+  useEffect(() => {
+    if ((document.activeElement ?? document.body) === document.body)
+      card.current?.focus();
+  }, [again]);
+  return card;
+}
 
 const isShort = ({ height }: StageSize) => height < 480;
 
@@ -27,6 +38,7 @@ export function RoleCard({
   onSeen(): void;
 }) {
   const title = useId();
+  const card = useFocus(false);
   const portrait = useRef<HTMLImageElement>(null);
   useScript(({ move }) => {
     hear('role');
@@ -46,7 +58,12 @@ export function RoleCard({
   );
   return (
     <div className={s.over}>
-      <section aria-labelledby={title} className={cx(s.card, isShort(stage) && s.beside)}>
+      <section
+        ref={card}
+        tabIndex={-1}
+        aria-labelledby={title}
+        className={cx(s.card, isShort(stage) && s.beside)}
+      >
         <img
           ref={portrait}
           src={portraitOf(role, face)}
@@ -101,6 +118,7 @@ export function LookCard({
   onShut(): void;
 }) {
   const title = useId();
+  const card = useFocus(closing);
   // As it was when you began to look: someone may open one while yours still close.
   const [found] = useState(() =>
     ORDER.flatMap((what) => Array.from({ length: holds[what] }, () => what)),
@@ -114,7 +132,7 @@ export function LookCard({
   );
   return (
     <div className={s.over}>
-      <section aria-labelledby={title} className={s.card}>
+      <section ref={card} tabIndex={-1} aria-labelledby={title} className={s.card}>
         <h2 id={title} className={s.title}>
           {words.yourChambers}
         </h2>

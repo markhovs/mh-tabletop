@@ -12,9 +12,8 @@ export interface Box {
 export interface Places {
   /** Everyone else, clockwise from the player after you: a name over their chambers. */
   seats: Box[];
-  /** How wide a chamber's door is, and the gap between two. */
+  /** How wide a chamber's door is. */
   door: number;
-  gap: number;
   /** The round, and what was found. */
   board: Box;
   /** A line about what is going on. */
@@ -107,7 +106,6 @@ function around(count: number, stage: StageSize, insets: StageInsets, door: numb
   return {
     seats,
     door,
-    gap: gapOf(door),
     ring,
     torches: [above, below].flatMap((up) =>
       [-1, 1].map((side) => ({ x: middle.x + side * aside, y: middle.y + up * r })),
@@ -164,7 +162,6 @@ function inRows(count: number, stage: StageSize, insets: StageInsets): Places {
   return {
     seats,
     door,
-    gap: gapOf(door),
     ring: null,
     torches: [],
     torch: 0,

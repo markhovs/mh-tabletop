@@ -161,6 +161,7 @@ export function DrawnPlayer({
         <Player
           seatId={seat.id}
           name={name}
+          owl={seat.owl}
           view={view.game}
           layout={layout}
           active={active}

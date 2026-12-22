@@ -2,6 +2,7 @@ import type {
   ErrorCode,
   FinishedGame,
   GameOptions,
+  Owl,
   RoomView,
 } from '@mh-tabletop/platform';
 import type { ComponentType, ReactNode } from 'react';
@@ -99,6 +100,8 @@ export interface PlayerProps<V, I> {
   seatId: string;
   /** What to call them here: "You" in your own seat, "Empty seat" when nobody sits there. */
   name: string;
+  /** The owl they chose. */
+  owl: Owl;
   view: V;
   layout: Layout;
   /** The table waits for this player. */

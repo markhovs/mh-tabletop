@@ -214,7 +214,7 @@ describe('connecting', () => {
     await host.next();
     await host.next();
     const guest = await connect(code);
-    guest.send({ t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Ana' });
+    guest.send({ t: 'join', v: PROTOCOL_VERSION, page: 'guest-page', name: 'Ana' });
     const welcome = await guest.next();
     if (welcome.t !== 'welcome') throw new Error(welcome.t);
     const [hostView, guestView] = [await host.next(), await guest.next()];

@@ -191,6 +191,39 @@ describe('a seat nobody sits in', () => {
   });
 });
 
+describe('leaving after the game', () => {
+  it('keeps the name for the result, and leaves the seat out of the next game', () => {
+    const t = testTable();
+    t.playOut();
+    const { secret } = t.seat('Ben');
+    t.from('Ben', { t: 'leave' });
+    expect(t.seat('Ben')).toMatchObject({ open: true, connected: false });
+    // They gave the seat up: what they had no longer opens it.
+    expect(errorTo(t.rejoin('conn-later', secret), 'conn-later')?.code).toBe(
+      'bad_secret',
+    );
+    t.from('Host', { t: 'rematch' });
+    expect(t.state().seats.map((s) => s.name)).toEqual(['Host', 'Ana']);
+  });
+
+  it('lets them come back under their own name', () => {
+    const t = testTable();
+    t.playOut();
+    t.from('Ben', { t: 'leave' });
+    t.join('Ben', 'conn-later');
+    t.from('Host', { t: 'rematch' });
+    expect(t.state().seats.map((s) => s.name)).toEqual(['Host', 'Ana', 'Ben']);
+  });
+
+  it('takes the seat of someone who had no part in the game away', () => {
+    const t = testTable();
+    t.playOut();
+    t.join('Dana');
+    t.from('Dana', { t: 'leave' });
+    expect(t.state().seats.map((s) => s.name)).toEqual(['Host', 'Ana', 'Ben']);
+  });
+});
+
 describe('taking a seat nobody sits in', () => {
   it('asks the host, by the newcomer’s name', () => {
     const t = testTable();

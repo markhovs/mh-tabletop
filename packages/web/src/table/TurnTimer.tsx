@@ -163,10 +163,17 @@ function SpokenTime({ name, left }: { name: string; left: number }) {
 }
 
 /** Tells screen readers "Your turn" each time the turn comes to this seat. */
-export function TurnAnnouncer({ yours }: { yours: boolean }) {
+export function TurnAnnouncer({
+  yours,
+  ended,
+}: {
+  yours: boolean;
+  /** How the game ended, once it has. */
+  ended: string | null;
+}) {
   return (
     <p role="status" aria-live="polite" className="sr-only">
-      {yours ? 'Your turn' : ''}
+      {ended ?? (yours ? 'Your turn' : '')}
     </p>
   );
 }

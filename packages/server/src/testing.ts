@@ -137,7 +137,7 @@ export async function table(guests: number, settings?: object) {
   const players = [host];
   for (let i = 0; i < guests; i++) {
     const guest = await connect(code ?? '');
-    guest.send({ t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: `P${i}` });
+    guest.send({ t: 'join', v: PROTOCOL_VERSION, page: `page-of-P${i}`, name: `P${i}` });
     await take(guest, 2);
     for (const p of players) await p.next();
     players.push(guest);

@@ -80,7 +80,7 @@ it('sends each socket only its own seat’s view through a whole game and a reco
       fresh.send({
         t: 'rejoin',
         v: PROTOCOL_VERSION,
-        page: 'test-page',
+        page: 'page-of-P0',
         seatSecret: seat.secret,
       });
       const [welcome] = await take(fresh, 1);

@@ -1,4 +1,5 @@
-import { DEFAULT_SETTINGS } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, type RoomSettings } from '@mh-tabletop/platform';
+import type { Refusal } from '@mh-tabletop/ui';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -15,7 +16,13 @@ const show = (view = lobbyView(), connected = true) => {
   return {
     send,
     rendered: render(
-      <TableSettings view={view} entry={entry} connected={connected} send={send} />,
+      <TableSettings
+        view={view}
+        entry={entry}
+        connected={connected}
+        refusal={null}
+        send={send}
+      />,
     ),
   };
 };
@@ -33,8 +40,47 @@ describe('TableSettings', () => {
     await screen.getByRole('checkbox', { name: 'Friends can watch' }).click();
     expect(send).toHaveBeenLastCalledWith({
       t: 'settings',
-      settings: { ...DEFAULT_SETTINGS, watching: false },
+      settings: { ...DEFAULT_SETTINGS, options: { rounds: 5 }, watching: false },
     });
+  });
+
+  it('forget a change the room turned down', async () => {
+    const send = vi.fn();
+    const settings = (refusal: Refusal | null) => (
+      <TableSettings
+        view={lobbyView()}
+        entry={entry}
+        connected
+        refusal={refusal}
+        send={send}
+      />
+    );
+    const screen = await render(settings(null));
+    const rounds = screen.getByRole('combobox', { name: 'Rounds' });
+    await rounds.selectOptions('5');
+    await expect.element(rounds).toHaveValue('5');
+    await screen.rerender(settings({ code: 'illegal', message: 'No.' }));
+    await expect.element(rounds).toHaveValue('3');
+  });
+
+  it('follow the room once it has the change', async () => {
+    const send = vi.fn();
+    const settings = (chosen: RoomSettings) => (
+      <TableSettings
+        view={lobbyView({ settings: chosen })}
+        entry={entry}
+        connected
+        refusal={null}
+        send={send}
+      />
+    );
+    const five = { ...DEFAULT_SETTINGS, options: { rounds: 5 } };
+    const screen = await render(settings(DEFAULT_SETTINGS));
+    const rounds = screen.getByRole('combobox', { name: 'Rounds' });
+    await rounds.selectOptions('5');
+    await screen.rerender(settings(five));
+    await screen.rerender(settings({ ...five, options: { rounds: 1 } }));
+    await expect.element(rounds).toHaveValue('1');
   });
 
   it.each([

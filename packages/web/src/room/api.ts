@@ -31,6 +31,9 @@ export interface CreatedRoom {
   seatSecret: string;
 }
 
+/** A request without an answer after this long has failed, in ms. */
+const PATIENCE = 10_000;
+
 /** The server answered, but not with what was asked for. */
 export class ApiError extends Error {
   constructor(readonly status: number) {
@@ -50,6 +53,7 @@ export async function createRoom(body: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(PATIENCE),
   });
   if (response.status !== 201) throw new ApiError(response.status);
   return read(response, zCreatedRoom);
@@ -57,7 +61,9 @@ export async function createRoom(body: {
 
 /** The room's public description, or `null` if there is no such room. */
 export async function roomInfo(code: string): Promise<RoomInfo | null> {
-  const response = await fetch(`/rooms/${code}`);
+  const response = await fetch(`/rooms/${code}`, {
+    signal: AbortSignal.timeout(PATIENCE),
+  });
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(response.status);
   return read(response, zRoomInfo);

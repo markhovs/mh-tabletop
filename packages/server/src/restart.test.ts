@@ -1,6 +1,6 @@
 import { runInDurableObject } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
-import { PROTOCOL_VERSION } from '@mh-tabletop/platform';
+import { PROTOCOL_VERSION, type RoomState } from '@mh-tabletop/platform';
 import { expect, it } from 'vitest';
 
 import { connect, start, table } from './testing';
@@ -33,4 +33,21 @@ it('knows after a restart that nobody is here until they come back', async () =>
   if (msg.t !== 'room') throw new Error(`expected a view, got ${msg.t}`);
   expect(msg.view.watchers).toEqual([]);
   expect(msg.view.seats.map((s) => s.connected)).toEqual([true, false]);
+});
+
+it('says a game is over once an update has changed its rules', async () => {
+  const { code, players } = await table(1);
+  await start(players);
+  const room = exports.Room.getByName(code);
+  // Everyone went away before the update came.
+  for (const { ws } of players) ws.close(1000);
+  await expect
+    .poll(async () => await room.info())
+    .toMatchObject({ phase: 'playing', away: [{ name: 'Host' }, { name: 'P0' }] });
+  await runInDurableObject(room, (_room, ctx) => {
+    const saved = ctx.storage.kv.get<RoomState>('room');
+    ctx.storage.kv.put('room', { ...saved, gameVersion: 0 });
+  });
+  await restart(code);
+  expect(await exports.Room.getByName(code).info()).toMatchObject({ phase: 'finished' });
 });

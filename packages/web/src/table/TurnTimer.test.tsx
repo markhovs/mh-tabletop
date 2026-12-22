@@ -52,14 +52,16 @@ describe('TurnTimer', () => {
 });
 
 describe('TurnAnnouncer', () => {
-  it('says "Your turn" politely when the turn comes round, and clears after', async () => {
-    const screen = await render(<TurnAnnouncer yours={false} />);
+  it('says "Your turn" politely when the turn comes round, clears after, and says how the game ended', async () => {
+    const screen = await render(<TurnAnnouncer yours={false} ended={null} />);
     const region = screen.getByRole('status');
     await expect.element(region).toHaveAttribute('aria-live', 'polite');
     await expect.element(region).toHaveTextContent('');
-    await screen.rerender(<TurnAnnouncer yours />);
+    await screen.rerender(<TurnAnnouncer yours ended={null} />);
     await expect.element(region).toHaveTextContent('Your turn');
-    await screen.rerender(<TurnAnnouncer yours={false} />);
+    await screen.rerender(<TurnAnnouncer yours={false} ended={null} />);
     await expect.element(region).toHaveTextContent('');
+    await screen.rerender(<TurnAnnouncer yours={false} ended="Ana won" />);
+    await expect.element(region).toHaveTextContent('Ana won');
   });
 });

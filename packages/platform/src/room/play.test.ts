@@ -59,7 +59,7 @@ function harness(
   const guest = send(
     state,
     null,
-    { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Guest' },
+    { t: 'join', v: PROTOCOL_VERSION, page: 'guest-page', name: 'Guest' },
     1_000,
     'conn-guest',
   );
@@ -464,7 +464,13 @@ describe('leaving a finished game', () => {
     const h = finished();
     const left = h.send(h.state, h.host, { t: 'leave' }).state;
     expect(left.hostSeatId).toBe(h.other);
-    expect(left.seats.map((s) => s.id)).toEqual([h.other]);
+    // The result still names them, but nobody sits there any more.
+    expect(left.seats.filter((s) => !s.open).map((s) => s.id)).toEqual([h.other]);
+    expect(left.seats.find((s) => s.id === h.host)).toMatchObject({
+      open: true,
+      connected: false,
+      holder: null,
+    });
     expect(errorOf(h.send(left, h.other, { t: 'rematch' }).out)).toBe('not_ready');
   });
 });

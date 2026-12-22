@@ -3,6 +3,7 @@ import {
   type BrowserContextOptions,
   test as base,
   expect,
+  type Locator,
   type Page,
 } from '@playwright/test';
 
@@ -120,12 +121,15 @@ export async function join(
   await expect(page.getByRole('list', { name: /^(Players|Seats)$/ })).toBeVisible();
 }
 
-/** Everyone says they're ready, and the host starts. */
-export async function start(players: readonly Player[]): Promise<void> {
+/** Everyone says they're ready, and the host starts. `dealt` is what the game begins with. */
+export async function start(
+  players: readonly Player[],
+  dealt: (page: Page) => Locator = hand,
+): Promise<void> {
   for (const { page } of players)
     await page.getByRole('button', { name: 'I’m ready' }).click();
   await players[0]?.page.getByRole('button', { name: 'Start' }).click();
-  for (const { page } of players) await expect(hand(page)).toBeVisible();
+  for (const { page } of players) await expect(dealt(page)).toBeVisible();
 }
 
 export const hand = (page: Page) => page.getByRole('group', { name: 'Your hand' });

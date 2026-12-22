@@ -25,6 +25,25 @@ export function removeFrom(
   return hand.length === 0 ? undefined : hand.splice(chance(s).int(hand.length), 1).at(0);
 }
 
+/** What a player could be made to lose: a card from the hand, unseen, or one on the table. */
+export function losable(s: ShootoutState, id: PlayerId): (CardId | 'hand')[] {
+  const { hand, table } = person(s, id);
+  return [...(hand.length > 0 ? (['hand'] as const) : []), ...table];
+}
+
+/** `by` makes `id` discard a card: the one named on their table, or one from their hand. */
+export function lose(
+  s: ShootoutState,
+  by: PlayerId,
+  id: PlayerId,
+  card: CardId | 'hand',
+): void {
+  const lost = removeFrom(s, id, card);
+  if (lost === undefined) return;
+  s.discard.push(lost);
+  log(s, 'drops', by, { target: id, card: lost });
+}
+
 /** Moves a card from someone's hand to `to`'s, unseen. */
 export function takeFromHand(s: ShootoutState, to: PlayerId, from: PlayerId): void {
   const card = removeFrom(s, from, 'hand');

@@ -33,6 +33,7 @@ const DECK = {
 };
 
 const entries = Object.entries(cards);
+const base = entries.filter(([, card]) => card.set === 'base');
 const named = [
   ...entries,
   ...Object.entries(characters),
@@ -42,15 +43,15 @@ const named = [
 ];
 
 describe('the cards', () => {
-  it('are the eighty of the full deck', () => {
+  it('are the eighty of the full deck in the base game', () => {
     const copies = Object.fromEntries(
-      entries.map(([kind, card]) => [kind, [...card.copies].sort()]),
+      base.map(([kind, card]) => [kind, [...card.copies].sort()]),
     );
     const expected = Object.fromEntries(
       Object.entries(DECK).map(([kind, faces]) => [kind, faces.split(' ').sort()]),
     );
     expect(copies).toEqual(expected);
-    expect(entries.flatMap(([, card]) => card.copies)).toHaveLength(80);
+    expect(base.flatMap(([, card]) => card.copies)).toHaveLength(80);
   });
 
   it.each(entries)('%s has a range only if it is a weapon on the table', (_, card) => {

@@ -2,7 +2,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 
 import { flipsOf, hasOnTable, is } from './abilities';
 import { faceOf, kindOf, takeFromDeck } from './deck';
-import { consoled, deal, goOut } from './hits';
+import { consoled, deal, goOut, losable, lose } from './hits';
 import { log } from './log';
 import { next, others, person, pull, standing } from './state';
 import type { CardId, Flip, ShootoutState, Step } from './types';
@@ -93,6 +93,8 @@ function isAsking(s: ShootoutState, step: Step): boolean {
       return hand.length > 0;
     case 'pick':
       return step.cards.length > 1;
+    case 'brawl':
+      return losable(s, step.target).length > 1;
     case 'last-chance':
       return lives <= 0 && hasLastChance(s, step.player);
     case 'begin':
@@ -143,6 +145,11 @@ function happen(s: ShootoutState, step: Step): void {
     case 'pick':
       for (const card of step.cards) handOut(s, step, card);
       return;
+    case 'brawl': {
+      const [only] = losable(s, step.target);
+      if (only !== undefined) lose(s, player, step.target, only);
+      return;
+    }
     case 'hurt':
       p.lives -= step.lives;
       log(s, 'loses', player, { count: step.lives });

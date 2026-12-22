@@ -4,7 +4,7 @@ import { countsAs, is } from './abilities';
 import { cards } from './content/cards';
 import { kindOf } from './deck';
 import { aimed } from './effects';
-import { deal, gain, takeFromHand } from './hits';
+import { deal, gain, losable, lose, takeFromHand } from './hits';
 import { log } from './log';
 import { next, person, pull, standing } from './state';
 import { dodged, drawChoices, handOut, isCalm, settle, unanswered } from './steps';
@@ -46,6 +46,8 @@ export function move(
       return draw(s, step, intent);
     case 'pick':
       return pick(s, step, intent);
+    case 'take':
+      return take(s, step, intent);
   }
 }
 
@@ -58,15 +60,35 @@ function throwAway(s: ShootoutState, player: PlayerId, card: CardId): void {
   s.discard.push(card);
 }
 
+/** Why the other card discarded with this one won't do, if it won't. */
+function payment(
+  s: ShootoutState,
+  player: PlayerId,
+  card: CardId,
+  pay: CardId | undefined,
+) {
+  const needed = cards[kindOf(card)].pays === true;
+  if (pay === undefined) return needed ? 'no_pay' : null;
+  if (!needed) return 'needless_pay';
+  if (pay === card) return 'no_pay';
+  return holds(s, player, pay) ? null : 'not_in_hand';
+}
+
 function play(s: ShootoutState, step: Step, intent: Of<'play'>) {
   const { player } = step;
-  const { card, target } = intent;
+  const { card, target, pay } = intent;
   if (step.t !== 'play') return 'not_now';
   if (!holds(s, player, card)) return 'not_in_hand';
+  const paid = payment(s, player, card, pay);
+  if (paid !== null) return paid;
   const act = aimed(s, player, intent);
   if (typeof act === 'string') return act;
   return () => {
     log(s, 'plays', player, { card, ...(target === undefined ? {} : { target }) });
+    if (pay !== undefined) {
+      throwAway(s, player, pay);
+      log(s, 'discards', player, { card: pay });
+    }
     if (cards[kindOf(card)].stays) pull(person(s, player).hand, card);
     else throwAway(s, player, card);
     act();
@@ -116,6 +138,7 @@ function answer(s: ShootoutState, step: Step, { card }: Of<'answer'>) {
     throwAway(s, player, card);
     if (step.t === 'dodge') {
       dodged(s, card);
+      if (kindOf(card) === 'sidestep') deal(s, player, 1);
       return;
     }
     const at = step.t === 'duel' ? { target: step.against } : {};
@@ -196,6 +219,15 @@ function pick(s: ShootoutState, step: Step, { card }: Of<'pick'>) {
       person(s, step.player).hand.push(...rest);
       log(s, 'draws', step.player, { count: rest.length });
     }
+  };
+}
+
+function take(s: ShootoutState, step: Step, { from, card }: Of<'take'>) {
+  if (step.t !== 'brawl' || from !== step.target) return 'not_now';
+  if (!losable(s, from).includes(card)) return 'nothing_to_take';
+  return () => {
+    s.steps.pop();
+    lose(s, step.player, from, card);
   };
 }
 

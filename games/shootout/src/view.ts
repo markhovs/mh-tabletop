@@ -26,6 +26,8 @@ function asking(s: ShootoutState, step: Step): ShootoutView['asking'] {
       return { ...asked, by: step.by };
     case 'duel':
       return { ...asked, by: step.against };
+    case 'brawl':
+      return { ...asked, by: step.target };
     case 'last-chance':
       return { ...asked, by: step.by, needs: 1 - person(s, player).lives };
     case 'pick':

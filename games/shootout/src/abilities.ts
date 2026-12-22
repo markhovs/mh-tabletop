@@ -20,11 +20,15 @@ export const barrelsOf = (s: ShootoutState, id: PlayerId) =>
 
 /** How much closer they see everyone. */
 export const scopesOf = (s: ShootoutState, id: PlayerId) =>
-  Number(hasOnTable(s, id, 'scope')) + Number(is(s, id, 'own-scope'));
+  Number(hasOnTable(s, id, 'scope')) +
+  Number(hasOnTable(s, id, 'binoculars')) +
+  Number(is(s, id, 'own-scope'));
 
 /** How much further away everyone sees them. */
 export const mustangsOf = (s: ShootoutState, id: PlayerId) =>
-  Number(hasOnTable(s, id, 'mustang')) + Number(is(s, id, 'own-mustang'));
+  Number(hasOnTable(s, id, 'mustang')) +
+  Number(hasOnTable(s, id, 'hideout')) +
+  Number(is(s, id, 'own-mustang'));
 
 /** Whether a card in their hand can be used as a `kind`. */
 export function countsAs(
@@ -34,6 +38,7 @@ export function countsAs(
   kind: 'shot' | 'dodge',
 ): boolean {
   const own = kindOf(card);
+  if (kind === 'dodge' && own === 'sidestep') return true;
   return own === kind || (is(s, id, 'swap') && (own === 'shot' || own === 'dodge'));
 }
 

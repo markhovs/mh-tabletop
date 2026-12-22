@@ -31,7 +31,17 @@ export type CardKind =
   | 'range2'
   | 'range3'
   | 'range4'
-  | 'range5';
+  | 'range5'
+  // Cowtown
+  | 'binoculars'
+  | 'hideout'
+  | 'sidestep'
+  | 'punch'
+  | 'long-shot'
+  | 'honky-tonk'
+  | 'tequila'
+  | 'whisky'
+  | 'brawl';
 
 /** One card of the deck: its kind and which copy it is, such as `dodge-7`. */
 export type CardId = string;
@@ -95,6 +105,8 @@ export type Step = { player: PlayerId; n?: number } & (
   | { t: 'duel'; against: PlayerId; starter: PlayerId }
   /** Take one of the cards turned up; then everyone in `next` does. */
   | { t: 'pick'; cards: CardId[]; next: PlayerId[] }
+  /** Choose which card `target` loses to a brawl. */
+  | { t: 'brawl'; target: PlayerId }
   /** Lose lives, through `by` unless it was nobody's doing. */
   | { t: 'hurt'; lives: number; by: PlayerId | null }
   /** Out of lives: the last chance to gain some. `lost` is what the hit took. */
@@ -103,8 +115,17 @@ export type Step = { player: PlayerId; n?: number } & (
 );
 
 export type Intent =
-  /** Play a card, on `target` if it needs one; `take` says which of their cards. */
-  | { type: 'play'; card: CardId; target?: PlayerId; take?: CardId | 'hand' }
+  /**
+   * Play a card, on `target` if it needs one; `take` says which of their cards,
+   * and `pay` is the other card discarded with it, for those that need one.
+   */
+  | {
+      type: 'play';
+      card: CardId;
+      target?: PlayerId;
+      take?: CardId | 'hand';
+      pay?: CardId;
+    }
   /** Answer with a card: a dodge, a shot, or a beer on a last chance. */
   | { type: 'answer'; card: CardId }
   | { type: 'barrel' }
@@ -113,6 +134,8 @@ export type Intent =
   | { type: 'draw'; from: 'deck' | 'discard' | PlayerId }
   /** Choose one of the cards on offer. */
   | { type: 'pick'; card: CardId }
+  /** Choose a card of `from`'s: one on their table, or one from their hand unseen. */
+  | { type: 'take'; from: PlayerId; card: CardId | 'hand' }
   | { type: 'heal'; cards: [CardId, CardId] }
   /** Some of the cards that are too many, or all of them at once. */
   | { type: 'discard'; cards: CardId[] }
@@ -134,7 +157,9 @@ export type Refusal =
   | 'not_the_sheriff'
   | 'wrong_card'
   | 'healthy'
-  | 'too_many';
+  | 'too_many'
+  | 'no_pay'
+  | 'needless_pay';
 
 export type LogWhat =
   | 'turn'
@@ -220,7 +245,7 @@ export interface ShootoutView {
   deckCount: number;
   /** The top of the discard pile. */
   discard: CardId | null;
-  /** Who the table waits for and why: `needs` more cards, because of `by`. */
+  /** Who the table waits for and why: `needs` more cards, because of `by`, or about them. */
   asking: {
     t: Step['t'];
     player: PlayerId;

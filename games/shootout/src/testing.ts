@@ -129,15 +129,32 @@ export function held(s: ShootoutState, player: PlayerId, kind: CardKind): CardId
   return card;
 }
 
-/** Plays a card by its kind. */
+/** Plays a card by its kind; `pay` is the kind of another card in hand to discard with it. */
 export function plays(
   s: ShootoutState,
   player: PlayerId,
   kind: CardKind,
-  more: { target?: PlayerId; take?: CardId | 'hand' } = {},
+  { pay, ...more }: { target?: PlayerId; take?: CardId | 'hand'; pay?: CardKind } = {},
 ): ShootoutState {
-  return does(s, player, { type: 'play', card: held(s, player, kind), ...more });
+  const card = held(s, player, kind);
+  const paid = person(s, player).hand.find((c) => c !== card && kindOf(c) === pay);
+  if (pay !== undefined && paid === undefined)
+    throw new Error(`${player} has no ${pay} to pay with`);
+  return does(s, player, {
+    type: 'play',
+    card,
+    ...more,
+    ...(paid === undefined ? {} : { pay: paid }),
+  });
 }
+
+/** Chooses a card of `from`'s, on their table or from their hand. */
+export const takes = (
+  s: ShootoutState,
+  player: PlayerId,
+  from: PlayerId,
+  card: CardId | 'hand',
+) => does(s, player, { type: 'take', from, card });
 
 /** Answers with a card by its kind. */
 export const answers = (s: ShootoutState, player: PlayerId, kind: CardKind) =>

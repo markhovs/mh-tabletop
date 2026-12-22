@@ -1,17 +1,24 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { cards } from './content/cards';
+import { kindOf } from './deck';
 import { effectOf } from './effects';
+import { losable } from './hits';
 import { move } from './moves';
-import { others, person } from './state';
+import { others, person, standing } from './state';
 import { drawChoices } from './steps';
 import type { CardId, Intent, Refusal, ShootoutState } from './types';
 
-/** Every way to play one card, whether the rules allow it right now or not. */
-function waysToPlay(s: ShootoutState, player: PlayerId, card: CardId): Intent[] {
+type Of<T extends Intent['type']> = Extract<Intent, { type: T }>;
+
+/** Every way to aim one card, whether the rules allow it right now or not. */
+function aims(s: ShootoutState, player: PlayerId, card: CardId): Of<'play'>[] {
   const aim = effectOf(s, player, card)?.aim;
   if (aim === undefined) return [];
   if (aim === 'nobody') return [{ type: 'play', card }];
-  return others(s, player).flatMap((target): Intent[] =>
+  if (aim === 'anyone')
+    return standing(s).map((target) => ({ type: 'play', card, target }));
+  return others(s, player).flatMap((target): Of<'play'>[] =>
     aim === 'player'
       ? [{ type: 'play', card, target }]
       : (['hand', ...person(s, target).table] as const).map((take) => ({
@@ -21,6 +28,15 @@ function waysToPlay(s: ShootoutState, player: PlayerId, card: CardId): Intent[] 
           take,
         })),
   );
+}
+
+/** Every way to play one card, with each other card it could be discarded with. */
+function waysToPlay(s: ShootoutState, player: PlayerId, card: CardId): Intent[] {
+  const rest = person(s, player).hand.filter((other) => other !== card);
+  const ways = aims(s, player, card);
+  // Without another card, the reason it can't be played still shows.
+  if (cards[kindOf(card)].pays !== true || rest.length === 0) return ways;
+  return ways.flatMap((way) => rest.map((pay) => ({ ...way, pay })));
 }
 
 function candidates(s: ShootoutState, player: PlayerId): Intent[] {
@@ -53,6 +69,12 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
     case 'choose':
     case 'put-back':
       return step.cards.map((card) => ({ type: 'pick', card }));
+    case 'brawl':
+      return losable(s, step.target).map((card) => ({
+        type: 'take',
+        from: step.target,
+        card,
+      }));
     default:
       return [
         { type: 'give-in' },

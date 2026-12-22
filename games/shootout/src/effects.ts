@@ -8,13 +8,13 @@ import { barrelsOf, countsAs, dodgesNeeded, hasOnTable, shootsFreely } from './a
 import { cards } from './content/cards';
 import { kindOf, takeFromDeck } from './deck';
 import { distance, inReach } from './distance';
-import { deal, gain, removeFrom, takeFromHand } from './hits';
+import { deal, gain, lose, removeFrom, takeFromHand } from './hits';
 import { log } from './log';
 import { next, others, person, standing } from './state';
 import type { CardId, CardKind, Refusal, ShootoutState, Step } from './types';
 
-/** Nobody; another player; or a card of another player's. */
-type Aim = 'nobody' | 'player' | 'card';
+/** Nobody; another player; any player, its player too; or a card of another player's. */
+type Aim = 'nobody' | 'player' | 'anyone' | 'card';
 
 interface Effect<A extends Aim = Aim> {
   aim: A;
@@ -30,9 +30,9 @@ interface Effect<A extends Aim = Aim> {
 
 type Target<A extends Aim> = A extends 'nobody'
   ? null
-  : A extends 'player'
-    ? { target: PlayerId }
-    : { target: PlayerId; take: CardId | 'hand' };
+  : A extends 'card'
+    ? { target: PlayerId; take: CardId | 'hand' }
+    : { target: PlayerId };
 
 const effect = <A extends Aim>(it: Effect<A>) => it;
 
@@ -60,6 +60,47 @@ const lieDown = effect({
     p.table.push(card);
   },
 });
+
+/**
+ * A shot that isn't a shot card: one dodge escapes it whoever fires, and it
+ * isn't the turn's shot. `reaches` says who it can hit.
+ */
+const blast = (
+  reaches: (s: ShootoutState, player: PlayerId, target: PlayerId) => boolean,
+) =>
+  effect({
+    aim: 'player',
+    refuses: (s, player, { target }) =>
+      reaches(s, player, target) ? null : 'out_of_reach',
+    act(s, player, { target }) {
+      next(s, shotAt(s, target, player, 1));
+    },
+  });
+
+const oneAway = (s: ShootoutState, player: PlayerId, target: PlayerId) =>
+  distance(s, player, target) <= 1;
+const anywhere = () => true;
+
+/** Takes a card of another player's into its player's hand. */
+function take(
+  s: ShootoutState,
+  player: PlayerId,
+  { target, take }: { target: PlayerId; take: CardId | 'hand' },
+): void {
+  if (take === 'hand') {
+    takeFromHand(s, player, target);
+    return;
+  }
+  removeFrom(s, target, take);
+  person(s, player).hand.push(take);
+  log(s, 'takes', player, { target, card: take });
+}
+
+/** Whether a player has any card left that a brawl could make them lose. */
+const hasCards = (s: ShootoutState, id: PlayerId) => {
+  const { hand, table } = person(s, id);
+  return hand.length + table.length > 0;
+};
 
 const shot = effect({
   aim: 'player',
@@ -101,24 +142,11 @@ const effects = {
     aim: 'card',
     refuses: (s, player, { target }) =>
       distance(s, player, target) > 1 ? 'out_of_reach' : null,
-    act(s, player, { target, take }) {
-      if (take === 'hand') {
-        takeFromHand(s, player, target);
-        return;
-      }
-      removeFrom(s, target, take);
-      person(s, player).hand.push(take);
-      log(s, 'takes', player, { target, card: take });
-    },
+    act: take,
   }),
   drop: effect({
     aim: 'card',
-    act(s, player, { target, take }) {
-      const card = removeFrom(s, target, take);
-      if (card === undefined) return;
-      s.discard.push(card);
-      log(s, 'drops', player, { target, card });
-    },
+    act: (s, player, { target, take }) => lose(s, player, target, take),
   }),
   gatling: effect({
     aim: 'nobody',
@@ -160,11 +188,32 @@ const effects = {
   range3: lieDown,
   range4: lieDown,
   range5: lieDown,
-} satisfies Record<Exclude<CardKind, 'dodge'>, unknown>;
+  binoculars: lieDown,
+  hideout: lieDown,
+  punch: blast(oneAway),
+  'long-shot': blast(anywhere),
+  'honky-tonk': effect({ aim: 'card', act: take }),
+  tequila: effect({ aim: 'anyone', act: (s, _, { target }) => gain(s, target) }),
+  whisky: effect({
+    aim: 'nobody',
+    act(s, player) {
+      gain(s, player);
+      gain(s, player);
+    },
+  }),
+  brawl: effect({
+    aim: 'nobody',
+    act(s, player) {
+      const losing = others(s, player).filter((id) => hasCards(s, id));
+      next(s, ...losing.map((target): Step => ({ t: 'brawl', player, target })));
+    },
+  }),
+} satisfies Record<Exclude<CardKind, 'dodge' | 'sidestep'>, unknown>;
 
 /** What a card does for this player, or `null` for one that is never played first. */
 export function effectOf(s: ShootoutState, player: PlayerId, card: CardId) {
   const kind = kindOf(card);
+  if (kind === 'sidestep') return null;
   if (kind !== 'dodge') return effects[kind];
   return countsAs(s, player, card, 'shot') ? effects.shot : null;
 }
@@ -187,8 +236,9 @@ export function aimed(
     if (target !== undefined || take !== undefined) return 'needless_target';
     return it.refuses?.(s, player, null, card) ?? (() => it.act(s, player, null, card));
   }
-  if (target === undefined || !others(s, player).includes(target)) return 'no_target';
-  if (it.aim === 'player') {
+  const around = it.aim === 'anyone' ? standing(s) : others(s, player);
+  if (target === undefined || !around.includes(target)) return 'no_target';
+  if (it.aim === 'player' || it.aim === 'anyone') {
     if (take !== undefined) return 'needless_target';
     const on = { target };
     return it.refuses?.(s, player, on, card) ?? (() => it.act(s, player, on, card));

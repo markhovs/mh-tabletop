@@ -10,6 +10,8 @@ export interface CardContent {
   range?: number;
   /** Left out of the simple deck. */
   later?: true;
+  /** Played together with another card from the hand, which is discarded too. */
+  pays?: true;
   /** The set it comes with. */
   set: SetId;
   /** One entry per copy it comes with: the value and suit in its corner. */
@@ -205,5 +207,73 @@ export const cards: Record<CardKind, CardContent> = {
     set: 'base',
     range: 5,
     copies: ['8♠'],
+  },
+  binoculars: {
+    name: 'Binoculars',
+    text: 'You see everyone one place closer.',
+    stays: true,
+    set: 'cowtown',
+    copies: ['10♦'],
+  },
+  hideout: {
+    name: 'Hideout',
+    text: 'Everyone sees you one place further away.',
+    stays: true,
+    set: 'cowtown',
+    copies: ['K♦'],
+  },
+  sidestep: {
+    name: 'Sidestep',
+    text: 'Cancel a shot aimed at you, and draw a card.',
+    stays: false,
+    set: 'cowtown',
+    copies: ['7♦', 'K♥'],
+  },
+  punch: {
+    name: 'Punch',
+    text: 'Shoot someone one place away. It isn’t your shot of the turn.',
+    stays: false,
+    set: 'cowtown',
+    copies: ['10♠'],
+  },
+  'long-shot': {
+    name: 'Long Shot',
+    text: 'Discard another card with it: shoot anyone, however far.',
+    stays: false,
+    set: 'cowtown',
+    pays: true,
+    copies: ['K♠'],
+  },
+  'honky-tonk': {
+    name: 'Honky-Tonk',
+    text: 'Discard another card with it: take a card from anyone, from the table or the hand.',
+    stays: false,
+    set: 'cowtown',
+    pays: true,
+    copies: ['9♥'],
+  },
+  tequila: {
+    name: 'Tequila',
+    text: 'Discard another card with it: anyone you choose, you too, gains a life.',
+    stays: false,
+    set: 'cowtown',
+    pays: true,
+    copies: ['9♣'],
+  },
+  whisky: {
+    name: 'Whisky',
+    text: 'Discard another card with it: gain two lives.',
+    stays: false,
+    set: 'cowtown',
+    pays: true,
+    copies: ['Q♥'],
+  },
+  brawl: {
+    name: 'Brawl',
+    text: 'Discard another card with it: everyone else discards a card you choose, from the table or at random from the hand.',
+    stays: false,
+    set: 'cowtown',
+    pays: true,
+    copies: ['J♠'],
   },
 };

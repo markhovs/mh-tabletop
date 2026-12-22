@@ -2,6 +2,7 @@ import { createRng, type PlayerId } from '@mh-tabletop/platform';
 
 import { countsAs, is } from './abilities';
 import { kindOf } from './deck';
+import { losable } from './hits';
 import { person, standing } from './state';
 import type { CardId, Intent, ShootoutState } from './types';
 
@@ -49,6 +50,16 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
     case 'choose':
     case 'put-back':
       return { type: 'pick', card: any(step.cards) };
+    case 'brawl': {
+      // The card was played: someone has to lose one, chance says which.
+      const choices = losable(s, step.target);
+      const rng = createRng(`${s.seed}:auto:${step.n}:brawl`);
+      return {
+        type: 'take',
+        from: step.target,
+        card: choices[rng.int(choices.length)] ?? 'hand',
+      };
+    }
     case 'dodge':
       return step.barrels > 0
         ? { type: 'barrel' }

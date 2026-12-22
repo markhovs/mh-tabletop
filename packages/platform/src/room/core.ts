@@ -116,7 +116,7 @@ export function nextDeadline(state: RoomState): number | null {
  * `leave` message the adapter closes that connection.
  */
 export function reduceRoom(saved: RoomState, input: RoomInput, ctx: RoomCtx): RoomResult {
-  const state = underTheseRules(saved, ctx);
+  const state = underTheseRules(saved, ctx.game);
   switch (input.kind) {
     case 'disconnect': {
       if (input.seatId === null) return withdraw(state, input.conn, ctx);
@@ -139,14 +139,14 @@ export function reduceRoom(saved: RoomState, input: RoomInput, ctx: RoomCtx): Ro
 }
 
 /** The rules' version: what a game was started under, or what a new one will be. */
-const versionOf = (ctx: RoomCtx) => ctx.game.version ?? 1;
+const versionOf = (game: RoomCtx['game']) => game.version ?? 1;
 
 /**
  * A game saved under rules that have changed since can't go on: it ends, and
  * the next one starts under the new rules.
  */
-function underTheseRules(state: RoomState, ctx: RoomCtx): RoomState {
-  if (state.game === null || state.gameVersion === versionOf(ctx)) return state;
+export function underTheseRules(state: RoomState, game: RoomCtx['game']): RoomState {
+  if (state.game === null || state.gameVersion === versionOf(game)) return state;
   return {
     ...state,
     phase: 'finished',
@@ -492,6 +492,9 @@ function join(
   owl: Owl | undefined,
   ctx: RoomCtx,
 ): RoomResult {
+  // This page got a seat already, and only missed the answer.
+  const own = state.seats.find((s) => s.holder === page);
+  if (own !== undefined) return resume(state, own, conn, page, ctx);
   if (state.phase === 'playing')
     return { state, out: [error(conn, 'join', 'already_started')] };
   if (taken(state.seats).length >= playerRange(ctx.game, state.settings.options).max)
@@ -499,7 +502,8 @@ function join(
   // Whoever asked for another seat, or watched, has this one now.
   const watchers = state.watchers.filter((w) => w.conn !== conn && w.page !== page);
   const seat = newSeat(
-    uniqueName(name, [...state.seats, ...watchers]),
+    // Whoever left after the game may come back under the name they had.
+    uniqueName(name, [...taken(state.seats), ...watchers]),
     owl,
     state.seats,
     ctx.now,
@@ -613,10 +617,21 @@ function claim(
 }
 
 /**
- * The host takes a player's seat, or a watcher's place, away. The seat of
- * someone in the game stays, open, so the game goes on and its result can
- * still name everyone; the next game starts without it.
+ * The seats once someone gave theirs up, or lost it. The seat of someone in
+ * the game stays, open, so the game goes on and its result can still name
+ * everyone; the next game starts without it.
  */
+const without = (state: RoomState, seat: Seat, now: number): Seat[] =>
+  state.players.includes(seat.id)
+    ? replaceSeat(state.seats, {
+        ...away(seat, now),
+        open: true,
+        secret: newSeatSecret(),
+        holder: null,
+      })
+    : state.seats.filter((s) => s.id !== seat.id);
+
+/** The host takes a player's seat, or a watcher's place, away. */
 function remove(state: RoomState, by: Seat, id: string, ctx: RoomCtx): RoomResult {
   const watcher = state.watchers.find((w) => w.id === id);
   if (watcher !== undefined) {
@@ -627,14 +642,7 @@ function remove(state: RoomState, by: Seat, id: string, ctx: RoomCtx): RoomResul
   if (seat === undefined || seat.open) return { state, out: [] };
   const asking = state.claims.filter((c) => c.seatId === id);
   const result = changed(state, ctx, {
-    seats: state.players.includes(id)
-      ? replaceSeat(state.seats, {
-          ...away(seat, ctx.now),
-          open: true,
-          secret: newSeatSecret(),
-          holder: null,
-        })
-      : state.seats.filter((s) => s.id !== id),
+    seats: without(state, seat, ctx.now),
     ownerSeatId: state.ownerSeatId === id ? by.id : state.ownerSeatId,
     claims: state.claims.filter((c) => c.seatId !== id),
   });
@@ -845,7 +853,7 @@ function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
     intents: [],
     phase: 'playing',
     gameNumber: state.gameNumber + 1,
-    gameVersion: versionOf(ctx),
+    gameVersion: versionOf(ctx.game),
     endedByUpdate: false,
     turn: null,
   });
@@ -987,7 +995,7 @@ function leave(state: RoomState, seat: Seat, ctx: RoomCtx): RoomResult {
       ownerSeatId: heir ? nextHost(seats) : state.ownerSeatId,
     });
   }
-  const seats = state.seats.filter((s) => s.id !== seat.id);
+  const seats = without(state, seat, ctx.now);
   const ownerSeatId = seat.id === state.ownerSeatId ? nextHost(seats) : state.ownerSeatId;
   return changed(state, ctx, { seats, ownerSeatId });
 }

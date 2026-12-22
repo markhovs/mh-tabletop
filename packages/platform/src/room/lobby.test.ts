@@ -64,7 +64,7 @@ function room(others: number, settings = DEFAULT_SETTINGS) {
   let state = send(created.state, 'c0', null, {
     t: 'rejoin',
     v: PROTOCOL_VERSION,
-    page: 'test-page',
+    page: 'page-c0',
     seatSecret: created.hostSeat.secret,
   }).state;
   const seatIds = [created.hostSeat.id];
@@ -72,7 +72,7 @@ function room(others: number, settings = DEFAULT_SETTINGS) {
     const joined = send(state, `c${i}`, null, {
       t: 'join',
       v: PROTOCOL_VERSION,
-      page: 'test-page',
+      page: `page-c${i}`,
       name: `P${i}`,
     });
     state = joined.state;
@@ -146,6 +146,31 @@ describe('joining', () => {
         }).out,
       ),
     ).toBe('already_started');
+  });
+});
+
+describe('joining again after the answer got lost', () => {
+  const again = (state: RoomState, conn: string, page = 'page-c1') =>
+    send(state, conn, null, { t: 'join', v: PROTOCOL_VERSION, page, name: 'P1' });
+
+  it('gives a page the seat it has already, not a second one', () => {
+    const { state, seatIds } = room(1);
+    const back = again(state, 'c7');
+    expect(back.state.seats.map((s) => s.name)).toEqual(['Host', 'P1']);
+    expect(back.bind).toEqual({ conn: 'c7', seatId: seatIds[1] });
+    expect(back.drop).toEqual(['c1']);
+    expect(back.out[0]?.msg).toMatchObject({ t: 'welcome', seatId: seatIds[1] });
+  });
+
+  it('does so at a full table, and once the game has started', () => {
+    const full = room(3);
+    expect(again(full.state, 'c7').bind?.seatId).toBe(full.seatIds[1]);
+    const { state, seatIds } = room(1);
+    const started = send(readyAll(state, seatIds), 'c0', seatIds[0] ?? '', {
+      t: 'start',
+    }).state;
+    expect(again(started, 'c7').bind?.seatId).toBe(seatIds[1]);
+    expect(errorOf(again(started, 'c8', 'page-new').out)).toBe('already_started');
   });
 });
 
@@ -242,7 +267,7 @@ describe('seat holders', () => {
     // The page's welcome was lost: its seat still lists the old socket.
     const { state, seatIds } = room(1);
     const secret = state.seats[1]?.secret ?? '';
-    const back = send(state, 'c7', null, rejoin(secret, 'test-page'));
+    const back = send(state, 'c7', null, rejoin(secret, 'page-c1'));
     expect(back.bind).toEqual({ conn: 'c7', seatId: seatIds[1] });
     expect(back.drop).toEqual(['c1']);
   });
@@ -323,7 +348,7 @@ describe('a second connection', () => {
     const second = send(state, 'c1b', null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
-      page: 'test-page',
+      page: 'page-c1',
       seatSecret: secret,
     });
     expect(second.bind).toEqual({ conn: 'c1b', seatId: seatIds[1] });
@@ -336,7 +361,7 @@ describe('a second connection', () => {
     const second = send(state, 'c1b', null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
-      page: 'test-page',
+      page: 'page-c1',
       seatSecret: secret,
     }).state;
     const stale = reduceRoom(
@@ -360,7 +385,7 @@ describe('a second connection', () => {
     const second = send(state, 'c1b', null, {
       t: 'rejoin',
       v: PROTOCOL_VERSION,
-      page: 'test-page',
+      page: 'page-c1',
       seatSecret: secret,
     }).state;
     for (const msg of [

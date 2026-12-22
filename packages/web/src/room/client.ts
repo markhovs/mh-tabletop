@@ -84,7 +84,7 @@ export interface RoomClientDeps {
 const CHAT_CAP = 100;
 const PING_EVERY = 20_000;
 const SILENT_AFTER = 45_000;
-/** On waking, an open socket must answer a ping within this long or be replaced. */
+/** On waking, or after a long silence, an open socket must answer a ping within this long or be replaced. */
 const WAKE_PROBE = 3_000;
 const TICK = 5_000;
 /** A socket still connecting after this long is given up on. */
@@ -608,17 +608,17 @@ export class RoomClient {
     socket.close();
   }
 
-  /** Every few seconds while open: ping on schedule, and give up on a silent socket. */
+  /** Every few seconds while open: ping on schedule, and test a socket gone quiet. */
   private scheduleTick(): void {
     this.tickTimer = this.deps.setTimeout(() => {
       const socket = this.socket;
       if (socket === null || this.snapshot.status.kind !== 'open') return;
       const now = this.deps.now();
       if (now - this.lastHeard >= SILENT_AFTER) {
-        this.drop();
-        return;
-      }
-      if (now - this.lastPing >= PING_EVERY) {
+        // Browsers ring a hidden page's timers once a minute, so the silence may
+        // only mean that nothing was asked.
+        this.probe();
+      } else if (now - this.lastPing >= PING_EVERY) {
         this.lastPing = now;
         socket.send('ping');
       }

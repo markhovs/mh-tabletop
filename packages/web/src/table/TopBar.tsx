@@ -1,5 +1,5 @@
 import type { ClientMessage, RoomView } from '@mh-tabletop/platform';
-import { Button, type GameUi, type Layout, Sheet } from '@mh-tabletop/ui';
+import { Button, type GameUi, type Layout, type Refusal, Sheet } from '@mh-tabletop/ui';
 import type { GameEntry } from '../games';
 import type { Status } from '../room/client';
 import { ConnectionDot } from './ConnectionDot';
@@ -30,6 +30,7 @@ export function TopBar({
   layout,
   status,
   connected,
+  refusal,
   panel,
   onPanel,
   send,
@@ -41,6 +42,8 @@ export function TopBar({
   status: Status;
   /** Whether messages can reach the room right now. */
   connected: boolean;
+  /** Why the room turned the last message down. */
+  refusal: Refusal | null;
   /** The panel that is open, if any. */
   panel: Panel | null;
   onPanel(panel: Panel | null): void;
@@ -151,7 +154,13 @@ export function TopBar({
           />
         ) : null}
         {panel === 'settings' ? (
-          <TableSettings view={view} entry={entry} connected={connected} send={send} />
+          <TableSettings
+            view={view}
+            entry={entry}
+            connected={connected}
+            refusal={refusal}
+            send={send}
+          />
         ) : null}
         {panel === 'sound' ? <SoundPanel /> : null}
         {panel === 'rules' && Rules !== undefined ? (
@@ -160,7 +169,10 @@ export function TopBar({
         {panel === 'leave' ? (
           <div className="flex flex-col gap-4">
             {view.phase === 'playing' && view.you !== null ? (
-              <p>You can come back from Resume while the game runs.</p>
+              <p>
+                You can come back from “Your tables” on the first page while the game
+                runs.
+              </p>
             ) : null}
             <div className="flex gap-3">
               <Button onClick={() => send({ t: 'leave' })} disabled={!connected}>

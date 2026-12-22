@@ -3,6 +3,15 @@ import { Button, type GameUi, Tally } from '@mh-tabletop/ui';
 
 import { namesList } from './platform-log';
 
+/** How the game ended, in a few words. */
+export function ending(view: RoomView<unknown>): string {
+  if (view.endedByUpdate) return 'This game ended with an update';
+  const winners = (view.result?.winners ?? []).map(
+    (id) => view.seats.find((s) => s.id === id)?.name ?? 'Someone',
+  );
+  return winners.length === 0 ? 'Nobody won' : `${namesList(winners)} won`;
+}
+
 /** After the game: the result, who joins the next one, a rematch for the host, and the way out. */
 export function Finished({
   view,
@@ -28,9 +37,6 @@ export function Finished({
   connected?: boolean;
 }) {
   const host = view.you === view.hostSeatId;
-  const winners = (view.result?.winners ?? []).map(
-    (id) => view.seats.find((s) => s.id === id)?.name ?? 'Someone',
-  );
   const { Result, Score } = ui;
   // After the first game, its result already says it all.
   const scored = view.scores.length >= 2;
@@ -41,16 +47,10 @@ export function Finished({
     <div className="flex flex-col items-center gap-6 p-6 text-center">
       {/* The score sits beside the result where there is room for both, under it where not. */}
       <div className="flex max-w-full flex-wrap items-center justify-center gap-x-8 gap-y-6">
-        {view.endedByUpdate ? (
-          <h2 className="font-display text-3xl font-extrabold">
-            This game ended with an update
-          </h2>
-        ) : Result !== undefined && view.game !== null ? (
+        {!view.endedByUpdate && Result !== undefined && view.game !== null ? (
           <Result view={view.game} room={view} you={played(view.you) ? view.you : null} />
         ) : (
-          <h2 className="font-display text-3xl font-extrabold">
-            {winners.length === 0 ? 'Nobody won' : `${namesList(winners)} won`}
-          </h2>
+          <h2 className="font-display text-3xl font-extrabold">{ending(view)}</h2>
         )}
         {!scored ? null : Score !== undefined ? (
           <Score games={view.scores} room={view} you={view.you} />

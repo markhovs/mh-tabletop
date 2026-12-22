@@ -117,16 +117,16 @@ it('tells nobody a hidden card, role or seat secret, from the lobby to a rematch
       const conn = (seatId && connOf.get(seatId)) ?? `conn-${++conns}`;
       return deliver(reduceRoom(state, { kind: 'msg', conn, seatId, msg }, ctx(++now)));
     };
-    const hello = { v: PROTOCOL_VERSION, page: 'test-page' };
+    const hello = (name: string) => ({ v: PROTOCOL_VERSION, page: `page-of-${name}` });
     const host = created.hostSeat.id;
-    step(null, { t: 'rejoin', ...hello, seatSecret: created.hostSeat.secret });
+    step(null, { t: 'rejoin', ...hello('Host'), seatSecret: created.hostSeat.secret });
     const seats = [host];
     const guests = cowtown ? 2 + (g % 6) : 3 + (g % 4);
     for (const name of ['Ana', 'Ben', 'Cy', 'Dee', 'Eve', 'Fay', 'Gus'].slice(
       0,
       guests,
     )) {
-      seats.push(step(null, { t: 'join', ...hello, name }).bind?.seatId ?? '');
+      seats.push(step(null, { t: 'join', ...hello(name), name }).bind?.seatId ?? '');
     }
     for (const seat of seats) step(seat, { t: 'ready', ready: true });
     step(host, { t: 'start' });
@@ -137,7 +137,7 @@ it('tells nobody a hidden card, role or seat secret, from the lobby to a rematch
           kind: 'msg',
           conn: 'onlooker',
           seatId: null,
-          msg: { t: 'watch', ...hello, name: 'Wim' },
+          msg: { t: 'watch', ...hello('Wim'), name: 'Wim' },
         },
         ctx(++now),
       ),
@@ -157,7 +157,7 @@ it('tells nobody a hidden card, role or seat secret, from the lobby to a rematch
           );
           connOf.delete(someone);
           const seatSecret = state.seats.find((x) => x.id === someone)?.secret ?? '';
-          step(null, { t: 'rejoin', ...hello, seatSecret });
+          step(null, { t: 'rejoin', ...hello(someone), seatSecret });
           seen.rejoin++;
         } else if (roll === 1 && state.turn?.deadline != null) {
           now = state.turn.deadline;
@@ -176,7 +176,13 @@ it('tells nobody a hidden card, role or seat secret, from the lobby to a rematch
           step(host, { t: 'remove', id: someone });
           connOf.delete(someone);
           const page = `page-${now}-new`;
-          step(null, { ...hello, t: 'claim', page, seatId: someone, name: 'Newcomer' });
+          step(null, {
+            t: 'claim',
+            v: PROTOCOL_VERSION,
+            page,
+            seatId: someone,
+            name: 'Newcomer',
+          });
           const claim = state.claims[0]?.id ?? '';
           step(host, { t: 'admit', claim, allow: true });
           seen.taken++;

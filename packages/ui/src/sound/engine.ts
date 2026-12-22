@@ -12,7 +12,7 @@ export interface SoundEngine {
   readonly music: AudioNode | null;
   /** Called from a tap or a key: browsers only let sound start from one. */
   unlock(): void;
-  /** Fetches these files now, to be ready once there is sound. */
+  /** Fetches these files now, to be ready once there is sound; again if it failed before. */
   want(urls: readonly string[]): void;
   /** A wanted file, once it is fetched and ready to play. */
   buffer(url: string): AudioBuffer | null;
@@ -73,7 +73,8 @@ export function createSoundEngine({
   const decode = (url: string) => {
     const audio = context;
     const fetched = bytes.get(url);
-    if (audio === null || fetched === undefined || decoding.has(url)) return;
+    if (audio === null || fetched === undefined || decoding.has(url) || ready.has(url))
+      return;
     decoding.add(url);
     fetched
       .then((data) => (data === null ? null : audio.decodeAudioData(data)))
@@ -82,7 +83,8 @@ export function createSoundEngine({
           if (decoded !== null) ready.set(url, decoded);
         },
         () => undefined,
-      );
+      )
+      .finally(() => decoding.delete(url));
   };
 
   const level = (node: GainNode | null, value: number) => {
@@ -136,10 +138,14 @@ export function createSoundEngine({
         if (!bytes.has(url)) {
           bytes.set(
             url,
-            fetch(url).then(
-              (response) => (response.ok ? response.arrayBuffer() : null),
-              () => null,
-            ),
+            fetch(url)
+              .then((response) => (response.ok ? response.arrayBuffer() : null))
+              .catch(() => null)
+              .then((data) => {
+                // Whoever wants it next tries again.
+                if (data === null) bytes.delete(url);
+                return data;
+              }),
           );
         }
         decode(url);

@@ -47,6 +47,7 @@ export {
   nextDeadline,
   reduceRoom,
   restoreRoom,
+  underTheseRules,
 } from './room/core';
 export type {
   Outgoing,

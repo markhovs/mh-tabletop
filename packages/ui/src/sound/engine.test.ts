@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 import { createSoundEngine } from './engine';
@@ -122,6 +122,21 @@ describe('the sound engine', () => {
       engine.want([url]);
       await expect.poll(() => engine.buffer(url)?.duration).toBeCloseTo(0.1);
       URL.revokeObjectURL(url);
+    });
+
+    it('tries a file again that could not be fetched the first time', async () => {
+      const engine = offline();
+      const fetch = vi.spyOn(globalThis, 'fetch');
+      onTestFinished(() => fetch.mockRestore());
+      fetch.mockRejectedValueOnce(new TypeError('offline'));
+      fetch.mockResolvedValueOnce(new Response(silence(RATE / 10)));
+      engine.want(['/later.wav']);
+      await new Promise((done) => setTimeout(done, 50));
+      expect(engine.buffer('/later.wav')).toBeNull();
+      engine.want(['/later.wav']);
+      await expect.poll(() => engine.buffer('/later.wav')?.duration).toBeCloseTo(0.1);
+      engine.want(['/later.wav']);
+      expect(fetch).toHaveBeenCalledTimes(2);
     });
 
     it('lets a missing file be missing', async () => {

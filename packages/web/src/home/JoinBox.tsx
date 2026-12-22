@@ -48,7 +48,7 @@ export function JoinBox() {
         <Button type="submit">Join</Button>
       </div>
       {invalid ? (
-        <p id={errorId} className="text-sm text-[#ffb4a2]">
+        <p id={errorId} role="alert" className="text-sm text-[#ffb4a2]">
           That doesn’t look like a table code.
         </p>
       ) : null}

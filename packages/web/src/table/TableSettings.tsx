@@ -1,5 +1,10 @@
-import { type ClientMessage, type RoomView, zPassword } from '@mh-tabletop/platform';
-import { Button } from '@mh-tabletop/ui';
+import {
+  type ClientMessage,
+  type RoomSettings,
+  type RoomView,
+  zPassword,
+} from '@mh-tabletop/platform';
+import { Button, type Refusal } from '@mh-tabletop/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import type { GameEntry } from '../games';
@@ -13,12 +18,15 @@ export function TableSettings({
   view,
   entry,
   connected,
+  refusal,
   send,
 }: {
   view: RoomView<unknown>;
   entry: Pick<GameEntry, 'timers' | 'options'>;
   /** Whether messages can reach the room right now. */
   connected: boolean;
+  /** The last thing the room turned down. */
+  refusal: Refusal | null;
   send(msg: SettingsMessage): void;
 }) {
   const host = view.you !== null && view.you === view.hostSeatId;
@@ -33,12 +41,14 @@ export function TableSettings({
   }
   return (
     <div className="flex flex-col gap-4">
-      <SettingsFields
+      <ChosenSettings
+        // A change on its way when the connection went may never have arrived.
+        key={`${connected}`}
         settings={view.settings}
+        entry={entry}
+        connected={connected}
+        refusal={refusal}
         onChange={(settings) => send({ t: 'settings', settings })}
-        timers={entry.timers}
-        options={entry.options}
-        disabled={!connected}
       />
       <PasswordSetting
         on={view.password}
@@ -48,6 +58,48 @@ export function TableSettings({
     </div>
   );
 }
+
+/**
+ * The settings as the host has chosen them. Each message carries them all, so a
+ * change made before the room has answered the last one has to build on it.
+ */
+function ChosenSettings({
+  settings,
+  entry,
+  connected,
+  refusal,
+  onChange,
+}: {
+  settings: RoomSettings;
+  entry: Pick<GameEntry, 'timers' | 'options'>;
+  connected: boolean;
+  refusal: Refusal | null;
+  onChange(settings: RoomSettings): void;
+}) {
+  /** Sent, and not yet the room's; void once the room turns something down. */
+  const [sent, setSent] = useState<{
+    settings: RoomSettings;
+    refusal: Refusal | null;
+  } | null>(null);
+  const answered =
+    sent !== null && (sent.refusal !== refusal || same(sent.settings, settings));
+  if (answered) setSent(null);
+  return (
+    <SettingsFields
+      settings={sent === null || answered ? settings : sent.settings}
+      onChange={(chosen) => {
+        setSent({ settings: chosen, refusal });
+        onChange(chosen);
+      }}
+      timers={entry.timers}
+      options={entry.options}
+      disabled={!connected}
+    />
+  );
+}
+
+const same = (a: RoomSettings, b: RoomSettings) =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /** Sends a password only once it is typed out and saved: newcomers need it from then on. */
 function PasswordSetting({

@@ -18,6 +18,7 @@ import {
   restoreRoom,
   type SavedRoom,
   type ServerMessage,
+  underTheseRules,
   zPassword,
 } from '@mh-tabletop/platform';
 
@@ -127,10 +128,11 @@ export class Room extends DurableObject<Env> {
         password: boolean;
       }
     | null {
-    const state = this.load();
-    if (state === undefined) return null;
-    const game = gameById(state.gameId);
+    const saved = this.load();
+    if (saved === undefined) return null;
+    const game = gameById(saved.gameId);
     if (game === undefined) return 'unavailable';
+    const state = underTheseRules(saved, game);
     return {
       gameId: state.gameId,
       phase: state.phase,
@@ -256,9 +258,10 @@ export class Room extends DurableObject<Env> {
     const state = this.load();
     if (state === undefined || state.password === null) return false;
     // A page that was let in already, and only missed the answer.
-    return !(
-      msg.t === 'claim' &&
-      state.seats.some((s) => s.id === msg.seatId && s.holder === msg.page)
+    return !state.seats.some(
+      (s) =>
+        s.holder === msg.page &&
+        (msg.t === 'join' || (msg.t === 'claim' && s.id === msg.seatId)),
     );
   }
 

@@ -11,7 +11,7 @@ import { owlToStart } from '../shell/OwlPicker';
 import { buzz } from './buzz';
 import { Chat } from './Chat';
 import { ConnectionBanner } from './ConnectionBanner';
-import { Finished } from './Finished';
+import { ending, Finished } from './Finished';
 import { forgetUi, loadUi } from './game-ui';
 import { useHistory } from './history';
 import { Log } from './Log';
@@ -280,7 +280,7 @@ function Table({
             </CatchBoundary>
           ) : null}
         </main>
-        <TurnAnnouncer yours={yours} />
+        <TurnAnnouncer yours={yours} ended={resultShown ? ending(view) : null} />
         <header
           data-frame-edge="top"
           className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-safe pt-[max(0.5rem,env(safe-area-inset-top))]"
@@ -292,6 +292,7 @@ function Table({
             layout={layout}
             status={snapshot.status}
             connected={snapshot.synced}
+            refusal={refusal}
             panel={panel}
             onPanel={setPanel}
             send={(msg) => client.send(msg)}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
@@ -29,6 +29,14 @@ describe('sound in React', () => {
     await render(<Volume />);
     await userEvent.click(page.getByRole('button'));
     await expect.element(page.getByRole('button')).toHaveTextContent('Volume 0.2');
+  });
+
+  it('asks again as a finger lifts: a touch only counts for the browser then', async () => {
+    await render(<Unlocks />);
+    const unlock = vi.spyOn(soundEngine(), 'unlock').mockReturnValue();
+    onTestFinished(() => unlock.mockRestore());
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
+    expect(unlock).toHaveBeenCalledOnce();
   });
 
   it.runIf(typeof AudioContext !== 'undefined')(

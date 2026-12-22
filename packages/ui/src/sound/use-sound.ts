@@ -25,16 +25,18 @@ export function useSound(): {
   return { settings, change: engine.change };
 }
 
-/** Lets sound start with the first tap or key anywhere on the page, as browsers ask. */
+/**
+ * Lets sound start with the first tap or key anywhere on the page, as browsers
+ * ask. A mouse counts as it goes down, a finger only as it lifts.
+ */
 export function useSoundUnlock(): void {
   useEffect(() => {
     const unlock = () => soundEngine().unlock();
     const options = { capture: true, passive: true };
-    window.addEventListener('pointerdown', unlock, options);
-    window.addEventListener('keydown', unlock, options);
+    const events = ['pointerdown', 'pointerup', 'keydown'] as const;
+    for (const event of events) window.addEventListener(event, unlock, options);
     return () => {
-      window.removeEventListener('pointerdown', unlock, options);
-      window.removeEventListener('keydown', unlock, options);
+      for (const event of events) window.removeEventListener(event, unlock, options);
     };
   }, []);
 }

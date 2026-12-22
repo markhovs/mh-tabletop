@@ -116,12 +116,21 @@ describe('a table with a password', () => {
     }
   });
 
+  it('never asks a page that got in, but missed the answer', async () => {
+    const { code } = await locked();
+    const first = await connect(code);
+    first.send(joining('open sesame'));
+    expect((await first.next()).t).toBe('welcome');
+    // The same page tries again, without what it typed.
+    expect(await answer(code, joining())).toBe('welcome');
+  });
+
   it('never asks players who have a seat', async () => {
     const { code, guest } = await locked();
     const welcome = guest.received.find((m) => m.t === 'welcome');
     if (welcome?.t !== 'welcome') throw new Error('the guest has a seat');
     const { seatSecret } = welcome;
-    expect(await answer(code, { t: 'rejoin', v, page: 'test-page', seatSecret })).toBe(
+    expect(await answer(code, { t: 'rejoin', v, page: 'page-of-P0', seatSecret })).toBe(
       'welcome',
     );
   });

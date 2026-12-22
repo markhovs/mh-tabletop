@@ -94,14 +94,14 @@ it('sends nobody another player’s hand or any seat secret, from lobby to remat
     });
     for (const name of ['Ana', 'Ben', 'Cy'])
       seats.push(
-        step(null, { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name }).bind
+        step(null, { t: 'join', v: PROTOCOL_VERSION, page: `page-of-${name}`, name }).bind
           ?.seatId ?? '',
       );
     if (rng.int(2) === 0) {
       // Someone leaves the lobby and another player takes the free seat.
       step(seats.pop() ?? '', { t: 'leave' });
       seats.push(
-        step(null, { t: 'join', v: PROTOCOL_VERSION, page: 'test-page', name: 'Dee' })
+        step(null, { t: 'join', v: PROTOCOL_VERSION, page: 'page-of-Dee', name: 'Dee' })
           .bind?.seatId ?? '',
       );
       seen.leave++;

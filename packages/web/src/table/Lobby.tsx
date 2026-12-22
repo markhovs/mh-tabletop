@@ -103,6 +103,7 @@ export function Lobby({
           view={view}
           entry={entry ?? { timers: false, options: [] }}
           connected={connected}
+          refusal={refusal}
           send={send}
         />
       </Panel>

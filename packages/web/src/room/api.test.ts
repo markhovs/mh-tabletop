@@ -41,6 +41,26 @@ describe('createRoom', () => {
   });
 });
 
+describe('a server that never answers', () => {
+  it.each([
+    ['a new room', () => createRoom({ gameId: 'sandbox', hostName: 'Ana' })],
+    ['a room’s description', () => roomInfo('ABCD2345')],
+  ])('is given up on after ten seconds, for %s', async (_what, ask) => {
+    const late = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_url, init) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+    const answer = expect(ask()).rejects.toThrow();
+    late.abort();
+    await answer;
+    expect(timeout).toHaveBeenCalledWith(10_000);
+  });
+});
+
 describe('createRoom answers', () => {
   it('rejects a created room without its seat', async () => {
     respond(201, { code: 'ABCD2345' });

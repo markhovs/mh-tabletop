@@ -92,6 +92,7 @@ function setup(
     random?: () => number;
     fresh?: boolean;
     chatSeen?: number;
+    setTimeout?: RoomClientDeps['setTimeout'];
   } = {},
 ) {
   const seats = memorySeats(opts.seat === false ? [] : [stored]);
@@ -118,7 +119,7 @@ function setup(
         seen = at;
       },
     },
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    setTimeout: opts.setTimeout ?? ((fn, ms) => setTimeout(fn, ms)),
     clearTimeout: (id) => clearTimeout(id),
     deploys: deployWatch(),
     updated,
@@ -947,6 +948,42 @@ describe('keepalive', () => {
     vi.advanceTimersByTime(6_000);
     expect(FakeSocket.instances[0]?.readyState).toBe(FakeSocket.CLOSED);
     expect(client.getSnapshot().status.kind).not.toBe('open');
+  });
+});
+
+describe('a page in the background', () => {
+  /** A hidden page's timers only ring as a new minute begins. */
+  const lazy: RoomClientDeps['setTimeout'] = (fn, ms) => {
+    const due = Date.now() + ms;
+    return setTimeout(fn, Math.ceil(due / 60_000) * 60_000 - Date.now());
+  };
+
+  it('keeps a connection that answers', () => {
+    const { client } = setup({ setTimeout: lazy });
+    client.connect();
+    const socket = FakeSocket.last;
+    socket.open();
+    let answered = 0;
+    for (let second = 0; second < 600; second++) {
+      vi.advanceTimersByTime(1_000);
+      const pings = socket.sent.filter((s) => s === 'ping').length;
+      if (pings > answered) {
+        answered = pings;
+        socket.receive('pong');
+      }
+    }
+    expect(answered).toBeGreaterThan(0);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(client.getSnapshot().status.kind).toBe('open');
+  });
+
+  it('still gives up on one that does not', () => {
+    const { client } = setup({ setTimeout: lazy });
+    client.connect();
+    const socket = FakeSocket.last;
+    socket.open();
+    vi.advanceTimersByTime(180_000);
+    expect(socket.readyState).toBe(FakeSocket.CLOSED);
   });
 });
 

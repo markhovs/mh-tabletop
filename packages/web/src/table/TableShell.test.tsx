@@ -491,7 +491,11 @@ describe('the table shell', () => {
     await screen.getByRole('button', { name: 'Menu' }).click();
     await screen.getByRole('button', { name: 'Leave the table' }).click();
     await expect
-      .element(screen.getByText('You can come back from Resume while the game runs.'))
+      .element(
+        screen.getByText(
+          'You can come back from “Your tables” on the first page while the game runs.',
+        ),
+      )
       .toBeVisible();
     await screen.getByRole('button', { name: 'Leave', exact: true }).click();
     expect(client.send).toHaveBeenCalledWith({ t: 'leave' });
@@ -1008,7 +1012,7 @@ describe('seating', () => {
       .not.toBeInTheDocument();
     await screen.getByRole('button', { name: 'Menu' }).click();
     await screen.getByRole('button', { name: 'Leave the table' }).click();
-    await expect.element(screen.getByText(/from Resume/)).not.toBeInTheDocument();
+    await expect.element(screen.getByText(/You can come back/)).not.toBeInTheDocument();
   });
 
   it('lets a watcher ask for a seat nobody sits in', async () => {
@@ -1068,6 +1072,18 @@ describe('seating', () => {
     await screen.getByRole('button', { name: 'Menu' }).click();
     await screen.getByRole('button', { name: 'Settings' }).click();
     await expect.element(screen.getByText('Turn timer: Off')).toBeVisible();
+  });
+
+  it('tells a screen reader how the game ended', async () => {
+    const view = playingView({
+      phase: 'finished',
+      turn: null,
+      result: { winners: ['seat_ana'] },
+    });
+    const { screen } = await setup({ view }, 390).rendered;
+    await expect
+      .element(screen.getByRole('status').filter({ hasText: 'Ana won' }))
+      .toBeInTheDocument();
   });
 
   it('opens the settings from the result, to change them', async () => {

@@ -3,8 +3,8 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { is } from './abilities';
 import { chance, takeFromDeck } from './deck';
 import { log } from './log';
-import { person, pull, standing } from './state';
-import type { CardId, ShootoutState, Side } from './types';
+import { HUNTS, person, pull, standing, threeWay } from './state';
+import type { CardId, Role, ShootoutState, Side } from './types';
 
 /** Deals `count` cards from the deck to a player. */
 export function deal(s: ShootoutState, id: PlayerId, count: number): CardId[] {
@@ -73,13 +73,14 @@ export function goOut(s: ShootoutState, id: PlayerId, by: PlayerId | null): void
     log(s, 'takes', heir, { target: id, count: left.length });
   }
 
-  s.won = winner(s);
+  s.won = threeWay(s) ? lastOfThree(s, id, by) : winner(s);
   if (s.won !== null) {
     s.steps = [];
     return;
   }
   if (by === null) return;
-  if (p.role === 'outlaw') deal(s, by, 3);
+  // With three, every kill is rewarded.
+  if (p.role === 'outlaw' || threeWay(s)) deal(s, by, 3);
   const killer = person(s, by);
   if (p.role === 'deputy' && killer.role === 'sheriff') {
     s.discard.push(...killer.table, ...killer.hand);
@@ -97,11 +98,38 @@ function winner(s: ShootoutState): ShootoutState['won'] {
     players: s.players.filter((id) => roles.includes(roleOf(id))),
   });
   if (!left.includes('sheriff')) {
+    // Only the last one standing: with eight there are two renegades.
     return left.length === 1 && left[0] === 'renegade'
-      ? wins('renegade', 'renegade')
+      ? { side: 'renegade', players: standing(s) }
       : wins('outlaws', 'outlaw');
   }
   return left.includes('outlaw') || left.includes('renegade')
     ? null
     : wins('law', 'sheriff', 'deputy');
+}
+
+const SIDE_OF: Record<Role, Side> = {
+  sheriff: 'law',
+  deputy: 'law',
+  outlaw: 'outlaws',
+  renegade: 'renegade',
+};
+
+/**
+ * With three, putting out your own target yourself wins at once. If anyone else
+ * did, the two left play to be the last one standing.
+ */
+function lastOfThree(
+  s: ShootoutState,
+  out: PlayerId,
+  by: PlayerId | null,
+): ShootoutState['won'] {
+  const left = standing(s);
+  const killer = by === null ? null : person(s, by).role;
+  const target = killer === null || killer === 'sheriff' ? null : HUNTS[killer];
+  const first = target === person(s, out).role ? by : null;
+  const champion = left.length === 1 ? left[0] : first;
+  return champion === null || champion === undefined
+    ? null
+    : { side: SIDE_OF[person(s, champion).role], players: [champion] };
 }

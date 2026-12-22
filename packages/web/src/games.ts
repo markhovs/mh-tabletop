@@ -4,9 +4,15 @@ import { game as shootout } from '@mh-tabletop/game-shootout/about';
 import {
   defaults as shootoutDefaults,
   options as shootoutOptions,
+  players as shootoutPlayers,
 } from '@mh-tabletop/game-shootout/options';
 import { theme as shootoutTheme } from '@mh-tabletop/game-shootout/theme';
-import type { GameOption, RoomSettings } from '@mh-tabletop/platform';
+import type {
+  GameOption,
+  GameOptions,
+  PlayerRange,
+  RoomSettings,
+} from '@mh-tabletop/platform';
 import type { GameUi } from '@mh-tabletop/ui';
 import type { GameTheme } from '@mh-tabletop/ui/theme';
 
@@ -19,8 +25,11 @@ export interface GameEntry {
   id: string;
   title: string;
   tagline: string;
+  /** The fewest and most any table seats, whatever its options. */
   minPlayers: number;
   maxPlayers: number;
+  /** How many may play with these options, where they change it: the rules' own. */
+  players?(options: GameOptions): PlayerRange;
   /** A rough length, such as "10 min". */
   minutes: string;
   theme: GameTheme;
@@ -50,8 +59,9 @@ export const GAMES: readonly GameEntry[] = [
     id: 'shootout',
     title: shootout.title,
     tagline: shootout.tagline,
-    minPlayers: 4,
-    maxPlayers: 7,
+    minPlayers: 3,
+    maxPlayers: 8,
+    players: shootoutPlayers,
     minutes: '30 min',
     theme: shootoutTheme,
     timers: true,

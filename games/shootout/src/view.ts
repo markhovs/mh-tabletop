@@ -2,7 +2,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 
 import { distance, reach } from './distance';
 import { legalIntents, stuckCards } from './legal';
-import { person } from './state';
+import { person, threeWay } from './state';
 import type { CardId, PersonView, ShootoutState, ShootoutView, Step } from './types';
 
 /** What only this player may know: their hand, and cards they look at alone. */
@@ -42,7 +42,8 @@ export function viewFor(s: ShootoutState, viewer: PlayerId | null): ShootoutView
   const people: Record<PlayerId, PersonView> = {};
   for (const id of s.players) {
     const p = person(s, id);
-    const known = id === viewer || p.role === 'sheriff' || p.out || s.won !== null;
+    const known =
+      id === viewer || p.role === 'sheriff' || p.out || s.won !== null || threeWay(s);
     const measured = me !== undefined && !me.out && !p.out && id !== viewer;
     people[id] = {
       character: p.character,

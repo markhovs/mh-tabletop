@@ -1,4 +1,10 @@
-import { owlFor, PROTOCOL_VERSION, type RoomView } from '@mh-tabletop/platform';
+import {
+  DEFAULT_SETTINGS,
+  type GameOptions,
+  owlFor,
+  PROTOCOL_VERSION,
+  type RoomView,
+} from '@mh-tabletop/platform';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { RoomInfo } from '../room/api';
@@ -82,6 +88,44 @@ describe('the table page', () => {
     FakeSocket.last.open();
     FakeSocket.last.receive({ t: 'room', view: lobbyView(), now: Date.now() });
     await expect.element(screen.getByRole('list', { name: 'Players' })).toBeVisible();
+  });
+
+  it('asks for as many players as the game needs with the table’s options', async () => {
+    localSeatStore(localStorage).put({
+      code: CODE,
+      gameId: 'shootout',
+      seatId: 'seat_ana',
+      seatSecret: SECRET,
+      name: 'Ana',
+      savedAt: 1,
+    });
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={deps(roomInfo({ gameId: 'shootout' }))} />,
+    );
+    FakeSocket.last.open();
+    const three = (options: GameOptions) =>
+      lobbyView({
+        gameId: 'shootout',
+        settings: { ...DEFAULT_SETTINGS, options },
+        seats: ['ana', 'ben', 'cy'].map((name) => ({
+          id: `seat_${name}`,
+          name,
+          owl: owlFor(`seat_${name}`),
+          connected: true,
+          ready: true,
+          open: false,
+        })),
+      });
+    FakeSocket.last.receive({ t: 'room', view: three({}), now: Date.now() });
+    await expect.element(screen.getByText('Needs at least 4 players')).toBeVisible();
+    FakeSocket.last.receive({
+      t: 'room',
+      view: three({ cowtown: true }),
+      now: Date.now(),
+    });
+    await expect
+      .element(screen.getByText('Needs at least 4 players'))
+      .not.toBeInTheDocument();
   });
 
   it('moves from the lobby to the table when the game starts', async () => {

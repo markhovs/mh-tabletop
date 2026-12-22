@@ -1,4 +1,4 @@
-import type { RoomView } from '@mh-tabletop/platform';
+import { playerRange, type RoomView } from '@mh-tabletop/platform';
 
 import type { GameEntry } from '../games';
 import type { Entrant } from '../room/client';
@@ -10,11 +10,12 @@ export const watcherName = (view: RoomView<unknown>): string | undefined =>
 /** How a watcher takes a seat under their own name, or `null` while there is none to take. */
 export function sitDown(
   view: RoomView<unknown>,
-  { maxPlayers }: Pick<GameEntry, 'maxPlayers'>,
+  entry: Pick<GameEntry, 'minPlayers' | 'maxPlayers' | 'players'>,
   client: { connect(as: Entrant): void },
 ): (() => void) | null {
   const name = watcherName(view);
   const taken = view.seats.filter((seat) => !seat.open).length;
-  if (name === undefined || view.phase === 'playing' || taken >= maxPlayers) return null;
+  const full = taken >= playerRange(entry, view.settings.options).max;
+  if (name === undefined || view.phase === 'playing' || full) return null;
   return () => client.connect({ name });
 }

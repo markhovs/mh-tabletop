@@ -3,14 +3,14 @@ import { z } from 'zod';
 
 import { autoMove, stepSeconds } from './auto';
 import { type Carried, carryOver } from './carry';
-import { summaryOf } from './score';
 import { game } from './content/game';
 import { refusals } from './content/messages';
 import { deal } from './content/roles';
 import { create } from './create';
 import { legalIntents, optionalPlayers } from './legal';
 import { move } from './moves';
-import { defaults, options } from './options';
+import { defaults, options, players } from './options';
+import { summaryOf } from './score';
 import { run } from './steps';
 import type { Intent, ShootoutState, ShootoutView } from './types';
 import { secretsOf, viewFor } from './view';
@@ -59,6 +59,7 @@ export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> 
   version: 2,
   minPlayers: Math.min(...counts),
   maxPlayers: Math.max(...counts),
+  players,
   intentSchema,
   options,
   defaults,

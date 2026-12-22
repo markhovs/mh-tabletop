@@ -15,7 +15,8 @@ import type { CharacterId, Person, Role, ShootoutState } from './types';
 const isDealt = (count: number): count is keyof typeof deal => Object.hasOwn(deal, count);
 
 /**
- * Deals roles, characters and hands. The sheriff has one life more, and begins.
+ * Deals roles, characters and hands. The sheriff has one life more, and begins;
+ * three play without one, and the deputy begins.
  * Who was who in the game before only matters if the host wants it to.
  */
 export function create(
@@ -33,7 +34,8 @@ export function create(
     ),
   );
   const { simple, keep, around } = readOptions(options, chosen);
-  const turn = around && carried !== null ? nextSheriff(players, carried) : null;
+  const badge = roles.includes('sheriff') && around && carried !== null;
+  const turn = badge ? nextSheriff(players, carried) : null;
   if (turn !== null) {
     // They swap with whoever was dealt it, so the rest is still up to chance.
     const [from, to] = [roles.indexOf('sheriff'), players.indexOf(turn)];
@@ -75,8 +77,9 @@ export function create(
       out: false,
     };
   }
-  const sheriff = players[roles.indexOf('sheriff')];
-  if (sheriff === undefined) throw new Error('no sheriff');
+  const first = roles.includes('sheriff') ? 'sheriff' : 'deputy';
+  const sheriff = players[roles.indexOf(first)];
+  if (sheriff === undefined) throw new Error(`no ${first}`);
   return {
     players: [...players],
     people,

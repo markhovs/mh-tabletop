@@ -92,21 +92,25 @@ describe('the characters', () => {
 });
 
 describe('the roles', () => {
-  it.each(Object.entries(deal))(
-    'add up for %s players, with one sheriff',
-    (n, counts) => {
-      expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(Number(n));
-      expect(counts.sheriff).toBe(1);
-      expect(counts.renegade).toBe(1);
-    },
-  );
+  const plain = Object.entries(deal).filter(([n]) => Number(n) >= 4 && Number(n) <= 7);
+
+  it.each(plain)('add up for %s players, with one sheriff', (n, counts) => {
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(Number(n));
+    expect(counts.sheriff).toBe(1);
+    expect(counts.renegade).toBe(1);
+  });
 
   it('bring the second deputy at seven and the third outlaw at six', () => {
-    expect(Object.values(deal).map((d) => [d.outlaw, d.deputy])).toEqual([
+    expect(plain.map(([, d]) => [d.outlaw, d.deputy])).toEqual([
       [2, 0],
       [2, 1],
       [3, 1],
       [3, 2],
     ]);
+  });
+
+  it('play three without a sheriff, and eight with two renegades', () => {
+    expect(deal[3]).toEqual({ sheriff: 0, deputy: 1, outlaw: 1, renegade: 1 });
+    expect(deal[8]).toEqual({ sheriff: 1, deputy: 2, outlaw: 3, renegade: 2 });
   });
 });

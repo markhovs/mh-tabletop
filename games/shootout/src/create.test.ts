@@ -77,7 +77,7 @@ describe('the deal', () => {
   });
 
   it('refuses a table it has no roles for', () => {
-    expect(() => create(names.slice(0, 3), 'few', {})).toThrow(/3 players/);
+    expect(() => create(names.slice(0, 2), 'few', {})).toThrow(/2 players/);
   });
 });
 

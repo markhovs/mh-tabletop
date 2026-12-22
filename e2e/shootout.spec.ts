@@ -85,12 +85,13 @@ async function act(page: Page): Promise<boolean> {
   if ((await discarding.count()) > 0) {
     // One card after another, until there are as many as there have to be. Only those
     // not chosen yet: after a miss, this starts again, and pressing a chosen one unchooses it.
-    const cards = hand(page).getByRole('button');
+    const cards = hand(page).getByRole('button', { disabled: false });
     while ((await button(DISCARDING).count()) === 0) {
       const next = await cards.evaluateAll((all) =>
         all.findIndex((card) => card.ariaPressed !== 'true'),
       );
-      if (next === -1) break;
+      // Nothing left to choose: they were just discarded, and the sign is on its way out.
+      if (next === -1) return false;
       await press(cards.nth(next));
       await expect(cards.nth(next)).toHaveAttribute('aria-pressed', 'true', PATIENCE);
     }
@@ -144,6 +145,7 @@ async function play(players: readonly Player[], moves = Infinity): Promise<void>
       try {
         if (await act(page)) {
           made++;
+          missed = 0;
           break;
         }
       } catch (error) {

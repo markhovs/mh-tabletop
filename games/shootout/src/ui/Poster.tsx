@@ -19,14 +19,13 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
   const { focus, act } = useFocus(props);
   const person = view.people[seatId];
   if (person === undefined) return null;
-  const { character, lives, maxLives, cards, role, distance, borrowed, ghost } = person;
-  // A ghost plays like everyone else.
-  const out = person.out && !ghost;
+  const { character, lives, maxLives, cards, role, out, distance, borrowed, ghost } =
+    person;
   const you = seatId === view.you;
   // Roles are what everyone looks at then, so nothing lies over them.
   const over = view.won !== null;
   // The star already says who the sheriff is.
-  const told = role !== null && (role !== 'sheriff' || you || person.out || over);
+  const told = role !== null && (role !== 'sheriff' || you || out || over);
   const near = distance !== null && view.reach !== null && distance <= view.reach;
   const size = titleSize(name, { room: 7, most: 1.15 });
   const inSight = targets(view, focus);

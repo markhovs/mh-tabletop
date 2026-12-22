@@ -33,7 +33,6 @@ export const words = {
   inFrontOfThem: 'In front of them',
   event: 'Event',
   events: 'Events',
-  read: (event: string) => `Read ${event}`,
   nextRound: (event: string) => `Next round: ${event}`,
   next: 'Next round',
   firstEvent: 'The first event comes with the second round:',

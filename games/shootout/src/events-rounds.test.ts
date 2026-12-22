@@ -9,9 +9,11 @@ import {
   ends,
   givesIn,
   kinds,
+  plays,
   type TestSeat,
   table,
   takes,
+  uses,
   waits,
   who,
 } from './testing';
@@ -75,6 +77,11 @@ describe('the stack of events', () => {
     expect(new Set(all).size).toBe(8);
     expect(create(four, 'x', { events: 'wild' }).people.a?.spare).toBeUndefined();
   });
+});
+
+it('deals second characters for both decks mixed, too', () => {
+  const { people } = create(four, 'x', { events: 'both' });
+  expect(Object.values(people).map((p) => p.spare)).not.toContain(undefined);
 });
 
 describe('a round', () => {
@@ -272,6 +279,18 @@ describe('Who Flinches', () => {
     const saved = answers(answers(dying, 'ana', 'beer'), 'ana', 'beer');
     expect(who(saved, 'ana').lives).toBe(1);
   });
+});
+
+it('a card laid on the turn before can be used once an event asks', () => {
+  const dodge: TestSeat = { hand: ['dodge'], character: 'own-scope' };
+  let s = table(
+    { ana: dodge, ben: dodge, cy: dodge, dana: { hand: ['iron-plate'] } },
+    { turn: 'dana', coming: ['who-flinches'] },
+  );
+  s = ends(plays(s, 'dana', 'iron-plate'));
+  for (const id of ['ana', 'ben', 'cy']) s = answers(s, id, 'dodge');
+  expect(waits(s)).toBe('dodge dana');
+  expect(waits(uses(s, 'dana', 'iron-plate'))).not.toBe('dodge dana');
 });
 
 describe('before a round’s first turn', () => {

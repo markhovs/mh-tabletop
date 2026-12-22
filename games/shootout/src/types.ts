@@ -350,6 +350,8 @@ export interface LogEntry {
   /** The card that saved them lay in front of them, rather than in their hand. */
   laid?: true;
   count?: number;
+  /** Where they drew from, if not off the deck. */
+  from?: 'discard';
   event?: EventId;
   /** The suit they named, or the character they became. */
   suit?: Suit;

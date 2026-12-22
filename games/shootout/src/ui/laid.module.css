@@ -1,5 +1,7 @@
+/* What it is felt by lies over its own cards, and never over anything else. */
 .row {
   position: absolute;
+  isolation: isolate;
   pointer-events: none;
 }
 

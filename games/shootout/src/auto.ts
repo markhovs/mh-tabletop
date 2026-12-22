@@ -1,9 +1,7 @@
 import { createRng, type PlayerId } from '@mh-tabletop/platform';
 
 import { beerLives, handLimit, is, shieldsOf } from './abilities';
-import { kindOf } from './deck';
 import { pileOf } from './drawing';
-import { rules } from './events';
 import { losable } from './hits';
 import { misfit, move, mustPlay } from './moves';
 import { person, standing } from './state';
@@ -121,18 +119,19 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
     case 'duel':
       return answer(hand.filter((card) => misfit(s, step, card) === null));
     case 'last-chance':
-      return lastChance(s, player) ?? giveIn;
+      return lastChance(s, step) ?? giveIn;
     default:
       return giveIn;
   }
 }
 
 /** What saves a player from a deadly hit, if their cards can. */
-function lastChance(s: ShootoutState, player: PlayerId): Intent | undefined {
+function lastChance(s: ShootoutState, step: Step): Intent | undefined {
+  const { player } = step;
   const { hand, lives } = person(s, player);
   const missing = 1 - lives;
-  const helps = standing(s).length > 2 && !rules(s, 'preacher');
-  const beers = helps ? hand.filter((c) => kindOf(c) === 'beer') : [];
+  const beers =
+    standing(s).length > 2 ? hand.filter((card) => misfit(s, step, card) === null) : [];
   const rest = hand.filter((card) => !beers.includes(card));
   const pairs = is(s, player, 'heal') ? Math.floor(rest.length / 2) : 0;
   if (beers.length * beerLives(s, player) + pairs < missing) return undefined;

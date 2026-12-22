@@ -36,6 +36,7 @@ export function run(s: ShootoutState): void {
   while (s.won === null) {
     payOwed(s);
     if (isCalm(s)) refillHands(s);
+    forgetShown(s);
     const step = s.steps.pop();
     if (step === undefined) {
       passTurn(s);
@@ -52,6 +53,12 @@ export function run(s: ShootoutState): void {
     }
     happen(s, step);
   }
+}
+
+/** Once the card a player showed has left their hand, there is none they have to play. */
+function forgetShown(s: ShootoutState): void {
+  const { must, player } = s.turn;
+  if (must !== undefined && !person(s, player).hand.includes(must)) delete s.turn.must;
 }
 
 function refillHands(s: ShootoutState): void {

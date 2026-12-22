@@ -99,7 +99,7 @@ export const tooMany = ({ asking, you }: ShootoutView): number =>
   asking?.t === 'discard' && asking.player === you ? asking.needs : 0;
 
 /** The choices that are a card someone loses or leaves behind. */
-const CHOOSE_A_CARD: readonly (string | undefined)[] = ['brawl', 'inherit'];
+const CHOOSE_A_CARD: readonly (string | undefined)[] = ['brawl', 'inherit', 'shed'];
 
 /** Cards lying open, and whether it is you who chooses one. */
 export function offer(
@@ -119,9 +119,14 @@ export function offer(
 export const ready = (view: ShootoutView, card: CardId) =>
   all(view, 'use').some((move) => move.card === card);
 
-/** A card in front of you that you may take for yourself, as some draw. */
+/**
+ * A card in front of you that you may take for yourself, as some draw. Those
+ * to choose one from are laid out instead: a question can cover the table.
+ */
 const ownTake = (view: ShootoutView, card: CardId) =>
-  all(view, 'take').find((move) => move.from === view.you && move.card === card);
+  CHOOSE_A_CARD.includes(view.asking?.t)
+    ? undefined
+    : all(view, 'take').find((move) => move.from === view.you && move.card === card);
 
 /**
  * The cards in front of you that can be picked up: those used, or to be used

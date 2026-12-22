@@ -105,7 +105,7 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
   if (focus?.on === 'heal') return signs.payForLife;
   if (focus?.on === 'ability') return abilitySign(view, focus.cards.length);
   if (focus?.on === 'card' && focus.pay === undefined && needsPay(view, focus.card)) {
-    if (kindOf(focus.card) === 'shot') return signs.secondShot;
+    if (isShot(focus.card)) return signs.secondShot;
     return signs.payWith(cards[kindOf(focus.card)].name);
   }
   const extra = tooMany(view);
@@ -128,8 +128,8 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
     case 'duel':
       return signs.duel(by, at);
     case 'last-chance':
-      // With two left no beer helps, so only an ability can.
-      return at === null && Object.values(view.people).filter((p) => !p.out).length <= 2
+      // Where no beer helps, only an ability can.
+      return at === null && !view.moves.some(({ type }) => type === 'answer')
         ? signs.lastCards
         : signs.lastChance(at, asking.needs);
     case 'pick':
@@ -170,12 +170,17 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
   }
 }
 
+/** Of the cards that go with another: whether that one is fired, too, rather than paid. */
+const isShot = (card: CardId) => cards[kindOf(card)].pays === undefined;
+
 /** What to call a move that a card makes by itself. */
 function nameFor(move: Intent, view: ShootoutView, nameOf: NameOf): string {
   if (move.type === 'discard') return buttons.discard;
   if (move.type === 'use') return buttons.use;
-  if (move.type === 'take')
+  if (move.type === 'take') {
+    if (view.asking?.t === 'shed') return buttons.giveUp;
     return view.asking?.t === 'brawl' ? buttons.thisCard : buttons.take;
+  }
   if (move.type !== 'pick') return buttons.play;
   const { t, by } = view.asking ?? {};
   if (t === 'give' && by !== null && by !== undefined) return buttons.giveTo(nameOf(by));
@@ -204,7 +209,7 @@ function held(
   const why = card === 'hand' ? undefined : view.stuck[card];
   const aiming = targets(view, focus).size > 0;
   const paying = pay === undefined && card !== 'hand' && needsPay(view, card);
-  const shooting = card !== 'hand' && kindOf(card) === 'shot';
+  const shooting = card !== 'hand' && isShot(card);
   // Another shot can go with it, but doesn't have to.
   const both =
     pay === undefined &&
@@ -285,14 +290,11 @@ function taking(
   const keeps =
     card === null || ['steal', 'honky-tonk', 'covered-wagon'].includes(kindOf(card));
   const what = about(view, take, target);
-  const label =
-    view.asking?.t === 'shed'
-      ? buttons.giveUp
-      : firing(view, focus)
-        ? buttons.shootAt(what.title)
-        : keeps
-          ? buttons.steal
-          : buttons.drop;
+  const label = firing(view, focus)
+    ? buttons.shootAt(what.title)
+    : keeps
+      ? buttons.steal
+      : buttons.drop;
   return {
     ...what,
     hint: null,
@@ -445,6 +447,12 @@ const rank = ({ to, quiet }: BillButton) => {
   return move === 'give-in' || quiet ? 2 : 1;
 };
 
+/** Where on the table your first card can also come from, for those who need no button for it. */
+function elsewhere(view: ShootoutView): string | null {
+  if (has(view, view.you, 'first-from-hand')) return signs.firstFromHand(null);
+  return has(view, view.you, 'draw-from-table') ? signs.firstFromTable(null) : null;
+}
+
 /** What an event asks you, with what there is to read about it. */
 function asked(view: ShootoutView): Partial<BillContent> | null {
   if (view.asking?.player !== view.you) return null;
@@ -461,6 +469,10 @@ function asked(view: ShootoutView): Partial<BillContent> | null {
       return questions.swap;
     case 'shed':
       return questions.shed;
+    case 'draw':
+      return view.moves.some(({ type }) => type === 'drink')
+        ? { ...questions.drink, text: elsewhere(view) }
+        : null;
     default:
       return null;
   }

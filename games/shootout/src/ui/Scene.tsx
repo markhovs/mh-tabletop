@@ -34,6 +34,14 @@ interface Played {
 /** How many earlier scenes may still be going on. */
 const PAST = 3;
 
+const arrives = ({ cues }: Played) => cues.some(({ act }) => act.do === 'arrive');
+
+/** The latest of `past` scenes, and the one with the last event: that takes long to read. */
+const stillOn = (past: readonly Played[]): Played[] => {
+  const arrival = past.find(arrives);
+  return past.filter((scene, i) => i < PAST || scene === arrival);
+};
+
 /**
  * Follows the log, and has something to play whenever it grows. The table
  * always shows how things are; `arriving` are the cards that are still on their
@@ -61,7 +69,7 @@ export function useScene(view: ShootoutView) {
       heard,
       cues: played(heard),
       landed: [],
-      past: [{ number: scene.number, cues: scene.cues }, ...scene.past].slice(0, PAST),
+      past: stillOn([{ number: scene.number, cues: scene.cues }, ...scene.past]),
     });
   }
   useSoundFiles();

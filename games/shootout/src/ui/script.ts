@@ -132,7 +132,7 @@ function savedBy(card: CardId | null, laid = false): CardKind {
 
 /** What an entry looks like, each act with the time until the next. */
 function acted(
-  { id, what, player, target, card, laid, event, count = 1 }: LogEntry,
+  { id, what, player, target, card, laid, event, from: origin, count = 1 }: LogEntry,
   { you, people, log }: Seen,
 ): (readonly [Act, number])[] {
   const fly = (
@@ -249,7 +249,7 @@ function acted(
         ],
       ];
     case 'draws':
-      return several('deck', hand);
+      return several(origin ?? 'deck', hand);
     case 'shows':
       return played === null ? [] : [[{ do: 'show', card: played, to: hand }, SHOW_TIME]];
     case 'flips':
@@ -307,6 +307,13 @@ function acted(
   }
 }
 
+/** When a scene is over, but for what still moves: a new event is read to its end. */
+export const overAt = (cues: readonly Cue[]): number =>
+  Math.max(
+    0,
+    ...cues.map(({ at, act }) => at + (act.do === 'arrive' ? ARRIVAL_TIME : 0)),
+  );
+
 /** Everything that can be seen of `entries`, and when. */
 export function script(entries: readonly LogEntry[], seen: Seen): Cue[] {
   if (entries.length > TOO_MUCH) return [];
@@ -357,11 +364,11 @@ export function cameFrom(
 ): Record<CardId, Spot> {
   const unseen: Spot[] = [];
   const known: Record<CardId, Spot> = {};
-  for (const { what, player, target, card, count = 1 } of entries) {
+  for (const { what, player, target, card, count = 1, from } of entries) {
     if (what === 'gives' && target === you) unseen.push({ hand: player });
     if (player !== you) continue;
     if (what === 'draws') {
-      for (let i = 0; i < count; i++) unseen.push('deck');
+      for (let i = 0; i < count; i++) unseen.push(from ?? 'deck');
     } else if (what === 'picks' && card !== undefined) {
       known[card] = 'shelf';
     } else if (what === 'takes') {

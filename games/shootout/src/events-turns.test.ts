@@ -131,6 +131,15 @@ describe('Fresh Start', () => {
     expect(who(other, 'ana').hand).toHaveLength(4);
   });
 
+  it('gives nobody but the sheriff a life more', () => {
+    const other = begins(
+      'fresh-start',
+      { ben: { spare: 'many-shots' } },
+      { turn: 'ben' },
+    );
+    expect(who(does(other, 'ben', { type: 'become' }), 'ben').maxLives).toBe(4);
+  });
+
   it('or stay who they are', () => {
     const same = does(s, 'ana', { type: 'pass' });
     expect(who(same, 'ana')).toMatchObject({ character: 'swap', lives: 4 });
@@ -273,6 +282,19 @@ describe('Frontier Law', () => {
     );
   });
 
+  it('has a beer drunk even by whoever misses no life', () => {
+    const s = law('beer', { lives: 4 });
+    expect(refused(s, 'ana', { type: 'end' })).toBe('must_first');
+    expect(refused(plays(s, 'ana', 'beer'), 'ana', { type: 'end' })).toBeNull();
+  });
+
+  it('forgets a card that paid for another', () => {
+    const s = law('payday', { hand: ['whisky'], lives: 2 });
+    const paid = plays(s, 'ana', 'whisky', { pay: 'payday' });
+    expect(shootout.viewFor(paid, 'ben').events?.must).toBeNull();
+    expect(refused(paid, 'ana', { type: 'end' })).toBeNull();
+  });
+
   it('is content with an answer', () => {
     const s = law('shot', { hand: ['duel'] }, { ben: { hand: ['shot'] } });
     const must = shootout.viewFor(s, 'ana').events?.must ?? '';
@@ -311,6 +333,11 @@ describe('Red or Black', () => {
     expect([who(twice, 'ana').hand.length, waits(twice)]).toEqual([2, 'guess ana']);
     const stopped = does(twice, 'ana', { type: 'pass' });
     expect([who(stopped, 'ana').hand.length, waits(stopped)]).toEqual([2, 'play ana']);
+  });
+
+  it('leaves no other way to draw', () => {
+    const hand = begins('red-or-black', { ana: { character: 'first-from-hand' } });
+    expect(waits(hand)).toBe('guess ana');
   });
 
   it('discards the one guessed wrong, and that is it', () => {
@@ -372,6 +399,18 @@ describe('Ricochet', () => {
     expect(refused(at(s, held(s, 'cy', 'mustang')), 'cy', { type: 'barrel' })).toBeNull();
   });
 
+  it('takes two dodges from whoever’s shots always do', () => {
+    const hard = under('ricochet', {
+      ana: { hand: ['shot'], character: 'two-dodges' },
+      ben: { table: ['scope'], hand: ['dodge'] },
+    });
+    const shot = plays(hard, 'ana', 'shot', {
+      target: 'ben',
+      take: held(hard, 'ben', 'scope'),
+    });
+    expect(shootout.viewFor(shot, 'ben').asking?.needs).toBe(2);
+  });
+
   it('can’t be aimed at a hand, nor without the event', () => {
     const card = held(s, 'ana', 'shot');
     expect(refused(s, 'ana', { type: 'play', card, target: 'cy', take: 'hand' })).toBe(
@@ -410,6 +449,28 @@ describe('Steady Aim', () => {
         target: 'ben',
       }),
     ).toBeNull();
+  });
+
+  it('takes no more than two from whoever’s shots always do', () => {
+    const hard = under('steady-aim', {
+      ana: { hand: ['shot', 'shot'], character: 'two-dodges' },
+    });
+    const shot = plays(hard, 'ana', 'shot', { target: 'ben', pay: 'shot' });
+    expect(shootout.viewFor(shot, 'ben').asking?.needs).toBe(2);
+  });
+
+  it('hits whoever diamonds can’t touch if one of the two is something else', () => {
+    const aims = (one: string, two: string) => {
+      const proof = under('steady-aim', {
+        ana: { hand: [one, two] },
+        ben: { character: 'diamond-proof' },
+      });
+      const [card = '', pay = ''] = who(proof, 'ana').hand;
+      return refused(proof, 'ana', { type: 'play', card, target: 'ben', pay });
+    };
+    expect(aims('2♦', 'Q♥')).toBeNull();
+    expect(aims('Q♥', '2♦')).toBeNull();
+    expect(aims('2♦', '3♦')).toBe('unaffected');
   });
 
   it('takes two shots, and someone in reach', () => {
@@ -457,6 +518,20 @@ describe('Unfinished Business', () => {
     expect(who(again, 'ana').hand).toHaveLength(4);
     expect(again.events?.left).toEqual(['ben', 'cy', 'dana']);
     expect(ends(again).turn.player).toBe('ben');
+  });
+
+  it('brings no event with it, and starts with what lies in front of them', () => {
+    const jailed = begins(
+      'unfinished',
+      { ana: { hand: [], role: 'outlaw' }, ben: { role: 'sheriff' } },
+      { deck: ['duel', 'store', 'K♥', '2♠'], coming: ['thirst'] },
+    );
+    const [jail] = jailed.deck.filter((card) => card.startsWith('jail-'));
+    who(jailed, 'ana').table = [jail ?? ''];
+    const again = ends(jailed);
+    expect(again.events?.now).toBe('unfinished');
+    expect(again.log.map(({ what }) => what)).toContain('locked');
+    expect(again.turn.player).toBe('ben');
   });
 
   it('gives nothing for another card', () => {

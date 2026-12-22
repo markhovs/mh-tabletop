@@ -12,7 +12,6 @@ import {
   pickable,
   playable,
   tapCard,
-  tapLaid,
   tapPlayer,
   targets,
   up,
@@ -130,18 +129,21 @@ it('a life is given by tapping someone who misses one', () => {
   });
 });
 
-it('the green card the gang wants is chosen where it lies', () => {
+it('the green cards the gang wants one of are laid out to choose from', () => {
   const s = ends(
     table(
       { ana: {}, ben: {}, cy: {}, dana: { table: ['barrel', 'scope', 'knife'] } },
       { turn: 'dana', coming: ['gang'] },
     ),
   );
-  const [barrel = '', , knife = ''] = see(s, 'dana').people.dana?.table ?? [];
-  expect(pickable(see(s, 'dana'), barrel)).toBe(true);
-  expect(pickable(see(s, 'dana'), knife)).toBe(false);
-  const chosen: Focus = { on: 'take', card: null, target: 'dana', take: barrel };
-  expect(tapLaid(see(s, 'dana'), null, barrel)).toEqual({ focus: chosen });
+  const [barrel = '', scope = ''] = see(s, 'dana').people.dana?.table ?? [];
+  expect(offer(see(s, 'dana'), null)).toEqual({ cards: [barrel, scope], yours: true });
+  expect(offer(see(s, 'ana'), null)).toBeNull();
+  // A question covers the ones on the table on a small phone.
+  expect(pickable(see(s, 'dana'), barrel)).toBe(false);
+  const chosen: Focus = { on: 'card', card: barrel };
+  expect(live(see(s, 'dana'), chosen)).toEqual(chosen);
+  expect(choose(see(s, 'dana'), null, barrel)).toEqual({ focus: chosen });
   expect(choose(see(s, 'dana'), chosen, barrel)).toEqual({
     send: { type: 'take', from: 'dana', card: barrel },
   });

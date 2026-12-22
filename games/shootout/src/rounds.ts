@@ -74,7 +74,8 @@ function startRound(s: ShootoutState, events: Events): void {
     ? [starter, ...seats.slice(1).toReversed()]
     : seats;
   if (event === undefined) return;
-  s.turn = { ...s.turn, over: true };
+  // What was laid on that turn can be used now that it is over.
+  s.turn = { ...s.turn, over: true, laid: [] };
   delete s.turn.suit;
   log(s, 'arrives', starter, { event });
   arrive(s, event, starter);

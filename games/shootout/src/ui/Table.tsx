@@ -129,7 +129,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
               onRead={() => setReading(true)}
             />
             <Sheet
-              open={reading}
+              open={reading && view.won === null}
               onClose={() => setReading(false)}
               title={words.events}
               side={layout === 'compact' ? 'bottom' : 'right'}

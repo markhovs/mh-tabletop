@@ -89,10 +89,11 @@ async function act(page: Page): Promise<boolean> {
     return true;
   }
   if ((await page.getByRole('heading', { name: /^The gang wants/ }).count()) > 0) {
-    // The cards on the table are felt as one row: by the keyboard each has a button.
-    await button(/^Pick up the /)
+    await page
+      .getByRole('region', { name: 'Cards to choose from' })
+      .getByRole('button')
       .first()
-      .press('Enter', PATIENCE);
+      .click(PATIENCE);
     await button('Give it up').click(PATIENCE);
     return true;
   }

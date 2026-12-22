@@ -109,6 +109,21 @@ describe('what an event asks', () => {
     ]);
   });
 
+  it('a life, or cards from wherever they can come', () => {
+    const drinks = (character: 'first-from-hand' | 'draw-from-table' | 'heal') =>
+      shows(
+        under(
+          'strong-drink',
+          { character, lives: 2 },
+          { ben: { hand: ['beer'], table: ['scope'] } },
+        ),
+        'ana',
+      )?.text;
+    expect(drinks('first-from-hand')).toBe(signs.firstFromHand(null));
+    expect(drinks('draw-from-table')).toBe(signs.firstFromTable(null));
+    expect(drinks('heal')).toBeNull();
+  });
+
   it('which cards to swap, as many as you like', () => {
     const s = under('fresh-horses', { hand: ['shot', 'beer'] });
     expect(shows(s, 'ana')).toMatchObject(questions.swap);
@@ -129,8 +144,7 @@ describe('what an event asks', () => {
     expect(shows(s, 'dana')).toMatchObject({ ...questions.shed, buttons: [] });
     expect(says(s, 'ana')).toBe(signs.sheds('Dana'));
     const barrel = held(s, 'dana', 'barrel');
-    const chosen: Focus = { on: 'take', card: null, target: 'dana', take: barrel };
-    expect(labels(s, 'dana', chosen)).toEqual([buttons.giveUp]);
+    expect(labels(s, 'dana', { on: 'card', card: barrel })).toEqual([buttons.giveUp]);
   });
 });
 
@@ -202,6 +216,38 @@ describe('two shots at once', () => {
     expect(says(s, 'ana', { on: 'card', card })).toBe(signs.secondShot);
     expect(shows(s, 'ana', { on: 'card', card })?.hint).toBe(hints.second);
   });
+});
+
+it('two shots at once can be fired with whatever counts as one', () => {
+  const s = plays(
+    under(
+      'steady-aim',
+      { character: 'swap', hand: ['shot', 'dodge', 'dodge'] },
+      {},
+      'play',
+    ),
+    'ana',
+    'shot',
+    { target: 'ben' },
+  );
+  const [card = ''] = see(s, 'ana').hand;
+  expect(says(s, 'ana', { on: 'card', card })).toBe(signs.secondShot);
+  expect(shows(s, 'ana', { on: 'card', card })?.hint).toBe(hints.second);
+});
+
+it('nobody is told to drink a beer that no one may drink', () => {
+  const s = plays(
+    under(
+      'preacher',
+      { hand: ['shot'] },
+      { ben: { character: 'heal', lives: 1, hand: ['beer', 'beer'] } },
+      'play',
+    ),
+    'ana',
+    'shot',
+    { target: 'ben' },
+  );
+  expect(says(does(s, 'ben', { type: 'give-in' }), 'ben')).toBe(signs.lastCards);
 });
 
 it('a card that has to be played is named', () => {

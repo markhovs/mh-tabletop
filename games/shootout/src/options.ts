@@ -7,8 +7,8 @@ import {
 } from '@mh-tabletop/platform';
 
 import { cards } from './content/cards';
-import type { SetId } from './types';
 import { eventDecks } from './content/events';
+import type { SetId } from './types';
 
 const later = Object.values(cards).flatMap((card) => (card.later ? [card.name] : []));
 

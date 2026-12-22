@@ -47,7 +47,7 @@ export function Arrival({ event, at }: { event: EventId; at: number }) {
       return card.current.animate(calm ? [{ ...held }, { ...held }] : moving, {
         duration: ARRIVAL_TIME,
         delay: at,
-        fill: calm ? 'forwards' : 'both',
+        fill: 'forwards',
       });
     },
     () => setOver(true),

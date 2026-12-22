@@ -473,12 +473,16 @@ function ability(
         deal(s, player, 2);
       });
     }
-    case 'any-store':
+    case 'any-store': {
       if (card === undefined || paid.length > 1) return 'no_pay';
+      // Unlike a card that only pays, this one is played.
+      const why = barred(s, player, card, 'other');
+      if (why !== null) return why;
       return spend(() => {
         log(s, 'stores', player, { card });
         openStore(s, player);
       });
+    }
   }
 }
 

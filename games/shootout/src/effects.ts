@@ -323,7 +323,7 @@ function aimWith(
   it: AnyEffect,
   s: ShootoutState,
   player: PlayerId,
-  { card, target, take }: Aimed,
+  { card, target, take, pay }: Aimed,
 ): Refusal | (() => void) {
   if (it === null) return 'not_now';
   if (it.aim === 'nobody') {
@@ -332,7 +332,9 @@ function aimWith(
   }
   const around = it.aim === 'anyone' ? standing(s) : others(s, player);
   if (target === undefined || !around.includes(target)) return 'no_target';
-  if (!touches(s, player, card, target)) return 'unaffected';
+  // Two shots at once hit someone if either of them can.
+  const shots = it === steady && pay !== undefined ? [card, pay] : [card];
+  if (!shots.some((shot) => touches(s, player, shot, target))) return 'unaffected';
   if (it.aim === 'player' || it.aim === 'anyone') {
     if (take !== undefined) return 'needless_target';
     const on = { target };

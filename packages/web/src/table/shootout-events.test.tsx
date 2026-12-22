@@ -1,12 +1,15 @@
-import { type EventId, ends } from '@mh-tabletop/game-shootout/testing';
+import { does, type EventId, ends, plays } from '@mh-tabletop/game-shootout/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { commands, page } from 'vitest/browser';
 
 import { clashes } from '../test/crowd';
 import { four, play } from '../test/shootout';
 import { outside } from '../test/shootout-room';
 
-afterEach(() => page.viewport(414, 896));
+afterEach(async () => {
+  await commands.reducedMotion(false);
+  await page.viewport(414, 896);
+});
 
 /** Ana's turn from its start, while `event` rules. */
 const under = (
@@ -18,6 +21,14 @@ const under = (
     { ...seats, ana: { character: 'heal', ...seats.ana } },
     { event, at: 'begin', ...more },
   );
+
+const PHONES = [
+  [360, 640],
+  [390, 664],
+  [390, 844],
+  [740, 340],
+  [844, 390],
+] as const;
 
 describe('the event in force', () => {
   it('lies on the table with its name, and is read with a tap', async () => {
@@ -39,6 +50,88 @@ describe('the event in force', () => {
     await expect
       .element(screen.getByRole('region', { name: 'Event' }))
       .toMatchTextContent(/Next round: The Train’s In/);
+  });
+
+  it('is one stop for the keyboard, by the picture and by the sign', async () => {
+    const { screen } = await play(under('thirst'));
+    const event = screen.getByRole('region', { name: 'Event' });
+    expect(event.getByRole('button').elements()).toHaveLength(1);
+    document.querySelector<HTMLElement>('[data-board="the event"]')?.click();
+    await expect.element(screen.getByRole('dialog', { name: 'Events' })).toBeVisible();
+  });
+
+  it('is told to screen readers as it arrives, and not before', async () => {
+    const { screen, tap, button } = await play(
+      four(
+        { dana: { character: 'heal' } },
+        { turn: 'dana', coming: ['train', 'doctor'] },
+      ),
+      'dana',
+    );
+    const told = () =>
+      screen
+        .getByRole('status')
+        .elements()
+        .map((el) => el.textContent)
+        .join();
+    expect(told()).not.toContain('Train');
+    await tap(button('End turn'));
+    await expect.poll(told).toMatch(/The Train’s In.*Draw one card more/);
+  });
+
+  it('is put away with what is being read once the game is over', async () => {
+    const start = four(
+      { ana: { lives: 1 }, ben: { hand: ['shot'] } },
+      { turn: 'ben', event: 'thirst' },
+    );
+    const { screen, others, tap, button } = await play(start);
+    await tap(button(/^Thirst/).first());
+    const sheet = screen.getByRole('dialog', { name: 'Events' }).element();
+    expect((sheet as HTMLDialogElement).open).toBe(true);
+    others((s) => plays(s, 'ben', 'shot', { target: 'ana' }));
+    await expect.poll(() => (sheet as HTMLDialogElement).open).toBe(false);
+  });
+
+  it('stays up to be read, however quickly play goes on', async () => {
+    const hand = ['store', 'payday', 'stagecoach', 'saloon'];
+    const { others } = await play(
+      four(
+        { dana: { character: 'heal' }, ana: { hand, character: 'heal' } },
+        { turn: 'dana', coming: ['doctor'] },
+      ),
+      'ben',
+    );
+    others(ends);
+    for (const kind of ['payday', 'stagecoach', 'saloon'] as const) {
+      others((s) => plays(s, 'ana', kind));
+    }
+    others((s) => {
+      const [card = ''] = s.people.ana?.hand ?? [];
+      return s.steps.at(-1)?.t === 'play'
+        ? plays(s, 'ana', 'store')
+        : does(s, 'ana', { type: 'answer', card });
+    });
+    expect(document.querySelector('[data-arrival]')?.textContent).toContain('The Doctor');
+  });
+
+  it('waits unseen for its moment without movement, too', async () => {
+    await commands.reducedMotion(true);
+    const { others } = await play(
+      four(
+        { dana: { character: 'heal', hand: ['shot', 'beer', 'duel'], lives: 1 } },
+        { turn: 'dana', coming: ['train'] },
+      ),
+      'ana',
+    );
+    others(ends);
+    others((s) =>
+      does(s, 'dana', { type: 'discard', cards: s.people.dana?.hand.slice(0, 2) ?? [] }),
+    );
+    const card = document.querySelector('[data-arrival] > :last-child');
+    expect(card).not.toBeNull();
+    expect(getComputedStyle(card as Element).opacity).toBe('0');
+    const shade = document.querySelector('[data-arrival] > :first-child');
+    expect(getComputedStyle(shade as Element).opacity).toBe('0');
   });
 
   it('is not there in a game without events', async () => {
@@ -114,19 +207,19 @@ describe('what an event asks', () => {
     expect(sent).toEqual([{ type: 'become' }]);
   });
 
-  it('which green card to give up', async () => {
+  it.each(PHONES)('which green card to give up, at %i×%i', async (...size) => {
+    const table = ['barrel', 'scope', 'mustang', 'range5'];
     const { screen, sent, button, tap } = await play(
-      four(
-        { dana: { character: 'heal', table: ['barrel', 'scope'] } },
-        { turn: 'dana', coming: ['gang'] },
-      ),
+      four({ dana: { character: 'heal', table } }, { turn: 'dana', coming: ['gang'] }),
       'dana',
+      size,
     );
     await tap(button('End turn'));
     await expect
       .element(screen.getByRole('heading', { name: 'The gang wants a green card' }))
       .toBeVisible();
-    (button('Pick up the Barrel').element() as HTMLElement).click();
+    const shelf = screen.getByRole('region', { name: 'Cards to choose from' });
+    await tap(shelf.getByRole('button', { name: 'Barrel' }));
     await tap(button('Give it up'));
     expect(sent.at(-1)).toEqual({ type: 'take', from: 'dana', card: 'barrel-0' });
   });
@@ -146,6 +239,33 @@ describe('what an event asks', () => {
       { type: 'play', card: 'shot-0', target: 'ben', take: 'scope-0' },
     ]);
   });
+});
+
+describe('every button of a question can be pressed over your own cards', () => {
+  const table = ['barrel', 'scope', 'mustang', 'range5'];
+  const hand = ['shot', 'beer', 'duel', 'dodge'];
+  for (const [event, labels, spare] of [
+    ['handcuffs', ['Spades', 'Hearts', 'Clubs', 'Diamonds']],
+    ['red-or-black', ['Red', 'Black']],
+    ['fresh-start', ['Become them', 'Stay'], 'many-shots'],
+    ['fresh-horses', ['Keep all']],
+    ['blood-brothers', ['Keep it']],
+    ['strong-drink', ['Gain a life', 'Draw cards']],
+  ] as const) {
+    for (const size of [...PHONES, [820, 1180]] as const) {
+      it(`${event}, at ${size.join('×')}`, async () => {
+        const start = under(event, {
+          ana: { table: [...table], hand: [...hand], lives: 3, ...(spare && { spare }) },
+          ben: { lives: 2 },
+        });
+        const { button } = await play(start, 'ana', size);
+        for (const label of labels) {
+          // Whatever lies over it would get the tap instead.
+          await button(label).click({ trial: true });
+        }
+      });
+    }
+  }
 });
 
 describe('what an event does to the table', () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { carryOver } from './carry';
 import { shootout } from './rules';
 import {
+  answers,
   does,
   ends,
   givesIn,
@@ -183,6 +184,36 @@ describe('Ghost Town', () => {
     expect(carryOver(won, null).survivors).toEqual(['cy']);
   });
 
+  it('counts them among those left, so that a beer still saves', () => {
+    const s = over(
+      table(
+        {
+          ana: { role: 'sheriff', hand: ['beer'], lives: 1, character: 'own-scope' },
+          ben: { role: 'outlaw', out: true, character: 'swap' },
+          cy: { role: 'renegade', hand: [], character: 'own-scope' },
+          dana: { role: 'deputy', out: true },
+        },
+        { event: 'ghost-town', deck: ['shot', 'store', 'scope'] },
+      ),
+    );
+    const hit = givesIn(plays(s, 'ben', 'shot', { target: 'ana' }), 'ana');
+    expect(waits(hit)).toBe('last-chance ana');
+    expect(who(answers(hit, 'ana', 'beer'), 'ana').out).toBe(false);
+  });
+
+  it('rewards them for putting an outlaw out', () => {
+    const s = over(
+      five(
+        'ghost-town',
+        { cy: { lives: 1, hand: [], character: 'own-scope' } },
+        { deck: ['shot', 'store', 'scope'] },
+      ),
+    );
+    const shot = plays(s, 'ben', 'shot', { target: 'cy' });
+    const after = shot.steps.at(-1)?.t === 'dodge' ? givesIn(shot, 'cy') : shot;
+    expect([who(after, 'cy').out, who(after, 'ben').hand.length]).toEqual([true, 5]);
+  });
+
   it('waits for the end of their turn before the law can win', () => {
     const s = over(
       table(
@@ -223,5 +254,23 @@ describe('Back from the Grave', () => {
     const shot = plays(s, 'ana', 'shot', { target: 'ben' });
     expect(who(shot, 'ben').out).toBe(true);
     expect(who(over(shot), 'ben')).toMatchObject({ out: false, lives: 2 });
+  });
+
+  it('brings back one of three, who plays for the same as before', () => {
+    const s = over(
+      table(
+        {
+          ana: { role: 'deputy', hand: [], character: 'own-scope' },
+          ben: { role: 'outlaw', out: true, character: 'swap' },
+          cy: { role: 'renegade', hand: [], lives: 1, character: 'own-scope' },
+        },
+        { event: 'back-from-grave', deck: ['shot', 'store', 'scope', 'mustang'] },
+      ),
+    );
+    expect([s.turn.player, who(s, 'ben').lives]).toEqual(['ben', 2]);
+    // The outlaw is after the deputy: the renegade going out wins nobody the game.
+    const shot = plays(s, 'ben', 'shot', { target: 'cy' });
+    const after = shot.steps.at(-1)?.t === 'dodge' ? givesIn(shot, 'cy') : shot;
+    expect([who(after, 'cy').out, after.won]).toEqual([true, null]);
   });
 });

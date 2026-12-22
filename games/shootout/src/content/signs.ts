@@ -129,7 +129,7 @@ export const questions = {
     title: 'Give a life away?',
     text: 'Tap a lit player to give them one of yours.',
   },
-  drink: { title: 'Gain a life, or draw?', text: null },
+  drink: { title: 'Gain a life, or draw?' },
   swap: { title: 'Swap cards?', text: 'Tap the cards you don’t want.' },
   shed: { title: 'The gang wants a green card', text: 'Tap the one you give up.' },
 };

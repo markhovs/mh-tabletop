@@ -96,29 +96,47 @@ export function drew(
 export function drawTurnCards(s: ShootoutState, player: PlayerId): void {
   const count = drawCount(s, player);
   if (is(s, player, 'share-draw')) {
+    const pile = pileOf(s);
     const drawn = takeForTurn(s, standing(s).length - 1 + count);
-    if (drawn.length > 0) log(s, 'draws', player, { count: drawn.length });
+    tellDrawn(s, player, drawn.length, pile);
     // He keeps his own first: where too few are left, the last in turn get none.
     const to = others(s, player).slice(0, Math.max(0, drawn.length - count));
     next(s, { t: 'give', player, cards: drawn, to });
     return;
   }
   if (is(s, player, 'best-of-three')) {
+    const pile = pileOf(s);
     const top = takeForTurn(s, 3);
     if (top.length > count) {
       next(s, { t: 'put-back', player, cards: top, keep: count });
     } else {
-      keepDrawn(s, player, top);
+      keepDrawn(s, player, top, pile);
     }
     return;
   }
   dealTurn(s, player, count);
 }
 
+/** Writes down how many cards someone drew unseen, and from where. */
+function tellDrawn(
+  s: ShootoutState,
+  player: PlayerId,
+  count: number,
+  pile: 'deck' | 'discard',
+): void {
+  if (count === 0) return;
+  log(s, 'draws', player, { count, ...(pile === 'discard' && { from: pile }) });
+}
+
 /** Puts cards someone looked at in their hand. */
-function keepDrawn(s: ShootoutState, player: PlayerId, kept: CardId[]): void {
+function keepDrawn(
+  s: ShootoutState,
+  player: PlayerId,
+  kept: CardId[],
+  pile: 'deck' | 'discard',
+): void {
   person(s, player).hand.push(...kept);
-  if (kept.length > 0) log(s, 'draws', player, { count: kept.length });
+  tellDrawn(s, player, kept.length, pile);
   drew(s, player, kept);
 }
 
@@ -134,5 +152,5 @@ export function choose(
   // They go back where they came from, in the order they lay in.
   if (rules(s, 'old-mine')) s.discard.push(...back.toReversed());
   else s.deck.unshift(...back);
-  keepDrawn(s, player, kept);
+  keepDrawn(s, player, kept, pileOf(s));
 }

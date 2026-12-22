@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { buildDeck, faceOf, kindOf } from './deck';
 import { shootout } from './rules';
 import {
   answers,
@@ -166,6 +167,17 @@ describe('The Preacher', () => {
     expect(waits(dying)).toBe('last-chance ben');
     expect(shootout.autoMove?.(dying, 'ben')).toMatchObject({ type: 'heal' });
   });
+});
+
+it('The Preacher keeps beers away on someone else’s turn, too', () => {
+  const s = under('preacher', {
+    ana: { hand: ['shot'] },
+    ben: { character: 'heal', lives: 1, hand: ['beer', 'beer'] },
+  });
+  const dying = givesIn(plays(s, 'ana', 'shot', { target: 'ben' }), 'ben');
+  expect(
+    refused(dying, 'ben', { type: 'answer', card: held(dying, 'ben', 'beer') }),
+  ).toBe('no_beer');
 });
 
 describe('Sunday Sermon', () => {
@@ -386,6 +398,37 @@ describe('Handcuffs', () => {
     const drunk = plays(s, 'ana', 'whisky', { pay: 'shot' });
     expect(who(drunk, 'ana').lives).toBe(4);
     expect(waits(uses(s, 'ana', 'knife', { target: 'ben' }))).toBe('dodge ben');
+  });
+
+  it('leave no card of another suit to open a store with', () => {
+    const s = under('handcuffs', { ana: { character: 'any-store', hand: ['A♠', 'K♥'] } });
+    s.turn.suit = '♥';
+    const [spade = '', heart = ''] = who(s, 'ana').hand;
+    expect(refused(s, 'ana', { type: 'ability', cards: [spade] })).toBe('other_suit');
+    expect(refused(s, 'ana', { type: 'ability', cards: [heart] })).toBeNull();
+  });
+
+  it('leave whoever is away what can still save them', () => {
+    /** Ana loses the duel she began, with one life left. */
+    const losing = (character: 'heal' | 'swap', hand: string[], suit: '♥' | '♠') => {
+      const s = under('handcuffs', {
+        ana: { character, lives: 1, hand: ['duel', ...hand] },
+        ben: { hand: ['shot'] },
+      });
+      const back = answers(plays(s, 'ana', 'duel', { target: 'ben' }), 'ben', 'shot');
+      back.turn.suit = suit;
+      return givesIn(back, 'ana');
+    };
+    const paying = losing('heal', ['beer-0', 'stagecoach-0'], '♠');
+    expect(waits(paying)).toBe('last-chance ana');
+    expect(shootout.autoMove?.(paying, 'ana')).toMatchObject({ type: 'heal' });
+    const [spade, heart] = ['♠', '♥'].map((suit) =>
+      buildDeck(false, ['base', 'cowtown']).find(
+        (card) => kindOf(card) === 'beer' && faceOf(card).suit === suit,
+      ),
+    );
+    const drinking = losing('swap', [spade ?? '', heart ?? ''], '♥');
+    expect(shootout.autoMove?.(drinking, 'ana')).toEqual({ type: 'answer', card: heart });
   });
 
   it('come off when the turn is over', () => {

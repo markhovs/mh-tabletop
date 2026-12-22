@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { shootout } from '../rules';
 import { does, ends, held, type TestSeat, table } from '../testing';
 import type { EventId, ShootoutState } from '../types';
-import { ARRIVAL_TIME, newSince, script } from './script';
+import { ARRIVAL_TIME, cameFrom, newSince, overAt, script } from './script';
 
 const seen = (before: ShootoutState, after: ShootoutState, you = 'cy') => {
   const last = shootout.viewFor(before, you).log.at(-1)?.id ?? 0;
@@ -102,4 +102,39 @@ it('a ghost goes again', () => {
         })
       : s;
   expect(acts(ready, ends(ready))).toContainEqual({ do: 'out', who: 'ben' });
+});
+
+it.each(['best-of-three', 'share-draw', 'heal'] as const)(
+  'cards from the old mine come off the discards (%s)',
+  (character) => {
+    const discard = ['beer', 'shot', 'dodge', 'duel', 'store', 'scope'];
+    let s = table(
+      { ana: { character }, ben: {}, cy: {}, dana: {} },
+      { event: 'old-mine', at: 'begin', discard },
+    );
+    while (s.steps.at(-1)?.t !== 'play') {
+      const [card = ''] = shootout.viewFor(s, 'ana').private;
+      s = does(s, 'ana', { type: 'pick', card });
+    }
+    const { log, hand } = shootout.viewFor(s, 'ana');
+    const flown = script(log, shootout.viewFor(s, 'cy')).flatMap(({ act }) =>
+      act.do === 'fly' ? [act.from] : [],
+    );
+    expect(flown).toContain('discard');
+    expect(flown).not.toContain('deck');
+    expect(new Set(Object.values(cameFrom(hand, log, 'ana')))).toEqual(
+      new Set(['discard']),
+    );
+  },
+);
+
+it('a scene is over once its event has been read', () => {
+  expect(overAt([])).toBe(0);
+  expect(overAt([{ at: 100, act: { do: 'heal', who: 'ana' } }])).toBe(100);
+  expect(
+    overAt([
+      { at: 100, act: { do: 'arrive', event: 'train' } },
+      { at: 200, act: { do: 'heal', who: 'ana' } },
+    ]),
+  ).toBe(100 + ARRIVAL_TIME);
 });

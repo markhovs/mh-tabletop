@@ -9,10 +9,15 @@
   --edge-dark: #173538;
 }
 
-/* On the table: the picture, and over it the sign. */
+/* On the table: the sign can be pressed, and the picture that hangs from it. */
+.board {
+  position: absolute;
+  z-index: 1;
+  cursor: pointer;
+}
+
 .pile {
   position: absolute;
-  cursor: pointer;
 }
 
 .handbill {
@@ -48,7 +53,7 @@
 
 .sign {
   position: absolute;
-  z-index: 1;
+  inset: 0;
   display: flex;
   flex-direction: column;
   gap: 0.1em;
@@ -57,7 +62,6 @@
   padding: 0 3px;
   color: #f4e3ba;
   text-align: center;
-  cursor: pointer;
   background: linear-gradient(var(--edge), var(--edge-dark));
   border: 2px solid #21160f;
   border-radius: 2px;
@@ -104,8 +108,7 @@
     0 3px 10px #000b;
 }
 
-.pile:focus-visible,
-.sign:focus-visible {
+.board:focus-visible .sign {
   outline: 3px solid #e2a94f;
 }
 
@@ -219,6 +222,7 @@
   top: 0;
   left: 0;
   width: min(320px, 70%);
+  opacity: 0;
   filter: drop-shadow(0 14px 26px #000c);
 }
 
@@ -238,13 +242,6 @@
 
   100% {
     opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shade {
-    opacity: 0.55;
-    animation: none;
   }
 }
 

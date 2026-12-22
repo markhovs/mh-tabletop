@@ -6,6 +6,7 @@ import {
   options as shootoutOptions,
   players as shootoutPlayers,
 } from '@mh-tabletop/game-shootout/options';
+import shootoutPicture from '@mh-tabletop/game-shootout/shelf.webp';
 import { theme as shootoutTheme } from '@mh-tabletop/game-shootout/theme';
 import type {
   GameOption,
@@ -32,6 +33,8 @@ export interface GameEntry {
   players?(options: GameOptions): PlayerRange;
   /** A rough length, such as "10 min". */
   minutes: string;
+  /** The picture on its tile on the shelf, 16:9. */
+  picture?: string;
   theme: GameTheme;
   /** Whether the rules can move for a player whose time runs out. */
   timers: boolean;
@@ -63,6 +66,7 @@ export const GAMES: readonly GameEntry[] = [
     maxPlayers: 8,
     players: shootoutPlayers,
     minutes: '30 min',
+    picture: shootoutPicture,
     theme: shootoutTheme,
     timers: true,
     options: shootoutOptions,

@@ -5,6 +5,11 @@ import type { RoomSettings } from './protocol';
 
 export type PlayerId = string;
 
+export interface PlayerRange {
+  min: number;
+  max: number;
+}
+
 export type ApplyResult<S> =
   { ok: true; state: S } | { ok: false; error: { code: string; message: string } };
 
@@ -19,8 +24,14 @@ export type ApplyResult<S> =
 export interface GameModule<S, I, V, C = unknown> {
   readonly id: string;
   readonly title: string;
+  /** The fewest and most any table of this game seats, whatever its options. */
   readonly minPlayers: number;
   readonly maxPlayers: number;
+  /**
+   * How many may play with these options, as the host chose them, within
+   * `minPlayers` and `maxPlayers`. Those two hold for every table when left out.
+   */
+  players?(options: GameOptions): PlayerRange;
   /**
    * The rules' version, 1 when left out. Raise it when a game saved under the
    * old rules can't go on under the new ones: tables mid-game then end that
@@ -78,3 +89,13 @@ export interface GameModule<S, I, V, C = unknown> {
   /** Test-only: tokens that only `player` may ever see, for leak tests. */
   secretsOf?(state: S, player: PlayerId): string[];
 }
+
+/** How many may play this game with these options. */
+export const playerRange = (
+  game: Pick<
+    GameModule<unknown, unknown, unknown>,
+    'minPlayers' | 'maxPlayers' | 'players'
+  >,
+  options: GameOptions,
+): PlayerRange =>
+  game.players?.(options) ?? { min: game.minPlayers, max: game.maxPlayers };

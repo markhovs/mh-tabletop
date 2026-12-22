@@ -154,7 +154,9 @@ export function TopBar({
           <TableSettings view={view} entry={entry} connected={connected} send={send} />
         ) : null}
         {panel === 'sound' ? <SoundPanel /> : null}
-        {panel === 'rules' && Rules !== undefined ? <Rules /> : null}
+        {panel === 'rules' && Rules !== undefined ? (
+          <Rules options={view.settings.options} />
+        ) : null}
         {panel === 'leave' ? (
           <div className="flex flex-col gap-4">
             {view.phase === 'playing' && view.you !== null ? (

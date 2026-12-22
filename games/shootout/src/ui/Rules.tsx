@@ -1,57 +1,118 @@
+import type { RulesProps } from '@mh-tabletop/ui';
+
 import { cardArt, characterArt, roleArt } from '../art';
 import { cards } from '../content/cards';
 import { characters } from '../content/characters';
-import { credits, howToPlay, lists } from '../content/how-to-play';
+import { chapters, credits, lists } from '../content/how-to-play';
 import { roles } from '../content/roles';
+import { setsOf } from '../options';
+import type { SetId } from '../types';
 import s from './rules.module.css';
 
 type Listed = readonly { id: string; name: string; text: string; art: string }[];
+type Section = { title: string; lines: readonly string[] };
 
 const entries = <K extends string, T extends { name: string }>(
   from: Record<K, T>,
   art: Record<K, string>,
   text: (it: T) => string,
+  keep: (it: T) => boolean = () => true,
 ): Listed =>
-  (Object.keys(from) as K[]).map((id) => ({
-    id,
-    name: from[id].name,
-    text: text(from[id]),
-    art: art[id],
-  }));
+  (Object.keys(from) as K[])
+    .filter((id) => keep(from[id]))
+    .map((id) => ({
+      id,
+      name: from[id].name,
+      text: text(from[id]),
+      art: art[id],
+    }));
 
-const LISTS: readonly (readonly [string, Listed])[] = [
-  [lists.roles, entries(roles, roleArt, ({ goal }) => goal)],
-  [lists.cards, entries(cards, cardArt, ({ text }) => text)],
-  [lists.characters, entries(characters, characterArt, ({ text }) => text)],
+/** The cards and characters a set brings. */
+const ofSet = (
+  set: SetId,
+  titles: { cards: string; characters: string },
+): readonly (readonly [string, Listed])[] => [
+  [
+    titles.cards,
+    entries(
+      cards,
+      cardArt,
+      ({ text }) => text,
+      (card) => card.set === set,
+    ),
+  ],
+  [
+    titles.characters,
+    entries(
+      characters,
+      characterArt,
+      ({ text }) => text,
+      (who) => who.set === set,
+    ),
+  ],
 ];
 
-/** How the game is played, and everything there is in it. */
-export function Rules() {
+const BASE: readonly (readonly [string, Listed])[] = [
+  [lists.roles, entries(roles, roleArt, ({ goal }) => goal)],
+  ...ofSet('base', lists),
+];
+
+function Sections({ sections }: { sections: readonly Section[] }) {
+  return sections.map(({ title, lines }) => (
+    <section key={title}>
+      <h4 className={s.title}>{title}</h4>
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </section>
+  ));
+}
+
+function Lists({ of }: { of: readonly (readonly [string, Listed])[] }) {
+  return of.map(([title, listed]) => (
+    <details key={title}>
+      <summary className={s.title}>{title}</summary>
+      <ul className={s.list}>
+        {listed.map(({ id, name, text, art }) => (
+          <li key={id}>
+            <img src={art} alt="" draggable={false} />
+            <p>
+              <b>{name}.</b> {text}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  ));
+}
+
+/** How the game is played, the base game first, then each set that can be added. */
+export function Rules({ options }: RulesProps) {
+  const played = setsOf(options);
+  const { base, cowtown } = chapters;
+  const here = played.includes('cowtown');
   return (
     <div className={s.sheet}>
-      {howToPlay.map(({ title, lines }) => (
-        <section key={title}>
-          <h3 className={s.title}>{title}</h3>
-          {lines.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </section>
-      ))}
-      {LISTS.map(([title, listed]) => (
-        <details key={title}>
-          <summary className={s.title}>{title}</summary>
-          <ul className={s.list}>
-            {listed.map(({ id, name, text, art }) => (
-              <li key={id}>
-                <img src={art} alt="" draggable={false} />
-                <p>
-                  <b>{name}.</b> {text}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
+      <article data-chapter={base.title} className={s.chapter}>
+        <h3 className={s.heading}>{base.title}</h3>
+        <Sections sections={base.sections} />
+        <Lists of={BASE} />
+      </article>
+      <details data-chapter={cowtown.title} open={here} className={s.chapter}>
+        <summary className={s.heading}>
+          <h3>{cowtown.title}</h3>
+          {here ? <span className={s.played}>{chapters.played}</span> : null}
+        </summary>
+        <p>{cowtown.intro}</p>
+        <Sections sections={cowtown.sections} />
+        <Lists
+          of={ofSet('cowtown', {
+            cards: lists.setCards(cowtown.title),
+            characters: lists.setCharacters(cowtown.title),
+          })}
+        />
+        <p>{cowtown.copies}</p>
+      </details>
       <p className={s.credits}>{credits}</p>
     </div>
   );

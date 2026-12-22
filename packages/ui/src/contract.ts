@@ -1,10 +1,20 @@
-import type { ErrorCode, FinishedGame, RoomView } from '@mh-tabletop/platform';
+import type {
+  ErrorCode,
+  FinishedGame,
+  GameOptions,
+  RoomView,
+} from '@mh-tabletop/platform';
 import type { ComponentType, ReactNode } from 'react';
 
 /** How much room the table has, measured on its stage: under 640 px, under 1024 px, or more. */
 export type Layout = 'compact' | 'regular' | 'wide';
 
 /** The stage's size in CSS pixels, and the frame's unit (the size everything on the table grows from). */
+/** What a game's rules are told: the options the table plays with, to put those parts first. */
+export interface RulesProps {
+  options: GameOptions;
+}
+
 export interface StageSize {
   width: number;
   height: number;
@@ -174,7 +184,7 @@ export interface GameUi<V, I> {
    */
   Score?: ComponentType<ScoreProps<V>>;
   /** A short how-to-play, shown in a sheet. */
-  Rules?: ComponentType;
+  Rules?: ComponentType<RulesProps>;
   /** The game's own move history, from its view. `nameOf` gives the name for a seat's id. */
   log?(view: V, nameOf: (seatId: string) => string): readonly LogEntry[];
 }

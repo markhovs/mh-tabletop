@@ -4,8 +4,19 @@ import { weapon } from './weapon';
 
 const { shot, dodge, beer, barrel, mustang, scope, repeater, jail, dynamite } = cards;
 
-/** The rules sheet, in short. The cards, characters and roles are listed after it. */
-export const howToPlay: readonly { title: string; lines: readonly string[] }[] = [
+type Section = { title: string; lines: readonly string[] };
+
+const role = (id: keyof typeof roles) => roles[id].name.toLowerCase();
+/** Names in a sentence: "A, B and C". */
+const together = (names: readonly string[]) =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+const names = (ids: readonly (keyof typeof cards)[]) =>
+  together(ids.map((id) => cards[id].name));
+
+/** The base game, in short. Its roles, cards and characters are listed after it. */
+const basics: readonly Section[] = [
   {
     title: 'The idea',
     lines: [
@@ -61,12 +72,66 @@ export const howToPlay: readonly { title: string; lines: readonly string[] }[] =
   },
 ];
 
+/** What Cowtown changes and adds, for those who know the base game. */
+const cowtown: readonly Section[] = [
+  {
+    title: 'Three to eight',
+    lines: [
+      `Three play without a ${role('sheriff')}: a ${role('deputy')}, an ${role('outlaw')} and a ${role('renegade')}, and everyone knows who is who. The ${role('deputy')} begins.`,
+      `The ${role('deputy')} is after the ${role('renegade')}, the ${role('renegade')} after the ${role('outlaw')}, and the ${role('outlaw')} after the ${role('deputy')}. Put out the one you are after yourself and you win at once. If someone else does, be the last one standing. Whoever puts anyone out draws three cards.`,
+      `Eight play with two ${role('renegade')}s. Only a ${role('renegade')} left alone at the end wins.`,
+    ],
+  },
+  {
+    title: 'Cards played with another',
+    lines: [
+      `${names(['brawl', 'honky-tonk', 'long-shot', 'tequila', 'whisky'])} are each played together with a second card from your hand, any card, which is discarded with it.`,
+    ],
+  },
+  {
+    title: 'Blue cards',
+    lines: [
+      'Blue cards are laid in front of you like green ones, but used later: from your next turn on, you discard one to use it. Until then an hourglass shows on it.',
+      `${names(['bible', 'iron-plate', 'sombrero', 'ten-gallon-hat'])} cancel a shot aimed at you, even when it isn’t your turn. The others are used on your turn.`,
+    ],
+  },
+  {
+    title: 'Shots that aren’t a Shot card',
+    lines: [
+      `${names(['punch', 'long-shot'])}, the blue guns and some characters shoot without a ${shot.name} card. They aren’t your one ${shot.name} of the turn, and one ${dodge.name} cancels them, whoever fires.`,
+    ],
+  },
+  {
+    title: 'Abilities you use',
+    lines: [
+      'Some characters have an ability they use on their turn, with the button beside End turn.',
+    ],
+  },
+];
+
+/** The rulebook: the base game first, then a chapter for each set that can be added to it. */
+export const chapters = {
+  base: { title: 'The game', sections: basics },
+  cowtown: {
+    title: 'Cowtown',
+    intro:
+      'More characters and cards, and games for three to eight. The host switches it on in the table settings.',
+    sections: cowtown,
+    copies: 'It also adds sixteen more copies of cards from the base game.',
+  },
+  /** On the chapter of a set the table plays with. */
+  played: 'Played at this table',
+} as const;
+
 /** Who made the recordings heard at the table. */
 export const credits =
   'Sounds: the guns from The Free Firearm Sound Library, the cards, doors and iron from Kenney. Both free to use (CC0).';
 
 export const lists = {
   roles: 'The roles',
-  cards: 'All cards',
-  characters: 'All characters',
+  cards: 'The cards',
+  characters: 'The characters',
+  /** A set's own, in its chapter. */
+  setCards: (set: string) => `${set}’s cards`,
+  setCharacters: (set: string) => `${set}’s characters`,
 };

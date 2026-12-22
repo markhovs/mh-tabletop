@@ -35,7 +35,9 @@ const probe: GameUi<ProbeView, ProbeIntent> = {
   ),
   Seat: ({ seatId }) => <span>extra for {seatId}</span>,
   Tray: () => <div style={{ height: 80, width: 200 }}>tray content</div>,
-  Rules: () => <p>How the probe is played</p>,
+  Rules: ({ options }) => (
+    <p>How the probe is played{options.quick === true ? ', quickly' : ''}</p>
+  ),
 };
 
 const Shared = createContext({ taps: 0, tap: () => {} });
@@ -426,6 +428,18 @@ describe('the table shell', () => {
     await userEvent.keyboard('{Escape}');
     await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(screen.getByRole('button', { name: 'Menu' })).toHaveFocus();
+  });
+
+  it('gives the rules what the table plays with', async () => {
+    const view = playingView();
+    const { screen } = await setup({
+      view: { ...view, settings: { ...view.settings, options: { quick: true } } },
+    }).rendered;
+    await screen.getByRole('button', { name: 'Menu' }).click();
+    await screen.getByRole('button', { name: 'How to play' }).click();
+    await expect
+      .element(screen.getByText('How the probe is played, quickly'))
+      .toBeVisible();
   });
 
   it('shows the table code beside the game’s name', async () => {

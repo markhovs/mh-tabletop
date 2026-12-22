@@ -220,24 +220,6 @@
   text-align: center;
   background: #21160f;
 }
-
-.out .mug img {
-  filter: grayscale(1);
-  opacity: 0.45;
-}
-
-.out .paper {
-  filter: brightness(0.72);
-}
-
-.cross {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  color: #b3301f;
-}
-
 /* Whose ability is borrowed: their face, small, on the borrower's poster. */
 .borrowed {
   position: absolute;
@@ -271,4 +253,21 @@
   border-radius: 50%;
   box-shadow: 0 0 0 1.5px #21160f;
   filter: drop-shadow(0 2px 2px #0009);
+}
+
+.out .mug img {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.out .paper {
+  filter: brightness(0.72);
+}
+
+.cross {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #b3301f;
 }

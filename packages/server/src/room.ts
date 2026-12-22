@@ -320,7 +320,10 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** Counts a message against its connection; tells the sender once when it is over. */
+  /**
+   * Counts a message against its connection. Over the limit it tells the sender
+   * once, and for every line of chat, so that the page can give the words back.
+   */
   private limited(ws: WebSocket, conn: string, message: string | ArrayBuffer): boolean {
     const now = Date.now();
     const rate = this.rates.get(conn);
@@ -329,13 +332,11 @@ export class Room extends DurableObject<Env> {
       return false;
     }
     rate.count++;
-    if (rate.count === RATE.messages + 1) {
-      // Read only the one message answered, so the page knows what was turned down.
-      const parsed = typeof message === 'string' ? parseClientMessage(message) : null;
-      const of = parsed === null ? null : parsed.ok ? parsed.msg.t : parsed.of;
-      reply(ws, 'rate_limited', of);
-    }
-    return rate.count > RATE.messages;
+    if (rate.count <= RATE.messages) return false;
+    const parsed = typeof message === 'string' ? parseClientMessage(message) : null;
+    const of = parsed === null ? null : parsed.ok ? parsed.msg.t : parsed.of;
+    if (rate.count === RATE.messages + 1 || of === 'chat') reply(ws, 'rate_limited', of);
+    return true;
   }
 
   /**

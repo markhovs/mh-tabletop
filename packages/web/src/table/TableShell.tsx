@@ -333,6 +333,7 @@ function Table({
               me={view.you ?? view.watcher}
               seenAt={snapshot.chatSeenAt}
               onRead={client.readChat}
+              refusal={refusal}
               layout={layout}
               send={(msg) => client.send(msg)}
             />

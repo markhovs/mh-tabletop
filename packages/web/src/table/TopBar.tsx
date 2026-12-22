@@ -164,7 +164,7 @@ export function TopBar({
         ) : null}
         {panel === 'sound' ? <SoundPanel /> : null}
         {panel === 'rules' && Rules !== undefined ? (
-          <Rules options={view.settings.options} />
+          <Rules options={view.settings.options} players={view.players.length} />
         ) : null}
         {panel === 'leave' ? (
           <div className="flex flex-col gap-4">

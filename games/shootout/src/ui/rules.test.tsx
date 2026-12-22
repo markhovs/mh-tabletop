@@ -33,7 +33,7 @@ const chapter = (title: string) => {
 
 describe('the rules', () => {
   it('teach the base game first, with only its own cards and characters', async () => {
-    await render(<Rules options={{}} />);
+    await render(<Rules players={5} options={{}} />);
     const base = chapter(chapters.base.title);
     const names = listed(base);
     for (const name of [...named(cards, 'base'), ...named(characters, 'base')]) {
@@ -45,7 +45,7 @@ describe('the rules', () => {
   });
 
   it('give Cowtown a chapter of its own, after the base game, with only what it adds', async () => {
-    await render(<Rules options={{}} />);
+    await render(<Rules players={5} options={{}} />);
     const cowtown = chapter(chapters.cowtown.title);
     expect(
       chapter(chapters.base.title).compareDocumentPosition(cowtown) &
@@ -58,7 +58,7 @@ describe('the rules', () => {
   });
 
   it('give events a chapter with every event of both decks', async () => {
-    await render(<Rules options={{}} />);
+    await render(<Rules players={5} options={{}} />);
     expect(listed(chapter(chapters.events.title)).toSorted()).toEqual(
       Object.values(events)
         .map(({ name }) => name)
@@ -67,21 +67,21 @@ describe('the rules', () => {
   });
 
   it('open the events where the table plays with them', async () => {
-    await render(<Rules options={{ events: 'wild' }} />);
+    await render(<Rules players={5} options={{ events: 'wild' }} />);
     expect(chapter(chapters.events.title).hasAttribute('open')).toBe(true);
     expect(chapter(chapters.cowtown.title).hasAttribute('open')).toBe(false);
     await cleanup();
-    await render(<Rules options={{ events: 'off' }} />);
+    await render(<Rules players={5} options={{ events: 'off' }} />);
     expect(chapter(chapters.events.title).hasAttribute('open')).toBe(false);
   });
 
   it('say which chapter the table plays, and open it', async () => {
-    const screen = await render(<Rules options={{ cowtown: true }} />);
+    const screen = await render(<Rules players={5} options={{ cowtown: true }} />);
     const cowtown = chapter(chapters.cowtown.title);
     expect(cowtown.hasAttribute('open')).toBe(true);
     await expect.element(screen.getByText(chapters.played)).toBeVisible();
     await cleanup();
-    const without = await render(<Rules options={{}} />);
+    const without = await render(<Rules players={5} options={{}} />);
     expect(chapter(chapters.cowtown.title).hasAttribute('open')).toBe(false);
     await expect.element(without.getByText(chapters.played)).not.toBeInTheDocument();
   });

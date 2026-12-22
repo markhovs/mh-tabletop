@@ -112,14 +112,14 @@ function LoadedTable({ entry, ...rest }: Omit<Parameters<typeof Table>[0], 'ui'>
   return <Table ui={use(loadUi(entry))} entry={entry} {...rest} />;
 }
 
-/** Long enough for the last move to land and be seen. */
+/** Long enough for the last move to land and be seen, where a game doesn't say. */
 const LAST_LOOK = 900;
 
 /**
- * Whether to show the game's result: a beat after it ends, or at once for a
+ * Whether to show the game's result: `after` ms from its end, or at once for a
  * game that was already over when it came on screen.
  */
-function useResultShown(finished: boolean, gameNumber: number): boolean {
+function useResultShown(finished: boolean, gameNumber: number, after: number): boolean {
   const [game, setGame] = useState(gameNumber);
   const [shown, setShown] = useState(finished);
   if (game !== gameNumber) {
@@ -128,9 +128,9 @@ function useResultShown(finished: boolean, gameNumber: number): boolean {
   }
   useEffect(() => {
     if (!finished || shown) return;
-    const timer = setTimeout(() => setShown(true), LAST_LOOK);
+    const timer = setTimeout(() => setShown(true), after);
     return () => clearTimeout(timer);
-  }, [finished, shown]);
+  }, [finished, shown, after]);
   return finished && shown;
 }
 
@@ -219,7 +219,12 @@ function Table({
   }));
 
   const finished = view.phase === 'finished';
-  const resultShown = useResultShown(finished, view.gameNumber);
+  const played = finished && view.game !== null && !view.endedByUpdate;
+  const resultShown = useResultShown(
+    finished,
+    view.gameNumber,
+    (played ? ui.endingTime?.(view.game) : undefined) ?? LAST_LOOK,
+  );
   const [attempt, setAttempt] = useState(0);
   const me = view.seats.find((s) => s.id === view.you);
   // Whoever sat down after the game has a seat but no part in it, like a watcher.

@@ -35,8 +35,11 @@ const probe: GameUi<ProbeView, ProbeIntent> = {
   ),
   Seat: ({ seatId }) => <span>extra for {seatId}</span>,
   Tray: () => <div style={{ height: 80, width: 200 }}>tray content</div>,
-  Rules: ({ options }) => (
-    <p>How the probe is played{options.quick === true ? ', quickly' : ''}</p>
+  Rules: ({ options, players }) => (
+    <p>
+      How the probe is played by {players}
+      {options.quick === true ? ', quickly' : ''}
+    </p>
   ),
 };
 
@@ -423,14 +426,14 @@ describe('the table shell', () => {
     const { screen } = await setup().rendered;
     await screen.getByRole('button', { name: 'Menu' }).click();
     await screen.getByRole('button', { name: 'How to play' }).click();
-    await expect.element(screen.getByText('How the probe is played')).toBeVisible();
+    await expect.element(screen.getByText('How the probe is played by 2')).toBeVisible();
     // Closing them leads back to where the menu was opened.
     await userEvent.keyboard('{Escape}');
     await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(screen.getByRole('button', { name: 'Menu' })).toHaveFocus();
   });
 
-  it('gives the rules what the table plays with', async () => {
+  it('gives the rules what the table plays with, and how many play', async () => {
     const view = playingView();
     const { screen } = await setup({
       view: { ...view, settings: { ...view.settings, options: { quick: true } } },
@@ -438,7 +441,7 @@ describe('the table shell', () => {
     await screen.getByRole('button', { name: 'Menu' }).click();
     await screen.getByRole('button', { name: 'How to play' }).click();
     await expect
-      .element(screen.getByText('How the probe is played, quickly'))
+      .element(screen.getByText('How the probe is played by 2, quickly'))
       .toBeVisible();
   });
 
@@ -544,6 +547,27 @@ describe('the table shell', () => {
       view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
     });
     await expect.element(tray).toBeVisible();
+  });
+
+  it('waits with the result for as long as the game says its ending takes', async () => {
+    const { screen, update } = await live(
+      { view: playingView({ game: { n: 1 } }) },
+      { ...probe, endingTime: ({ n }) => n * 1000 },
+    );
+    await expect.element(screen.getByTestId('metrics')).toBeVisible();
+    const began = performance.now();
+    update({
+      view: playingView({
+        phase: 'finished',
+        turn: null,
+        game: { n: 2 },
+        result: { winners: [] },
+      }),
+    });
+    await expect
+      .element(screen.getByRole('heading', { name: 'Nobody won' }))
+      .toBeVisible();
+    expect(performance.now() - began).toBeGreaterThan(1990);
   });
 
   it('shows no result for a game that is followed by a rematch at once', async () => {

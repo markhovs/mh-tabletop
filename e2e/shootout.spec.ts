@@ -96,9 +96,11 @@ async function act(page: Page): Promise<boolean> {
     return true;
   }
   if ((await page.getByText(/^Tap a lit player to borrow/).count()) > 0) {
+    // Whose ability it is comes up to read first.
     await button(/^Choose /)
       .first()
       .click(PATIENCE);
+    await button('Borrow it').click(PATIENCE);
     return true;
   }
   const sign = page.getByText(CHOOSE_A_CARD);

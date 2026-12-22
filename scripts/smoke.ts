@@ -180,14 +180,24 @@ const logged = () => new Map(players.map((p) => [p, p.log.length]));
 const contains = (text: string, token: string) =>
   new RegExp(`(?<![A-Za-z0-9_-])${token}(?![A-Za-z0-9_-])`).test(text);
 
-/** A game's own log names cards that everyone saw, and that may be in a hand since. */
-const withoutHistory = (key: string, value: unknown) =>
-  key === 'log' ? undefined : value;
+/**
+ * What a message says that not everyone was shown. A game's own log names cards
+ * that everyone saw, and that may be in a hand since; and with some events a
+ * card is drawn face up, and then has to be played.
+ */
+function unseen(msg: ServerMessage): string {
+  const game = msg.t === 'room' ? (msg.view.game as Partial<ShootoutView> | null) : null;
+  const shown = (card: unknown) =>
+    game?.log?.some((entry) => entry.what === 'shows' && entry.card === card) ?? false;
+  return JSON.stringify(msg, (key, value: unknown) =>
+    key === 'log' || (key === 'must' && shown(value)) ? undefined : value,
+  );
+}
 
 /** Nobody's latest messages name the password, another player's secret or a card in their hand. */
 function checkLeaks() {
   for (const p of players) {
-    const text = JSON.stringify(p.log.slice(p.checked), withoutHistory);
+    const text = p.log.slice(p.checked).map(unseen).join();
     p.checked = p.log.length;
     if (contains(text, PASSWORD)) fail(`${p.name} was sent the password`);
     for (const other of players) {

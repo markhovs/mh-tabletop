@@ -30,6 +30,8 @@ export interface TempleState {
   seed: string;
   players: PlayerId[];
   roles: Record<PlayerId, Role>;
+  /** Which of the portraits of their role everyone has, from 0. */
+  faces: Record<PlayerId, number>;
   /** Everyone's chambers this round, in the order they lie on the table. */
   doors: Record<PlayerId, Door[]>;
   /** From 1. */
@@ -54,6 +56,8 @@ export interface TempleView {
   you: PlayerId | null;
   /** Your role; `null` for someone who watches. */
   role: Role | null;
+  /** Which of the portraits of your role is yours. */
+  face: number | null;
   /** What is behind your closed doors, though not behind which. */
   holds: Counts | null;
   /** Everyone's chambers: what was found in each, or `null` while it is closed. */
@@ -67,7 +71,9 @@ export interface TempleView {
   found: Counts;
   opened: Opening[];
   /** How it ended, with who everyone was. */
-  over: (Ending & { roles: Record<PlayerId, Role> }) | null;
+  over:
+    | (Ending & { roles: Record<PlayerId, Role>; faces: Record<PlayerId, number> })
+    | null;
 }
 
 /** What a finished game passes on to the next one at the same table. */

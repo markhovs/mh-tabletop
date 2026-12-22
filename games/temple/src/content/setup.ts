@@ -20,5 +20,8 @@ export const setups: Readonly<Record<number, Setup>> = {
   10: { adventurers: 7, guardians: 4, gold: 10, fire: 3, empty: 37 },
 };
 
+/** How many portraits there are of each role: enough for the largest game. */
+export const FACES = { adventurer: 7, guardian: 4 } as const;
+
 /** How many chambers everyone has in each round. */
 export const ROUNDS = [5, 4, 3, 2] as const;

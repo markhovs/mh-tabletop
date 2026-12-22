@@ -1,6 +1,6 @@
 import { createRng, type PlayerId } from '@mh-tabletop/platform';
 
-import { ROUNDS, setups } from './content/setup';
+import { FACES, ROUNDS, setups } from './content/setup';
 import type { Carried, Chamber, Counts, Door, Role, TempleState } from './types';
 
 const KINDS: readonly Chamber[] = ['gold', 'fire', 'empty'];
@@ -41,6 +41,10 @@ export function create(
     ...repeat<Role>('adventurer', setup.adventurers),
     ...repeat<Role>('guardian', setup.guardians),
   ]);
+  const cast = {
+    adventurer: rng.shuffle([...Array(FACES.adventurer).keys()]),
+    guardian: rng.shuffle([...Array(FACES.guardian).keys()]),
+  };
   const first = players.find((p) => p === carried?.goldBy);
   const total: Counts = { gold: setup.gold, fire: setup.fire, empty: setup.empty };
   const found: Counts = { gold: 0, fire: 0, empty: 0 };
@@ -48,6 +52,9 @@ export function create(
     seed,
     players: [...players],
     roles: Object.fromEntries(players.map((p, i) => [p, roles[i] ?? 'adventurer'])),
+    faces: Object.fromEntries(
+      players.map((p, i) => [p, cast[roles[i] ?? 'adventurer'].pop() ?? 0]),
+    ),
     doors: dealRound(players, { total, found, seed, round: 1 }),
     round: 1,
     ready: [],

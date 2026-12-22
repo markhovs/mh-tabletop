@@ -18,6 +18,7 @@ export function viewFor(s: TempleState, viewer: PlayerId | null): TempleView {
   return {
     you: viewer,
     role: viewer === null ? null : (s.roles[viewer] ?? null),
+    face: viewer === null ? null : (s.faces[viewer] ?? null),
     holds: own === undefined ? null : closed(own),
     doors: Object.fromEntries(
       s.players.map((p) => [
@@ -33,6 +34,9 @@ export function viewFor(s: TempleState, viewer: PlayerId | null): TempleView {
     total: { ...s.total },
     found: { ...s.found },
     opened: s.opened.map((opening) => ({ ...opening })),
-    over: s.over === null ? null : { ...s.over, roles: { ...s.roles } },
+    over:
+      s.over === null
+        ? null
+        : { ...s.over, roles: { ...s.roles }, faces: { ...s.faces } },
   };
 }

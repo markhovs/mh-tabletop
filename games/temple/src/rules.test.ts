@@ -88,6 +88,27 @@ describe.each(Object.entries(RULEBOOK))('a game for %s', (many, numbers) => {
   });
 });
 
+describe('faces', () => {
+  it('differ between any two of a kind, and are dealt by chance', () => {
+    const first = new Set<number | undefined>();
+    for (let i = 0; i < 200; i++) {
+      const { roles, faces, players } = begin(10, `faces-${i}`);
+      for (const [role, many] of [
+        ['adventurer', 7],
+        ['guardian', 4],
+      ] as const) {
+        const theirs = players
+          .filter((p) => roles[p] === role)
+          .map((p) => faces[p] ?? -1);
+        expect(new Set(theirs).size).toBe(theirs.length);
+        expect(theirs.every((face) => face >= 0 && face < many)).toBe(true);
+      }
+      first.add(faces.p1);
+    }
+    expect(first.size).toBe(7);
+  });
+});
+
 describe('a round', () => {
   it('begins with everyone looking at what they have', () => {
     let state = begin(4);

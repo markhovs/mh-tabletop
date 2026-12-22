@@ -26,8 +26,12 @@ function changed(state: TempleState, viewer: string | null, seed: string): Templ
   if (viewer !== null) deal([viewer]);
   deal(others);
   const roles = { ...state.roles };
-  for (const p of others) roles[p] = rng.int(2) === 0 ? 'guardian' : 'adventurer';
-  return { ...state, seed: `other-${seed}`, doors, roles };
+  const faces = { ...state.faces };
+  for (const p of others) {
+    roles[p] = rng.int(2) === 0 ? 'guardian' : 'adventurer';
+    faces[p] = rng.int(4);
+  }
+  return { ...state, seed: `other-${seed}`, doors, roles, faces };
 }
 
 describe('what someone sees', () => {
@@ -36,6 +40,7 @@ describe('what someone sees', () => {
     const view = temple.viewFor(state, 'p2');
     const holds = (state.doors.p2 ?? []).map((d) => d.holds);
     expect(view.role).toBe(state.roles.p2);
+    expect(view.face).toBe(state.faces.p2);
     expect(view.holds).toEqual({
       gold: holds.filter((h) => h === 'gold').length,
       fire: holds.filter((h) => h === 'fire').length,
@@ -46,7 +51,7 @@ describe('what someone sees', () => {
 
   it('is nobody’s role and nobody’s chambers for a watcher', () => {
     const view = temple.viewFor(temple.create(people(5), 'view', {}), null);
-    expect([view.role, view.holds]).toEqual([null, null]);
+    expect([view.role, view.face, view.holds]).toEqual([null, null, null]);
   });
 
   it('is what was found, by whom, at whose place, in every round so far', () => {
@@ -83,6 +88,7 @@ describe('what someone sees', () => {
       side: 'guardian',
       why: 'time',
       roles: state.roles,
+      faces: state.faces,
     });
   });
 });

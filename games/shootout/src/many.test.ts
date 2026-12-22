@@ -172,14 +172,27 @@ describe('a duel', () => {
     expect(who(s, 'ana').hand).toHaveLength(3);
   });
 
-  it('brings nobody anything when whoever called it goes out, and ends their turn', () => {
+  it('brings the reward to whoever wins it when its caller goes out, and ends that turn', () => {
     const s = answers(
       called({ role: 'outlaw', lives: 1, hand: ['duel'] }, { role: 'sheriff' }),
       'cy',
       'shot',
     );
     expect(who(s, 'ana').out).toBe(true);
-    expect(kinds(who(s, 'cy').hand)).toEqual(['dodge']);
+    expect(s.log).toContainEqual(
+      expect.objectContaining({ what: 'out', player: 'ana', target: 'cy' }),
+    );
+    expect(who(s, 'cy').hand).toHaveLength(4);
     expect(s.turn.player).toBe('ben');
+  });
+
+  it('costs a sheriff who wins it everything when a deputy called it and goes out', () => {
+    const s = answers(
+      called({ role: 'deputy', lives: 1, hand: ['duel'] }, { role: 'sheriff' }),
+      'cy',
+      'shot',
+    );
+    expect(who(s, 'ana').out).toBe(true);
+    expect(who(s, 'cy')).toMatchObject({ hand: [], table: [] });
   });
 });

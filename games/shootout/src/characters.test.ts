@@ -147,6 +147,14 @@ describe('take-from-attacker', () => {
     });
     const lost = answers(plays(own, 'ana', 'duel', { target: 'ben' }), 'ben', 'shot');
     expect(who(lost, 'ana')).toMatchObject({ lives: 3, hand: [] });
+    const last = table({
+      ana: { ...grudge, lives: 1, hand: ['duel', 'beer'] },
+      ben: { hand: ['shot', 'scope'] },
+      ...others,
+    });
+    const shot = answers(plays(last, 'ana', 'duel', { target: 'ben' }), 'ben', 'shot');
+    const saved = answers(givesIn(shot, 'ana'), 'ana', 'beer');
+    expect(who(saved, 'ana')).toMatchObject({ lives: 1, hand: [] });
   });
 });
 

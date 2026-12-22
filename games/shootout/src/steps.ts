@@ -183,11 +183,14 @@ function happen(s: ShootoutState, step: Step): void {
     case 'hurt':
       p.lives -= step.lives;
       log(s, 'loses', player, { count: step.lives });
-      if (p.lives > 0) consoled(s, player, step.lives, step.by);
-      else next(s, { t: 'last-chance', player, lost: step.lives, by: step.by });
+      if (p.lives > 0) consoled(s, player, step.lives, attacker(step));
+      else {
+        const { lives: lost, by, own } = step;
+        next(s, { t: 'last-chance', player, lost, by, ...(own && { own }) });
+      }
       return;
     case 'last-chance':
-      if (p.lives > 0) consoled(s, player, step.lost, step.by);
+      if (p.lives > 0) consoled(s, player, step.lost, attacker(step));
       else unanswered(s, step);
       return;
     case 'out':
@@ -203,6 +206,10 @@ function happen(s: ShootoutState, step: Step): void {
   }
 }
 
+/** Whose card cost someone lives; nobody's where it was their own. */
+const attacker = (step: Extract<Step, { t: 'hurt' | 'last-chance' }>) =>
+  step.own ? null : step.by;
+
 /** What comes of a question its player can't or won't answer. */
 export function unanswered(
   s: ShootoutState,
@@ -214,9 +221,9 @@ export function unanswered(
   } else if (step.t !== 'duel') {
     next(s, { t: 'hurt', player, lives: 1, by: step.by });
   } else {
-    // Whoever loses a duel they began has only themselves to blame.
-    const by = step.starter === player ? null : step.starter;
-    next(s, { t: 'hurt', player, lives: 1, by });
+    // The winner did it, even where the loser began the duel.
+    const own = step.starter === player;
+    next(s, { t: 'hurt', player, lives: 1, by: step.against, ...(own && { own }) });
   }
 }
 

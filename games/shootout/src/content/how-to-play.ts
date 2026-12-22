@@ -68,6 +68,7 @@ const basics: readonly Section[] = [
       'Their role is revealed and their cards are discarded.',
       `Whoever puts out an ${roles.outlaw.name.toLowerCase()} draws three cards.`,
       `If the ${roles.sheriff.name.toLowerCase()} puts out a ${roles.deputy.name.toLowerCase()}, the ${roles.sheriff.name.toLowerCase()} loses every card.`,
+      'Whoever wins a duel puts out the loser, even if the loser began it.',
     ],
   },
 ];

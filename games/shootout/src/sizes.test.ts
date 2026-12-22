@@ -3,7 +3,16 @@ import { describe, expect, it } from 'vitest';
 
 import { shootout } from './rules';
 import { summaryOf } from './score';
-import { givesIn, plays, refused, type TestSeat, table, waits, who } from './testing';
+import {
+  answers,
+  givesIn,
+  plays,
+  refused,
+  type TestSeat,
+  table,
+  waits,
+  who,
+} from './testing';
 import type { Role, ShootoutState } from './types';
 import { viewFor } from './view';
 
@@ -109,6 +118,28 @@ describe('a game for three', () => {
     // Three cards for the kill, beside the jail still in hand.
     expect(who(s, 'dee').hand).toHaveLength(4);
     expect(waits(s)).toBe('play dee');
+  });
+
+  it('counts a duel for whoever wins it, whoever called it', () => {
+    const calls = (target: 'otto' | 'rene') =>
+      answers(
+        plays(
+          three({
+            dee: { lives: 1, hand: ['duel'] },
+            [target]: { hand: ['shot'] },
+          }),
+          'dee',
+          'duel',
+          { target },
+        ),
+        target,
+        'shot',
+      );
+    // The deputy is the outlaw's target, not the renegade's.
+    expect(calls('otto').won).toEqual({ side: 'outlaws', players: ['otto'] });
+    const s = calls('rene');
+    expect(s.won).toBeNull();
+    expect(who(s, 'rene').hand).toHaveLength(3);
   });
 
   it('is won by the last one standing once a target fell to someone else', () => {

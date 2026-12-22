@@ -152,10 +152,13 @@ export type Step = { player: PlayerId; n?: number } & (
   | { t: 'inherit'; from: PlayerId; next: PlayerId; forfeits?: PlayerId }
   /** Choose which card `target` loses to a brawl. */
   | { t: 'brawl'; target: PlayerId }
-  /** Lose lives, through `by` unless it was nobody's doing. */
-  | { t: 'hurt'; lives: number; by: PlayerId | null }
+  /**
+   * Lose lives, through `by` unless it was nobody's doing. `own` when it came
+   * of a card they played themselves: a duel they began and lost.
+   */
+  | { t: 'hurt'; lives: number; by: PlayerId | null; own?: true }
   /** Out of lives: the last chance to gain some. `lost` is what the hit took. */
-  | { t: 'last-chance'; lost: number; by: PlayerId | null }
+  | { t: 'last-chance'; lost: number; by: PlayerId | null; own?: true }
   | { t: 'out'; by: PlayerId | null }
 );
 

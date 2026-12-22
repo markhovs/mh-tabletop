@@ -289,8 +289,10 @@ async function awaitVersion(version: string): Promise<void> {
   }, `version ${version} live`);
   console.log(`version ${version} is live`);
   await steadily(async () => {
-    const { code: table } = await newTable({});
-    const [player, answered] = await connect('Probe', table);
+    // A new address may turn the first tables down.
+    const table = await newTable({}).catch(() => null);
+    if (table === null) return false;
+    const [player, answered] = await connect('Probe', table.code);
     player.ws.close(1000);
     return answered === version;
   }, `new tables on version ${version}`);

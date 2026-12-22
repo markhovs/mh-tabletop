@@ -48,7 +48,7 @@ describe('a busy sandbox table', () => {
     [1920, 1080],
     [3200, 1340],
   ] as const) {
-    for (const players of [2, 3, 5, 8]) {
+    for (const players of [2, 3, 5, 8, 10]) {
       it(`has room for ${players} at ${width}×${height}`, async () => {
         await page.viewport(width, height);
         const { screen } = await renderTable(sandbox, busy(players));

@@ -75,7 +75,7 @@ export const GAMES: readonly GameEntry[] = [
     title: 'Sandbox',
     tagline: 'A practice table for trying OwlGames out.',
     minPlayers: 2,
-    maxPlayers: 8,
+    maxPlayers: 10,
     minutes: '5 min',
     theme: sandboxTheme,
     timers: true,

@@ -270,7 +270,7 @@ describe('describing a room', () => {
       gameId: 'sandbox',
       phase: 'lobby',
       seats: 1,
-      maxPlayers: 8,
+      maxPlayers: 10,
       away: [],
       watching: true,
       password: false,

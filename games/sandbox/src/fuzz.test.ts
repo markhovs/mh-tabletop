@@ -7,6 +7,7 @@ it.each([
   [1, 2],
   [5, 2],
   [5, 8],
+  [5, 10],
 ])('plays and replays games of %i rounds with %i players', (rounds, players) => {
   expect(() =>
     fuzzGame(sandboxGame, { games: 100, players, seed: 'rounds', options: { rounds } }),

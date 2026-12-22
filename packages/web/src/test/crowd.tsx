@@ -7,11 +7,23 @@ import type { GameEntry } from '../games';
 import { TableShell } from '../table/TableShell';
 import { renderWithRouter } from './router';
 
-const NAMES = ['Ana', 'Bartholomew', 'Cleo', 'Dev', 'Eve', 'Finn', 'Gus', 'Hana'];
+const NAMES = [
+  'Ana',
+  'Bartholomew',
+  'Cleo',
+  'Dev',
+  'Eve',
+  'Finn',
+  'Gus',
+  'Hana',
+  'Ivo',
+  'June',
+];
 
 /** As many seats as asked for, everyone at the table, each owl in a colour of its own. */
-export const crowd = (players: number) =>
-  NAMES.slice(0, players).map((name, i) => ({
+export function crowd(players: number) {
+  if (players > NAMES.length) throw new Error(`there are ${NAMES.length} names`);
+  return NAMES.slice(0, players).map((name, i) => ({
     id: `seat_${name.toLowerCase()}`,
     name,
     owl: { ...owlFor(`seat_${name.toLowerCase()}`), colour: i },
@@ -19,6 +31,7 @@ export const crowd = (players: number) =>
     ready: true,
     open: false,
   }));
+}
 
 /** A whole table as the page shows it, with nothing going on but the game. */
 function QuietTable({

@@ -7,6 +7,7 @@ import {
   choose,
   dropped,
   type Focus,
+  live,
   offer,
   ownMove,
   pickable,
@@ -224,7 +225,7 @@ describe('Lasso Lena’s draw', () => {
 });
 
 describe('Mimic Mae’s choice', () => {
-  it('lights everyone whose ability she can borrow, and borrows by a tap', () => {
+  it('lights everyone whose ability she can borrow, and a tap only looks at it', () => {
     const s = table(
       {
         ana: { character: 'borrow' },
@@ -235,9 +236,16 @@ describe('Mimic Mae’s choice', () => {
       { at: 'begin' },
     );
     expect([...targets(see(s), null)]).toEqual(['ben', 'cy']);
-    expect(tapPlayer(see(s), null, 'cy')).toEqual({
-      send: { type: 'borrow', character: 'heal' },
+    const looking: Focus = { on: 'borrow', from: 'cy' };
+    expect(tapPlayer(see(s), null, 'cy')).toEqual({ focus: looking });
+    // Another one can still be looked at, before she makes up her mind.
+    expect([...targets(see(s), looking)]).toEqual(['ben', 'cy']);
+    expect(tapPlayer(see(s), looking, 'ben')).toEqual({
+      focus: { on: 'borrow', from: 'ben' },
     });
+    expect(live(see(s), looking)).toEqual(looking);
+    const picked = does(s, 'ana', { type: 'borrow', character: 'heal' });
+    expect(live(see(picked), looking)).toBeNull();
   });
 });
 

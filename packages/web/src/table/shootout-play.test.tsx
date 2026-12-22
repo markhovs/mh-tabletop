@@ -220,6 +220,25 @@ describe('choosing', () => {
     expect(sent).toEqual([{ type: 'draw', from: 'cy' }]);
   });
 
+  it('reads an ability before borrowing it', async () => {
+    const start = four(
+      { ana: { character: 'borrow' }, ben: { character: 'heal' } },
+      { at: 'begin' },
+    );
+    const { screen, sent, button, tap } = await play(start);
+    await tap(button('Choose Ben'));
+    const bill = screen.getByRole('region', { name: 'Doc Tully' });
+    await expect
+      .element(bill)
+      .toMatchTextContent(/discards two cards to gain a life.*Ben’s ability/);
+    expect(sent).toEqual([]);
+    await tap(button('Borrow it'));
+    expect(sent).toEqual([{ type: 'borrow', character: 'heal' }]);
+    await expect
+      .element(screen.getByRole('img', { name: /Has the ability of Doc Tully/ }))
+      .toBeVisible();
+  });
+
   it('pays for a life with two cards', async () => {
     const start = four({
       ana: { character: 'heal', lives: 2, hand: ['shot', 'duel', 'beer'] },

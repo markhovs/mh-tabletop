@@ -42,6 +42,11 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
     const rng = createRng(`${s.seed}:auto:${step.n}:${hand.length}`);
     return from[rng.int(from.length)] ?? '';
   };
+  const lost = (from: PlayerId): Intent => {
+    const choices = losable(s, from);
+    const rng = createRng(`${s.seed}:auto:${step.n}:${step.t}`);
+    return { type: 'take', from, card: choices[rng.int(choices.length)] ?? 'hand' };
+  };
   const answer = (fits: readonly CardId[], needed = 1): Intent => {
     const [card] = fits;
     return card === undefined || fits.length < needed ? giveIn : { type: 'answer', card };
@@ -69,25 +74,11 @@ export function autoMove(s: ShootoutState, player: PlayerId): Intent {
       const rng = createRng(`${s.seed}:auto:${step.n}:borrow`);
       return { type: 'borrow', character: choices[rng.int(choices.length)] ?? 'borrow' };
     }
-    case 'inherit': {
-      const choices = losable(s, step.from);
-      const rng = createRng(`${s.seed}:auto:${step.n}:inherit`);
-      return {
-        type: 'take',
-        from: step.from,
-        card: choices[rng.int(choices.length)] ?? 'hand',
-      };
-    }
-    case 'brawl': {
+    case 'inherit':
+      return lost(step.from);
+    case 'brawl':
       // The card was played: someone has to lose one, chance says which.
-      const choices = losable(s, step.target);
-      const rng = createRng(`${s.seed}:auto:${step.n}:brawl`);
-      return {
-        type: 'take',
-        from: step.target,
-        card: choices[rng.int(choices.length)] ?? 'hand',
-      };
-    }
+      return lost(step.target);
     case 'dodge': {
       if (step.barrels > 0) return { type: 'barrel' };
       const fits = hand.filter((card) => countsAs(s, player, card, 'dodge'));

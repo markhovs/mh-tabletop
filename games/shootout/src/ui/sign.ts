@@ -2,6 +2,7 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
 import { cards } from '../content/cards';
+import { characters } from '../content/characters';
 import { refusals } from '../content/messages';
 import { buttons, hints, signs } from '../content/signs';
 import { kindOf } from '../deck';
@@ -10,6 +11,7 @@ import {
   abilityOf,
   type Focus,
   heals,
+  lenders,
   needsPay,
   type Outcome,
   ownMove,
@@ -77,7 +79,10 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
     case 'duel':
       return signs.duel(by, at);
     case 'last-chance':
-      return signs.lastChance(at, asking.needs);
+      // With two left no beer helps, so only an ability can.
+      return at === null && Object.values(view.people).filter((p) => !p.out).length <= 2
+        ? signs.lastCards
+        : signs.lastChance(at, asking.needs);
     case 'pick':
       return signs.store(at);
     case 'put-back':
@@ -189,6 +194,24 @@ function taking(view: ShootoutView, focus: Focus & { on: 'take' }): BillContent 
   };
 }
 
+/** Someone's ability, to read before it is borrowed. */
+function borrowing(
+  view: ShootoutView,
+  from: PlayerId,
+  nameOf: NameOf,
+): BillContent | null {
+  const move = lenders(view).get(from);
+  if (move === undefined) return null;
+  const { name, text } = characters[move.character];
+  return {
+    card: null,
+    title: name,
+    text,
+    hint: hints.borrow(nameOf(from)),
+    buttons: [{ label: buttons.borrow, to: { send: move } }],
+  };
+}
+
 /** Choosing the cards an ability costs. */
 function costing(view: ShootoutView, focus: Focus & { on: 'ability' }): BillContent {
   const [one] = focus.cards;
@@ -276,6 +299,7 @@ export function bill(
   if (focus?.on === 'card') return held(view, focus, nameOf);
   if (focus?.on === 'take') return taking(view, focus);
   if (focus?.on === 'ability') return costing(view, focus);
+  if (focus?.on === 'borrow') return borrowing(view, focus.from, nameOf);
   const question = {
     card: null,
     title: sign(view, focus, nameOf),

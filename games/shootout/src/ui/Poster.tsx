@@ -10,8 +10,8 @@ import { Bullets, Sight, Star } from './Drawn';
 import { useFocus } from './Focus';
 import { titleSize } from './fit';
 import { duelists, tapPlayer, targets } from './play';
-import { huntedBy } from './three';
 import s from './poster.module.css';
+import { huntedBy } from './three';
 
 /** A player: a wanted poster with their face, lives, cards and what is known of them. */
 export function Poster(props: PlayerProps<ShootoutView, Intent>) {
@@ -83,6 +83,7 @@ export function Poster(props: PlayerProps<ShootoutView, Intent>) {
       </div>
       {borrowed === null || out ? null : (
         <span
+          data-borrowed
           className={s.borrowed}
           role="img"
           aria-label={words.borrowing(characters[borrowed].name)}

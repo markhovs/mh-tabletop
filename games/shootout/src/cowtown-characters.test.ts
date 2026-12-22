@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { shootout } from './rules';
 
 import { faceOf } from './deck';
 import { distance } from './distance';
@@ -74,6 +75,18 @@ describe('Diamondback Dale', () => {
     expect(refused(s, 'ana', { type: 'use', card, target: 'ben', take: 'hand' })).toBe(
       'unaffected',
     );
+  });
+
+  it('is no reason a diamond can’t be fired once the turn’s shot has been', () => {
+    const start = table({
+      ana: { hand: ['shot', '3♦'] },
+      ben: { character: 'diamond-proof' },
+      cy: {},
+      dana: {},
+    });
+    const fired = plays(start, 'ana', 'shot', { target: 'dana' });
+    const [diamond = ''] = who(fired, 'ana').hand;
+    expect(shootout.viewFor(fired, 'ana').stuck[diamond]).toBe('shot_already');
   });
 
   it('isn’t spared the diamonds of a duel once it has begun', () => {

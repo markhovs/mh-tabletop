@@ -259,6 +259,38 @@ describe('Cowtown’s cards and abilities', () => {
   const acts = (s: ShootoutState, from: number, viewer = 'cy') =>
     script(newSince(s.log, from), shootout.viewFor(s, viewer)).map(({ act }) => act.do);
 
+  it('stamps a borrowed ability on its borrower, and drops a life given up', () => {
+    const mae = table(
+      { ana: { character: 'borrow' }, ben: { character: 'heal' }, cy: {}, dana: {} },
+      { at: 'begin' },
+    );
+    const lent = does(mae, 'ana', { type: 'borrow', character: 'heal' });
+    expect(acts(lent, mae.logged)[0]).toBe('borrow');
+    const bo = four({ character: 'life-for-cards' });
+    expect(acts(does(bo, 'ana', { type: 'ability' }), bo.logged)[0]).toBe('spend');
+  });
+
+  it('sees no bullet go by when a punch is dodged', () => {
+    const dodges = (card: 'punch' | 'knife') => {
+      const laid = card === 'knife' ? { table: [card] } : { hand: [card] };
+      const s = four(laid, { hand: ['dodge'] });
+      const at =
+        card === 'knife'
+          ? uses(s, 'ana', card, { target: 'ben' })
+          : plays(s, 'ana', card, { target: 'ben' });
+      const over = answers(at, 'ben', 'dodge');
+      return script(newSince(over.log, at.logged), shootout.viewFor(over, 'cy')).at(-1)
+        ?.act;
+    };
+    expect(dodges('punch')).toEqual({ do: 'dodge', who: 'ben', by: 'ana', bare: true });
+    expect(dodges('knife')).toEqual({ do: 'dodge', who: 'ben', by: 'ana' });
+  });
+
+  it('hands a card over from whoever gives it', () => {
+    const entries = [{ id: 1, what: 'gives', player: 'ben', target: 'ana' }] as const;
+    expect(cameFrom(['shot-4'], entries, 'ana')).toEqual({ 'shot-4': { hand: 'ben' } });
+  });
+
   it('fire for the cards that shoot, and not for those aimed at someone otherwise', () => {
     const s = four(
       { hand: ['honky-tonk', 'beer', 'tequila', 'stagecoach'] },

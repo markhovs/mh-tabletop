@@ -80,10 +80,14 @@ export function Marks({ act }: { act: Performed }) {
     case 'dodge':
       return (
         <>
-          {several(1, 'trail', s.trail)}
-          <div data-mark="hole" className={s.mark}>
-            <Hole />
-          </div>
+          {act.bare ? null : (
+            <>
+              {several(1, 'trail', s.trail)}
+              <div data-mark="hole" className={s.mark}>
+                <Hole />
+              </div>
+            </>
+          )}
           {shout(shouts.dodged)}
         </>
       );

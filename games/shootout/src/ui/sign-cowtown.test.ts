@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { characters } from '../content/characters';
 import { refusals } from '../content/messages';
 import { buttons, hints, signs } from '../content/signs';
 import { shootout } from '../rules';
-import { does, held, plays, type TestSeat, table } from '../testing';
+import { does, givesIn, held, plays, type TestSeat, table } from '../testing';
 import type { ShootoutState } from '../types';
 import type { Focus } from './play';
 import { bill, sign } from './sign';
@@ -73,6 +74,37 @@ describe('the new questions', () => {
       signs.borrow(null),
       signs.borrow('Ana'),
     ]);
+    // What she would get is there to read before she takes it.
+    const { name, text } = characters.heal;
+    expect(shows(s, 'ana', { on: 'borrow', from: 'ben' })).toEqual({
+      card: null,
+      title: name,
+      text,
+      hint: hints.borrow('Ben'),
+      buttons: [
+        { label: buttons.borrow, to: { send: { type: 'borrow', character: 'heal' } } },
+      ],
+    });
+  });
+
+  it('a last chance that no beer can be, with only two left', () => {
+    const gone = { out: true };
+    const s = givesIn(
+      plays(
+        four(
+          { hand: ['shot'] },
+          { character: 'heal', lives: 1, hand: ['beer', 'scope'] },
+          gone,
+          gone,
+        ),
+        'ana',
+        'shot',
+        { target: 'ben' },
+      ),
+      'ben',
+    );
+    expect(says(s, 'ben')).toBe(signs.lastCards);
+    expect(says(s, 'ana')).toBe(signs.lastChance('Ben', 1));
   });
 
   it('Generous Gideon handing out cards', () => {

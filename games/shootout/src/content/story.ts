@@ -71,7 +71,7 @@ export const endingsOfThree = {
 export const endings: Record<Side, { title: string; why: string }> = {
   law: {
     title: 'The law wins',
-    why: `All ${several('outlaw')} and the ${roles.renegade.name.toLowerCase()} are out.`,
+    why: `No ${roles.outlaw.name.toLowerCase()} or ${roles.renegade.name.toLowerCase()} is left.`,
   },
   outlaws: {
     title: `The ${several('outlaw')} win`,

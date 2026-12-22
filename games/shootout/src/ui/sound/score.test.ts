@@ -87,6 +87,17 @@ describe('the sound of a scene', () => {
     ]);
   });
 
+  it('hears a fist miss through the air, a life given up, and an ability borrowed', () => {
+    const who = 'p3';
+    expect(
+      score([
+        { at: 0, act: { do: 'dodge', who, by: 'p1', bare: true } },
+        { at: 1, act: { do: 'spend', who } },
+        { at: 2, act: { do: 'borrow', who } },
+      ]).map(({ sound }) => sound),
+    ).toEqual(['whoosh', 'tink', 'star']);
+  });
+
   it('opens a game with the saloon doors swinging, before the posters go up', () => {
     const notes = score([
       { at: 200, act: { do: 'nail', who: 'p1' } },

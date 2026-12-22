@@ -15,6 +15,8 @@ export type Plain =
   | 'whiz'
   | 'thud'
   | 'clink'
+  /** A spent bullet drops on the floor. */
+  | 'tink'
   | 'fuse'
   | 'blast'
   | 'bell'
@@ -59,9 +61,13 @@ function heard(act: Act, at: number): Note[] {
     case 'shoot':
       return [{ at, sound: 'shot', who: act.by, gun: act.gun }];
     case 'dodge':
-      return [{ at, sound: 'whiz', who: act.who }];
+      return [{ at, sound: act.bare ? 'whoosh' : 'whiz', who: act.who }];
     case 'hit':
       return [{ at, sound: 'thud', who: act.who }];
+    case 'spend':
+      return [{ at, sound: 'tink', who: act.who }];
+    case 'borrow':
+      return [{ at, sound: 'star', who: act.who }];
     case 'heal':
       return [{ at, sound: 'clink', who: act.who }];
     case 'blast':

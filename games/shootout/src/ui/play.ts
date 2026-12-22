@@ -25,6 +25,8 @@ export type Focus =
   | { on: 'heal'; cards: readonly CardId[] }
   /** Choosing the cards to discard, when you hold too many. */
   | { on: 'discard'; cards: readonly CardId[] }
+  /** Reading whose ability to borrow, before it is taken. */
+  | { on: 'borrow'; from: PlayerId }
   /** Looking at someone closely. */
   | { on: 'person'; id: PlayerId };
 
@@ -160,6 +162,8 @@ export function live(view: ShootoutView, focus: Focus | null): Focus | null {
       return tooMany(view) > 0 && focus.cards.every((card) => view.hand.includes(card))
         ? focus
         : null;
+    case 'borrow':
+      return lenders(view).has(focus.from) ? focus : null;
     case 'person':
       return view.people[focus.id] === undefined ? null : focus;
     default:
@@ -176,8 +180,8 @@ const abilityWith = (view: ShootoutView, cards: readonly CardId[]) =>
   );
 
 /** Whose ability could be borrowed now, by seat. */
-function lenders(view: ShootoutView): Map<PlayerId, Intent> {
-  const lent = new Map<PlayerId, Intent>();
+export function lenders(view: ShootoutView): ReadonlyMap<PlayerId, Of<'borrow'>> {
+  const lent = new Map<PlayerId, Of<'borrow'>>();
   for (const move of all(view, 'borrow')) {
     for (const [id, person] of Object.entries(view.people)) {
       if (id !== view.you && !person.out && person.character === move.character) {
@@ -204,6 +208,7 @@ export function targets(view: ShootoutView, focus: Focus | null): ReadonlySet<Pl
   if (focus?.on === 'ability') {
     return new Set(abilityWith(view, focus.cards).flatMap(({ target }) => target ?? []));
   }
+  if (focus?.on === 'borrow') return new Set(lenders(view).keys());
   if (focus !== null) return new Set();
   const drawing = all(view, 'draw').map((move) => move.from);
   const taking = all(view, 'take').map((move) => move.from);
@@ -339,9 +344,9 @@ export function tapPlayer(
     const move = abilityWith(view, focus.cards).find((way) => way.target === id);
     if (move !== undefined) return { send: move };
     if (targets(view, focus).size > 0) return { focus };
+  } else if ((focus === null || focus.on === 'borrow') && lenders(view).has(id)) {
+    return { focus: { on: 'borrow', from: id } };
   } else if (focus === null && targets(view, focus).has(id)) {
-    const lent = lenders(view).get(id);
-    if (lent !== undefined) return { send: lent };
     if (all(view, 'take').some((move) => move.from === id)) {
       return { focus: { on: 'take', card: null, target: id, take: null } };
     }

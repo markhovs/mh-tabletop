@@ -3,7 +3,7 @@
  * and sounds made on the spot. Everything plays into one room, so it all
  * sounds like the same saloon.
  */
-import type { CardKind } from '../../types';
+import { type GunKind, isGun } from '../guns';
 import type { FileName } from './files';
 import { notesOf, type Tune } from './music';
 import type { Playing } from './pianist';
@@ -143,14 +143,6 @@ const ECHO: Partial<Record<Note['sound'], number>> = {
   renegade: 0.9,
 };
 
-/** The recording for each weapon; the first one for anything else. */
-const GUNS: Partial<Record<CardKind, FileName>> = {
-  range2: 'revolver',
-  range3: 'shotgun',
-  range4: 'carbine',
-  range5: 'rifle',
-};
-
 /** A bullet tears past from one side to the other. */
 function whiz(take: Take, delay = 0) {
   const start = take.at + delay;
@@ -190,6 +182,79 @@ function thud(take: Take) {
   body.frequency.setValueAtTime(95 + jitter(8), take.at);
   body.frequency.exponentialRampToValueAtTime(42, take.at + 0.25);
   take.noise(0, 0.08, take.filter('lowpass', 500, 0.7, take.fading(0.5, 0, 0.08)));
+}
+
+/** A shot from a recording: how loud, and how much higher or lower than it was. */
+const fire =
+  (name: FileName, level = 0.85, rate = 1) =>
+  (take: Take, file: Mixer['file']) =>
+    take.file(file(name), 0, level, rate);
+
+/** Several shots from one, `gap` seconds apart; the first is the loudest. */
+const volley =
+  (shots: number, gap: number, rate: number) => (take: Take, file: Mixer['file']) => {
+    for (let i = 0; i < shots; i++)
+      take.file(file('colt'), i * gap, i === 0 ? 0.8 : 0.6, rate);
+  };
+
+/** A fist lands: a slap over a dull blow, and no powder. */
+function punch(take: Take) {
+  const body = take.tone('sine', 150, 0, 0.18, take.fading(0.6, 0, 0.17));
+  body.frequency.exponentialRampToValueAtTime(55, take.at + 0.14);
+  take.noise(0, 0.06, take.filter('bandpass', 1400, 0.8, take.fading(0.7, 0, 0.06)));
+}
+
+/** A blade cuts the air, and sticks with a ring. */
+function blade(take: Take) {
+  const air = take.filter('bandpass', 2200, 3, take.fading(0.7, 0, 0.2));
+  air.frequency.setValueAtTime(2200, take.at);
+  air.frequency.exponentialRampToValueAtTime(7000, take.at + 0.16);
+  take.noise(0, 0.2, air);
+  take.noise(0.17, 0.04, take.filter('lowpass', 900, 0.7, take.fading(0.6, 0.17, 0.04)));
+  for (const hz of [3150, 4870]) {
+    take.tone('triangle', hz, 0.17, 0.4, take.fading(0.07, 0.17, 0.4));
+  }
+}
+
+/** A cannon: low, slow, and rolling away. */
+function cannon(take: Take, file: Mixer['file']) {
+  take.file(file('shotgun'), 0, 0.5, 0.6, 0);
+  const roll = take.filter('lowpass', 500, 0.7, take.fading(0.35, 0, 1.6));
+  roll.frequency.setValueAtTime(500, take.at);
+  roll.frequency.exponentialRampToValueAtTime(60, take.at + 1.5);
+  take.noise(0, 1.6, roll);
+  const body = take.tone('sine', 80, 0, 0.7, take.fading(0.4, 0, 0.7));
+  body.frequency.exponentialRampToValueAtTime(30, take.at + 0.6);
+}
+
+/** How each card with a shot of its own sounds. */
+const GUNS: Record<GunKind, (take: Take, file: Mixer['file']) => void> = {
+  repeater: volley(3, 0.075, 1.08),
+  range2: fire('revolver'),
+  range3: fire('shotgun'),
+  range4: fire('carbine'),
+  range5: fire('rifle'),
+  'long-shot': fire('rifle', 0.8, 1.12),
+  'buffalo-rifle': fire('rifle', 0.9, 0.8),
+  pepperbox: volley(4, 0.06, 1.22),
+  derringer: fire('colt', 0.6, 1.4),
+  knife: blade,
+  punch,
+  howitzer: cannon,
+};
+/** The one everyone starts with. */
+const colt = fire('colt');
+
+/** A spent bullet drops on the floorboards, and bounces once. */
+function tink(take: Take) {
+  for (const [delay, level] of [
+    [0, 0.12],
+    [0.16, 0.05],
+  ] as const) {
+    for (const hz of [3720, 5930]) {
+      take.tone('sine', hz, delay, 0.3, take.fading(level, delay, 0.3));
+    }
+  }
 }
 
 /** The jail door: struck iron that rings on. */
@@ -501,21 +566,16 @@ export function perform(note: Note, mixer: Mixer, at: number, pan: number) {
         0,
         0.75,
       );
-    case 'shot': {
-      if (note.gun === 'repeater') {
-        for (let i = 0; i < 3; i++)
-          take.file(file('colt'), i * 0.075, i === 0 ? 0.8 : 0.6, 1.08);
-        return;
-      }
-      const gun = (note.gun === null ? undefined : GUNS[note.gun]) ?? 'colt';
-      return take.file(file(gun), 0, 0.85);
-    }
+    case 'shot':
+      return (note.gun !== null && isGun(note.gun) ? GUNS[note.gun] : colt)(take, file);
     case 'whiz':
       return whiz(take);
     case 'thud':
       return thud(take);
     case 'clink':
       return clink(take);
+    case 'tink':
+      return tink(take);
     case 'fuse':
       return fuse(take);
     case 'blast':

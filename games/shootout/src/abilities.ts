@@ -94,7 +94,6 @@ export const handLimit = (s: ShootoutState, id: PlayerId) =>
 export const beerLives = (s: ShootoutState, id: PlayerId) =>
   is(s, id, 'double-beer') ? 2 : 1;
 
-/** The abilities used by pressing them on one's own turn, with how often a turn they may be. */
 /** The abilities their players press on their turn. */
 export const ACTIVE = [
   'life-for-cards',

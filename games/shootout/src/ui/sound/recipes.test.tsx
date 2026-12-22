@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { gunKinds } from '../guns';
 import { FILES, type FileName, soundFiles } from './files';
 import { notesOf, TUNES } from './music';
 import { perform, playTune } from './recipes';
@@ -17,6 +18,7 @@ const LASTS: Record<Note['sound'], number> = {
   whiz: 1,
   thud: 1,
   clink: 1.6,
+  tink: 1.2,
   fuse: 2,
   blast: 3,
   bell: 4.5,
@@ -36,11 +38,7 @@ const LASTS: Record<Note['sound'], number> = {
 
 const notes: Note[] = [
   { at: 0, sound: 'shot', who: 'p1', gun: null },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'repeater' },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'range2' },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'range3' },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'range4' },
-  { at: 0, sound: 'shot', who: 'p1', gun: 'range5' },
+  ...gunKinds.map((gun): Note => ({ at: 0, sound: 'shot', who: 'p1', gun })),
   ...(
     [
       'dealt',
@@ -49,6 +47,7 @@ const notes: Note[] = [
       'whiz',
       'thud',
       'clink',
+      'tink',
       'fuse',
       'blast',
       'bell',

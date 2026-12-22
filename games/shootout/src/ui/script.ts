@@ -8,6 +8,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { cards } from '../content/cards';
 import { kindOf } from '../deck';
 import type { CardId, CardKind, LogEntry, Role, ShootoutView } from '../types';
+import { gunOf } from './guns';
 
 /** A place cards move between. */
 export type Spot =
@@ -20,8 +21,13 @@ export type Act =
   | { do: 'show'; card: CardId; to: Spot }
   /** Someone fires, at someone or into the room; without a weapon, with the first one. */
   | { do: 'shoot'; by: PlayerId; at: PlayerId | null; gun: CardKind | null }
-  | { do: 'dodge'; who: PlayerId; by: PlayerId | null }
+  /** They duck, from a bullet or a `bare` fist. */
+  | { do: 'dodge'; who: PlayerId; by: PlayerId | null; bare?: true }
   | { do: 'hit'; who: PlayerId; lives: number }
+  /** They give up a life of their own accord. */
+  | { do: 'spend'; who: PlayerId }
+  /** They have someone else's ability from now on. */
+  | { do: 'borrow'; who: PlayerId }
   | { do: 'heal'; who: PlayerId }
   | { do: 'blast'; who: PlayerId }
   | { do: 'out'; who: PlayerId }
@@ -76,7 +82,18 @@ export const newSince = (log: readonly LogEntry[], last: number | null) =>
   last === null ? [] : log.filter(({ id }) => id > last);
 
 /** What a scene needs to know besides the log: who you are, and who has which weapon. */
-type Seen = Pick<ShootoutView, 'you' | 'people'>;
+type Seen = Pick<ShootoutView, 'you' | 'people' | 'log'>;
+
+/** Whether what someone did last to another, before entry `id`, was a blow without a bullet. */
+function bare(log: readonly LogEntry[], id: number, by: PlayerId | undefined): boolean {
+  const last = log.findLast(
+    ({ id: at, what, player }) =>
+      at < id &&
+      player === by &&
+      (what === 'plays' || what === 'uses' || what === 'shoots'),
+  );
+  return last?.card !== undefined && gunOf(kindOf(last.card)).bullets === 0;
+}
 
 /** The dynamite moves on, still burning. */
 function passed(
@@ -94,8 +111,8 @@ function passed(
 
 /** What an entry looks like, each act with the time until the next. */
 function acted(
-  { what, player, target, card, count = 1 }: LogEntry,
-  { you, people }: Seen,
+  { id, what, player, target, card, count = 1 }: LogEntry,
+  { you, people, log }: Seen,
 ): (readonly [Act, number])[] {
   const fly = (from: Spot, to: Spot, known: CardId | null = null, then = 320) =>
     // Cards that reach your hand are dealt there.
@@ -153,8 +170,14 @@ function acted(
     case 'shoots':
       return [...several(hand, 'discard'), [fires(target ?? null), 200]];
     case 'trades':
+      // Without a card, it was a life they gave up.
+      return played === null
+        ? [[{ do: 'spend', who: player }, 300]]
+        : fly(hand, 'discard', played);
     case 'stores':
       return played === null ? [] : fly(hand, 'discard', played);
+    case 'borrows':
+      return [[{ do: 'borrow', who: player }, 300]];
     case 'gives':
       return target === undefined ? [] : fly(hand, { hand: target });
     case 'answers':
@@ -176,7 +199,15 @@ function acted(
               played,
               200,
             )),
-        [{ do: 'dodge', who: player, by: target ?? null }, 200],
+        [
+          {
+            do: 'dodge',
+            who: player,
+            by: target ?? null,
+            ...(bare(log, id, target) && { bare: true }),
+          },
+          200,
+        ],
       ];
     case 'draws':
       return several('deck', hand);
@@ -269,6 +300,7 @@ export function cameFrom(
   const unseen: Spot[] = [];
   const known: Record<CardId, Spot> = {};
   for (const { what, player, target, card, count = 1 } of entries) {
+    if (what === 'gives' && target === you) unseen.push({ hand: player });
     if (player !== you) continue;
     if (what === 'draws') {
       for (let i = 0; i < count; i++) unseen.push('deck');

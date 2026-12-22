@@ -149,8 +149,8 @@ export function legalIntents(s: ShootoutState, player: PlayerId): Intent[] {
   );
 }
 
-/** Reasons that only hold for some players, where another may say more. */
-const SAYS_LEAST: readonly Refusal[] = ['out_of_reach', 'nothing_to_take'];
+/** Reasons that only hold for some players, where another may say more; the last says least. */
+const SAYS_LEAST: readonly Refusal[] = ['unaffected', 'out_of_reach', 'nothing_to_take'];
 
 /**
  * Why each card that can't be played on this turn can't be: the cards in hand,

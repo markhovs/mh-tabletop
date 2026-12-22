@@ -146,7 +146,7 @@ function shoot(stage: Stage, { by, at, gun }: Of<'shoot'>) {
   flare(stage, 480);
 }
 
-function dodge(stage: Stage, { who, by }: Of<'dodge'>) {
+function dodge(stage: Stage, { who, by, bare }: Of<'dodge'>) {
   const poster = posterOf(who);
   if (poster === null) return;
   const me = placeOf(poster, stage);
@@ -166,7 +166,7 @@ function dodge(stage: Stage, { who, by }: Of<'dodge'>) {
     x: within(me.x + aside.x * me.width * 0.34, stage.box.width),
     y: within(me.y + aside.y * me.width * 0.34, stage.box.height),
   };
-  if (shooter !== null) {
+  if (shooter !== null && !bare) {
     const start = {
       x: past.x - along.x * me.width * 1.3,
       y: past.y - along.y * me.width * 1.3,
@@ -195,19 +195,8 @@ function dodge(stage: Stage, { who, by }: Of<'dodge'>) {
 const livesOf = (poster: Element) => [...poster.querySelectorAll('[data-life]')];
 const isLeft = (life: Element) => life.getAttribute('data-life') === 'left';
 
-function hit(stage: Stage, { who, lives }: Of<'hit'>) {
-  const poster = posterOf(who);
-  if (poster === null) return;
-  const { x, y, width } = placeOf(poster, stage);
-  pop(stage, 'burst', { x, y: y - width * 0.2, width: width * 1.1 }, FLASH_TIME);
-  stage.play(
-    poster,
-    [0, -7, 6, -5, 3, 0].map((by) => ({
-      translate: `${by}px 0`,
-      rotate: `${by / 2}deg`,
-    })),
-    340,
-  );
+/** The bullets of lives just lost drop off a poster. */
+function dropLives(stage: Stage, poster: Element, lives: number) {
   const gone = livesOf(poster).filter((life) => !isLeft(life));
   for (const life of gone.slice(0, lives)) {
     stage.play(
@@ -221,6 +210,27 @@ function hit(stage: Stage, { who, lives }: Of<'hit'>) {
       { easing: 'ease-out' },
     );
   }
+}
+
+function hit(stage: Stage, { who, lives }: Of<'hit'>) {
+  const poster = posterOf(who);
+  if (poster === null) return;
+  const { x, y, width } = placeOf(poster, stage);
+  pop(stage, 'burst', { x, y: y - width * 0.2, width: width * 1.1 }, FLASH_TIME);
+  stage.play(
+    poster,
+    [0, -7, 6, -5, 3, 0].map((by) => ({
+      translate: `${by}px 0`,
+      rotate: `${by / 2}deg`,
+    })),
+    340,
+  );
+  dropLives(stage, poster, lives);
+}
+
+function spend(stage: Stage, { who }: Of<'spend'>) {
+  const poster = posterOf(who);
+  if (poster !== null) dropLives(stage, poster, 1);
 }
 
 function heal({ play }: Stage, { who }: Of<'heal'>) {
@@ -419,6 +429,12 @@ export function perform(act: Performed, stage: Stage): void {
       break;
     case 'hit':
       hit(stage, act);
+      break;
+    case 'spend':
+      spend(stage, act);
+      break;
+    case 'borrow':
+      stamp(stage, posterOf(act.who)?.querySelector('[data-borrowed]'), { turned: -40 });
       break;
     case 'heal':
       heal(stage, act);

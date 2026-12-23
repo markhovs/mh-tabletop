@@ -98,6 +98,9 @@ async function act(page: Page): Promise<boolean> {
     await button('Give it up').click(PATIENCE);
     return true;
   }
+  // A press that came late can open the sheet about a player, over the hand.
+  const close = page.getByRole('dialog').getByRole('button', { name: 'Close' });
+  if ((await close.count()) > 0) await close.click(PATIENCE);
   const discarding = page.getByRole('button', { name: DISCARDING });
   if ((await discarding.count()) > 0) {
     // One card after another, until there are as many as there have to be. Only those
@@ -137,7 +140,8 @@ async function act(page: Page): Promise<boolean> {
   // A card that hits everyone has a button; the others need someone to aim at.
   const aim = button(/^(Play it|Choose .*)$/).first();
   // A card is up already, after a press that missed: on a phone its sign covers "End turn".
-  if ((await aim.count()) > 0) {
+  const up = hand(page).locator('[aria-pressed="true"]');
+  if ((await up.count()) > 0 && (await aim.count()) > 0) {
     await aim.click(PATIENCE);
     return true;
   }

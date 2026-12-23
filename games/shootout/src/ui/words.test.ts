@@ -1,8 +1,7 @@
 import { createRng } from '@mh-tabletop/platform';
 import { expect, it } from 'vitest';
-
-import { shootout } from '../rules';
 import { events } from '../content/events';
+import { shootout } from '../rules';
 import type { EventId, Intent, ShootoutState } from '../types';
 import { history } from './log';
 import { offer, targets } from './play';

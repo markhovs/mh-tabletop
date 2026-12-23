@@ -6,6 +6,8 @@ export const words = {
   you: 'You',
   deck: 'Deck',
   discardPile: 'Discard pile',
+  readPlayed: 'Read what was played',
+  lastPlayed: 'Last played',
   nothingDiscarded: 'Nothing discarded yet',
   hand: 'Your hand',
   onOffer: 'Cards to choose from',

@@ -2,12 +2,10 @@ import { cx, Sheet, type TableProps } from '@mh-tabletop/ui';
 import { useEffect, useState } from 'react';
 
 import { back, room as saloon } from '../art';
-import { cards } from '../content/cards';
 import { words } from '../content/table';
-import { kindOf } from '../deck';
 import type { Intent, ShootoutView } from '../types';
-import { CardFace } from './CardFace';
 import { CloseUp } from './CloseUp';
+import { Discards, LastPlayed } from './Discards';
 import { EventBoard } from './EventBoard';
 import { EventPanel } from './EventPanel';
 import { useFocus } from './Focus';
@@ -32,7 +30,8 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
     ...room.seats.slice(0, Math.max(0, mine)),
   ];
   const { events } = view;
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState<'events' | 'played' | null>(null);
+  const nameOf = (id: string) => room.seats.find((seat) => seat.id === id)?.name ?? '';
   const places = arrange(others.length, stage, insets, {
     you: you === null ? undefined : seats[you]?.x,
     events: events !== null,
@@ -111,8 +110,12 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             </div>
           ) : (
             <div className={`${s.card} size-full`}>
-              <span className="sr-only">{cards[kindOf(scene.pile)].name}</span>
-              <CardFace card={scene.pile} />
+              <Discards
+                card={scene.pile}
+                place={places.discard}
+                stage={stage}
+                onRead={() => setReading('played')}
+              />
             </div>
           )}
         </section>
@@ -121,11 +124,11 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             <EventBoard
               events={events}
               board={places.board}
-              onRead={() => setReading(true)}
+              onRead={() => setReading('events')}
             />
             <Sheet
-              open={reading && view.won === null}
-              onClose={() => setReading(false)}
+              open={reading === 'events' && view.won === null}
+              onClose={() => setReading(null)}
               title={words.events}
               side={layout === 'compact' ? 'bottom' : 'right'}
             >
@@ -133,6 +136,16 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             </Sheet>
           </>
         )}
+        <Sheet
+          open={reading === 'played' && view.won === null}
+          onClose={() => setReading(null)}
+          title={words.lastPlayed}
+          side={layout === 'compact' ? 'bottom' : 'right'}
+        >
+          {scene.pile === null ? null : (
+            <LastPlayed view={view} top={scene.pile} nameOf={nameOf} />
+          )}
+        </Sheet>
         {others.map((seat, i) => {
           const box = places.laid[i];
           const person = view.people[seat.id];
@@ -194,13 +207,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           title={looked === you ? words.you : (lookedAt?.name ?? '')}
           side={layout === 'compact' ? 'bottom' : 'right'}
         >
-          {looked === null ? null : (
-            <CloseUp
-              view={view}
-              id={looked}
-              nameOf={(id) => room.seats.find((seat) => seat.id === id)?.name ?? ''}
-            />
-          )}
+          {looked === null ? null : <CloseUp view={view} id={looked} nameOf={nameOf} />}
         </Sheet>
       </div>
     </InForce>

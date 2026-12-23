@@ -32,6 +32,7 @@ const basics: readonly Section[] = [
       `Play as many cards as you like, but only one ${shot.name}.`,
       'Then you discard until you hold no more cards than you have lives.',
       'Ended too soon? Until you discard, you can keep playing.',
+      'Not sure what someone just played? Tap the discard pile to read the last few cards.',
     ],
   },
   {

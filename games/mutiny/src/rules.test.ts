@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { lengthOfAll } from './pace';
 import { mutiny } from './rules';
 import { Game } from './testing';
 import { CHARACTERS } from './types';
@@ -536,6 +537,17 @@ describe('an answer', () => {
 });
 
 describe('for someone who is away', () => {
+  it('a move comes only once what led up to it was shown', () => {
+    const g = new Game({ hands: ['q s', 'e v', 'v q'], cells: [7] });
+    const calm = mutiny.standInPace?.(g.state) ?? 0;
+    g.do('p1', { type: 'act', act: 'airlock', at: 'p2' });
+    g.do('p2', { type: 'lose', card: 0 });
+    const { happened, before } = g.state;
+    const shown = lengthOfAll(happened.slice(before));
+    expect(shown).toBeGreaterThan(4_000);
+    expect(mutiny.standInPace?.(g.state)).toBe(shown + calm);
+  });
+
   it('nothing is claimed, challenged or stopped', () => {
     const g = new Game({ hands: ['q s', 'e v', 'v q'], cells: [3] });
     expect(mutiny.autoMove?.(g.state, 'p1')).toMatchObject({ act: 'income' });

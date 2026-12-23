@@ -1,5 +1,5 @@
+import { cx } from '@mh-tabletop/ui';
 import type { Suit } from '../types';
-import { cx } from './cx';
 
 const SUITS: Record<Suit, string> = {
   '♥': 'M12 21.5C5 16 2 11.5 2 7.5c0-3 2.3-5 5-5 2 0 3.8 1 5 3 1.2-2 3-3 5-3 2.7 0 5 2 5 5 0 4-3 8.5-10 14Z',

@@ -1,9 +1,9 @@
+import { cx } from '@mh-tabletop/ui';
 import { type CSSProperties, type ReactNode, useEffect, useId, useState } from 'react';
 
 import { actions, crew } from '../content/crew';
 import { slip } from '../content/slip';
 import { slipWords as words } from '../content/words';
-import { cx } from './cx';
 import type { Places } from './layout';
 import { CrewSymbol } from './Symbol';
 import s from './slip.module.css';

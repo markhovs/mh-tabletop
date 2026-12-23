@@ -1,9 +1,8 @@
-import { Owl, type PlayerProps } from '@mh-tabletop/ui';
+import { cx, Owl, type PlayerProps } from '@mh-tabletop/ui';
 
 import { keyArt, nameArt, portraitOf } from '../art';
 import { roles, words } from '../content/words';
 import type { TempleIntent, TempleView } from '../types';
-import { cx } from './cx';
 import { Door } from './Door';
 import { usePlaying } from './Playing';
 import s from './seat.module.css';

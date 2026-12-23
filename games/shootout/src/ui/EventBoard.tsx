@@ -1,10 +1,10 @@
+import { cx } from '@mh-tabletop/ui';
 import { useState } from 'react';
 
 import { events } from '../content/events';
 import { suitNames } from '../content/signs';
 import { words } from '../content/table';
 import type { ShootoutView } from '../types';
-import { cx } from './cx';
 import { SuitMark } from './Drawn';
 import s from './events.module.css';
 import { titleSize } from './fit';

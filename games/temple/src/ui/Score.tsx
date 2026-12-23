@@ -1,11 +1,10 @@
 import { owlFor, tallyOf } from '@mh-tabletop/platform';
-import { Owl, type ScoreProps } from '@mh-tabletop/ui';
+import { cx, Owl, type ScoreProps } from '@mh-tabletop/ui';
 
 import { scoreArt } from '../art';
 import { roles, scoreWords, words } from '../content/words';
 import { asGuardian, sidesOf } from '../score';
 import type { Role, TempleView } from '../types';
-import { cx } from './cx';
 import s from './score.module.css';
 
 /** How everyone has done at this table, as a guardian too, and how often each side won. */

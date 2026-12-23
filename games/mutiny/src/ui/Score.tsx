@@ -1,11 +1,10 @@
 import { owlFor, tallyOf } from '@mh-tabletop/platform';
-import { Owl, type ScoreProps } from '@mh-tabletop/ui';
+import { cx, Owl, type ScoreProps } from '@mh-tabletop/ui';
 
 import { rooms } from '../art';
 import { scoreWords as words } from '../content/words';
 import { gamesOf } from '../score';
 import type { MutinyView } from '../types';
-import { cx } from './cx';
 import s from './score.module.css';
 
 /** So many of the last games are drawn, so that they fit a phone. */

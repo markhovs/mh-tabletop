@@ -1,9 +1,8 @@
-import type { ResultProps } from '@mh-tabletop/ui';
+import { cx, type ResultProps } from '@mh-tabletop/ui';
 
 import { endings } from '../content/words';
 import type { TempleView } from '../types';
 import { Cast } from './Cast';
-import { cx } from './cx';
 import s from './result.module.css';
 
 /** Who won and why, and who everyone was. */

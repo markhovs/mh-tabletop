@@ -1,12 +1,11 @@
 import { owlFor, tallyOf } from '@mh-tabletop/platform';
-import { Owl, type ScoreProps } from '@mh-tabletop/ui';
+import { cx, Owl, type ScoreProps } from '@mh-tabletop/ui';
 import type { CSSProperties } from 'react';
 
 import { roleArt } from '../art';
 import { scoreWords } from '../content/table';
 import { sheriffOf, sidesOf } from '../score';
 import type { ShootoutView, Side } from '../types';
-import { cx } from './cx';
 import s from './score.module.css';
 
 /** The picture each side goes under. */

@@ -1,9 +1,8 @@
-import type { StageSize } from '@mh-tabletop/ui';
+import { cx, type StageSize } from '@mh-tabletop/ui';
 
 import { hall } from '../art';
 import { ROUNDS } from '../content/setup';
 import type { TempleView } from '../types';
-import { cx } from './cx';
 import { Torch } from './Drawn';
 import s from './hall.module.css';
 import type { Places } from './layout';

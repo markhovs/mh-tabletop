@@ -1,10 +1,9 @@
-import { Owl, type PlayerProps } from '@mh-tabletop/ui';
+import { cx, Owl, type PlayerProps } from '@mh-tabletop/ui';
 
 import { things } from '../content/words';
 import type { MutinyIntent, MutinyView, Question } from '../types';
 import { Cells } from './Cells';
 import { CrewCard } from './CrewCard';
-import { cx } from './cx';
 import { usePlaying } from './Playing';
 import s from './seat.module.css';
 import { hear } from './sound/play';

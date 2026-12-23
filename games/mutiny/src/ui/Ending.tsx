@@ -1,5 +1,5 @@
 import type { RoomView } from '@mh-tabletop/platform';
-import { Owl } from '@mh-tabletop/ui';
+import { Owl, useScript } from '@mh-tabletop/ui';
 import { useRef, useState } from 'react';
 
 import { ending } from '../content/words';
@@ -7,7 +7,6 @@ import type { MutinyView } from '../types';
 import s from './ending.module.css';
 import { hear } from './sound/play';
 import { endingTime } from './staging';
-import { useScript } from './use-script';
 
 /** Whoever is the last one with crew on board. */
 export const winnerOf = ({ players, cards }: MutinyView) =>

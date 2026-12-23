@@ -24,6 +24,12 @@ const step = z.int().min(0);
 const player = z.string().max(64);
 const who = z.enum(CHARACTERS);
 
+/** How long an empty seat seems to think, once everything was shown. */
+const THINKS_MS = 2_000;
+
+/** How long the table shows what led to the question that is asked now, in ms. */
+const leadUp = ({ happened, before }: MutinyState) => lengthOfAll(happened.slice(before));
+
 export const mutiny: GameModule<MutinyState, MutinyIntent, MutinyView, Carried> = {
   id: 'mutiny',
   title: game.title,
@@ -64,12 +70,12 @@ export const mutiny: GameModule<MutinyState, MutinyIntent, MutinyView, Carried> 
     s.step.kind === 'over' ? { winners: s.players.filter((p) => isIn(s, p)) } : null,
 
   stepSeconds(s, turnSec) {
-    const shown = Math.ceil(lengthOfAll(s.happened.slice(s.before)) / 1000);
+    const shown = Math.ceil(leadUp(s) / 1000);
     const { kind } = s.step;
     const whole = kind === 'act' || kind === 'exchange' || kind === 'pick';
     return shown + (whole ? turnSec : Math.min(turnSec, REACTION_SEC));
   },
-  standInPace: 3_500,
+  standInPace: (s) => leadUp(s) + THINKS_MS,
 
   carryOver: (s, before) => ({
     winner: s.players.find((p) => isIn(s, p)) ?? before?.winner ?? null,

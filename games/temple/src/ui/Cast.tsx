@@ -1,10 +1,10 @@
 import type { RoomView } from '@mh-tabletop/platform';
+import { cx } from '@mh-tabletop/ui';
 
 import { portraitOf } from '../art';
 import { roles, words } from '../content/words';
 import type { TempleView } from '../types';
 import s from './cast.module.css';
-import { cx } from './cx';
 
 /** Everyone as who they really were; those who lost stand in the shadow. */
 export const Cast = ({

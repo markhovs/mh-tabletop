@@ -1,7 +1,7 @@
+import { cx } from '@mh-tabletop/ui';
 import { doorArt } from '../art';
 import { chambers, words } from '../content/words';
 import type { Chamber } from '../types';
-import { cx } from './cx';
 import s from './door.module.css';
 
 const Inside = ({ found }: { found: Chamber | null }) => (

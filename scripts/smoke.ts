@@ -55,6 +55,8 @@ interface Player {
   /** How much of `log` the leak check has read. */
   checked: number;
   wake: (() => void) | null;
+  /** Why the connection ended, once it has. */
+  closed: string | null;
 }
 
 function fail(message: string): never {
@@ -75,11 +77,16 @@ async function connect(name: string, table: string): Promise<[Player, string]> {
     log: [],
     checked: 0,
     wake: null,
+    closed: null,
   };
   ws.addEventListener('message', (event) => {
     const msg = JSON.parse(String(event.data)) as ServerMessage;
     player.inbox.push(msg);
     player.log.push(msg);
+    player.wake?.();
+  });
+  ws.addEventListener('close', ({ code, reason }) => {
+    player.closed = `${code} ${reason}`.trim();
     player.wake?.();
   });
   await new Promise<void>((resolve, reject) => {
@@ -109,6 +116,7 @@ async function hear(player: Player): Promise<ServerMessage> {
   const deadline = Date.now() + 5_000;
   while (player.inbox.length === 0) {
     const left = deadline - Date.now();
+    if (player.closed !== null) fail(`${player.name} was cut off: ${player.closed}`);
     if (left <= 0) fail(`${player.name} heard nothing for 5 s`);
     await new Promise<void>((resolve) => {
       player.wake = resolve;

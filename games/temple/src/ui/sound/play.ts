@@ -1,12 +1,11 @@
-import { type SoundEngine, soundEngine } from '@mh-tabletop/ui';
+import { type Mixer, type SoundEngine, soundEngine } from '@mh-tabletop/ui';
 import { useEffect } from 'react';
 
-import { soundFiles } from './files';
+import { type FileName, soundFiles } from './files';
 import { perform, type SoundName } from './recipes';
-import type { Mixer } from './take';
 
 /** Where to play into `bus`, while there is sound: none before the first tap, or while the tab is hidden. */
-function mixerFor(engine: SoundEngine, bus: 'effects' | 'music'): Mixer | null {
+function mixerFor(engine: SoundEngine, bus: 'effects' | 'music'): Mixer<FileName> | null {
   const { context } = engine;
   const out = engine[bus];
   if (context === null || out === null || context.state !== 'running') return null;

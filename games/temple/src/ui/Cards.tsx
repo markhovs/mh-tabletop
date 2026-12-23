@@ -1,16 +1,14 @@
-import type { StageSize } from '@mh-tabletop/ui';
+import { cx, type StageSize, useScript } from '@mh-tabletop/ui';
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 
 import { portraitOf } from '../art';
 import { roles, words } from '../content/words';
 import type { Chamber, Counts, Role } from '../types';
 import s from './cards.module.css';
-import { cx } from './cx';
 import { Door } from './Door';
 import { DOOR_RATIO } from './layout';
 import { Press } from './Press';
 import { hear } from './sound/play';
-import { useScript } from './use-script';
 
 /** Brings the keyboard to a card, unless someone is busy elsewhere, such as writing in the chat. */
 function useFocus(again: boolean) {

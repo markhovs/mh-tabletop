@@ -1,6 +1,6 @@
+import { cx } from '@mh-tabletop/ui';
 import { characterArt } from '../art';
 import s from './bill.module.css';
-import { cx } from './cx';
 import { SuitMark } from './Drawn';
 import { Press } from './Press';
 import type { Outcome } from './play';

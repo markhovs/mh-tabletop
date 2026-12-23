@@ -1,9 +1,8 @@
-import type { StageSize, TableProps } from '@mh-tabletop/ui';
+import { cx, type StageSize, type TableProps } from '@mh-tabletop/ui';
 import type { CSSProperties } from 'react';
 
 import { words } from '../content/words';
 import type { Chamber, TempleIntent, TempleView } from '../types';
-import { cx } from './cx';
 import { Door } from './Door';
 import { usePlaying } from './Playing';
 import { Key } from './Seat';

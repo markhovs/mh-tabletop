@@ -43,7 +43,7 @@ export const temple: GameModule<TempleState, TempleIntent, TempleView, Carried> 
   viewFor,
   legalIntents,
   autoMove,
-  standInPace: 4_500,
+  standInPace: () => 4_500,
 
   activePlayers(s) {
     if (s.over !== null) return [];

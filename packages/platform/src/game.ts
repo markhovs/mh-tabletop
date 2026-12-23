@@ -87,10 +87,10 @@ export interface GameModule<S, I, V, C = unknown> {
    */
   stepSeconds?(state: S, turnSec: number): number;
   /**
-   * How long an empty seat takes for each move, in ms, for a game whose moves
-   * take longer to show than the usual two seconds.
+   * How long an empty seat takes for its move, in ms, for a game that needs
+   * longer than the usual two seconds to show what led up to it.
    */
-  standInPace?: number;
+  standInPace?(state: S): number;
   /** Test-only: tokens that only `player` may ever see, for leak tests. */
   secretsOf?(state: S, player: PlayerId): string[];
 }

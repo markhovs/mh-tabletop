@@ -296,7 +296,7 @@ function dueAt(
   ctx: RoomCtx,
 ): number | null {
   const since = Math.max(seat.disconnectedAt ?? startedAt, startedAt);
-  const pace = ctx.game.standInPace ?? STAND_IN_PACE_MS;
+  const pace = ctx.game.standInPace?.(state.game) ?? STAND_IN_PACE_MS;
   if (seat.open) return since + pace;
   if (ctx.game.autoMove === undefined) return null;
   const { disconnectGraceSec } = state.settings;

@@ -174,6 +174,9 @@ describe('how long it takes', () => {
       total: start.total,
       found: { gold: 0, fire: start.total.fire - 1, empty: 0 },
     };
-    expect(temple.standInPace).toBeGreaterThanOrEqual(openingTime(danger, 'fire'));
+    const pace = temple.standInPace?.(
+      temple.create(['ana', 'ben', 'cy'], 'seed', {}, null),
+    );
+    expect(pace).toBeGreaterThanOrEqual(openingTime(danger, 'fire'));
   });
 });

@@ -130,18 +130,17 @@ describe('a seat nobody sits in', () => {
     expect(total(t)).toBe(3);
   });
 
-  it('takes as long as the game needs to show each move', () => {
-    const game = { ...counterGame, standInPace: 5_000 } as unknown as GameModule<
-      unknown,
-      unknown,
-      unknown
-    >;
+  it('takes as long as the game needs to show what led up to its move', () => {
+    const game = {
+      ...counterGame,
+      standInPace: ({ total }: { total: number }) => total * 5_000,
+    } as unknown as GameModule<unknown, unknown, unknown>;
     const t = testTable({ game });
     remove(t, 'Host', 'Ana');
-    t.from('Host', { t: 'intent', intent: { add: 1 } });
-    expect(t.wait(4_999)).toEqual([]);
+    t.from('Host', { t: 'intent', intent: { add: 2 } });
+    expect(t.wait(9_999)).toEqual([]);
     t.wait(1);
-    expect(total(t)).toBe(2);
+    expect(total(t)).toBe(3);
   });
 
   it('waits with the rest while nobody is here', () => {

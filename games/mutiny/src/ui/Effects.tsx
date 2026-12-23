@@ -1,5 +1,5 @@
 /** The pieces that scenes are made of: beams, flying cells and cards, and the blast. */
-import type { StageSize } from '@mh-tabletop/ui';
+import { type StageSize, useReducedMotionSafe } from '@mh-tabletop/ui';
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
 
 import { cellArt } from '../art';
@@ -196,9 +196,10 @@ export function Blast({
   stage: StageSize;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const calm = useReducedMotionSafe();
   useEffect(() => {
     const pen = canvas.current?.getContext('2d');
-    if (pen == null) return;
+    if (calm || pen == null) return;
     const far = width < 640 ? 270 : 520;
     const glow = width < 640 ? 90 : 170;
     const bits = Array.from({ length: 90 }, () => {
@@ -242,6 +243,6 @@ export function Blast({
     };
     next = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(next);
-  }, [x, y, width, height]);
+  }, [calm, x, y, width, height]);
   return <canvas ref={canvas} width={width} height={height} className={s.blast} />;
 }

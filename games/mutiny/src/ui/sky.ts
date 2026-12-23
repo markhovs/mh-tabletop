@@ -116,11 +116,16 @@ function build(gl: WebGLRenderingContext): WebGLProgram | null {
   return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
 }
 
+export interface Sky {
+  resize(pixels: number): void;
+  end(): void;
+}
+
 /**
  * Draws it in `frame`, `pixels` wide, and lets it turn unless `calm`. Without
- * WebGL there is only what the frame has behind it. Returns what ends it.
+ * WebGL there is only what the frame has behind it.
  */
-export function runSky(frame: HTMLElement, pixels: number, calm: boolean): () => void {
+export function runSky(frame: HTMLElement, pixels: number, calm: boolean): Sky {
   const canvas = document.createElement('canvas');
   canvas.width = pixels;
   canvas.height = pixels;
@@ -129,35 +134,21 @@ export function runSky(frame: HTMLElement, pixels: number, calm: boolean): () =>
     antialias: false,
     preserveDrawingBuffer: true,
   });
-  const program = gl === null ? null : build(gl);
-  // A page has only so many of these, and would keep it for a long time.
-  const end = () => {
-    canvas.remove();
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  };
-  if (gl === null || program === null) return end;
-  // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's, not React's
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  // One triangle that covers everything.
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 3, -1, -1, 3]),
-    gl.STATIC_DRAW,
-  );
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.uniform2f(gl.getUniformLocation(program, 'size'), canvas.width, canvas.height);
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  const time = gl.getUniformLocation(program, 'time');
-
+  let program: WebGLProgram | null = null;
   let next = 0;
   let last = -Infinity;
   let drawn = 0;
   let slow = 0;
   const pixel = new Uint8Array(4);
+
+  const measure = () => {
+    if (gl === null || program === null) return;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(gl.getUniformLocation(program, 'size'), canvas.width, canvas.height);
+  };
   const draw = (now: number) => {
-    gl.uniform1f(time, now / 1000 + START);
+    if (gl === null || program === null) return;
+    gl.uniform1f(gl.getUniformLocation(program, 'time'), now / 1000 + START);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     drawn += 1;
     if (drawn < TRIALS[0] || drawn > TRIALS[1]) return;
@@ -173,10 +164,49 @@ export function runSky(frame: HTMLElement, pixels: number, calm: boolean): () =>
     }
     if (slow < 2) next = requestAnimationFrame(turn);
   };
-  if (calm) draw(0);
-  else next = requestAnimationFrame(turn);
-  return () => {
+  const start = () => {
+    if (gl === null) return;
+    program = build(gl);
+    if (program === null) return;
+    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's, not React's
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    // One triangle that covers everything.
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 3, -1, -1, 3]),
+      gl.STATIC_DRAW,
+    );
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    measure();
+    if (calm) draw(0);
+    else next = requestAnimationFrame(turn);
+  };
+  // A phone may take it away from a page that was in the background.
+  const lost = (event: Event) => {
+    event.preventDefault();
     cancelAnimationFrame(next);
-    end();
+  };
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', start);
+  start();
+
+  return {
+    resize(size) {
+      if (size === canvas.width) return;
+      canvas.width = size;
+      canvas.height = size;
+      measure();
+      draw(calm ? 0 : performance.now());
+    },
+    end() {
+      cancelAnimationFrame(next);
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', start);
+      canvas.remove();
+      // A page has only so many of these, and would keep it for a long time.
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    },
   };
 }

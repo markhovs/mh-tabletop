@@ -5,6 +5,7 @@
   font-family: 'Saira Variable', sans-serif;
   text-align: center;
   translate: -50% 0;
+  outline: none;
   animation: come 220ms ease;
 }
 
@@ -40,15 +41,34 @@
 }
 
 .slim .answers {
-  gap: 8px;
-}
+  --beside: 14px;
 
-.slim .answers button {
-  padding-inline: 14px;
+  gap: 8px;
 }
 
 .short .answers {
   gap: 7px;
+}
+
+/* Several to challenge: only their names, in two rows where it is narrow. */
+.answers.several {
+  --tall: 44px;
+  --beside: 8px;
+  --letters: 16px;
+
+  display: grid;
+  grid-template-columns: repeat(var(--answers), minmax(0, 170px));
+}
+
+.slim .answers.several,
+.short .answers.several {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: min(420px, calc(100cqw - 16px));
+}
+
+.short .answers.several {
+  width: auto;
 }
 
 .acts {

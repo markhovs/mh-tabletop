@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { mutiny } from '../index';
 import { lengthOf } from '../pace';
 import { Game } from '../testing';
-import { finish, idle, isStill, playTime, receive, type Staging } from './staging';
+import { finish, idle, isOpen, playTime, receive, type Staging } from './staging';
 
 const viewOf = (g: Game, you = 'p1') => mutiny.viewFor(g.state, you);
 
@@ -39,7 +39,7 @@ describe('what is shown on the table', () => {
     const view = viewOf(g);
     const { now, played } = playAll(receive(staging, view));
     expect(played).toEqual(['act', 'challenge', 'proof', 'lost', 'out', 'gain']);
-    expect(isStill(now, view)).toBe(true);
+    expect(isOpen(now, view)).toBe(true);
     expect(now.shown).toMatchObject({ cells: view.cells, turn: 'p3', claims: [] });
   });
 

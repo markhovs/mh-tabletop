@@ -31,6 +31,7 @@ function told(
       return [what.who, said.out];
     case 'won':
       return [what.by, said.won];
+    case 'dealt':
     case 'blocked':
     case 'draw':
       return null;

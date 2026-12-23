@@ -248,6 +248,7 @@ class Move {
         { who: chosen, lost: false },
       ]);
     this.s.picks = {};
+    this.say({ type: 'dealt' });
     this.ask({ kind: 'act' });
   }
 

@@ -41,6 +41,8 @@ type Of<T extends Happening['type']> = SceneProps<Extract<Happening, { type: T }
 /** Shows one thing that happens, from start to end. */
 export function Scene({ what, ...rest }: SceneProps<Happening>) {
   switch (what.type) {
+    case 'dealt':
+      return <DealtScene what={what} {...rest} />;
     case 'act':
       return <ActScene what={what} {...rest} />;
     case 'challenge':
@@ -69,6 +71,17 @@ export function Scene({ what, ...rest }: SceneProps<Happening>) {
     case 'won':
       return <Pause what={what} {...rest} />;
   }
+}
+
+function DealtScene({ what, names, say, land, done }: Of<'dealt'>) {
+  useScript(({ at }) => {
+    hear('card');
+    land('cards');
+    land('hand');
+    say(names.playing ? says.dealt : says.dealtAll);
+    at(lengthOf(what), done);
+  });
+  return null;
 }
 
 function Pause({ what, done }: Of<'won'>) {
@@ -145,6 +158,7 @@ function ProofScene({ what, places, card, names, spot, say, land, done }: Of<'pr
     at(PACE.scan, () => {
       hear(shown ? 'solid' : 'static');
       setFound('found');
+      say(says.proves(names, of, who, shown), true);
     });
     if (shown) {
       at(PACE.scan + PACE.solid, () => {
@@ -165,6 +179,7 @@ function ProofScene({ what, places, card, names, spot, say, land, done }: Of<'pr
           at={{ x: holo.x, y: holo.y }}
           text={shown ? says.true : says.bluff}
           colour={shown ? crew[who].colour : RED}
+          time={shown ? 1_700 : PACE.tear - 60}
         />
       )}
       {found !== 'scan' && shown ? (
@@ -185,9 +200,21 @@ function ProofScene({ what, places, card, names, spot, say, land, done }: Of<'pr
   );
 }
 
-function Verdict({ at, text, colour }: { at: Point; text: string; colour: string }) {
+function Verdict({
+  at,
+  text,
+  colour,
+  time,
+}: {
+  at: Point;
+  text: string;
+  colour: string;
+  time: number;
+}) {
   const word = useRef<HTMLParagraphElement>(null);
-  useScript(({ move }) =>
+  useScript(({ calm, move }) => {
+    // Without movement it is there for as long as it matters.
+    if (calm) return;
     move(
       word.current,
       [
@@ -196,9 +223,9 @@ function Verdict({ at, text, colour }: { at: Point; text: string; colour: string
         { opacity: 1, offset: 0.8 },
         { opacity: 0 },
       ],
-      { duration: PACE.tear - 60, fill: 'both' },
-    ),
-  );
+      { duration: time, fill: 'both' },
+    );
+  });
   return (
     <p ref={word} className={s.verdict} style={{ left: at.x, top: at.y, color: colour }}>
       {text}
@@ -327,18 +354,27 @@ function LostScene(props: Of<'lost'>) {
       });
     }
     const home = { translate: to(spot(of)) };
-    const middle = { translate: to(front(places)), scale: 1, opacity: 1 };
+    const middle = {
+      translate: to(front(places)),
+      scale: 1,
+      opacity: 1,
+      transform: 'none',
+    };
     at(from, () => {
       setPart('show');
       hear('lost');
       land('cards');
       land('hand');
       say(says.loses(names, of, who));
-      move(card.current, [{ ...home, scale: 0.4, opacity: 1 }, middle], {
-        duration: 520,
-        easing: 'ease',
-        fill: 'forwards',
-      });
+      move(
+        card.current,
+        [{ ...home, scale: 0.4, opacity: 1, transform: 'rotateY(180deg)' }, middle],
+        {
+          duration: 520,
+          easing: 'ease',
+          fill: 'forwards',
+        },
+      );
     });
     const crossed = from + PACE.show;
     at(crossed, () => setPart('crossed'));

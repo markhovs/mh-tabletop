@@ -181,7 +181,7 @@ describe('a block', () => {
       start = act(start, id, { type: 'block', who: 'quartermaster' });
     start = pass(start);
     const { screen } = await playTable(entry, played(start));
-    await expect.element(question(screen, 'Do you believe them?')).toBeVisible();
+    await expect.element(question(screen, 'Whom do you challenge?')).toBeVisible();
     await expect.element(button(screen, 'Challenge Bartholomew')).toBeVisible();
     await button(screen, 'Challenge Cleo').click();
     await expect
@@ -247,6 +247,86 @@ describe('the slip', () => {
   });
 });
 
+describe('news that changes nothing about the question', () => {
+  /** Someone's connection comes and goes: everything is sent again. */
+  const again = <S extends object>(state: S): S => ({ ...state });
+
+  it('leaves the buttons, and where the keyboard is, as they are', async () => {
+    const start = act(bens(), BEN, { type: 'act', act: 'tax' });
+    const { screen, others } = await playTable(entry, played(start));
+    await expect.element(button(screen, 'Challenge')).toBeEnabled();
+    const before = button(screen, 'Challenge').element() as HTMLElement;
+    before.focus();
+    others(again);
+    others((state) => act(state, CLEO, { type: 'pass' }));
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('leaves you choosing to whom', async () => {
+    const { screen, others } = await playTable(entry, played(anas()));
+    await button(screen, /^Steal/).click();
+    await expect.element(button(screen, 'Choose Cleo')).toBeVisible();
+    others(again);
+    await expect.element(question(screen, 'Steal: who?')).toBeVisible();
+    await expect.element(button(screen, 'Choose Cleo')).toBeVisible();
+  });
+
+  it('leaves the cards you chose', async () => {
+    const start = pass(act(anas(), ANA, { type: 'act', act: 'exchange' }));
+    const { screen, others } = await playTable(entry, played(start));
+    const sheet = screen.getByRole('region', { name: 'Exchange' });
+    await sheet.getByRole('button', { pressed: false }).nth(2).click();
+    others(again);
+    await expect.element(sheet.getByRole('button', { pressed: true })).toBeVisible();
+  });
+
+  it('leaves your answer in reach while someone else’s block is shown', async () => {
+    const start = act(bens(5), BEN, { type: 'act', act: 'supply' });
+    const { screen, others } = await playTable(entry, played(start));
+    const block = button(screen, /^Block as Quartermaster/);
+    await expect.element(block).toBeEnabled();
+    const before = block.element();
+    others((state) => act(state, CLEO, { type: 'block', who: 'quartermaster' }));
+    expect(block.element()).toBe(before);
+    await expect.element(block).toBeEnabled();
+  });
+});
+
+it('goes on with the keyboard from one question to the next', async () => {
+  const { screen } = await playTable(entry, played(anas()));
+  await expect.element(button(screen, /^Steal/)).toBeEnabled();
+  (button(screen, /^Steal/).element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('region', { name: 'Steal: who?' })).toHaveFocus();
+});
+
+it('keeps asking to whom until your answer has arrived', async () => {
+  const { screen } = await playTable(entry, played(anas()), { answersIn: 1_500 });
+  await button(screen, /^Steal/).click();
+  await button(screen, 'Choose Cleo').click();
+  await expect.element(question(screen, 'Steal: who?')).toBeVisible();
+  await expect.element(button(screen, 'Back')).toBeDisabled();
+  await expect.element(screen.getByText('You steal from Cleo').first()).toBeVisible();
+});
+
+it('says whether it was true also to those who asked for less motion', async () => {
+  await commands.reducedMotion(true);
+  onTestFinished(() => commands.reducedMotion(false));
+  const start = act(act(bens(), BEN, { type: 'act', act: 'tax' }), CLEO, {
+    type: 'challenge',
+    of: BEN,
+  });
+  const { screen, others } = await playTable(entry, played(start));
+  await expect.element(screen.getByText(/must show/)).toBeVisible();
+  others((state) => act(state, BEN, { type: 'show', yes: false }));
+  const verdict = screen.getByText('Bluff', { exact: true });
+  await expect.element(verdict).toBeVisible();
+  expect(getComputedStyle(verdict.element()).opacity).toBe('1');
+  expect(
+    screen.getByText('Bartholomew doesn’t show the Quartermaster').elements(),
+  ).toHaveLength(1);
+});
+
 describe('the end', () => {
   const last = () => {
     let state = act(anas(2, 14), ANA, { type: 'act', act: 'airlock', at: BEN });
@@ -280,6 +360,8 @@ describe('the end', () => {
       .element(screen.getByRole('heading', { name: 'The bridge is yours' }))
       .toBeVisible();
     await expect.poll(() => document.querySelector('[data-ending] h2')).toBeNull();
+    others((state) => ({ ...state }));
+    expect(document.querySelector('[data-ending] h2')).toBeNull();
   });
 
   it('is not played again for who comes back later', async () => {

@@ -21,10 +21,10 @@ export function Tray({
   connected,
   stage,
 }: TableProps<MutinyView, MutinyIntent>) {
-  const { now, still } = usePlaying(view);
+  const { now, open } = usePlaying(view);
   if (you === null || now.hand === null) return null;
   const choosing =
-    still && view.question.kind === 'lose' && isAsked(view) && pending === null;
+    open && view.question.kind === 'lose' && isAsked(view) && pending === null;
   const isOut = now.hand.length > 0 && now.hand.every(({ lost }) => lost);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for forms

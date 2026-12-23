@@ -12,7 +12,7 @@ import type { Act, MutinyView } from '../types';
 import {
   finish,
   idle,
-  isStill,
+  isOpen,
   land,
   receive,
   type Shown,
@@ -74,8 +74,8 @@ export function usePlaying(view: MutinyView) {
     ...playing,
     now: staging.latest === null ? shownFrom(view) : staging.shown,
     step: staging.steps[0] ?? null,
-    // Before a view is received, nobody knows yet what it brings.
-    still: isStill(staging, view),
+    /** Whether what leads up to the question was shown, so it can be answered. */
+    open: isOpen(staging, view),
   };
 }
 

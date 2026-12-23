@@ -35,10 +35,12 @@ export interface Staging {
   shown: Shown;
   /** What is still to be played, the one that plays now first. */
   steps: readonly Step[];
+  /** The newest question that everything leading up to it was shown for. */
+  asked: number;
 }
 
 const NOTHING: Shown = { cells: {}, cards: {}, hand: null, turn: '', claims: [] };
-export const idle: Staging = { latest: null, shown: NOTHING, steps: [] };
+export const idle: Staging = { latest: null, shown: NOTHING, steps: [], asked: -1 };
 
 /** Whoever missed more than this sees how things are, not everything they missed. */
 const MOST = 12;
@@ -134,6 +136,7 @@ function roll(shown: Shown, what: Happening, view: MutinyView): Shown {
     }
     case 'out':
       return { ...shown, cells: { ...shown.cells, [what.who]: 0 } };
+    case 'dealt':
     case 'challenge':
     case 'won':
       return shown;
@@ -157,17 +160,18 @@ const settled = (view: MutinyView, { claims }: Shown): Shown => ({
 });
 
 export function receive(staging: Staging, view: MutinyView): Staging {
-  const { latest, shown, steps } = staging;
+  const { latest, shown, steps, asked } = staging;
   if (latest === view) return staging;
   const news = latest === null ? null : between(latest, view);
   if (latest === null || news === null)
-    return { latest: view, shown: shownFrom(view), steps: [] };
+    return { latest: view, shown: shownFrom(view), steps: [], asked: view.asked };
   if (news.length === 0) {
     const last = steps.at(-1);
     return last === undefined
-      ? { latest: view, shown: settled(view, shown), steps }
+      ? { latest: view, shown: settled(view, shown), steps, asked: view.asked }
       : {
           latest: view,
+          asked,
           shown,
           steps: [...steps.slice(0, -1), { ...last, after: settled(view, last.after) }],
         };
@@ -179,7 +183,7 @@ export function receive(staging: Staging, view: MutinyView): Staging {
     if (i === news.length - 1) now = settled(view, now);
     more.push({ id: latest.happened.length + i, what, after: now });
   }
-  return { latest: view, shown, steps: [...steps, ...more] };
+  return { latest: view, shown, steps: [...steps, ...more], asked };
 }
 
 /** Part of what the first step changes is on the table already. */
@@ -192,9 +196,13 @@ export function land(staging: Staging, id: number, part: keyof Shown): Staging {
 /** The first step was played. */
 export function finish(staging: Staging, id: number): Staging {
   const [now, ...rest] = staging.steps;
-  return now?.id === id ? { ...staging, shown: now.after, steps: rest } : staging;
+  if (now?.id !== id) return staging;
+  const asked = rest.length === 0 ? (staging.latest?.asked ?? -1) : staging.asked;
+  return { ...staging, shown: now.after, steps: rest, asked };
 }
 
-/** Whether everything there is to know from `view` is on the table. */
-export const isStill = ({ latest, steps }: Staging, view: MutinyView) =>
-  latest === view && steps.length === 0;
+/**
+ * Whether what `view` asks can be answered now. It stays so while others answer
+ * the same question, also as what they do is shown.
+ */
+export const isOpen = ({ asked }: Staging, view: MutinyView) => asked === view.asked;

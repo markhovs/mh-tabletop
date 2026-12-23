@@ -26,7 +26,7 @@ const BELOW = { x: 8, button: 14, panel: 66, top: 12 };
 export function Table(props: TableProps<MutinyView, MutinyIntent>) {
   const { view, room, you, send, pending, connected, stage, insets } = props;
   const playing = usePlaying(view);
-  const { now, step, still, finish, land, aim, setAim } = playing;
+  const { now, step, open, finish, land, aim, setAim } = playing;
   useReceived(view, playing);
   const world = useRef<HTMLDivElement>(null);
   // In turn order from the player after you, as the frame seats them.
@@ -42,7 +42,7 @@ export function Table(props: TableProps<MutinyView, MutinyIntent>) {
 
   const wasOver = useRef(view.question.kind === 'over').current;
   const isOver = view.question.kind === 'over';
-  const asked = still && isAsked(view);
+  const asked = open && isAsked(view);
   const answered = pending !== null || !connected;
   useSoundFiles();
   useHum();
@@ -125,8 +125,8 @@ export function Table(props: TableProps<MutinyView, MutinyIntent>) {
           />
         </div>
       )}
-      {isOver && still && !wasOver ? <Ending view={view} room={room} you={you} /> : null}
-      {isOver && still ? null : (
+      {isOver && open && !wasOver ? <Ending view={view} room={room} you={you} /> : null}
+      {isOver && open ? null : (
         <Slip {...(choosing && places.shape === 'slim' ? BELOW : places.slip)} />
       )}
     </div>

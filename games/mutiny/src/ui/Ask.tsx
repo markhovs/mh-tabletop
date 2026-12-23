@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
 import { RULES } from '../content/acts';
 import { actions, crew } from '../content/crew';
@@ -48,8 +48,8 @@ export function questionFor({
     case 'block':
       return play === null || told ? asks.stop : `${doing(names, play)}. ${asks.stop}`;
     case 'doubt': {
-      const open = openTo(view);
-      return asks.believe(open.length === 1 ? nameOf(open[0]?.by ?? '') : 'them');
+      const [only, ...more] = openTo(view);
+      return more.length > 0 ? asks.whom : asks.believe(nameOf(only?.by ?? ''));
     }
     case 'prove':
       return asks.challenged(nameOf(question.by));
@@ -78,14 +78,32 @@ const ORDER: readonly Act[] = [
   'airlock',
 ];
 
+/** How long a question is there, in ms, before it can be answered. */
+const TOO_SOON = 300;
+
 /** The question over your crew, with everything you can answer. */
 export function Ask({ places: { ask, shape }, ...rest }: AskProps & { places: Places }) {
   const { view, aim } = rest;
   const question = questionFor(rest);
   const acting = view.question.kind === 'act' && aim === null;
+  const section = useRef<HTMLElement>(null);
+  // A press that was meant for the question before this one does nothing.
+  const [isNew, setNew] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setNew(false), TOO_SOON);
+    return () => clearTimeout(timer);
+  }, []);
+  // The keyboard was on something that is gone, so it goes on from here.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each question has its own buttons
+  useEffect(() => {
+    if (document.activeElement === document.body)
+      section.current?.focus({ preventScroll: true });
+  }, [question]);
   return (
     <section
+      ref={section}
       aria-label={question}
+      tabIndex={-1}
       data-place="ask"
       className={cx(s.ask, s[shape])}
       style={{
@@ -96,7 +114,11 @@ export function Ask({ places: { ask, shape }, ...rest }: AskProps & { places: Pl
       }}
     >
       <h2>{question}</h2>
-      {acting ? <Acts columns={ask.columns} {...rest} /> : <Answers {...rest} />}
+      {acting ? (
+        <Acts columns={ask.columns} {...rest} busy={rest.busy || isNew} />
+      ) : (
+        <Answers {...rest} busy={rest.busy || isNew} />
+      )}
     </section>
   );
 }
@@ -149,9 +171,10 @@ function Answers({ view, nameOf, busy, setAim, answer }: AskProps) {
       {text}
     </Press>
   );
-  const challenge = (of: string, text: string) => (
+  const challenge = (of: string, text: string, label?: string) => (
     <Press
       key={of}
+      label={label}
       look="red"
       disabled={busy}
       onClick={() => answer({ type: 'challenge', of })}
@@ -161,7 +184,11 @@ function Answers({ view, nameOf, busy, setAim, answer }: AskProps) {
   );
   switch (question.kind) {
     case 'act':
-      return <Press onClick={() => setAim(null)}>{asks.back}</Press>;
+      return (
+        <Press disabled={busy} onClick={() => setAim(null)}>
+          {asks.back}
+        </Press>
+      );
     case 'claim':
       return (
         <div className={s.answers}>
@@ -189,12 +216,14 @@ function Answers({ view, nameOf, busy, setAim, answer }: AskProps) {
     case 'doubt': {
       const open = openTo(view);
       return (
-        <div className={s.answers}>
+        <div
+          className={cx(s.answers, open.length > 1 && s.several)}
+          style={{ '--answers': open.length + 1 } as CSSProperties}
+        >
           {open.map(({ by }) =>
-            challenge(
-              by,
-              open.length === 1 ? asks.challenge : asks.challengeOne(nameOf(by)),
-            ),
+            open.length === 1
+              ? challenge(by, asks.challenge)
+              : challenge(by, nameOf(by), asks.challengeOne(nameOf(by))),
           )}
           {pass(asks.letPass)}
         </div>

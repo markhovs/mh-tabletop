@@ -65,6 +65,8 @@ export type Step =
 
 /** Everything that happened where all could see it, in order. */
 export type Happening =
+  /** Two players have chosen, and each is dealt their other crew member. */
+  | { type: 'dealt' }
   | { type: 'act'; by: PlayerId; act: Act; at: PlayerId | null; paid: number }
   | { type: 'challenge'; by: PlayerId; of: PlayerId; who: Character }
   /** Not shown says only that: they could not, or would not. */

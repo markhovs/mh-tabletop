@@ -3,6 +3,8 @@ import { crew } from './crew';
 
 /** How players are spoken of at a table: you, and everyone else by name. */
 export interface Names {
+  /** Whether you play, and don't only watch. */
+  playing: boolean;
   /** "You challenge", or "Ana challenges". */
   does(id: string, you: string, they: string): string;
   /** "you", or "Ana". */
@@ -10,6 +12,7 @@ export interface Names {
 }
 
 export const namesFor = (you: string | null, nameOf: (id: string) => string): Names => ({
+  playing: you !== null,
   does: (id, mine, theirs) => (id === you ? `You ${mine}` : `${nameOf(id)} ${theirs}`),
   whom: (id) => (id === you ? 'you' : nameOf(id)),
 });
@@ -49,6 +52,7 @@ export const asks = {
   back: 'Back',
   believe: (name: string) => `Do you believe ${name}?`,
   challenge: 'Challenge',
+  whom: 'Whom do you challenge?',
   challengeOne: (name: string) => `Challenge ${name}`,
   letPass: 'Let it pass',
   stop: 'Do you stop it?',
@@ -83,10 +87,19 @@ export const says = {
     `${names.does(by, 'pay', 'pays')} ${cells(count)}`,
   challenges: (names: Names, by: string, of: string) =>
     `${names.does(by, 'challenge', 'challenges')} ${names.whom(of)}`,
-  blocks: (names: readonly string[], you: boolean) =>
-    `${list(names)} ${names.length > 1 || you ? 'block' : 'blocks'}`,
+  /** On the hologram, where many names would not fit. */
+  blocks: (names: readonly string[], you: boolean) => {
+    const all = you ? ['You', ...names] : names;
+    if (all.length < 3)
+      return `${list(all)} ${all.length > 1 || you ? 'block' : 'blocks'}`;
+    return you ? `You and ${names.length} others block` : `${names.length} players block`;
+  },
   stops: (names: Names, by: string, who: Character) =>
     `${names.does(by, 'block', 'blocks')} as ${crew[who].name}`,
+  proves: (names: Names, of: string, who: Character, shown: boolean) =>
+    `${shown ? names.does(of, 'show', 'shows') : names.does(of, 'don’t show', 'doesn’t show')} the ${crew[who].name}`,
+  dealt: 'Your second crew member is dealt',
+  dealtAll: 'The second crew members are dealt',
   swaps: (names: Names, of: string, who: Character) =>
     `${names.does(of, 'swap', 'swaps')} the ${crew[who].name} for a new card`,
   refund: (names: Names, to: string) => `${names.does(to, 'get', 'gets')} the cells back`,
@@ -129,6 +142,8 @@ export const slipWords = {
 export const ending = {
   title: (you: boolean, name: string) =>
     you ? 'The bridge is yours' : `${name} takes the bridge`,
+  /** Whoever won has left the table since. */
+  gone: 'The station has a new commander',
   text: (you: boolean) =>
     you
       ? 'Everyone else has left. The station listens to you now.'

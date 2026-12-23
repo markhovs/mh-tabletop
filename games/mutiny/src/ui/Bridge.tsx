@@ -5,7 +5,7 @@ import { cellArt, rooms } from '../art';
 import s from './bridge.module.css';
 import { CrewCard } from './CrewCard';
 import type { Places } from './layout';
-import { runSky } from './sky';
+import { runSky, type Sky } from './sky';
 
 /** More would not be seen, as the planet is soft. */
 const SHARPEST = 620;
@@ -13,14 +13,22 @@ const SHARPEST = 620;
 /** The window is seen through a hole in the picture, a little smaller than what is behind it. */
 const BEHIND = 1.06;
 
-function Sky({ size }: { size: number }) {
+function Window({ size }: { size: number }) {
   const frame = useRef<HTMLDivElement>(null);
   const calm = useReducedMotionSafe();
   const pixels = Math.min(SHARPEST, Math.max(1, Math.round(size)));
-  useEffect(
-    () => (frame.current === null ? undefined : runSky(frame.current, pixels, calm)),
-    [calm, pixels],
-  );
+  const sky = useRef<Sky>(null);
+  const first = useRef(pixels);
+  useEffect(() => {
+    if (frame.current === null) return;
+    const running = runSky(frame.current, first.current, calm);
+    sky.current = running;
+    return () => running.end();
+  }, [calm]);
+  useEffect(() => {
+    first.current = pixels;
+    sky.current?.resize(pixels);
+  }, [pixels]);
   return <div ref={frame} className={s.sky} style={{ width: size, height: size }} />;
 }
 
@@ -59,7 +67,7 @@ export function Bridge({
           className={s.window}
           style={{ left: window.x - room.x, top: window.y - room.y }}
         >
-          <Sky size={window.size * BEHIND} />
+          <Window size={window.size * BEHIND} />
         </div>
         <img src={rooms[room.picture]} alt="" draggable={false} className={s.picture} />
       </div>

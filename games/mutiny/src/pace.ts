@@ -7,6 +7,7 @@ import type { Happening } from './types';
  * must not take from the time to answer.
  */
 export const PACE = {
+  dealt: 1300,
   /** One cell on its way, and how long after it the next one leaves. */
   cell: 620,
   nextCell: 95,
@@ -48,6 +49,8 @@ const loss = PACE.show + PACE.cross + PACE.back;
 
 export function lengthOf(what: Happening): number {
   switch (what.type) {
+    case 'dealt':
+      return PACE.dealt;
     case 'act':
       return (
         flightOf(what.paid) +

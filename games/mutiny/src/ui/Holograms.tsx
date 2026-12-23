@@ -1,6 +1,7 @@
+import { useReducedMotionSafe } from '@mh-tabletop/ui';
 import { AnimatePresence, type MotionStyle } from 'motion/react';
 import * as m from 'motion/react-m';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import { holograms, portraits } from '../art';
 import { crew } from '../content/crew';
@@ -83,7 +84,7 @@ export function Holograms({
               title={
                 does === null
                   ? says.blocks(
-                      by.map((id) => (id === you ? 'You' : names.whom(id))),
+                      by.filter((id) => id !== you).map(names.whom),
                       by.includes(you ?? ''),
                     )
                   : doing(names, { ...does, by: by[0] ?? '' })
@@ -127,7 +128,7 @@ function Hologram({
       <i className={s.lines} data-ambient />
       <img src={portraits[who]} alt="" draggable={false} className={s.real} />
       {proof === null ? null : (
-        <Scan onFound={() => setFound(proof ? 'solid' : 'torn')} />
+        <Scan picture={picture} onFound={() => setFound(proof ? 'solid' : 'torn')} />
       )}
       {found === 'torn' ? <Tear picture={picture.current} who={who} /> : null}
       <p data-place={aside ? undefined : 'claim'} className={s.plate}>
@@ -139,7 +140,13 @@ function Hologram({
 }
 
 /** The light that goes over a hologram, to see whether it is true. */
-function Scan({ onFound }: { onFound(): void }) {
+function Scan({
+  picture,
+  onFound,
+}: {
+  picture: RefObject<HTMLImageElement | null>;
+  onFound(): void;
+}) {
   const bar = useRef<HTMLElement>(null);
   useScript(({ at, move }) => {
     move(
@@ -152,6 +159,9 @@ function Scan({ onFound }: { onFound(): void }) {
       ],
       { duration: PACE.scan - 30 },
     );
+    move(picture.current, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.7)' }], {
+      duration: PACE.scan - 80,
+    });
     at(PACE.scan, onFound);
   });
   return <i ref={bar} className={s.bar} />;
@@ -163,9 +173,10 @@ const STRIP = 5;
 /** A bluff: the hologram breaks up into strips and noise. */
 function Tear({ picture, who }: { picture: HTMLImageElement | null; who: Character }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const calm = useReducedMotionSafe();
   useEffect(() => {
     const pen = canvas.current?.getContext('2d');
-    if (pen == null || picture === null || picture.naturalWidth === 0) return;
+    if (calm || pen == null || picture === null || picture.naturalWidth === 0) return;
     const { width, height } = pen.canvas;
     const strip = (STRIP / height) * picture.naturalHeight;
     const start = performance.now();
@@ -205,6 +216,6 @@ function Tear({ picture, who }: { picture: HTMLImageElement | null; who: Charact
     };
     next = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(next);
-  }, [picture, who]);
+  }, [calm, picture, who]);
   return <canvas ref={canvas} width={300} height={400} className={s.noise} />;
 }

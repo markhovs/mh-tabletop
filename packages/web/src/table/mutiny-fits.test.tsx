@@ -58,6 +58,17 @@ const MOMENTS: Readonly<Record<string, (players: number) => State>> = {
       BEN,
       { type: 'challenge', of: ANA },
     ),
+  // Everyone else stops the same supply drop.
+  'several blocks': (players) =>
+    idsOf(players)
+      .slice(1)
+      .reduce(
+        (state, id) => act(state, id, { type: 'block', who: 'quartermaster' }),
+        act({ ...rich(players), cells: { ...rich(players).cells, [ANA]: 9 } }, ANA, {
+          type: 'act',
+          act: 'supply',
+        }),
+      ),
   'crew to lose': (players) =>
     act({ ...rich(players), turn: BEN }, BEN, { type: 'act', act: 'airlock', at: ANA }),
 };

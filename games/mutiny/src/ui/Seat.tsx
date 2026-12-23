@@ -7,6 +7,7 @@ import { CrewCard } from './CrewCard';
 import { cx } from './cx';
 import { usePlaying } from './Playing';
 import s from './seat.module.css';
+import { hear } from './sound/play';
 import { targetsOf } from './turns';
 
 type Props = PlayerProps<MutinyView, MutinyIntent>;
@@ -37,13 +38,13 @@ function isThinking(question: Question, turn: string, id: string) {
 }
 
 function Other({ seatId, name, owl, view, send, pending, connected }: Props) {
-  const { now, still, aim, setAim } = usePlaying(view);
+  const { now, open, aim } = usePlaying(view);
   const cards = now.cards[seatId];
   if (cards === undefined) return null;
   const isOut = cards.length > 0 && !cards.includes(null);
   const may =
     aim !== null &&
-    still &&
+    open &&
     pending === null &&
     connected &&
     targetsOf(view, aim).includes(seatId);
@@ -64,7 +65,7 @@ function Other({ seatId, name, owl, view, send, pending, connected }: Props) {
             <Owl owl={owl} />
           </span>
           <b>{name}</b>
-          {still && isThinking(view.question, view.turn, seatId) ? (
+          {open && isThinking(view.question, view.turn, seatId) ? (
             <span aria-hidden="true" data-ambient className={s.thinks}>
               <i />
               <i />
@@ -92,8 +93,8 @@ function Other({ seatId, name, owl, view, send, pending, connected }: Props) {
             aria-label={things.choose(name)}
             className={s.touch}
             onClick={() => {
+              hear('press');
               send({ type: 'act', step: view.asked, act: aim, at: seatId });
-              setAim(null);
             }}
           />
         ) : null}

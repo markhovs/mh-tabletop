@@ -17,12 +17,15 @@ export const Mine = () => (
 export function Press({
   children,
   look = 'plain',
+  label,
   who,
   disabled = false,
   onClick,
 }: {
   children: ReactNode;
   look?: 'plain' | 'red';
+  /** What it does, where its text alone doesn't say so. */
+  label?: string | undefined;
   who?: Character;
   disabled?: boolean;
   onClick(): void;
@@ -30,6 +33,7 @@ export function Press({
   return (
     <button
       type="button"
+      aria-label={label}
       disabled={disabled}
       className={cx(s.press, look === 'red' && s.red, who !== undefined && s.who)}
       style={
@@ -41,7 +45,7 @@ export function Press({
       }}
     >
       {who === undefined ? null : <CrewSymbol who={who} />}
-      {children}
+      {label === undefined ? children : <span className={s.short}>{children}</span>}
     </button>
   );
 }

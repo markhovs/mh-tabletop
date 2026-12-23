@@ -20,6 +20,10 @@ export function isAsked({ you, turn, question }: MutinyView): boolean {
   }
 }
 
+/** The first turn of two players, which begins with a cell less than the other has. */
+export const startsWithLess = ({ players, happened }: MutinyView) =>
+  players.length === 2 && happened.every(({ type }) => type === 'dealt');
+
 /** Whether you really have `who`. */
 export const youHave = ({ hand }: MutinyView, who: Character) =>
   hand?.some((card) => card.who === who && !card.lost) ?? false;

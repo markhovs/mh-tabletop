@@ -102,6 +102,25 @@ describe('your turn', () => {
   });
 });
 
+describe('two players', () => {
+  it('are told why whoever starts has less', async () => {
+    const start = begin(2);
+    const { screen, others } = await playTable(entry, played(start));
+    await expect.element(question(screen, 'You start, with 1 cell')).toBeVisible();
+    others((state) => act(state, ANA, { type: 'act', act: 'income' }));
+    await expect.element(screen.getByText('Bartholomew’s turn')).toBeVisible();
+    others((state) => act(state, BEN, { type: 'act', act: 'income' }));
+    await expect.element(question(screen, 'Your turn')).toBeVisible();
+  });
+
+  it('are told so too when the other one starts', async () => {
+    const { screen } = await playTable(entry, played({ ...begin(2), turn: BEN }));
+    await expect
+      .element(screen.getByText('Bartholomew starts, with 1 cell'))
+      .toBeVisible();
+  });
+});
+
 describe('a claim', () => {
   it('shows who it is, then asks whether you believe it', async () => {
     const { screen, others } = await playTable(entry, played(bens()));

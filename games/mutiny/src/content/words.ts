@@ -47,6 +47,7 @@ export function doing(
 /** What is asked of you. */
 export const asks = {
   turn: 'Your turn',
+  start: 'You start, with 1 cell',
   tooMany: 'You have 10 cells or more: use the airlock',
   target: (action: string) => `${action}: who?`,
   back: 'Back',
@@ -75,6 +76,7 @@ export const asks = {
 /** What is going on, in a line. */
 export const says = {
   turn: (name: string) => `${name}’s turn`,
+  starts: (name: string) => `${name} starts, with 1 cell`,
   waiting: (names: readonly string[]) => `Waiting for ${list(names)}`,
   mustShow: (name: string, who: Character) => `${name} must show the ${crew[who].name}`,
   choosesLoss: (name: string) => `${name} chooses which crew member to lose`,

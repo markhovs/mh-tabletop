@@ -10,7 +10,7 @@ import type { Places } from './layout';
 import { Mine, Press } from './Press';
 import { CrewSymbol } from './Symbol';
 import { hear } from './sound/play';
-import { canDo, mustUseAirlock, targetsOf, youHave } from './turns';
+import { canDo, mustUseAirlock, startsWithLess, targetsOf, youHave } from './turns';
 
 /** An answer, without the number of its question. */
 type Unnumbered<I> = I extends unknown ? Omit<I, 'step'> : never;
@@ -42,6 +42,7 @@ export function questionFor({
   switch (question.kind) {
     case 'act':
       if (aim !== null) return asks.target(actions[aim].name);
+      if (startsWithLess(view)) return asks.start;
       return mustUseAirlock(view) ? asks.tooMany : asks.turn;
     case 'claim':
       return asks.believe(nameOf(view.turn));

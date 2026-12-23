@@ -17,7 +17,7 @@ import { Slip } from './Slip';
 import scenes from './scene.module.css';
 import { hear, useHum, useSoundFiles } from './sound/play';
 import s from './table.module.css';
-import { isAsked } from './turns';
+import { isAsked, startsWithLess } from './turns';
 
 /** The slip's button on a phone, where cards to choose from take the place above it. */
 const BELOW = { x: 8, button: 14, panel: 66, top: 12 };
@@ -172,15 +172,16 @@ function Chooser({
 
 /** Whom the table waits for, in a line. */
 function waitingFor(
-  { question, turn, you }: MutinyView,
+  view: MutinyView,
   names: Names,
   nameOf: (id: string) => string,
 ): string {
+  const { question, turn, you } = view;
   switch (question.kind) {
     case 'over':
       return '';
     case 'act':
-      return says.turn(nameOf(turn));
+      return startsWithLess(view) ? says.starts(nameOf(turn)) : says.turn(nameOf(turn));
     case 'exchange':
       return says.choosesCrew(nameOf(turn));
     case 'prove':

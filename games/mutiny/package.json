@@ -1,0 +1,39 @@
+{
+  "name": "@mh-tabletop/game-mutiny",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./about": "./src/content/game.ts",
+    "./options": "./src/options.ts",
+    "./shelf.webp": "./src/shelf.webp",
+    "./theme": "./src/theme.ts",
+    "./ui": "./src/ui/index.tsx"
+  },
+  "dependencies": {
+    "@fontsource-variable/saira": "5.3.1",
+    "@fontsource/michroma": "5.3.1",
+    "@mh-tabletop/platform": "*",
+    "@mh-tabletop/ui": "*",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "motion": "15.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "motion": "15.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "vitest-browser-react": "2.3.0"
+  }
+}

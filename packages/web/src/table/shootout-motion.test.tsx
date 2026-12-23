@@ -98,6 +98,79 @@ describe('what others do', () => {
   });
 });
 
+describe('a card flipped as a turn starts', () => {
+  /** Ana ends her turn, and Ben's starts with what lies in front of him. */
+  const bensTurn = async (kind: 'jail' | 'dynamite', flipped: string) => {
+    const start = four(
+      { ana: { hand: [] }, ben: { character: 'heal', table: ['scope', kind] } },
+      { deck: [flipped], discard: ['beer'] },
+    );
+    const { screen, others } = await play(start, 'cy');
+    others((s) => does(s, 'ana', { type: 'end' }));
+    const pile = screen.getByRole('region', { name: 'Discard pile' }).element();
+    const row = screen.getByRole('list', { name: 'In front of Ben' }).element();
+    return { others, pile, row };
+  };
+  const inFront = (row: Element, card: string) => {
+    const found = row.querySelector(`[data-card="${card}"]`);
+    return found !== null && getComputedStyle(found).opacity === '1';
+  };
+  /** The card held up in the middle, if one is. */
+  const heldUp = () =>
+    [...props()].find(
+      (el) => el.textContent?.includes('5') && getComputedStyle(el).opacity === '1',
+    );
+
+  it.each([
+    ['jail', '5♥', 'Jail'],
+    ['jail', '5♠', 'Jail'],
+    ['dynamite', '5♠', 'Dynamite'],
+  ] as const)('is seen before the %s goes, for the %s', async (kind, flipped, name) => {
+    const { pile, row } = await bensTurn(kind, flipped);
+    // All the while it is held up, nothing gives away or covers what it brings.
+    for (const time of [400, 1000, 1500]) {
+      await expect
+        .poll(() => Number(document.getAnimations()[0]?.currentTime))
+        .toBeGreaterThanOrEqual(time);
+      expect(heldUp()).toBeDefined();
+      expect(pile.textContent).toContain('Beer');
+      expect(inFront(row, `${kind}-0`)).toBe(true);
+    }
+    // Then it lies on the pile by itself, until the other lands on it.
+    await expect.poll(() => pile.textContent).not.toContain('Beer');
+    expect(pile.textContent).not.toContain(name);
+    await expect.poll(() => pile.textContent).toContain(name);
+    expect(row.querySelector(`[data-card="${kind}-0"]`)).toBeNull();
+    expect(inFront(row, 'scope-0')).toBe(true);
+  });
+
+  it('sends the dynamite on from whoever had it, once it is known to be harmless', async () => {
+    const { row } = await bensTurn('dynamite', '5♦');
+    const from = middle(row.querySelector('[data-card="dynamite-0"]') ?? row);
+    expect(inFront(row, 'dynamite-0')).toBe(true);
+    const flying = [...props()].filter((el) => el.textContent?.includes('Dynamite'));
+    expect(flying).toHaveLength(1);
+    stopAt(1901);
+    const at = middle(flying[0] ?? row);
+    expect(Math.hypot(at.x - from.x, at.y - from.y)).toBeLessThan(6);
+    letGo();
+    await expect.poll(() => props().length).toBe(0);
+    await expect
+      .poll(() => document.querySelectorAll('[data-card="dynamite-0"]').length)
+      .toBe(1);
+  });
+
+  it('stays up when someone is quick to play on', async () => {
+    const { others } = await bensTurn('jail', '5♥');
+    await expect.poll(heldUp).toBeDefined();
+    const card = heldUp();
+    others((s) => does(s, 'ben', { type: 'end' }));
+    expect(card?.isConnected).toBe(true);
+    await settled();
+    await expect.poll(() => props().length).toBe(0);
+  });
+});
+
 /** Ana has shot at Ben, as Ben or someone else sees it. */
 const shotAtBen = (you: 'ana' | 'ben' | 'cy' | 'dana', size?: [number, number]) =>
   play(

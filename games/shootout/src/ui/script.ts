@@ -63,12 +63,16 @@ export interface Cue {
   act: Act;
 }
 
-/** How long a card is under way, and how long one is held up, in ms. */
+/** How long a card is under way, in ms. */
 export const FLIGHT_TIME = 440;
-export const SHOW_TIME = 950;
+/** How long one is held up, in ms: to see which it is, and what it is for. */
+export const SHOW_TIME = 1900;
 /** How long a new event is held up, and laid down again, in ms. */
 export const ARRIVAL_TIME = 3400;
-/** The last thing starts after this at the latest, in ms, besides a new event: the game goes on meanwhile. */
+/**
+ * The last thing starts after this at the latest, in ms, besides the time that
+ * cards and events are held up to be read: the game goes on meanwhile.
+ */
 export const LONGEST = 2600;
 /** More than this at once is not news any more, but a past that was missed. */
 const TOO_MUCH = 24;
@@ -157,6 +161,8 @@ function acted(
     ).flat();
   const hand: Spot = { hand: player };
   const played = card === undefined ? null : card;
+  /** The card in front of them that has done what it does. */
+  const putAway = played === null ? [] : fly({ table: player }, 'discard', played);
   /** A shot at someone, or at everyone: from the card that fires it, or the weapon on the table. */
   const fires = (at: PlayerId | null, own: CardId | null = null) => {
     const weapons = people[player]?.table.map(kindOf) ?? [];
@@ -274,13 +280,13 @@ function acted(
     case 'gains':
       return [[{ do: 'heal', who: player }, 160]];
     case 'explodes':
-      return [[{ do: 'blast', who: player }, 320]];
+      return [[{ do: 'blast', who: player }, 320], ...putAway];
     case 'passes':
       return target === undefined ? [] : passed(player, target, people[target]?.table);
     case 'locked':
-      return [[{ do: 'bars', who: player, how: 'held' }, 300]];
+      return [[{ do: 'bars', who: player, how: 'held' }, 300], ...putAway];
     case 'free':
-      return [[{ do: 'bars', who: player, how: 'open' }, 300]];
+      return [[{ do: 'bars', who: player, how: 'open' }, 300], ...putAway];
     case 'out':
       return [[{ do: 'out', who: player }, 300]];
     case 'arrives':
@@ -314,22 +320,23 @@ export const overAt = (cues: readonly Cue[]): number =>
     ...cues.map(({ at, act }) => at + (act.do === 'arrive' ? ARRIVAL_TIME : 0)),
   );
 
+/** Whether it is held up in the middle to be read. */
+export const isHeldUp = ({ do: what }: Act) => what === 'show' || what === 'arrive';
+
 /** Everything that can be seen of `entries`, and when. */
 export function script(entries: readonly LogEntry[], seen: Seen): Cue[] {
   if (entries.length > TOO_MUCH) return [];
+  const acts = entries.flatMap((entry) => acted(entry, seen));
+  const moving = acts
+    .slice(0, -1)
+    .reduce((sum, [act, then]) => sum + (isHeldUp(act) ? 0 : then), 0);
+  const pace = Math.min(1, LONGEST / Math.max(1, moving));
   let at = 0;
-  const cues = entries
-    .flatMap((entry) => acted(entry, seen))
-    .map(([act, then]) => {
-      const cue = { at, act };
-      at += then;
-      return cue;
-    });
-  const last = cues.at(-1)?.at ?? 0;
-  const events = cues.filter(({ act }) => act.do === 'arrive').length;
-  const longest = LONGEST + events * ARRIVAL_TIME;
-  if (last <= longest) return cues;
-  return cues.map((cue) => ({ ...cue, at: Math.floor((cue.at * longest) / last) }));
+  return acts.map(([act, then]) => {
+    const cue = { at: Math.floor(at), act };
+    at += isHeldUp(act) ? then : then * pace;
+    return cue;
+  });
 }
 
 /** What can be in the log before anyone has played. */

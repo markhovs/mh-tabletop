@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { distance, inReach, reach } from './distance';
-import { type TestSeat, table } from './testing';
+import { shootout } from './rules';
+import { plays, refused, type TestSeat, table } from './testing';
 
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
 
@@ -45,6 +46,21 @@ describe('distance', () => {
   it('skips whoever is out', () => {
     const s = six({ b: { out: true }, c: { out: true } });
     expect(distance(s, 'a', 'd')).toBe(1);
+  });
+
+  it('is shorter as soon as someone goes out, for the rest of that turn', () => {
+    const s = six({
+      a: { hand: ['shot', 'shot'], table: ['repeater'] },
+      b: { lives: 1 },
+      c: { hand: [] },
+    });
+    const second = { type: 'play', card: 'shot-1', target: 'c' } as const;
+    expect(refused(s, 'a', second)).toBe('out_of_reach');
+    const after = plays(s, 'a', 'shot', { target: 'b' });
+    expect(after.people.b?.out).toBe(true);
+    expect(after.turn.number).toBe(s.turn.number);
+    expect(shootout.viewFor(after, 'a').people.c?.distance).toBe(1);
+    expect(refused(after, 'a', second)).toBeNull();
   });
 });
 

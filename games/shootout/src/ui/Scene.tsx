@@ -1,6 +1,6 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 import { useReducedMotionSafe } from '@mh-tabletop/ui';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { back } from '../art';
 import type { CardId, ShootoutView } from '../types';
@@ -17,6 +17,7 @@ import {
   type Act,
   type Cue,
   FLIGHT_TIME,
+  isHeldUp,
   newSince,
   opening,
   SHOW_TIME,
@@ -42,10 +43,15 @@ const stillOn = (past: readonly Played[]): Played[] => {
   return past.filter((scene, i) => i < PAST || scene === arrival);
 };
 
+/** Where cards lay when a scene began. */
+type Lay = Pick<ShootoutView, 'discard' | 'people'>;
+
 /**
  * Follows the log, and has something to play whenever it grows. The table
- * always shows how things are; `arriving` are the cards that are still on their
- * way to where they lie. What happened to people in `past` scenes plays on
+ * shows how things are, but for cards that are still to move: `arriving` are
+ * those on their way to where they lie, `inFrontOf` someone also has those that
+ * wait there for their turn to leave, and `pile` is the card on top of the
+ * discards so far. What happened to people in `past` scenes plays on
  * beside the new one.
  */
 export function useScene(view: ShootoutView) {
@@ -57,10 +63,18 @@ export function useScene(view: ShootoutView) {
     calm ? cues.filter(({ act }) => readable.includes(act.do)) : cues;
   // What is heard is never calmed: only what moves is.
   const [scene, setScene] = useState<
-    Played & { heard: Cue[]; landed: CardId[]; past: Played[] }
+    Played & {
+      heard: Cue[];
+      before: Lay;
+      now: Lay;
+      lifted: CardId[];
+      landed: CardId[];
+      past: Played[];
+    }
   >(() => {
     const heard = opening(view);
-    return { number: newest, heard, cues: played(heard), landed: [], past: [] };
+    const still = { before: view, now: view, lifted: [], landed: [], past: [] };
+    return { number: newest, heard, cues: played(heard), ...still };
   });
   if (newest !== scene.number) {
     const heard = script(newSince(view.log, scene.number), view);
@@ -68,6 +82,9 @@ export function useScene(view: ShootoutView) {
       number: newest,
       heard,
       cues: played(heard),
+      before: scene.now,
+      now: view,
+      lifted: [],
       landed: [],
       past: stillOn([{ number: scene.number, cues: scene.cues }, ...scene.past]),
     });
@@ -86,10 +103,48 @@ export function useScene(view: ShootoutView) {
         : [],
     ),
   );
+  const discarded = scene.cues.flatMap(({ act }) =>
+    (act.do === 'fly' || act.do === 'show') && act.to === 'discard' && act.card !== null
+      ? [act.card]
+      : [],
+  );
+  const pile = discarded.some((card) => arriving.has(card))
+    ? (discarded.findLast((card) => scene.landed.includes(card)) ?? scene.before.discard)
+    : view.discard;
+  const inFrontOf = (who: PlayerId) => {
+    const now = view.people[who]?.table ?? [];
+    const waiting = scene.cues.flatMap(({ at, act }) =>
+      at > 0 &&
+      act.do === 'fly' &&
+      act.card !== null &&
+      typeof act.from === 'object' &&
+      'table' in act.from &&
+      act.from.table === who &&
+      !scene.lifted.includes(act.card)
+        ? [act.card]
+        : [],
+    );
+    if (waiting.length === 0) return { laid: now, arriving };
+    const before = scene.before.people[who]?.table ?? [];
+    return {
+      laid: [
+        ...before.filter((card) => now.includes(card) || waiting.includes(card)),
+        ...now.filter((card) => !before.includes(card)),
+      ],
+      arriving: new Set([...arriving].filter((card) => !waiting.includes(card))),
+    };
+  };
+  const lift = (card: CardId) =>
+    setScene((now) => ({ ...now, lifted: [...now.lifted, card] }));
   const land = (card: CardId) =>
     setScene((now) => ({ ...now, landed: [...now.landed, card] }));
-  return { number: scene.number, cues: scene.cues, past: scene.past, arriving, land };
+  const { number, cues, past } = scene;
+  return { number, cues, past, pile, inFrontOf, lift, land };
 }
+
+/** Whether a card or an event is held up in a scene. */
+export const holdsUp = ({ cues }: { cues: readonly Cue[] }) =>
+  cues.some(({ act }) => isHeldUp(act));
 
 const middleOf = ({ left, top, width, height }: DOMRect): Place => ({
   x: left + width / 2,
@@ -101,16 +156,22 @@ const middleOf = ({ left, top, width, height }: DOMRect): Place => ({
 export function Scene({
   cues,
   past = false,
+  covered = false,
   you,
   width,
+  lift,
   land,
 }: {
   cues: readonly Cue[];
-  /** A later scene has begun: cards are where they belong by now. */
+  /** A later scene has begun: cards that fly are where they belong by now. */
   past?: boolean;
+  /** Something else is held up since. */
+  covered?: boolean;
   you: PlayerId | null;
   /** How wide a card on the piles is. */
   width: number;
+  /** A card leaves the place it lay in. */
+  lift(card: CardId): void;
   land(card: CardId): void;
 }) {
   return (
@@ -124,9 +185,9 @@ export function Scene({
         if (act.do !== 'fly' && act.do !== 'show') {
           return <Moment key={key} act={act} at={at} you={you} turn={i} />;
         }
-        if (past) return null;
+        if (act.do === 'fly' ? past : covered) return null;
         return act.do === 'fly' ? (
-          <Flight key={key} {...shared} act={act} land={land} />
+          <Flight key={key} {...shared} act={act} lift={lift} land={land} />
         ) : (
           <HeldUp key={key} {...shared} act={act} land={land} />
         );
@@ -174,10 +235,11 @@ const isHand = (spot: Spot) => typeof spot === 'object' && 'hand' in spot;
 function Flight({
   act: { card, from, to },
   at,
+  lift,
   land,
   turn,
   ...where
-}: Carried<'fly'> & { land(card: CardId): void }) {
+}: Carried<'fly'> & { lift(card: CardId): void; land(card: CardId): void }) {
   const ghost = useRef<HTMLDivElement>(null);
   const [landed, setLanded] = useState(false);
   const { centre, transform } = useSpots(where);
@@ -203,6 +265,12 @@ function Flight({
       if (card !== null) land(card);
     },
   );
+  const lifting = useRef(lift);
+  useEffect(() => {
+    if (card === null || at === 0) return;
+    const leaves = setTimeout(() => lifting.current(card), at);
+    return () => clearTimeout(leaves);
+  }, [card, at]);
   if (landed) return null;
   return (
     <div ref={ghost} className={s.card} style={sized(where.width)}>
@@ -216,6 +284,10 @@ function Flight({
 }
 
 const sized = (width: number) => ({ width, height: width * CARD_RATIO });
+
+/** How long a card that is held up takes to turn over, and to go where it belongs, in ms. */
+const TURNS = 230;
+const LEAVES = 210;
 
 /** How wide a card is when it is held up, in px. */
 const heldUpWidth = (pile: number) => Math.min(190, Math.max(112, pile * 1.9));
@@ -245,8 +317,8 @@ function HeldUp({
       const still = [{ ...held }, { ...held }];
       const moving = [
         { transform: `${transform(deck)} rotateY(90deg)`, opacity: 1 },
-        { ...held, offset: 0.24, easing: 'linear' },
-        { ...held, offset: 0.78, easing: 'ease-in' },
+        { ...held, offset: TURNS / SHOW_TIME, easing: 'linear' },
+        { ...held, offset: 1 - LEAVES / SHOW_TIME, easing: 'ease-in' },
         {
           transform: `${transform(end)} rotateY(0deg)`,
           opacity: isHand(to) ? 0 : 1,

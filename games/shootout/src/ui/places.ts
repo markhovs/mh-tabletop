@@ -3,8 +3,8 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import type { CardId } from '../types';
 import type { Spot } from './script';
 
-const marked = (name: string, value: string) =>
-  document.querySelector(`[data-${name}="${CSS.escape(value)}"]`);
+const is = (name: string, value: string) => `[data-${name}="${CSS.escape(value)}"]`;
+const marked = (name: string, value: string) => document.querySelector(is(name, value));
 
 /** The overlay that scenes are played in. */
 export const sceneBox = () => document.querySelector('[data-scene]');
@@ -18,8 +18,10 @@ export const heldCard = (card: CardId) => marked('held', card);
 export function elementAt(spot: Spot, card: CardId | null, you: PlayerId | null) {
   if (typeof spot === 'string') return marked('spot', spot);
   if ('table' in spot) {
-    const laid = card === null ? null : marked('card', card);
-    return laid ?? marked('laid', spot.table) ?? posterOf(spot.table);
+    const row = marked('laid', spot.table);
+    // A card on its way from one player to another has a place with both.
+    const laid = card === null ? null : row?.querySelector(is('card', card));
+    return laid ?? row ?? posterOf(spot.table);
   }
   return spot.hand === you ? marked('spot', 'hand') : posterOf(spot.hand);
 }

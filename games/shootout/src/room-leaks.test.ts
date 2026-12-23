@@ -33,6 +33,9 @@ const FACE_UP: readonly LogEntry['what'][] = [
   'trades',
   'stores',
   'guesses',
+  'free',
+  'locked',
+  'explodes',
 ];
 
 const handsOf = (s: ShootoutState) => Object.values(s.people).flatMap((p) => p.hand);

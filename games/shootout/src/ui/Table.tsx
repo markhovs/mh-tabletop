@@ -15,7 +15,7 @@ import { InForce } from './in-force';
 import { LaidCards } from './LaidCards';
 import { arrange, type Box } from './layout';
 import { choose, duelists, offer, pickable, ready, tapLaid } from './play';
-import { Scene, useScene } from './Scene';
+import { holdsUp, Scene, useScene } from './Scene';
 import { Shelf } from './Shelf';
 import s from './table.module.css';
 
@@ -39,11 +39,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
   });
   const tied = events?.now === 'lasso';
   const scene = useScene(view);
-  const { discard } = view;
-  // The pile as it looked before, for as long as its new card is on the way.
-  const [pile, setPile] = useState({ top: discard, under: discard });
-  if (pile.top !== discard) setPile({ top: discard, under: pile.top });
-  const lying = discard !== null && scene.arriving.has(discard) ? pile.under : discard;
+  const scenes = [scene, ...scene.past];
   // A sheet closes by itself.
   const holding = focus !== null && focus.on !== 'person';
   useEffect(() => {
@@ -109,14 +105,14 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           className={s.spot}
           style={at(places.discard)}
         >
-          {lying === null ? (
+          {scene.pile === null ? (
             <div className={s.empty}>
               <span className="sr-only">{words.nothingDiscarded}</span>
             </div>
           ) : (
             <div className={`${s.card} size-full`}>
-              <span className="sr-only">{cards[kindOf(lying)].name}</span>
-              <CardFace card={lying} />
+              <span className="sr-only">{cards[kindOf(scene.pile)].name}</span>
+              <CardFace card={scene.pile} />
             </div>
           )}
         </section>
@@ -145,8 +141,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
               key={seat.id}
               label={words.inFrontOf(seat.name)}
               player={seat.id}
-              laid={person.table}
-              arriving={scene.arriving}
+              {...scene.inFrontOf(seat.id)}
               box={box}
               width={places.mini}
               stageWidth={stage.width}
@@ -159,8 +154,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           <LaidCards
             label={words.inFrontOfYou}
             player={you}
-            laid={laidByYou}
-            arriving={scene.arriving}
+            {...scene.inFrontOf(you)}
             box={places.yours}
             width={places.mini}
             stageWidth={stage.width}
@@ -182,13 +176,15 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             onTap={(take) => act(choose(view, focus, take))}
           />
         )}
-        {[scene, ...scene.past].map(({ number, cues }, i) => (
+        {scenes.map(({ number, cues }, i) => (
           <Scene
             key={number}
             cues={cues}
             past={i > 0}
+            covered={scenes.slice(0, i).some(holdsUp)}
             you={view.you}
             width={places.pile}
+            lift={scene.lift}
             land={scene.land}
           />
         ))}

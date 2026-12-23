@@ -2,6 +2,7 @@
 import '../styles.css';
 
 import { gameNightTheme, themeStyle } from '@mh-tabletop/ui/theme';
+import { afterEach } from 'vitest';
 import { server } from 'vitest/browser';
 
 for (const [name, value] of Object.entries(themeStyle(gameNightTheme))) {
@@ -13,3 +14,9 @@ for (const [name, value] of Object.entries(themeStyle(gameNightTheme))) {
 if (server.browser === 'webkit') {
   Object.defineProperty(document, 'startViewTransition', { value: undefined });
 }
+
+// A window that changes size just before a fade starts makes the browser skip it. That
+// harms nobody, but React reports it: so what comes after a test waits until it started.
+afterEach(async () => {
+  await document.activeViewTransition?.ready.catch(() => {});
+});

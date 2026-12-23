@@ -1,5 +1,6 @@
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import { shootout } from '@mh-tabletop/game-shootout';
+import { temple } from '@mh-tabletop/game-temple';
 import { DEFAULT_SETTINGS, owlFor, playerRange } from '@mh-tabletop/platform';
 import { themeProblems } from '@mh-tabletop/ui';
 import { createElement } from 'react';
@@ -14,10 +15,12 @@ describe('the game registry', () => {
   });
 
   it('takes player counts and timer support from the rules', () => {
-    const sandbox = gameEntry('sandbox');
-    expect(sandbox?.minPlayers).toBe(sandboxGame.minPlayers);
-    expect(sandbox?.maxPlayers).toBe(sandboxGame.maxPlayers);
-    expect(sandbox?.timers).toBe(true);
+    for (const rules of [sandboxGame, temple]) {
+      const entry = gameEntry(rules.id);
+      expect(entry?.minPlayers).toBe(rules.minPlayers);
+      expect(entry?.maxPlayers).toBe(rules.maxPlayers);
+      expect(entry?.timers).toBe(true);
+    }
   });
 
   it('seats as many as the rules do for each choice of options', () => {
@@ -33,15 +36,15 @@ describe('the game registry', () => {
   });
 
   it('offers exactly the options each game’s rules know, and begins as they suggest', () => {
-    for (const rules of [sandboxGame, shootout]) {
+    for (const rules of [sandboxGame, shootout, temple]) {
       expect(gameEntry(rules.id)?.options).toBe(rules.options);
       expect(gameEntry(rules.id)?.defaults).toBe(rules.defaults);
     }
   });
 
   it('offers the sandbox only in development', () => {
-    expect(shelf(false).map((g) => g.id)).toEqual(['shootout']);
-    expect(shelf(true).map((g) => g.id)).toEqual(['shootout', 'sandbox']);
+    expect(shelf(false).map((g) => g.id)).toEqual(['shootout', 'temple']);
+    expect(shelf(true).map((g) => g.id)).toEqual(['shootout', 'temple', 'sandbox']);
   });
 
   it('loads a game’s table view on demand', async () => {

@@ -2,6 +2,7 @@ import type {
   ErrorCode,
   FinishedGame,
   GameOptions,
+  Owl,
   RoomView,
 } from '@mh-tabletop/platform';
 import type { ComponentType, ReactNode } from 'react';
@@ -9,9 +10,11 @@ import type { ComponentType, ReactNode } from 'react';
 /** How much room the table has, measured on its stage: under 640 px, under 1024 px, or more. */
 export type Layout = 'compact' | 'regular' | 'wide';
 
-/** What a game's rules are told: the options the table plays with, to put those parts first. */
+/** What a game's rules are told about the table, to put first what it plays with. */
 export interface RulesProps {
   options: GameOptions;
+  /** How many play at the table. */
+  players: number;
 }
 
 /** The stage's size in CSS pixels, and the frame's unit (the size everything on the table grows from). */
@@ -97,6 +100,8 @@ export interface PlayerProps<V, I> {
   seatId: string;
   /** What to call them here: "You" in your own seat, "Empty seat" when nobody sits there. */
   name: string;
+  /** The owl they chose. */
+  owl: Owl;
   view: V;
   layout: Layout;
   /** The table waits for this player. */
@@ -179,6 +184,18 @@ export interface GameUi<V, I> {
     ): readonly { x: number; y: number; width: number; height: number }[];
   };
   Result?: ComponentType<ResultProps<V>>;
+  /**
+   * How long the stage plays from one view of a game to the next, in ms: 0 or
+   * left out where it shows the new one at once. Until then the frame keeps the
+   * turn, the clock, the log and the result to itself, so that nothing gives
+   * away how the move ends.
+   */
+  playTime?(before: V, after: V): number;
+  /**
+   * How long the end of the game takes to play on the stage, in ms, once the
+   * last move has, before the result may cover it. A moment when left out.
+   */
+  endingTime?(view: V): number;
   /**
    * The score at the table, under the result, in place of the platform's
    * `Tally` of games won and played: for a game that keeps points, sides or

@@ -275,7 +275,7 @@ function seedFrom(rng: Rng): string {
   ).join('');
 }
 
-/** How long a seat nobody is waited for seems to think, so the others can follow the game. */
+/** How long a seat nobody is waited for seems to think, so the others can follow, where a game doesn't say. */
 const STAND_IN_PACE_MS = 2_000;
 
 /** Whether a player has been away for all the time the table gives them to come back. */
@@ -296,14 +296,15 @@ function dueAt(
   ctx: RoomCtx,
 ): number | null {
   const since = Math.max(seat.disconnectedAt ?? startedAt, startedAt);
-  if (seat.open) return since + STAND_IN_PACE_MS;
+  const pace = ctx.game.standInPace ?? STAND_IN_PACE_MS;
+  if (seat.open) return since + pace;
   if (ctx.game.autoMove === undefined) return null;
   const { disconnectGraceSec } = state.settings;
   const clock = stepSeconds(state, ctx);
   const times: number[] = [];
   if (clock > 0) times.push(startedAt + clock * 1000);
   if (!seat.connected && disconnectGraceSec > 0) {
-    times.push(since + (seat.stoodIn ? STAND_IN_PACE_MS : disconnectGraceSec * 1000));
+    times.push(since + (seat.stoodIn ? pace : disconnectGraceSec * 1000));
   }
   return times.length > 0 ? Math.min(...times) : null;
 }

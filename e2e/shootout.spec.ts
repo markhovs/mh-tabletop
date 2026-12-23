@@ -59,7 +59,8 @@ async function press(card: Locator): Promise<void> {
     }
     if (position === null) throw new Error('the card is out of sight');
     try {
-      await card.click({ timeout: 700, position });
+      // Short at first, as the card may have moved on; then longer, for a slow browser.
+      await card.click({ timeout: 700 * 2 ** (looks - 1), position });
       return;
     } catch (error) {
       if (!(error instanceof errors.TimeoutError)) throw error;
@@ -97,6 +98,9 @@ async function act(page: Page): Promise<boolean> {
     await button('Give it up').click(PATIENCE);
     return true;
   }
+  // A press that came late can open the sheet about a player, over the hand.
+  const close = page.getByRole('dialog').getByRole('button', { name: 'Close' });
+  if ((await close.count()) > 0) await close.click(PATIENCE);
   const discarding = page.getByRole('button', { name: DISCARDING });
   if ((await discarding.count()) > 0) {
     // One card after another, until there are as many as there have to be. Only those
@@ -109,7 +113,8 @@ async function act(page: Page): Promise<boolean> {
       // Nothing left to choose: they were just discarded, and the sign is on its way out.
       if (next === -1) return false;
       await press(cards.nth(next));
-      await expect(cards.nth(next)).toHaveAttribute('aria-pressed', 'true', PATIENCE);
+      // A press beside a card that is still rising can miss: then this gives up like a press does.
+      await cards.nth(next).and(page.locator('[aria-pressed="true"]')).waitFor(PATIENCE);
     }
     await button(DISCARDING).click(PATIENCE);
     return true;
@@ -132,6 +137,14 @@ async function act(page: Page): Promise<boolean> {
     await button(CHOOSING).click(PATIENCE);
     return true;
   }
+  // A card that hits everyone has a button; the others need someone to aim at.
+  const aim = button(/^(Play it|Choose .*)$/).first();
+  // A card is up already, after a press that missed: on a phone its sign covers "End turn".
+  const up = hand(page).locator('[aria-pressed="true"]');
+  if ((await up.count()) > 0 && (await aim.count()) > 0) {
+    await aim.click(PATIENCE);
+    return true;
+  }
   const end = button('End turn');
   if ((await end.count()) === 0) return false;
   const harm = hand(page)
@@ -142,10 +155,7 @@ async function act(page: Page): Promise<boolean> {
     return true;
   }
   await press(harm.first());
-  // A card that hits everyone has a button; the others need someone to aim at.
-  await button(/^(Play it|Choose .*)$/)
-    .first()
-    .click(PATIENCE);
+  await aim.click(PATIENCE);
   return true;
 }
 
@@ -156,12 +166,15 @@ async function play(players: readonly Player[], moves = Infinity): Promise<void>
   const rematch = host.page.getByRole('button', { name: 'Rematch' });
   let made = 0;
   let missed = 0;
+  let moved = Date.now();
   while (made < moves && (await rematch.count()) === 0) {
+    if (Date.now() - moved > 60_000) throw new Error('nobody can move');
     for (const { name, page } of players) {
       try {
         if (await act(page)) {
           made++;
           missed = 0;
+          moved = Date.now();
           break;
         }
       } catch (error) {
@@ -200,7 +213,7 @@ test('four friends play a shootout on their own devices, to the end', async ({
   // WebKit draws slowly here, without a graphics card: a whole game would take minutes,
   // and even a dozen moves on four devices at once come close to the usual limit.
   if (browserName === 'webkit') {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await play(players, 12);
     expectNoProblems(players);
     return;
@@ -245,7 +258,7 @@ for (const [what, settings] of TABLES) {
       await expect(ana.page.getByRole('button', { name: /^Next round: / })).toBeVisible();
     }
     if (browserName === 'webkit') {
-      test.setTimeout(180_000);
+      test.setTimeout(300_000);
       await play(players, 12);
       expectNoProblems(players);
       return;

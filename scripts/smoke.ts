@@ -2,9 +2,9 @@
  * Plays against a running server (`npm run dev`), using only what each player
  * is sent: first the sandbox, a game and a rematch, then a table with a
  * password where someone watches, a player is removed and replaced, another
- * reconnects, and one more joins between games, and last two whole Shootouts,
- * the second with Cowtown. Fails if any message reaches someone carrying another
- * player's hand or seat secret, or the password.
+ * reconnects, and one more joins between games, then two whole Shootouts, the
+ * second with Cowtown, and last an Ember Temple. Fails if any message reaches
+ * someone carrying another player's hand, role or seat secret, or the password.
  *
  *   npm run smoke                      # against http://localhost:5173
  *   SMOKE_URL=https://… npm run smoke  # against another server
@@ -15,6 +15,7 @@
 
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
 import type { Intent, ShootoutView } from '@mh-tabletop/game-shootout';
+import type { TempleIntent, TempleView } from '@mh-tabletop/game-temple';
 import type {
   ClientMessage,
   ErrorCode,
@@ -34,7 +35,9 @@ const NAMES = ['Ana', 'Ben', 'Cy'];
 const OWL = { colour: 0, tufts: 2, eyes: 1, extra: 3 };
 const PASSWORD = 'open-sesame';
 
-type GameView = Partial<SandboxView> & Partial<Omit<ShootoutView, keyof SandboxView>>;
+type GameView = Partial<SandboxView> &
+  Partial<Omit<ShootoutView, keyof SandboxView>> &
+  Partial<Omit<TempleView, keyof SandboxView | keyof ShootoutView>>;
 
 /** Someone at the table; a watcher has no seat and no secret. */
 interface Player {
@@ -177,14 +180,24 @@ const logged = () => new Map(players.map((p) => [p, p.log.length]));
 const contains = (text: string, token: string) =>
   new RegExp(`(?<![A-Za-z0-9_-])${token}(?![A-Za-z0-9_-])`).test(text);
 
-/** A game's own log names cards that everyone saw, and that may be in a hand since. */
-const withoutHistory = (key: string, value: unknown) =>
-  key === 'log' ? undefined : value;
+/**
+ * What a message says that not everyone was shown. A game's own log names cards
+ * that everyone saw, and that may be in a hand since; and with some events a
+ * card is drawn face up, and then has to be played.
+ */
+function unseen(msg: ServerMessage): string {
+  const game = msg.t === 'room' ? (msg.view.game as Partial<ShootoutView> | null) : null;
+  const shown = (card: unknown) =>
+    game?.log?.some((entry) => entry.what === 'shows' && entry.card === card) ?? false;
+  return JSON.stringify(msg, (key, value: unknown) =>
+    key === 'log' || (key === 'must' && shown(value)) ? undefined : value,
+  );
+}
 
 /** Nobody's latest messages name the password, another player's secret or a card in their hand. */
 function checkLeaks() {
   for (const p of players) {
-    const text = JSON.stringify(p.log.slice(p.checked), withoutHistory);
+    const text = p.log.slice(p.checked).map(unseen).join();
     p.checked = p.log.length;
     if (contains(text, PASSWORD)) fail(`${p.name} was sent the password`);
     for (const other of players) {
@@ -408,6 +421,48 @@ async function playShootout(): Promise<RoomView<GameView>> {
   return fail('the shootout did not finish');
 }
 
+/** What a player at the temple can do: look, or open a chamber that is still closed. */
+function templeMoves({ seatId, view }: Player): TempleIntent[] {
+  const { phase, doors = {} } = view?.game ?? {};
+  if (phase === 'looking') return [{ type: 'ready' }];
+  return Object.entries(doors).flatMap(([of, seen]) =>
+    of === seatId
+      ? []
+      : seen.flatMap((found, door): TempleIntent[] =>
+          found === null ? [{ type: 'open', of, door }] : [],
+        ),
+  );
+}
+
+/** Until the end nobody is told a role but their own, and a watcher none. */
+function checkRoles() {
+  for (const { name, view } of players) {
+    if (view?.game == null || view.game.over !== null) continue;
+    const { role, ...rest } = view.game;
+    if (role === undefined || role === null) fail(`${name} was not told their role`);
+    for (const word of ['adventurer', 'guardian'])
+      if (contains(JSON.stringify(rest), word)) fail(`${name} was told a role`);
+  }
+}
+
+async function playTemple(): Promise<RoomView<GameView>> {
+  for (let moves = 0; moves < 200; moves++) {
+    checkRoles();
+    const view = players[0]?.view;
+    if (view?.phase === 'finished') return view;
+    const [active] = view?.turn?.activeSeatIds ?? [];
+    const player = players.find((p) => p.seatId === active);
+    if (player === undefined) fail('nobody is active');
+    const open = templeMoves(player);
+    const intent = open[Math.floor(Math.random() * open.length)];
+    if (intent === undefined) fail('nothing is left to open');
+    await pace(player);
+    send(player, { t: 'intent', intent });
+    await everyoneSeesTheRoom();
+  }
+  return fail('the temple did not end');
+}
+
 let total = 0;
 function leaveTable() {
   total += players.reduce((n, p) => n + p.log.length, 0);
@@ -520,15 +575,16 @@ console.log('Eve joined between games and played the next one');
 
 leaveTable();
 
-for (const added of [false, true]) {
+/** Opens a table for four, who all sit down, and starts the game. */
+async function fourPlay(gameId: string, options: RoomSettings['options']): Promise<void> {
   const seatSecret = await createRoom({
-    gameId: 'shootout',
+    gameId,
     settings: {
       turnTimerSec: 0,
       disconnectGraceSec: 60,
       seatOrder: 'random',
       watching: true,
-      options: { cowtown: added, events: added ? 'both' : 'off' },
+      options,
     },
   });
   for (const [i, name] of [...NAMES, 'Dana'].entries()) {
@@ -546,11 +602,21 @@ for (const added of [false, true]) {
   }
   send(players[0] as Player, { t: 'start' });
   await everyoneSeesTheRoom();
+}
+
+for (const added of [false, true]) {
+  await fourPlay('shootout', { cowtown: added, events: added ? 'both' : 'off' });
   const shootout = await playShootout();
   if (added !== (shootout.game?.events != null)) fail('the wrong game was dealt');
   const name = added ? 'Cowtown shootout with events' : 'shootout';
   console.log(`${name} over: ${shootout.game?.won?.side} won`);
   leaveTable();
 }
+
+await fourPlay('temple', {});
+const temple = await playTemple();
+if (Object.keys(temple.game?.over?.roles ?? {}).length !== 4) fail('nobody was unmasked');
+console.log(`temple over: the ${temple.game?.over?.side}s won`);
+leaveTable();
 
 console.log(`ok: ${total} messages, none carried another player's secret or hand`);

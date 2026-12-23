@@ -1,0 +1,133 @@
+/* A slab with the score carved in it. */
+.score {
+  width: 30rem;
+  max-width: 100%;
+  padding: 2.3rem 2.2rem 2.4rem;
+  font-family: 'Alegreya Sans', sans-serif;
+  font-size: 1.05rem;
+  color: #1f2019;
+  text-shadow: 0 1px 0 #efe8c890;
+  background: center / 100% 100% no-repeat;
+}
+
+.title,
+.subtitle {
+  font-family: 'Metamorphous', Georgia, serif;
+  font-weight: 400;
+}
+
+.title {
+  font-size: 1.35rem;
+  text-align: center;
+}
+
+.subtitle {
+  margin: 1rem 0 0.35rem 0.35rem;
+  text-align: left;
+  font-size: 1.05rem;
+}
+
+.table {
+  width: 100%;
+  margin-top: 0.4rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0.25rem 0.4rem;
+  font-weight: 400;
+  text-align: right;
+}
+
+.table th:first-child {
+  width: 100%;
+  max-width: 0;
+  text-align: left;
+}
+
+.table thead {
+  font-size: 0.92rem;
+  line-height: 1.1;
+}
+
+.table tbody tr {
+  border-top: 1px solid #1f201940;
+}
+
+.table .won {
+  font-family: 'Metamorphous', Georgia, serif;
+  font-size: 1.3rem;
+}
+
+.who {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.owl {
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.you {
+  background: #c9772e55;
+}
+
+.left {
+  opacity: 0.6;
+}
+
+.sides {
+  display: flex;
+  gap: 3px;
+  height: 2.8rem;
+  color: #fff8e4;
+  text-shadow: 0 1px 2px #000a;
+}
+
+.sides li {
+  display: flex;
+  flex-basis: 0;
+  gap: 0.45rem;
+  align-items: center;
+  justify-content: center;
+  min-width: max-content;
+  padding: 0 0.7rem;
+  box-shadow: inset 0 2px 4px #0007;
+}
+
+.sides b {
+  font-family: 'Metamorphous', Georgia, serif;
+  font-size: 1.3rem;
+  font-weight: 400;
+}
+
+.adventurer {
+  background: #8f5a22;
+}
+
+.guardian {
+  background: #2f6a60;
+}
+
+@media (max-width: 420px) {
+  .score {
+    padding-inline: 1.3rem;
+    font-size: 0.98rem;
+  }
+
+  .table th,
+  .table td {
+    padding-inline: 0.25rem;
+  }
+}

@@ -1,3 +1,4 @@
+import { owlFor } from '@mh-tabletop/platform';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 
@@ -135,6 +136,7 @@ async function poster(
       <Poster
         seatId={seatId}
         name={name}
+        owl={owlFor(seatId)}
         view={view}
         layout="compact"
         active={false}

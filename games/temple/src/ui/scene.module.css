@@ -1,0 +1,63 @@
+/* Over the seats and your chambers, and never in the way of a tap. */
+.scene,
+.veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scene {
+  z-index: 7;
+  overflow: hidden;
+}
+
+.veil {
+  background: radial-gradient(circle at 50% 46%, #060a0999, #040706ee 65%);
+}
+
+.big {
+  position: absolute;
+  translate: -50% -50%;
+}
+
+/* Fire lights everything up for a moment. */
+.flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, #ffb066, #e2501c 60%, #7a1d08);
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+
+.key {
+  position: absolute;
+  top: 0;
+  left: 0;
+  filter: drop-shadow(0 4px 5px #000b);
+  translate: -50% -50%;
+}
+
+.title {
+  position: absolute;
+  right: 0;
+  left: 0;
+  font-family: 'Metamorphous', Georgia, serif;
+  line-height: 1.2;
+  text-align: center;
+  text-shadow:
+    0 1px 4px #000,
+    0 0 12px #000;
+}
+
+.found {
+  font-size: clamp(30px, 2.4em, 60px);
+}
+
+.sparks {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

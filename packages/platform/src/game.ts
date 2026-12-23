@@ -86,6 +86,11 @@ export interface GameModule<S, I, V, C = unknown> {
    * clock of `turnSec`; the whole `turnSec` when left out.
    */
   stepSeconds?(state: S, turnSec: number): number;
+  /**
+   * How long an empty seat takes for each move, in ms, for a game whose moves
+   * take longer to show than the usual two seconds.
+   */
+  standInPace?: number;
   /** Test-only: tokens that only `player` may ever see, for leak tests. */
   secretsOf?(state: S, player: PlayerId): string[];
 }

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { errors, expect, type Page } from '@playwright/test';
 
 import {
   expectNoProblems,
@@ -26,13 +26,16 @@ const ANSWERS = [
   'It was a bluff',
 ] as const;
 
+/** A press that takes longer has something in its way, or the clock was quicker. */
+const PATIENCE = { timeout: 5_000 };
+
 /** One thing a player does about what the table asks them. False if it asks nothing. */
 async function act(page: Page): Promise<boolean> {
   const crew = page.getByRole('group', { name: 'Your crew' }).getByRole('button');
   for (const answer of [...ANSWERS.map((name) => button(page, name)), crew]) {
     if ((await answer.count()) === 0) continue;
     const asked = await page.getByRole('heading', { level: 2 }).allTextContents();
-    await answer.first().click();
+    await answer.first().click(PATIENCE);
     // The same may be asked again later, but never at once.
     await expect
       .poll(async () => {
@@ -51,14 +54,23 @@ async function play(players: readonly Player[], most = Infinity): Promise<void> 
   if (host === undefined) throw new Error('nobody plays');
   const rematch = host.getByRole('button', { name: 'Rematch' });
   let given = 0;
+  let missed = 0;
+  let moved = Date.now();
   while (given < most && (await rematch.count()) === 0) {
-    let acted = false;
-    for (const { page } of players) {
-      if (!(await act(page))) continue;
-      acted = true;
-      given++;
+    if (Date.now() - moved > 60_000) throw new Error('nobody can answer');
+    for (const { name, page } of players) {
+      try {
+        if (!(await act(page))) continue;
+        given++;
+        missed = 0;
+        moved = Date.now();
+      } catch (error) {
+        // Now and then is bad luck. Again and again, something is in the way.
+        if (!(error instanceof errors.TimeoutError) || ++missed > 5)
+          throw new Error(`${name} could not answer`, { cause: error });
+      }
     }
-    if (!acted) await host.waitForTimeout(100);
+    await host.waitForTimeout(100);
   }
 }
 

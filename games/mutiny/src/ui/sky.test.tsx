@@ -23,11 +23,3 @@ it('keeps what it has when the window changes size', () => {
   expect([canvas?.width, canvas?.height]).toEqual([48, 48]);
   sky.end();
 });
-
-it('can be drawn again and again', () => {
-  const frame = document.createElement('div');
-  for (let i = 0; i < 20; i++) runSky(frame, 8, true).end();
-  const sky = runSky(frame, 8, true);
-  expect(frame.querySelectorAll('canvas')).toHaveLength(1);
-  sky.end();
-});

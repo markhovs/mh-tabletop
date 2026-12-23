@@ -346,15 +346,15 @@ it('says whether it was true also to those who asked for less motion', async () 
   ).toHaveLength(1);
 });
 
-describe('the end', () => {
-  const last = () => {
-    let state = act(anas(2, 14), ANA, { type: 'act', act: 'airlock', at: BEN });
-    state = lose(state, BEN);
-    return act(state, BEN, { type: 'act', act: 'income' });
-  };
-  const end = (state: ReturnType<typeof last>) =>
-    act(state, ANA, { type: 'act', act: 'airlock', at: BEN });
+const last = () => {
+  let state = act(anas(2, 14), ANA, { type: 'act', act: 'airlock', at: BEN });
+  state = lose(state, BEN);
+  return act(state, BEN, { type: 'act', act: 'income' });
+};
+const end = (state: ReturnType<typeof last>) =>
+  act(state, ANA, { type: 'act', act: 'airlock', at: BEN });
 
+describe('the end', () => {
   it.each([
     ['', false],
     [', also with less motion', true],
@@ -387,6 +387,33 @@ describe('the end', () => {
     const { screen } = await playTable(entry, played(end(last())));
     await expect.element(button(screen, 'Rematch')).toBeVisible();
     expect(document.querySelector('[data-ending]')).toBeNull();
+  });
+});
+
+describe('the result, once whoever won has left the table', () => {
+  /** Ben looks at it, and Ana is gone once `left`. */
+  const looking = (left: boolean) => {
+    const view = seenBy(end(last()), BEN);
+    return left ? { ...view, seats: view.seats.filter(({ id }) => id !== ANA) } : view;
+  };
+
+  it('still says who it was to those who saw it', async () => {
+    const { screen, others } = await playTable(entry, {
+      start: false,
+      view: looking,
+      move: (left) => left,
+    });
+    const title = screen.getByRole('heading', { name: 'Ana takes the bridge' });
+    await expect.element(title).toBeVisible();
+    others(() => true);
+    await expect.element(title).toBeVisible();
+  });
+
+  it('says that it is over to who comes later', async () => {
+    const { screen } = await renderTable(entry, looking(true));
+    await expect
+      .element(screen.getByRole('heading', { name: 'The station has a new commander' }))
+      .toBeVisible();
   });
 });
 

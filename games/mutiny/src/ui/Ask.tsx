@@ -3,6 +3,7 @@ import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { RULES } from '../content/acts';
 import { actions, crew } from '../content/crew';
 import { asks, doing, type Names } from '../content/words';
+import { openTo } from '../state';
 import type { Act, MutinyIntent, MutinyView } from '../types';
 import s from './ask.module.css';
 import { cx } from './cx';
@@ -49,7 +50,7 @@ export function questionFor({
     case 'block':
       return play === null || told ? asks.stop : `${doing(names, play)}. ${asks.stop}`;
     case 'doubt': {
-      const [only, ...more] = openTo(view);
+      const [only, ...more] = openTo(view.play, view.you ?? '');
       return more.length > 0 ? asks.whom : asks.believe(nameOf(only?.by ?? ''));
     }
     case 'prove':
@@ -64,10 +65,6 @@ export function questionFor({
       return '';
   }
 }
-
-/** The blocks that you could still challenge. */
-const openTo = ({ play, you }: MutinyView) =>
-  play?.blocks.filter(({ by, proved }) => !proved && by !== you) ?? [];
 
 const ORDER: readonly Act[] = [
   'income',
@@ -215,7 +212,7 @@ function Answers({ view, nameOf, busy, setAim, answer }: AskProps) {
         </div>
       );
     case 'doubt': {
-      const open = openTo(view);
+      const open = openTo(view.play, view.you ?? '');
       return (
         <div
           className={cx(s.answers, open.length > 1 && s.several)}

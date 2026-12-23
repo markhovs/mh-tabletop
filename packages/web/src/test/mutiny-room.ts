@@ -65,12 +65,9 @@ export function act(state: State, player: string, answer: object): State {
   return next.state;
 }
 
-/** Everyone who is still asked lets it pass, but for `but`. */
-export const pass = (state: State, but: readonly string[] = []): State =>
-  mutiny
-    .activePlayers(state)
-    .filter((id) => !but.includes(id))
-    .reduce((now, id) => act(now, id, { type: 'pass' }), state);
+/** Everyone who is still asked lets it pass. */
+export const pass = (state: State): State =>
+  mutiny.activePlayers(state).reduce((now, id) => act(now, id, { type: 'pass' }), state);
 
 /** Someone turns over what they have first. */
 export const lose = (state: State, player: string): State =>

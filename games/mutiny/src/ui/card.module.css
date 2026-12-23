@@ -1,0 +1,126 @@
+/* A card is as wide as its place; everything on it is measured by that width. */
+.card {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  container-type: inline-size;
+  font-family: 'Saira Variable', sans-serif;
+  text-align: left;
+  background: #0d1224;
+  border-radius: 7.5% / 5.6%;
+  box-shadow:
+    0 0 0 1px #0008,
+    0 6px 16px #000a;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 38%,
+    color-mix(in srgb, var(--c) 46%, #151a30),
+    #0d1122 78%
+  );
+}
+
+.face img {
+  position: absolute;
+  top: 3%;
+  left: 0;
+  width: 100%;
+  max-width: none;
+}
+
+.face::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(#0000 62%, #080b18f2 82%);
+  border-radius: 7.5cqw;
+  box-shadow: inset 0 0 0 2.2cqw color-mix(in srgb, var(--c) 75%, #000);
+}
+
+.symbol {
+  position: absolute;
+  top: 5cqw;
+  left: 5cqw;
+  width: 21cqw;
+  height: 21cqw;
+  color: var(--c);
+  filter: drop-shadow(0 1px 2px #000);
+}
+
+.card strong {
+  position: absolute;
+  right: 4cqw;
+  bottom: 4.5cqw;
+  left: 6cqw;
+  font-size: 12.2cqw;
+  font-weight: 650;
+  line-height: 1.05;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.full .face img {
+  top: 1%;
+  left: 6%;
+  width: 88%;
+}
+
+.full .face::after {
+  background: linear-gradient(#0000 50%, #080b18f7 69%);
+}
+
+.full strong {
+  top: 87cqw;
+  bottom: auto;
+  font-size: 11cqw;
+}
+
+.text {
+  position: absolute;
+  top: 100.5cqw;
+  right: 5cqw;
+  left: 6cqw;
+  display: grid;
+  font-size: 7.4cqw;
+  font-weight: 500;
+  line-height: 1.22;
+  color: #d5dbf2;
+}
+
+.back .face {
+  background: #11182f;
+}
+
+.back svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.back .face::after {
+  background: none;
+  box-shadow: inset 0 0 0 2.2cqw #46558c;
+}
+
+.lost {
+  filter: grayscale(0.85) brightness(0.62);
+}
+
+.lost::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(
+    to top right,
+    #0000 48.6%,
+    #ff4a3a 48.6% 51.4%,
+    #0000 51.4%
+  );
+}

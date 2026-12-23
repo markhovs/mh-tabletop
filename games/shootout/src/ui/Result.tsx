@@ -8,8 +8,8 @@ import { words } from '../content/table';
 import type { ShootoutView } from '../types';
 import { cx } from './cx';
 import { titleSize } from './fit';
-import { isThreeWay } from './three';
 import s from './result.module.css';
+import { isThreeWay } from './three';
 
 /** How a game for three ended, if it was one. */
 function endingOf(view: ShootoutView): { title: string; why: string } | null {

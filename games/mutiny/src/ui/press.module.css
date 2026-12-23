@@ -1,0 +1,67 @@
+.press {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tall, 48px);
+  padding: 7px var(--beside, 24px);
+  font-size: var(--letters, 17px);
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+  background: linear-gradient(#3a4678, #28315a);
+  border-radius: 7px;
+  box-shadow:
+    inset 0 1px 0 #a9b8f088,
+    0 5px 14px #0009;
+}
+
+.short {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.press svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.press:hover {
+  filter: brightness(1.2);
+}
+
+.press:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.press:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.red {
+  background: linear-gradient(#d8483a, #9b2620);
+  box-shadow:
+    inset 0 1px 0 #ffb0a0aa,
+    0 5px 14px #0009;
+}
+
+.who {
+  background: linear-gradient(
+    color-mix(in srgb, var(--c) 62%, #20284a),
+    color-mix(in srgb, var(--c) 36%, #141a34)
+  );
+}
+
+.mine {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #ffffff38;
+}

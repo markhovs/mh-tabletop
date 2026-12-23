@@ -1,0 +1,88 @@
+.sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  overflow: auto;
+  font-family: 'Saira Variable', sans-serif;
+  text-align: center;
+  background: #04060fc9;
+  outline: none;
+}
+
+/* In the middle where there is room, and never cut off where there is not. */
+.sheet > :first-child {
+  margin-top: auto;
+}
+
+.sheet > :last-child {
+  margin-bottom: auto;
+}
+
+.sheet h2 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.sheet p {
+  margin-top: -8px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--w));
+  gap: 12px;
+  justify-content: center;
+}
+
+/* The one that is left over stands in the middle. */
+.alone {
+  justify-self: center;
+}
+
+.card {
+  width: var(--w);
+  cursor: pointer;
+  border-radius: 7.5% / 5.6%;
+  transition:
+    translate 180ms,
+    filter 180ms;
+}
+
+.some .card[aria-pressed='false'] {
+  filter: brightness(0.55);
+}
+
+.card[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 8px 24px #000;
+  translate: 0 -8px;
+}
+
+.card:focus-visible {
+  outline: 3px solid #ffcf8a;
+  outline-offset: 4px;
+}
+
+@media (max-width: 639px) {
+  .alone {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-height: 479px) {
+  .sheet {
+    gap: 10px;
+    padding: 8px;
+  }
+
+  .sheet h2 {
+    font-size: 18px;
+  }
+}

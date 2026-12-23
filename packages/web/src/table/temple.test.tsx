@@ -11,8 +11,8 @@ import {
   hide,
   opening,
   played,
-  seenBy,
   type State,
+  seenBy,
 } from '../test/temple-room';
 
 afterEach(() => page.viewport(414, 896));

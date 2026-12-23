@@ -1,0 +1,119 @@
+/* Over the seats and your crew, and never in the way of a tap. */
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.verdict {
+  position: absolute;
+  padding: 10px 60px;
+  font-family: 'Michroma', sans-serif;
+  font-size: clamp(22px, 2.6vw, 40px);
+  line-height: 1.2;
+  text-shadow:
+    0 3px 8px #000,
+    0 0 28px #000;
+  white-space: nowrap;
+  background: radial-gradient(ellipse 50% 50%, #050814e6 30%, #05081400);
+  translate: -50% -30%;
+}
+
+.fuse {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  margin: -20px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px #ff4a5c,
+    0 0 34px #ff4a5c,
+    inset 0 0 34px #ff4a5c;
+  animation: fuse 190ms 6 both;
+}
+
+@keyframes fuse {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+
+.alarm {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, #ff2a1a00 30%, #ff2a1a88);
+  opacity: 0;
+  mix-blend-mode: screen;
+  animation: alarm 1s infinite ease-in-out;
+}
+
+@keyframes alarm {
+  50% {
+    opacity: 1;
+  }
+}
+
+.hatch {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  transform-origin: 0 0;
+}
+
+.hole {
+  position: absolute;
+  inset: 12.5%;
+  overflow: hidden;
+  background: radial-gradient(circle at 60% 65%, #2a1420, #05060f 60%);
+  border-radius: 50%;
+}
+
+.hole i {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: #fff;
+  border-radius: 50%;
+}
+
+/* The leaves slide behind the ring, and are never seen beyond it. */
+.leaves {
+  position: absolute;
+  inset: 5.75%;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.leaves img {
+  position: absolute;
+  top: -6.5%;
+  left: -6.5%;
+  width: 113%;
+  max-width: none;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+
+.pod {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alarm {
+    opacity: 0.5;
+    animation: none;
+  }
+
+  .fuse {
+    animation: none;
+  }
+}

@@ -8,6 +8,7 @@
     "type-check": "cf workers types && tsc --noEmit"
   },
   "dependencies": {
+    "@mh-tabletop/game-mutiny": "*",
     "@mh-tabletop/game-sandbox": "*",
     "@mh-tabletop/game-shootout": "*",
     "@mh-tabletop/game-temple": "*",

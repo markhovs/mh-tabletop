@@ -38,7 +38,6 @@ export {
   zRoomSettings,
 } from './protocol';
 export { createRng, newSeed, type Rng } from './rng';
-export { type TallyRow, tallyOf } from './score';
 export {
   createRoom,
   errorMessage,
@@ -61,4 +60,5 @@ export type {
   Watcher,
 } from './room/types';
 export { roomViewFor, viewsForAll } from './room/views';
+export { type TallyRow, tallyOf } from './score';
 export { cleanText, LIMITS, zChat, zName, zPassword } from './text';

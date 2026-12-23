@@ -1,0 +1,14 @@
+.cells {
+  display: flex;
+  gap: 0.15em;
+  align-items: center;
+  font-family: 'Michroma', sans-serif;
+  line-height: 1;
+}
+
+.cells img {
+  width: auto;
+  max-width: none;
+  height: 1.7em;
+  margin: 0 -0.15em 0 -0.25em;
+}

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { shootout } from './rules';
-
 import { faceOf } from './deck';
 import { distance } from './distance';
+import { shootout } from './rules';
 import {
   answers,
   does,

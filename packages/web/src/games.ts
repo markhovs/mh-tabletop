@@ -1,3 +1,10 @@
+import { game as mutiny } from '@mh-tabletop/game-mutiny/about';
+import {
+  defaults as mutinyDefaults,
+  options as mutinyOptions,
+} from '@mh-tabletop/game-mutiny/options';
+import mutinyPicture from '@mh-tabletop/game-mutiny/shelf.webp';
+import { theme as mutinyTheme } from '@mh-tabletop/game-mutiny/theme';
 import { options as sandboxOptions } from '@mh-tabletop/game-sandbox/options';
 import { theme as sandboxTheme } from '@mh-tabletop/game-sandbox/theme';
 import { game as shootout } from '@mh-tabletop/game-shootout/about';
@@ -91,6 +98,21 @@ export const GAMES: readonly GameEntry[] = [
     options: templeOptions,
     devOnly: false,
     load: () => import('@mh-tabletop/game-temple/ui'),
+  }),
+  game({
+    id: 'mutiny',
+    title: mutiny.title,
+    tagline: mutiny.tagline,
+    minPlayers: 2,
+    maxPlayers: 6,
+    minutes: '15 min',
+    picture: mutinyPicture,
+    theme: mutinyTheme,
+    timers: true,
+    options: mutinyOptions,
+    defaults: mutinyDefaults,
+    devOnly: false,
+    load: () => import('@mh-tabletop/game-mutiny/ui'),
   }),
   game({
     id: 'sandbox',

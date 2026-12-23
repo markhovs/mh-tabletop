@@ -1,3 +1,4 @@
+import { mutiny } from '@mh-tabletop/game-mutiny';
 import { sandboxGame } from '@mh-tabletop/game-sandbox';
 import { shootout } from '@mh-tabletop/game-shootout';
 import { temple } from '@mh-tabletop/game-temple';
@@ -15,7 +16,7 @@ describe('the game registry', () => {
   });
 
   it('takes player counts and timer support from the rules', () => {
-    for (const rules of [sandboxGame, temple]) {
+    for (const rules of [sandboxGame, temple, mutiny]) {
       const entry = gameEntry(rules.id);
       expect(entry?.minPlayers).toBe(rules.minPlayers);
       expect(entry?.maxPlayers).toBe(rules.maxPlayers);
@@ -36,15 +37,20 @@ describe('the game registry', () => {
   });
 
   it('offers exactly the options each game’s rules know, and begins as they suggest', () => {
-    for (const rules of [sandboxGame, shootout, temple]) {
+    for (const rules of [sandboxGame, shootout, temple, mutiny]) {
       expect(gameEntry(rules.id)?.options).toBe(rules.options);
       expect(gameEntry(rules.id)?.defaults).toBe(rules.defaults);
     }
   });
 
   it('offers the sandbox only in development', () => {
-    expect(shelf(false).map((g) => g.id)).toEqual(['shootout', 'temple']);
-    expect(shelf(true).map((g) => g.id)).toEqual(['shootout', 'temple', 'sandbox']);
+    expect(shelf(false).map((g) => g.id)).toEqual(['shootout', 'temple', 'mutiny']);
+    expect(shelf(true).map((g) => g.id)).toEqual([
+      'shootout',
+      'temple',
+      'mutiny',
+      'sandbox',
+    ]);
   });
 
   it('loads a game’s table view on demand', async () => {

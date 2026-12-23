@@ -1,0 +1,27 @@
+.table {
+  position: absolute;
+  inset: 0;
+  font-family: 'Saira Variable', sans-serif;
+}
+
+.say {
+  position: absolute;
+  z-index: 5;
+  width: max-content;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  text-shadow:
+    0 2px 6px #000,
+    0 0 18px #000;
+  text-wrap: balance;
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+@media (min-width: 640px) and (min-height: 480px) {
+  .say {
+    font-size: 22px;
+  }
+}

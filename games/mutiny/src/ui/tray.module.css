@@ -1,0 +1,54 @@
+.tray {
+  position: relative;
+  display: flex;
+  gap: calc(var(--w) * 0.09);
+  align-items: flex-end;
+  font-family: 'Saira Variable', sans-serif;
+}
+
+.card,
+.pick {
+  flex: none;
+  width: var(--w);
+}
+
+.pick {
+  cursor: pointer;
+  border-radius: 7.5% / 5.6%;
+  transition: translate 200ms;
+  animation: pick 1s infinite alternate ease-in-out;
+}
+
+@keyframes pick {
+  to {
+    box-shadow:
+      0 0 0 3px #fff,
+      0 0 22px #fff8;
+  }
+}
+
+.pick:hover {
+  translate: 0 -10px;
+}
+
+.pick:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Beside the cards, which stay in the middle. */
+.has {
+  position: absolute;
+  bottom: 6px;
+  left: calc(100% + var(--w) * 0.09);
+  width: max-content;
+  max-width: 7em;
+  font-size: max(17px, calc(var(--w) * 0.21));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pick {
+    box-shadow: 0 0 0 3px #fff;
+    animation: none;
+  }
+}

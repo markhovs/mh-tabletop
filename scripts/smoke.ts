@@ -3,8 +3,9 @@
  * is sent: first the sandbox, a game and a rematch, then a table with a
  * password where someone watches, a player is removed and replaced, another
  * reconnects, and one more joins between games, then two whole Shootouts, the
- * second with Cowtown, and last an Ember Temple. Fails if any message reaches
- * someone carrying another player's hand, role or seat secret, or the password.
+ * second with Cowtown, an Ember Temple, and last a Mutiny. Fails if any message
+ * reaches someone carrying another player's hand, role, crew or seat secret, or
+ * the password.
  *
  *   npm run smoke                      # against http://localhost:5173
  *   SMOKE_URL=https://… npm run smoke  # against another server
@@ -13,6 +14,7 @@
  * it asks: a deploy restarts open tables as it arrives.
  */
 
+import type { MutinyIntent, MutinyView } from '@mh-tabletop/game-mutiny';
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
 import type { Intent, ShootoutView } from '@mh-tabletop/game-shootout';
 import type { TempleIntent, TempleView } from '@mh-tabletop/game-temple';
@@ -202,7 +204,8 @@ function checkLeaks() {
     if (contains(text, PASSWORD)) fail(`${p.name} was sent the password`);
     for (const other of players) {
       if (other === p) continue;
-      const hand = other.view?.game?.hand ?? [];
+      // The station's cards are not known by a name of their own: `checkCrew` has those.
+      const hand = (other.view?.game?.hand ?? []).filter((id) => typeof id === 'string');
       for (const token of [other.secret, ...hand]) {
         if (token === '') continue;
         if (contains(text, token)) fail(`${p.name} was sent ${other.name}'s ${token}`);
@@ -463,6 +466,99 @@ async function playTemple(): Promise<RoomView<GameView>> {
   return fail('the temple did not end');
 }
 
+/** What the station tells someone: nothing like the other games, so it stands apart. */
+const stationOf = ({ view }: Player) => view?.game as unknown as MutinyView;
+
+/** Nobody is told of crew that is not theirs, but for those everyone saw leave. */
+function checkCrew() {
+  for (const p of players) {
+    const { cards, drawn, turn, you } = stationOf(p);
+    if (drawn !== null && turn !== you) fail(`${p.name} was shown cards from the deck`);
+    for (const other of players) {
+      const hand = stationOf(other).hand ?? [];
+      const known = hand.map(({ who, lost }) => (lost ? who : null));
+      if (JSON.stringify(cards[other.seatId]) !== JSON.stringify(known))
+        fail(`${p.name} was told who ${other.name} has`);
+    }
+  }
+}
+
+const anyOf = <T>(all: readonly T[]): T =>
+  all[Math.floor(Math.random() * all.length)] ?? fail('there is nothing to choose from');
+
+/** One answer to what is asked, as a rash player gives it. */
+function stationMove(view: MutinyView): MutinyIntent {
+  const {
+    question,
+    asked: step,
+    cells,
+    cards,
+    you,
+    turn,
+    play,
+    hand,
+    players: all,
+  } = view;
+  const mine = cells[you ?? ''] ?? 0;
+  const at = anyOf(all.filter((id) => id !== you && cards[id]?.includes(null)));
+  switch (question.kind) {
+    case 'act': {
+      if (mine >= 7) return { type: 'act', step, act: 'airlock', at };
+      if (mine >= 3) return { type: 'act', step, act: 'sabotage', at };
+      return { type: 'act', step, act: anyOf(['income', 'supply', 'tax', 'exchange']) };
+    }
+    case 'claim':
+      return anyOf([
+        { type: 'pass', step },
+        { type: 'challenge', step, of: turn },
+      ]);
+    case 'block':
+      return anyOf([
+        { type: 'pass', step },
+        {
+          type: 'block',
+          step,
+          who: play?.act === 'supply' ? 'quartermaster' : 'engineer',
+        },
+      ]);
+    case 'doubt': {
+      const of = play?.blocks.find(({ by, proved }) => by !== you && !proved)?.by;
+      if (of === undefined || Math.random() < 0.5) return { type: 'pass', step };
+      return { type: 'challenge', step, of };
+    }
+    case 'prove': {
+      const yes = hand?.some(({ who, lost }) => who === question.who && !lost) ?? false;
+      return { type: 'show', step, yes };
+    }
+    case 'lose':
+      return { type: 'lose', step, card: hand?.findIndex(({ lost }) => !lost) ?? 0 };
+    case 'exchange': {
+      const own = hand?.filter(({ lost }) => !lost) ?? [];
+      return { type: 'keep', step, cards: own.map((_, i) => i + 1) };
+    }
+    default:
+      return fail(`nobody can answer “${question.kind}”`);
+  }
+}
+
+async function playMutiny(): Promise<string> {
+  for (let moves = 0; moves < 1_000; moves++) {
+    checkCrew();
+    const view = players[0]?.view;
+    if (view?.phase === 'finished') {
+      const winner = players.find((p) => stationOf(p).hand?.some(({ lost }) => !lost));
+      return winner?.name ?? fail('nobody is left on the station');
+    }
+    const [active] = view?.turn?.activeSeatIds ?? [];
+    const player = players.find((p) => p.seatId === active);
+    if (player === undefined) fail('nobody is active');
+    await pace(player);
+    send(player, { t: 'intent', intent: stationMove(stationOf(player)) });
+    await everyoneSeesTheRoom();
+  }
+  return fail('the mutiny did not end');
+}
+
 let total = 0;
 function leaveTable() {
   total += players.reduce((n, p) => n + p.log.length, 0);
@@ -617,6 +713,10 @@ await fourPlay('temple', {});
 const temple = await playTemple();
 if (Object.keys(temple.game?.over?.roles ?? {}).length !== 4) fail('nobody was unmasked');
 console.log(`temple over: the ${temple.game?.over?.side}s won`);
+leaveTable();
+
+await fourPlay('mutiny', {});
+console.log(`mutiny over: ${await playMutiny()} has the bridge`);
 leaveTable();
 
 console.log(`ok: ${total} messages, none carried another player's secret or hand`);

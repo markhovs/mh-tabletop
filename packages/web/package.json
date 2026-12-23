@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource-variable/fraunces": "5.3.2",
     "@fontsource-variable/inter": "5.3.2",
+    "@mh-tabletop/game-mutiny": "*",
     "@mh-tabletop/game-sandbox": "*",
     "@mh-tabletop/game-shootout": "*",
     "@mh-tabletop/game-temple": "*",

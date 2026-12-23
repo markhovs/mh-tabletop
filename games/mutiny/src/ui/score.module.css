@@ -1,0 +1,98 @@
+/* The bridge behind it, with the lights down. */
+.score {
+  position: relative;
+  width: 27rem;
+  max-width: 100%;
+  padding: 1.4rem;
+  overflow: hidden;
+  font-family: 'Saira Variable', sans-serif;
+  background: 50% 60% / cover;
+  border-radius: 12px;
+}
+
+.score::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: #070a18c9;
+}
+
+.score > * {
+  position: relative;
+}
+
+.score h3 {
+  margin-bottom: 0.7rem;
+  font-family: 'Michroma', sans-serif;
+  font-size: 1.05rem;
+  text-align: center;
+}
+
+.score table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.score tbody th,
+.score td {
+  padding: 0.45rem 0.4rem;
+  border-top: 1px solid #7f90c840;
+}
+
+.score tbody th {
+  width: 100%;
+  max-width: 0;
+  font-weight: 600;
+  text-align: left;
+}
+
+.who {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.owl {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.you .name {
+  color: #ffcf8a;
+}
+
+.left {
+  opacity: 0.6;
+}
+
+.lights {
+  display: flex;
+  gap: 4px;
+}
+
+.lights i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #6a78ad;
+  border-radius: 50%;
+}
+
+.lights .lit {
+  background: #ffcf8a;
+  border-color: #ffcf8a;
+  box-shadow: 0 0 9px #ff9d4a;
+}
+
+.score .won {
+  font-family: 'Michroma', sans-serif;
+  font-size: 1.1rem;
+  text-align: right;
+}

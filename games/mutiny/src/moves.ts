@@ -1,4 +1,9 @@
-import { type ApplyResult, createRng, type PlayerId } from '@mh-tabletop/platform';
+import {
+  type ApplyResult,
+  createRng,
+  type PlayerId,
+  type Rng,
+} from '@mh-tabletop/platform';
 
 import { CELLS, RULES, TOO_MANY } from './content/acts';
 import { legalIntents } from './legal';
@@ -26,8 +31,14 @@ const same = (a: MutinyIntent, b: MutinyIntent) =>
 /** One move, made on a copy of the game: each step says what is asked next. */
 class Move {
   readonly s: MutinyState;
+  /** How many had happened before it. */
+  readonly #before: number;
+  /** One for the whole move, as cards can be drawn twice in it. */
+  readonly #rng: Rng;
 
   constructor(before: MutinyState) {
+    this.#before = before.happened.length;
+    this.#rng = createRng(`${before.seed}:move-${before.moves + 1}`);
     this.s = {
       ...before,
       hands: Object.fromEntries(
@@ -41,7 +52,6 @@ class Move {
         blocks: before.play.blocks.map((block) => ({ ...block })),
       },
       happened: [...before.happened],
-      before: before.happened.length,
       moves: before.moves + 1,
     };
   }
@@ -58,6 +68,7 @@ class Move {
   ask(step: Step) {
     this.s.step = step;
     this.s.asked += 1;
+    this.s.before = this.#before;
   }
 
   /** `player` has answered; the others go on thinking. True once nobody is left. */
@@ -75,7 +86,7 @@ class Move {
 
   /** `count` cards at random: the deck is mixed whenever cards go back into it. */
   draw(count: number): Character[] {
-    const mixed = createRng(`${this.s.seed}:draw-${this.s.moves}`).shuffle(this.s.deck);
+    const mixed = this.#rng.shuffle(this.s.deck);
     this.s.deck = mixed.slice(count);
     return mixed.slice(0, count);
   }
@@ -105,7 +116,7 @@ class Move {
     const { play, s } = this;
     play.blocks = play.blocks.filter(({ by }) => isIn(s, by));
     const waiting = [play.by, ...othersThan(s, play.by)].filter(
-      (p) => openTo(play, p).length > 0,
+      (p) => isIn(s, p) && openTo(play, p).length > 0,
     );
     if (waiting.length > 0) this.ask({ kind: 'doubt', waiting });
     else if (play.blocks.length > 0) this.blocked();
@@ -230,8 +241,12 @@ class Move {
   pick(by: PlayerId, who: Character) {
     this.s.picks[by] = who;
     if (!this.answered(by)) return;
+    // In either place, so nobody can tell later which of the two was dealt.
     for (const [p, chosen] of Object.entries(this.s.picks))
-      this.s.hands[p]?.unshift({ who: chosen, lost: false });
+      this.s.hands[p] = this.#rng.shuffle([
+        ...(this.s.hands[p] ?? []),
+        { who: chosen, lost: false },
+      ]);
     this.s.picks = {};
     this.ask({ kind: 'act' });
   }

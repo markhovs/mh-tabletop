@@ -96,7 +96,7 @@ export interface MutinyState {
   /** Counts the questions, so an answer says which one it is for. */
   asked: number;
   happened: Happening[];
-  /** How many had happened before the last move. */
+  /** How many had happened before the move that led to this question. */
   before: number;
   moves: number;
 }

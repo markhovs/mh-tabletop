@@ -387,6 +387,19 @@ describe('several who stop the same supply drop', () => {
   });
 });
 
+describe('someone who is out', () => {
+  it('is asked nothing more, also about what they began themselves', () => {
+    const g = new Game({ hands: ['e -s', 'q v', 'm e', 'v s'] });
+    g.do('p1', { type: 'act', act: 'supply' })
+      .do('p2', { type: 'block', who: 'quartermaster' })
+      .do('p3', { type: 'block', who: 'quartermaster' })
+      .pass('p4');
+    g.do('p1', { type: 'challenge', of: 'p2' }).do('p2', { type: 'show', yes: true });
+    expect(g.asking).toBe('doubt p2 p4');
+    expect(g.try('p1', { type: 'challenge', of: 'p3' }).ok).toBe(false);
+  });
+});
+
 describe('the end', () => {
   it('comes when one player is left, and they begin the next game', () => {
     const g = new Game({ hands: ['e s', '-m v', '-q -e'], cells: [7, 3, 0] });
@@ -434,11 +447,30 @@ describe('two players who choose their first crew member', () => {
     const second = mutiny.apply(first.state, 'p1', { type: 'pick', step, who: 'envoy' });
     if (!second.ok) throw new Error(second.error.message);
     const { hands, deck, cells, turn } = second.state;
-    expect(hands.p1?.[0]?.who).toBe('envoy');
-    expect(hands.p2?.[0]?.who).toBe('envoy');
-    const dealt = [hands.p1?.[1]?.who, hands.p2?.[1]?.who, ...deck];
+    const dealt = [hands.p1, hands.p2].flatMap((hand) => {
+      const held = hand?.map((card) => card.who) ?? [];
+      expect(held).toHaveLength(2);
+      return held.toSpliced(held.indexOf('envoy'), 1);
+    });
+    dealt.push(...deck);
     expect([...dealt].sort()).toEqual([...CHARACTERS].sort());
     expect([turn, cells.p1, cells.p2]).toEqual(['p1', 1, 2]);
+  });
+
+  it('have it in either place, so nobody can tell which card was dealt', () => {
+    const places = Array.from({ length: 40 }, (_, i) => {
+      let s = mutiny.create(people(2), `place-${i}`, { pick: true });
+      // Whoever is dealt two of the same tells nothing.
+      const dealt = s.hands.p1?.[0]?.who;
+      const who = dealt === 'envoy' ? 'engineer' : 'envoy';
+      for (const p of people(2)) {
+        const next = mutiny.apply(s, p, { type: 'pick', step: 0, who });
+        if (!next.ok) throw new Error(next.error.message);
+        s = next.state;
+      }
+      return s.hands.p1?.findIndex((card) => card.who === who);
+    });
+    expect(new Set(places)).toEqual(new Set([0, 1]));
   });
 
   it('is only for two', () => {
@@ -481,6 +513,25 @@ describe('an answer', () => {
     expect(asked).toBeGreaterThanOrEqual(20);
     expect(asked).toBeLessThan(30);
     expect(mutiny.stepSeconds?.(g.state, 30)).toBe(asked);
+  });
+
+  it('never has less time because someone else was quicker', () => {
+    const g = new Game({ hands: ['e s', 'm v', 'q e', 'v s'] });
+    const seconds = () => mutiny.stepSeconds?.(g.state, 60) ?? 0;
+    g.do('p1', { type: 'act', act: 'supply' });
+    let least = seconds();
+    for (const [p, answer] of [
+      ['p2', { type: 'block', who: 'quartermaster' }],
+      ['p3', { type: 'pass' }],
+    ] as const) {
+      g.do(p, answer);
+      expect(seconds()).toBeGreaterThanOrEqual(least);
+      least = seconds();
+    }
+    g.do('p4', { type: 'block', who: 'quartermaster' });
+    const asked = seconds();
+    g.pass('p3');
+    expect(seconds()).toBe(asked);
   });
 });
 

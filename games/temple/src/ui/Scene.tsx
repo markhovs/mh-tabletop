@@ -1,4 +1,4 @@
-import type { StageSize } from '@mh-tabletop/ui';
+import { type Run, type StageSize, useScript } from '@mh-tabletop/ui';
 import { type RefObject, useRef, useState } from 'react';
 
 import { keyArt } from '../art';
@@ -10,7 +10,6 @@ import s from './scene.module.css';
 import { hear } from './sound/play';
 import { burst } from './sparks';
 import { dealTime, NEXT_DOOR, OPENING, ROUND_OVER, slabAt } from './staging';
-import { type Run, useScript } from './use-script';
 
 type Sparks = RefObject<HTMLCanvasElement | null>;
 

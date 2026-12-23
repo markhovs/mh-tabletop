@@ -1,7 +1,7 @@
+import { cx } from '@mh-tabletop/ui';
 import { eventArt } from '../art';
 import { events } from '../content/events';
 import type { EventId } from '../types';
-import { cx } from './cx';
 import s from './events.module.css';
 import { titleSize } from './fit';
 

@@ -1,9 +1,9 @@
+import { cx } from '@mh-tabletop/ui';
 import { cardArt } from '../art';
 import { cards } from '../content/cards';
 import { faceOf, kindOf } from '../deck';
 import type { CardId } from '../types';
 import s from './card.module.css';
-import { cx } from './cx';
 import { Sight, SuitMark } from './Drawn';
 import { titleSize } from './fit';
 import { useSuit } from './in-force';

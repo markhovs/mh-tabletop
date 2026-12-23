@@ -1,9 +1,9 @@
+import { cx } from '@mh-tabletop/ui';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { crew } from '../content/crew';
 import { things } from '../content/words';
 import type { Character } from '../types';
-import { cx } from './cx';
 import s from './press.module.css';
 import { CrewSymbol } from './Symbol';
 import { hear } from './sound/play';

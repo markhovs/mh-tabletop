@@ -1,4 +1,4 @@
-import { useReducedMotionSafe } from '@mh-tabletop/ui';
+import { cx, useReducedMotionSafe, useScript } from '@mh-tabletop/ui';
 import { AnimatePresence, type MotionStyle } from 'motion/react';
 import * as m from 'motion/react-m';
 import { type RefObject, useEffect, useRef, useState } from 'react';
@@ -8,11 +8,9 @@ import { crew } from '../content/crew';
 import { doing, type Names, says } from '../content/words';
 import { PACE } from '../pace';
 import type { Character } from '../types';
-import { cx } from './cx';
 import s from './hologram.module.css';
 import type { Places } from './layout';
 import type { Claim, Step } from './staging';
-import { useScript } from './use-script';
 
 /** Those who claim the same thing for the same reason stand behind one hologram. */
 interface Group {

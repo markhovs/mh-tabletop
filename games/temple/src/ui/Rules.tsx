@@ -1,11 +1,10 @@
-import type { RulesProps } from '@mh-tabletop/ui';
+import { cx, type RulesProps } from '@mh-tabletop/ui';
 
 import { doorArt, portraitOf } from '../art';
 import { credits, intro, many, sections, who } from '../content/how-to-play';
 import { setups } from '../content/setup';
 import { chambers } from '../content/words';
 import type { Chamber, Role } from '../types';
-import { cx } from './cx';
 import s from './rules.module.css';
 
 const KINDS = Object.keys(chambers) as Chamber[];

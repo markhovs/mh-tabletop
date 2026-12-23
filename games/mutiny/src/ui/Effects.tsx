@@ -1,5 +1,5 @@
 /** The pieces that scenes are made of: beams, flying cells and cards, and the blast. */
-import { type StageSize, useReducedMotionSafe } from '@mh-tabletop/ui';
+import { type StageSize, useReducedMotionSafe, useScript } from '@mh-tabletop/ui';
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
 
 import { cellArt } from '../art';
@@ -8,7 +8,6 @@ import { CrewCard } from './CrewCard';
 import s from './effects.module.css';
 import type { Point } from './layout';
 import { hear } from './sound/play';
-import { useScript } from './use-script';
 
 const px = ({ x, y }: Point) => `${x}px ${y}px`;
 

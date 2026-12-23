@@ -1,17 +1,15 @@
 import type { RoomView } from '@mh-tabletop/platform';
-import type { StageSize } from '@mh-tabletop/ui';
+import { cx, type StageSize, useScript } from '@mh-tabletop/ui';
 import { type CSSProperties, type RefObject, useRef, useState } from 'react';
 
 import { endings } from '../content/words';
 import type { TempleView } from '../types';
 import { Cast } from './Cast';
-import { cx } from './cx';
 import s from './ending.module.css';
 import { portraitWidth } from './layout';
 import { hear } from './sound/play';
 import { burst } from './sparks';
 import { ENDING, endingTime } from './staging';
-import { useScript } from './use-script';
 
 /** The hall when it is over: gold, fire or darkness, and everyone turns around. */
 export function Ending({

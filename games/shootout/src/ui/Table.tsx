@@ -1,4 +1,4 @@
-import { Sheet, type TableProps } from '@mh-tabletop/ui';
+import { cx, Sheet, type TableProps } from '@mh-tabletop/ui';
 import { useEffect, useState } from 'react';
 
 import { back, room as saloon } from '../art';
@@ -8,7 +8,6 @@ import { kindOf } from '../deck';
 import type { Intent, ShootoutView } from '../types';
 import { CardFace } from './CardFace';
 import { CloseUp } from './CloseUp';
-import { cx } from './cx';
 import { EventBoard } from './EventBoard';
 import { EventPanel } from './EventPanel';
 import { useFocus } from './Focus';

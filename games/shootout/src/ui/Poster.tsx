@@ -1,11 +1,10 @@
-import type { PlayerProps } from '@mh-tabletop/ui';
+import { cx, type PlayerProps } from '@mh-tabletop/ui';
 
 import { characterArt } from '../art';
 import { characters } from '../content/characters';
 import { roles } from '../content/roles';
 import { words } from '../content/table';
 import type { Intent, ShootoutView } from '../types';
-import { cx } from './cx';
 import { Bullets, Sight, Star } from './Drawn';
 import { useFocus } from './Focus';
 import { titleSize } from './fit';

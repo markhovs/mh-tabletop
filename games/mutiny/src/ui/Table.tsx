@@ -1,4 +1,4 @@
-import type { TableProps } from '@mh-tabletop/ui';
+import { cx, type TableProps } from '@mh-tabletop/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { hatch, holograms, podArt, portraits } from '../art';
@@ -7,7 +7,6 @@ import { CHARACTERS, type MutinyIntent, type MutinyView } from '../types';
 import { type Answer, Ask, type AskProps, questionFor } from './Ask';
 import { Bridge } from './Bridge';
 import { Choose } from './Choose';
-import { cx } from './cx';
 import { Ending } from './Ending';
 import { Holograms } from './Holograms';
 import { arrange, ownCard, spotOf } from './layout';

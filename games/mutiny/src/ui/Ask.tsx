@@ -1,3 +1,4 @@
+import { cx } from '@mh-tabletop/ui';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
 import { RULES } from '../content/acts';
@@ -6,7 +7,6 @@ import { asks, doing, type Names } from '../content/words';
 import { openTo } from '../state';
 import type { Act, MutinyIntent, MutinyView } from '../types';
 import s from './ask.module.css';
-import { cx } from './cx';
 import type { Places } from './layout';
 import { Mine, Press } from './Press';
 import { CrewSymbol } from './Symbol';

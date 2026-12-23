@@ -1,29 +1,36 @@
-/** What every sound is made with: recordings, hiss and tones, in the rooms of one station. */
-import type { FileName } from './files';
+/** What a game can make its sounds with: recordings, hiss and tones, in a place that echoes. */
 
 /** Where sounds are made and played, and the recordings that are ready. */
-export interface Mixer {
+export interface Mixer<File extends string> {
   context: BaseAudioContext;
   out: AudioNode;
-  file(name: FileName): AudioBuffer | null;
+  file(name: File): AudioBuffer | null;
 }
 
-/** Where sounds go: straight out, and into the station's echo. */
+/** How the place sounds that a game is in. */
+export interface Echo {
+  /** How long it echoes, in seconds. */
+  length: number;
+  level: number;
+  /** How much of the high notes comes back, from 0 to 1: metal rings brighter than stone. */
+  bright: number;
+  /** How fast it dies away: the higher, the faster. */
+  fall: number;
+}
+
+/** Where sounds go: straight out, and into the echo. */
 interface Room {
   dry: AudioNode;
   echo: AudioNode;
 }
 
 const noises = new WeakMap<BaseAudioContext, AudioBuffer>();
-/** One room for the effects and one for the hum: each is switched off with its own. */
-const rooms = new WeakMap<AudioNode, Room>();
+/** One for each place and each way out: effects and music are switched off apart. */
+const rooms = new WeakMap<Echo, WeakMap<AudioNode, Room>>();
 
 /** How long the hiss is that sounds are cut from, in seconds. */
 const HISS = 3;
-/** How long the station echoes, in seconds. */
-const ECHO = 1.9;
 const LOUDNESS = 0.8;
-const WET = 0.3;
 
 const chance = (least: number, most: number) => least + Math.random() * (most - least);
 
@@ -40,8 +47,10 @@ export function noiseOf(context: BaseAudioContext) {
 }
 
 /** Built once for wherever sounds are played into. */
-function roomOf(context: BaseAudioContext, out: AudioNode): Room {
-  const known = rooms.get(out);
+function roomOf(context: BaseAudioContext, out: AudioNode, sound: Echo): Room {
+  const outs = rooms.get(sound) ?? new WeakMap<AudioNode, Room>();
+  rooms.set(sound, outs);
+  const known = outs.get(out);
   if (known !== undefined) return known;
   const limit = context.createDynamicsCompressor();
   limit.threshold.value = -9;
@@ -52,23 +61,22 @@ function roomOf(context: BaseAudioContext, out: AudioNode): Room {
   dry.gain.value = LOUDNESS;
   dry.connect(limit);
   const echoes = context.createConvolver();
-  const length = Math.floor(context.sampleRate * ECHO);
+  const length = Math.floor(context.sampleRate * sound.length);
   const ring = context.createBuffer(2, length, context.sampleRate);
   for (let channel = 0; channel < 2; channel++) {
     const data = ring.getChannelData(channel);
-    // Metal rings brighter than stone.
     let low = 0;
     for (let i = 0; i < length; i++) {
-      low += (chance(-1, 1) - low) * 0.5;
-      data[i] = low * (1 - i / length) ** 3;
+      low += (chance(-1, 1) - low) * sound.bright;
+      data[i] = low * (1 - i / length) ** sound.fall;
     }
   }
   echoes.buffer = ring;
   const echo = context.createGain();
-  echo.gain.value = WET;
+  echo.gain.value = sound.level;
   echo.connect(echoes).connect(dry);
   const built = { dry, echo };
-  rooms.set(out, built);
+  outs.set(out, built);
   return built;
 }
 
@@ -82,21 +90,22 @@ interface Swell {
 }
 
 /** One sound being made, `at` a time on the context's clock. */
-export class Take {
+export class Take<File extends string> {
   private readonly context: BaseAudioContext;
   private readonly room: Room;
-  private readonly recorded: Mixer['file'];
+  private readonly recorded: Mixer<File>['file'];
 
   constructor(
-    { context, out, file }: Mixer,
+    { context, out, file }: Mixer<File>,
     private readonly at: number,
+    echo: Echo,
   ) {
     this.context = context;
     this.recorded = file;
-    this.room = roomOf(context, out);
+    this.room = roomOf(context, out, echo);
   }
 
-  /** A level that plays into the station. */
+  /** A level that plays into the place. */
   private into(wet: number) {
     const node = this.context.createGain();
     node.connect(this.room.dry);
@@ -175,7 +184,7 @@ export class Take {
 
   /** A recording, a little higher or lower each time; nothing while it is still on its way. */
   file(
-    name: FileName,
+    name: File,
     delay: number,
     { level, rate = 1, wet = 0.8 }: { level: number; rate?: number; wet?: number },
   ) {

@@ -1,11 +1,10 @@
-import type { StageSize } from '@mh-tabletop/ui';
+import { cx, type StageSize } from '@mh-tabletop/ui';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
 import { crew } from '../content/crew';
 import type { Character } from '../types';
 import { CrewCard } from './CrewCard';
 import s from './choose.module.css';
-import { cx } from './cx';
 import { Press } from './Press';
 import { hear } from './sound/play';
 

@@ -1,4 +1,5 @@
 import type { PlayerId } from '@mh-tabletop/platform';
+import { cx } from '@mh-tabletop/ui';
 import { characterArt } from '../art';
 import { cards } from '../content/cards';
 import { characters } from '../content/characters';
@@ -9,7 +10,6 @@ import { kindOf } from '../deck';
 import type { ShootoutView } from '../types';
 import { CardFace } from './CardFace';
 import s from './closeup.module.css';
-import { cx } from './cx';
 import { Bullets, Sight } from './Drawn';
 import { stillIn } from './still-in';
 import { huntOf, isThreeWay } from './three';

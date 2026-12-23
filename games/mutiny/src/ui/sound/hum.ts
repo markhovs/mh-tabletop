@@ -1,4 +1,4 @@
-import { noiseOf } from './take';
+import { noiseOf } from '@mh-tabletop/ui';
 
 /** Low notes of the engines, and how loud each is. */
 const NOTES = [

@@ -1,10 +1,10 @@
+import { cx } from '@mh-tabletop/ui';
 import { back } from '../art';
 import { cards } from '../content/cards';
 import { hints } from '../content/signs';
 import { words } from '../content/table';
 import { kindOf } from '../deck';
 import { CardFace } from './CardFace';
-import { cx } from './cx';
 import { type Box, CARD_RATIO, shelve } from './layout';
 import type { Take } from './play';
 import s from './shelf.module.css';

@@ -1,3 +1,4 @@
+import { cx } from '@mh-tabletop/ui';
 import type { CSSProperties } from 'react';
 
 import { portraits } from '../art';
@@ -5,7 +6,6 @@ import { crew } from '../content/crew';
 import { things } from '../content/words';
 import type { Character } from '../types';
 import s from './card.module.css';
-import { cx } from './cx';
 import { CrewSymbol } from './Symbol';
 
 /** The back of every card: the station's emblem. */

@@ -1,5 +1,6 @@
-import { useReducedMotionSafe } from '@mh-tabletop/ui';
 import { useLayoutEffect, useRef } from 'react';
+
+import { useReducedMotionSafe } from './motion';
 
 export interface Run {
   /** Whether to do without movement. */

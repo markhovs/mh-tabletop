@@ -1,4 +1,4 @@
-import type { StageSize } from '@mh-tabletop/ui';
+import { type Run, type StageSize, useScript } from '@mh-tabletop/ui';
 import { type RefObject, useRef, useState } from 'react';
 
 import { hatch, podArt } from '../art';
@@ -13,7 +13,6 @@ import type { Places, Point } from './layout';
 import s from './scene.module.css';
 import { hear } from './sound/play';
 import type { Shown } from './staging';
-import { type Run, useScript } from './use-script';
 
 const RED = '#ff6a55';
 const GOLD = '#ffcf8a';

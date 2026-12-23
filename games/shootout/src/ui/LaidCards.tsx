@@ -1,4 +1,4 @@
-import { useReducedMotionSafe } from '@mh-tabletop/ui';
+import { cx, useReducedMotionSafe } from '@mh-tabletop/ui';
 import { type PointerEvent, useRef, useState } from 'react';
 
 import { cards } from '../content/cards';
@@ -6,7 +6,6 @@ import { words } from '../content/table';
 import { kindOf } from '../deck';
 import type { CardId } from '../types';
 import { CardFace } from './CardFace';
-import { cx } from './cx';
 import { Hourglass } from './Drawn';
 import { fan, row } from './fan';
 import s from './laid.module.css';

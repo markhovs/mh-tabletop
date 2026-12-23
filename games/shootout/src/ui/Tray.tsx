@@ -1,4 +1,4 @@
-import { Hand, type TableProps } from '@mh-tabletop/ui';
+import { cx, Hand, type TableProps } from '@mh-tabletop/ui';
 import { type CSSProperties, useRef, useState } from 'react';
 
 import { cards } from '../content/cards';
@@ -8,7 +8,6 @@ import { faceOf, kindOf } from '../deck';
 import type { CardId, Intent, ShootoutView } from '../types';
 import { Bill } from './Bill';
 import { CardFace } from './CardFace';
-import { cx } from './cx';
 import { playerAt } from './dropped';
 import { useFocus } from './Focus';
 import { countsAs, InForce } from './in-force';

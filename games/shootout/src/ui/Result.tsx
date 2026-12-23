@@ -1,4 +1,4 @@
-import type { ResultProps } from '@mh-tabletop/ui';
+import { cx, type ResultProps } from '@mh-tabletop/ui';
 import type { CSSProperties } from 'react';
 
 import { characterArt } from '../art';
@@ -6,7 +6,6 @@ import { roles } from '../content/roles';
 import { endings, endingsOfThree } from '../content/story';
 import { words } from '../content/table';
 import type { ShootoutView } from '../types';
-import { cx } from './cx';
 import { titleSize } from './fit';
 import s from './result.module.css';
 import { isThreeWay } from './three';

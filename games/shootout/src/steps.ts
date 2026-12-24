@@ -394,14 +394,14 @@ export function settle(
   if (why === 'jail') {
     pull(table, found);
     s.discard.push(found);
-    log(s, heart ? 'free' : 'locked', player);
+    log(s, heart ? 'free' : 'locked', player, { card: found });
     if (!heart) s.steps = [];
     return;
   }
   if (card !== undefined && explodes(s, card)) {
     pull(table, found);
     s.discard.push(found);
-    log(s, 'explodes', player);
+    log(s, 'explodes', player, { card: found });
     next(s, { t: 'hurt', player, lives: 3, by: null });
     return;
   }

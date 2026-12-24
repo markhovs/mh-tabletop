@@ -13,7 +13,15 @@ import {
   who,
 } from '../testing';
 import type { CardKind, ShootoutState } from '../types';
-import { cameFrom, FLIGHT_TIME, LONGEST, newSince, opening, script } from './script';
+import {
+  cameFrom,
+  FLIGHT_TIME,
+  LONGEST,
+  newSince,
+  opening,
+  SHOW_TIME,
+  script,
+} from './script';
 
 const four = (ana: TestSeat, ben: TestSeat = {}, deck: string[] = []) =>
   table({ ana, ben, cy: {}, dana: {} }, { deck });
@@ -164,6 +172,44 @@ describe('what just happened, played out', () => {
     expect(played).toContainEqual({ do: 'bars', who: 'ben', how });
   });
 
+  it.each([
+    ['jail', '5♥', 'bars'],
+    ['jail', '5♠', 'bars'],
+    ['dynamite', '5♠', 'blast'],
+  ] as const)(
+    'puts away the %s only after the %s that was flipped',
+    (kind, flipped, then) => {
+      const s = table(
+        { ana: {}, ben: { table: [kind] }, cy: {}, dana: {} },
+        { turn: 'ben', at: 'begin', deck: [flipped] },
+      );
+      const cues = script(s.log, shootout.viewFor(s, 'cy'));
+      const start = cues.findIndex(({ act }) => act.do === 'show');
+      const [show, what, away] = cues.slice(start);
+      expect(show?.act).toMatchObject({ do: 'show', to: 'discard' });
+      expect(what?.act.do).toBe(then);
+      expect(away?.act).toEqual({
+        do: 'fly',
+        card: `${kind}-0`,
+        from: { table: 'ben' },
+        to: 'discard',
+      });
+      expect((what?.at ?? 0) - (show?.at ?? 0)).toBeGreaterThanOrEqual(SHOW_TIME);
+    },
+  );
+
+  it('gives each of several flipped cards its whole time', () => {
+    const s = table(
+      { ana: {}, ben: { table: ['dynamite', 'jail'] }, cy: {}, dana: {} },
+      { turn: 'ben', at: 'begin', deck: ['5♦', '5♥'] },
+    );
+    const cues = script(s.log, shootout.viewFor(s, 'cy'));
+    const [first, second] = cues.filter(({ act }) => act.do === 'show');
+    const opens = cues.find(({ act }) => act.do === 'bars');
+    expect((second?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThanOrEqual(SHOW_TIME);
+    expect((opens?.at ?? 0) - (second?.at ?? 0)).toBeGreaterThanOrEqual(SHOW_TIME);
+  });
+
   it('shows cards nobody may know face down, and leaves your own to your hand', () => {
     const before = four({ hand: ['stagecoach'] });
     const after = plays(before, 'ana', 'stagecoach');
@@ -187,7 +233,7 @@ describe('what just happened, played out', () => {
       { do: 'dodge', who: 'ben', by: 'ana', with: 'barrel' },
     ]);
     // Long enough to read it.
-    expect((cues[1]?.at ?? 0) - (cues[0]?.at ?? 0)).toBeGreaterThan(700);
+    expect((cues[1]?.at ?? 0) - (cues[0]?.at ?? 0)).toBeGreaterThan(1500);
   });
 
   it('never takes longer than a moment, however much happens', () => {

@@ -32,10 +32,10 @@ export const signs = {
   /** The same, where only paying with cards can still help. */
   lastCards: 'You’re going down! Pay for a life with two cards',
   store: (name: Name) => (name === null ? 'Take a card' : `${name} takes a card`),
-  putBack: (name: Name, n: number, pile: 'deck' | 'discards') =>
-    name === null
-      ? `Put ${n === 1 ? 'one' : n} back on the ${pile}`
-      : `${name} looks at three cards`,
+  putBack: (name: Name, pile: 'deck' | 'discards') =>
+    name === null ? `Put one back on the ${pile}` : `${name} looks at three cards`,
+  /** The same, where only one of them may be kept. */
+  keepOne: (pile: 'deck' | 'discards') => `Keep one. The rest go back on the ${pile}`,
   firstFromHand: (name: Name) =>
     name === null
       ? 'Take your first card from the deck, or from a lit player'
@@ -193,7 +193,7 @@ export const buttons = {
   stop: 'Stop',
   become: 'Become them',
   stay: 'Stay',
-  keepLife: 'Keep it',
+  keepIt: 'Keep it',
   drawCards: 'Draw cards',
   swap: (n: number) => (n === 0 ? 'Swap' : `Swap ${n}`),
   keepAll: 'Keep all',

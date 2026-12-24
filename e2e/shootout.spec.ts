@@ -17,10 +17,10 @@ const HARM = /^(Shot|Gatling|Duel|Ambush),/;
 const GIVING_IN = /^(Take the hit|Go down|From the deck)$/;
 /** The plainest answer to what an event asks. */
 const TO_AN_EVENT = /^(Hearts|Stay)$/;
-const CHOOSING = /^(Take it|Put it back|This one|This card|Give it to .+)$/;
+const CHOOSING = /^(Take it|Put it back|Keep it|This one|This card|Give it to .+)$/;
 /** What a player is asked to choose a card for, as it stands on the sign. */
 const CHOOSE_A_CARD =
-  /^(Take a card|Put one back|.*Pick one|Choose a card for|Choose the card)/;
+  /^(Take a card|Put one back|Keep one|.*Pick one|Choose a card for|Choose the card)/;
 const DISCARDING = /^Discard (it|them)$/;
 
 /** The table may move on just before a press: then there is nothing left to wait for. */

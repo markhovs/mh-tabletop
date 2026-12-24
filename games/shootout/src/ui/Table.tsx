@@ -2,12 +2,10 @@ import { cx, Sheet, type TableProps } from '@mh-tabletop/ui';
 import { useEffect, useState } from 'react';
 
 import { back, room as saloon } from '../art';
-import { cards } from '../content/cards';
 import { words } from '../content/table';
-import { kindOf } from '../deck';
 import type { Intent, ShootoutView } from '../types';
-import { CardFace } from './CardFace';
 import { CloseUp } from './CloseUp';
+import { Discards, LastPlayed } from './Discards';
 import { EventBoard } from './EventBoard';
 import { EventPanel } from './EventPanel';
 import { useFocus } from './Focus';
@@ -15,7 +13,7 @@ import { InForce } from './in-force';
 import { LaidCards } from './LaidCards';
 import { arrange, type Box } from './layout';
 import { choose, duelists, offer, pickable, ready, tapLaid } from './play';
-import { Scene, useScene } from './Scene';
+import { holdsUp, Scene, useScene } from './Scene';
 import { Shelf } from './Shelf';
 import s from './table.module.css';
 
@@ -32,18 +30,15 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
     ...room.seats.slice(0, Math.max(0, mine)),
   ];
   const { events } = view;
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState<'events' | 'played' | null>(null);
+  const nameOf = (id: string) => room.seats.find((seat) => seat.id === id)?.name ?? '';
   const places = arrange(others.length, stage, insets, {
     you: you === null ? undefined : seats[you]?.x,
     events: events !== null,
   });
   const tied = events?.now === 'lasso';
   const scene = useScene(view);
-  const { discard } = view;
-  // The pile as it looked before, for as long as its new card is on the way.
-  const [pile, setPile] = useState({ top: discard, under: discard });
-  if (pile.top !== discard) setPile({ top: discard, under: pile.top });
-  const lying = discard !== null && scene.arriving.has(discard) ? pile.under : discard;
+  const scenes = [scene, ...scene.past];
   // A sheet closes by itself.
   const holding = focus !== null && focus.on !== 'person';
   useEffect(() => {
@@ -109,14 +104,18 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           className={s.spot}
           style={at(places.discard)}
         >
-          {lying === null ? (
+          {scene.pile === null ? (
             <div className={s.empty}>
               <span className="sr-only">{words.nothingDiscarded}</span>
             </div>
           ) : (
             <div className={`${s.card} size-full`}>
-              <span className="sr-only">{cards[kindOf(lying)].name}</span>
-              <CardFace card={lying} />
+              <Discards
+                card={scene.pile}
+                place={places.discard}
+                stage={stage}
+                onRead={() => setReading('played')}
+              />
             </div>
           )}
         </section>
@@ -125,11 +124,11 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             <EventBoard
               events={events}
               board={places.board}
-              onRead={() => setReading(true)}
+              onRead={() => setReading('events')}
             />
             <Sheet
-              open={reading && view.won === null}
-              onClose={() => setReading(false)}
+              open={reading === 'events' && view.won === null}
+              onClose={() => setReading(null)}
               title={words.events}
               side={layout === 'compact' ? 'bottom' : 'right'}
             >
@@ -137,6 +136,16 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             </Sheet>
           </>
         )}
+        <Sheet
+          open={reading === 'played' && view.won === null}
+          onClose={() => setReading(null)}
+          title={words.lastPlayed}
+          side={layout === 'compact' ? 'bottom' : 'right'}
+        >
+          {scene.pile === null ? null : (
+            <LastPlayed view={view} top={scene.pile} nameOf={nameOf} />
+          )}
+        </Sheet>
         {others.map((seat, i) => {
           const box = places.laid[i];
           const person = view.people[seat.id];
@@ -145,8 +154,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
               key={seat.id}
               label={words.inFrontOf(seat.name)}
               player={seat.id}
-              laid={person.table}
-              arriving={scene.arriving}
+              {...scene.inFrontOf(seat.id)}
               box={box}
               width={places.mini}
               stageWidth={stage.width}
@@ -159,8 +167,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           <LaidCards
             label={words.inFrontOfYou}
             player={you}
-            laid={laidByYou}
-            arriving={scene.arriving}
+            {...scene.inFrontOf(you)}
             box={places.yours}
             width={places.mini}
             stageWidth={stage.width}
@@ -182,13 +189,15 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
             onTap={(take) => act(choose(view, focus, take))}
           />
         )}
-        {[scene, ...scene.past].map(({ number, cues }, i) => (
+        {scenes.map(({ number, cues }, i) => (
           <Scene
             key={number}
             cues={cues}
             past={i > 0}
+            covered={scenes.slice(0, i).some(holdsUp)}
             you={view.you}
             width={places.pile}
+            lift={scene.lift}
             land={scene.land}
           />
         ))}
@@ -198,13 +207,7 @@ export function Table(props: TableProps<ShootoutView, Intent>) {
           title={looked === you ? words.you : (lookedAt?.name ?? '')}
           side={layout === 'compact' ? 'bottom' : 'right'}
         >
-          {looked === null ? null : (
-            <CloseUp
-              view={view}
-              id={looked}
-              nameOf={(id) => room.seats.find((seat) => seat.id === id)?.name ?? ''}
-            />
-          )}
+          {looked === null ? null : <CloseUp view={view} id={looked} nameOf={nameOf} />}
         </Sheet>
       </div>
     </InForce>

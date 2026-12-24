@@ -98,7 +98,9 @@ describe('Bridge builders', () => {
   it('build one with the last bridge or the last place, and none with neither', () => {
     const fourteen = Array.from({ length: 14 }, (_, i) => i);
     const g = new Game({ cards: { p1: ['builders'] }, bridges: { p1: fourteen } });
-    g.do('p1', play).do('p1', { type: 'build', what: 'bridge', at: 16 });
+    g.do('p1', play);
+    expect(g.step).toEqual({ kind: 'bridges', left: 1 });
+    g.do('p1', { type: 'build', what: 'bridge', at: 16 });
     expect(g.step.kind).toBe('act');
     const none = new Game({
       cards: { p1: ['builders'] },
@@ -147,6 +149,8 @@ it('gathers all of one good from everyone', () => {
     hands: { p1: [1, 0, 0, 0, 0], p2: [3, 1, 0, 0, 0], p3: [2, 0, 5, 0, 0] },
   });
   g.do('p1', { type: 'play', card: 'gathering', good: 0 });
+  expect(g.state.happened.at(-1)).toMatchObject({ from: { p2: 3, p3: 2 } });
+  expect(g.state.happened.at(-1)).not.toHaveProperty('from.p1');
   expect([g.hand('p1'), g.hand('p2'), g.hand('p3')]).toEqual([
     [6, 0, 0, 0, 0],
     [0, 1, 0, 0, 0],

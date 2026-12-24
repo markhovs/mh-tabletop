@@ -145,7 +145,7 @@ export function findCircle(s: SkyfolkState): void {
 
 /** Ends the game once whoever's turn it is has the points. */
 export function findWinner(s: SkyfolkState): void {
-  if (s.turns > 0 && s.step.kind !== 'over' && pointsOf(s, s.turn) >= TO_WIN) {
+  if (s.step.kind !== 'over' && pointsOf(s, s.turn) >= TO_WIN) {
     s.step = { kind: 'over', winner: s.turn };
     silence(s);
     tell(s, { type: 'won', by: s.turn });

@@ -83,6 +83,24 @@ describe('what lies on it', () => {
     }
   });
 
+  it('has the harbours of the first flight where its coast has them', () => {
+    const places = firstFlight.harbours.map((h) => [
+      ISLAND.coast.indexOf(h.edge),
+      h.good,
+    ]);
+    expect(places).toEqual([
+      [2, 4],
+      [6, 3],
+      [9, null],
+      [12, 0],
+      [16, 1],
+      [19, null],
+      [22, null],
+      [26, 2],
+      [29, null],
+    ]);
+  });
+
   it('puts the coast together in any order, two harbours to every other piece or not', () => {
     const onPiece = ({ harbours }: Board) =>
       [0, 1, 2, 3, 4, 5].map(

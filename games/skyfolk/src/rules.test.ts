@@ -239,6 +239,15 @@ describe('a 7', () => {
     expect(g.step.kind).toBe('act');
   });
 
+  it('never steals from yourself, wherever you live', () => {
+    const g = new Game({
+      step: { kind: 'storm' },
+      cottages: { p1: [18], p2: [31] },
+      hands: { p1: [5, 0, 0, 0, 0], p2: [0, 0, 0, 0, 1] },
+    }).do('p1', { type: 'storm', to: 9 });
+    expect(g.hand('p1')).toEqual([5, 0, 0, 0, 1]);
+  });
+
   it('gets nothing from someone who has nothing', () => {
     const g = new Game({
       step: { kind: 'storm' },
@@ -492,6 +501,15 @@ describe('trading with others', () => {
     expect(g.refusal('p1', { type: 'deal', with: 'p2', trade: [0, 1, 0, 0, -3] })).toBe(
       'not_yours',
     );
+  });
+
+  it('is off when the other no longer has the goods', () => {
+    const trade: Goods = [0, 0, 0, 1, -1];
+    const g = new Game({
+      hands: { p1: [0, 0, 0, 0, 1] },
+      talk: { offer: null, answers: { p2: { kind: 'trade', trade } } },
+    });
+    expect(g.refusal('p1', { type: 'deal', with: 'p2', trade })).toBe('not_theirs');
   });
 
   it('ends with the turn', () => {

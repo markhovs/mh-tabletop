@@ -135,7 +135,9 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
     case 'pick':
       return signs.store(at);
     case 'put-back':
-      return signs.putBack(at, asking.needs, drawnFrom(view));
+      return at === null && keepsOne(view)
+        ? signs.keepOne(drawnFrom(view))
+        : signs.putBack(at, drawnFrom(view));
     case 'suit':
       return at === null ? questions.suit.title : signs.namesSuit(at);
     case 'guess':
@@ -173,6 +175,10 @@ export function sign(view: ShootoutView, focus: Focus | null, nameOf: NameOf): s
 /** Of the cards that go with another: whether that one is fired, too, rather than paid. */
 const isShot = (card: CardId) => cards[kindOf(card)].pays === undefined;
 
+/** Whether the card you choose from those you look at is the one you keep, not the one that goes back. */
+const keepsOne = ({ private: looked, asking }: ShootoutView) =>
+  looked.length - (asking?.needs ?? 0) === 1;
+
 /** What to call a move that a card makes by itself. */
 function nameFor(move: Intent, view: ShootoutView, nameOf: NameOf): string {
   if (move.type === 'discard') return buttons.discard;
@@ -184,7 +190,7 @@ function nameFor(move: Intent, view: ShootoutView, nameOf: NameOf): string {
   if (move.type !== 'pick') return buttons.play;
   const { t, by } = view.asking ?? {};
   if (t === 'give' && by !== null && by !== undefined) return buttons.giveTo(nameOf(by));
-  if (t === 'put-back') return buttons.putBack;
+  if (t === 'put-back') return keepsOne(view) ? buttons.keepIt : buttons.putBack;
   return t === 'choose' ? buttons.thisOne : buttons.take;
 }
 
@@ -430,7 +436,7 @@ function declining({ asking }: ShootoutView): string {
     case 'become':
       return buttons.stay;
     case 'give-life':
-      return buttons.keepLife;
+      return buttons.keepIt;
     case 'swap':
       return buttons.keepAll;
     default:

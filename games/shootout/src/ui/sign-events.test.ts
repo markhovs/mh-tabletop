@@ -84,7 +84,7 @@ describe('what an event asks', () => {
   it('whether to give a life away', () => {
     const s = under('blood-brothers', {}, { ben: { lives: 2 } });
     expect(shows(s, 'ana')).toMatchObject(questions.giveLife);
-    expect(labels(s, 'ana')).toEqual([buttons.keepLife]);
+    expect(labels(s, 'ana')).toEqual([buttons.keepIt]);
     expect(says(s, 'ben')).toBe(signs.givesLife('Ana'));
   });
 
@@ -266,14 +266,26 @@ it('a card an event stops says which event it is', () => {
   expect(refusals.no_beer).toContain(events.preacher.name);
 });
 
-it('best of three says how many go back, and where', () => {
+it('best of three says whether the card you choose stays or goes back, and does that', () => {
+  const chosen = (s: ShootoutState) => {
+    const card = see(s, 'ana').private[0] ?? '';
+    const after = does(s, 'ana', { type: 'pick', card });
+    return {
+      label: labels(s, 'ana', { on: 'card', card }),
+      kept: after.people.ana?.hand.includes(card),
+    };
+  };
+  const usual = table({ ana: {}, ben: {}, cy: {}, dana: {} }, { at: 'begin' });
+  expect(says(usual, 'ana')).toBe('Put one back on the deck');
+  expect(chosen(usual)).toEqual({ label: ['Put it back'], kept: false });
   const thirst = under('thirst', { character: 'best-of-three' });
-  expect(says(thirst, 'ana')).toBe(signs.putBack(null, 2, 'deck'));
+  expect(says(thirst, 'ana')).toBe('Keep one. The rest go back on the deck');
+  expect(chosen(thirst)).toEqual({ label: ['Keep it'], kept: true });
   const mine = table(
     { ana: {}, ben: {}, cy: {}, dana: {} },
     { event: 'old-mine', at: 'begin', discard: ['beer', 'shot', 'dodge'] },
   );
-  expect(says(mine, 'ana')).toBe(signs.putBack(null, 1, 'discards'));
+  expect(says(mine, 'ana')).toBe(signs.putBack(null, 'discards'));
 });
 
 it('a card flipped for another turn', () => {

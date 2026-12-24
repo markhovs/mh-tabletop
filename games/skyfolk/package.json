@@ -1,0 +1,15 @@
+{
+  "name": "@mh-tabletop/game-skyfolk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./options": "./src/options.ts"
+  },
+  "dependencies": {
+    "@mh-tabletop/platform": "*",
+    "zod": "4.6.7"
+  }
+}

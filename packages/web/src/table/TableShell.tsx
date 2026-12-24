@@ -17,7 +17,7 @@ import { useHistory } from './history';
 import { Log } from './Log';
 import { describeEntry, nameIn } from './platform-log';
 import { DrawnPlayer, drawnBy, railAcross, SeatAvatar, Seats } from './Seats';
-import { sitDown, watcherName } from './sit-down';
+import { nextGame, sitDown, watcherName } from './sit-down';
 import { useStageMetrics } from './stage';
 import { type Panel, TopBar } from './TopBar';
 import { TimerSpace, TurnAnnouncer, TurnTimer } from './TurnTimer';
@@ -135,17 +135,29 @@ function useResultShown(finished: boolean, gameNumber: number, after: number): b
   return finished && shown;
 }
 
-/** Where a player has their seat: that you're watching, and the seats there are to take. */
+/** What a watcher is told, by where they stand with the next game. */
+const STANDING = {
+  in: 'You’re in the next game',
+  waiting: 'Waiting for a free seat',
+  open: 'You’re watching',
+};
+
+/** Where a player has their seat: that you're watching, and the ways to play. */
 function Watching({
   view,
+  entry,
   connected,
   onClaim,
+  onNext,
 }: {
   view: RoomView<unknown>;
+  entry: GameEntry;
   connected: boolean;
   onClaim(seat: AwaySeat, as: Partial<Entrant>): void;
+  onNext(join: boolean): void;
 }) {
   const name = watcherName(view);
+  const next = nextGame(view, entry);
   const empty = view.phase === 'playing' ? view.seats.filter((s) => s.open) : [];
   return (
     <div className="pointer-events-auto col-start-2 row-start-2 flex min-w-0 flex-col items-center gap-2 pb-1">
@@ -168,9 +180,24 @@ function Watching({
               Take {seat.name}’s seat
             </Button>
           ))}
-      <p className="rounded-full bg-black/30 px-4 py-1.5 text-sm font-semibold backdrop-blur-md">
-        You’re watching
-      </p>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <p
+          role="status"
+          className="rounded-full bg-black/30 px-4 py-1.5 text-center text-sm font-semibold backdrop-blur-md"
+        >
+          {STANDING[next ?? 'open']}
+        </p>
+        {next !== null ? (
+          <Button
+            variant="quiet"
+            className="text-sm"
+            disabled={!connected}
+            onClick={() => onNext(next === 'open')}
+          >
+            {next === 'open' ? 'Join the next game' : 'Cancel'}
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -221,7 +248,7 @@ function Table({
   }));
 
   const finished = view.phase === 'finished';
-  const played = finished && view.game !== null && !view.endedByUpdate;
+  const played = finished && view.game !== null && view.endedBy === null;
   const resultShown = useResultShown(
     finished && told.view.phase === 'finished',
     view.gameNumber,
@@ -408,6 +435,8 @@ function Table({
           ) : (
             <Watching
               view={view}
+              entry={entry}
+              onNext={(join) => client.send({ t: 'next', join })}
               connected={snapshot.synced}
               onClaim={(seat, as) => client.claim(seat, as)}
             />

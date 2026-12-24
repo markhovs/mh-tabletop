@@ -124,17 +124,21 @@ describe('Finished', () => {
       .not.toBeInTheDocument();
   });
 
-  it('says when an update ended the game, and offers the next', async () => {
-    const ended = { ...done, game: null, result: null, endedByUpdate: true };
-    const { screen } = await renderWithRouter(
-      <Finished view={ended} ui={withResult} {...idle} />,
-    );
-    await expect
-      .element(screen.getByRole('heading', { name: 'This game ended with an update' }))
-      .toBeVisible();
-    await expect.element(screen.getByText(/Nobody won/)).not.toBeInTheDocument();
-    await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
-  });
+  it.each([
+    ['update', 'This game ended with an update'],
+    ['absence', 'This game ended because everyone had left'],
+  ] as const)(
+    'says when an %s ended the game, and offers the next',
+    async (endedBy, why) => {
+      const ended = { ...done, game: null, result: null, endedBy };
+      const { screen } = await renderWithRouter(
+        <Finished view={ended} ui={withResult} {...idle} />,
+      );
+      await expect.element(screen.getByRole('heading', { name: why })).toBeVisible();
+      await expect.element(screen.getByText(/Nobody won/)).not.toBeInTheDocument();
+      await expect.element(screen.getByRole('button', { name: 'Rematch' })).toBeVisible();
+    },
+  );
 
   describe('the score at the table', () => {
     const game = (number: number, winner: string) => ({
@@ -157,6 +161,20 @@ describe('Finished', () => {
       await expect
         .element(screen.getByRole('table', { name: 'Score at this table' }))
         .not.toBeInTheDocument();
+    });
+
+    it('is shown after one game too, when the next was cut short', async () => {
+      const once = { ...done, scores: [game(1, 'seat_ben')] };
+      const { screen } = await renderWithRouter(
+        <Finished
+          view={{ ...once, game: null, result: null, endedBy: 'absence' }}
+          ui={plain}
+          {...idle}
+        />,
+      );
+      await expect
+        .element(screen.getByRole('table', { name: 'Score at this table' }))
+        .toBeVisible();
     });
 
     it('shows how everyone has done from the second game on', async () => {

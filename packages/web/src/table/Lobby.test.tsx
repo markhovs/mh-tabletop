@@ -76,7 +76,7 @@ describe('Lobby', () => {
     const view = lobbyView({
       you: null,
       watcher: 'watcher_wim',
-      watchers: [{ id: 'watcher_wim', name: 'Wim' }],
+      watchers: [{ id: 'watcher_wim', name: 'Wim', next: false }],
     });
     const { screen } = await show(view, vi.fn(), { onSit });
     await expect.element(screen.getByText('You’re watching')).toBeVisible();

@@ -1,6 +1,6 @@
 import { type Owl, zName, zPassword } from '@mh-tabletop/platform';
 import { Avatar, Button, type Refusal } from '@mh-tabletop/ui';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 
 import { gameEntry } from '../games';
 import type { AwaySeat, RoomInfo } from '../room/api';
@@ -39,6 +39,8 @@ export function JoinCard({
   claiming,
   reached,
   onCancel,
+  onEnd,
+  ending,
   problem,
 }: {
   info: RoomInfo;
@@ -53,6 +55,10 @@ export function JoinCard({
   /** The request for a seat can get through. */
   reached: boolean;
   onCancel(): void;
+  /** Ends the game everyone has left. */
+  onEnd(key: { password?: string }): void;
+  /** The table hasn't answered that yet. */
+  ending: boolean;
   /** Why the last try was turned down. */
   problem: Refusal | null;
 }) {
@@ -101,9 +107,11 @@ export function JoinCard({
     <Card title={title} info={info}>
       {playing ? (
         <p>
-          {info.watching
-            ? 'This game has already started. You can sit down when this game ends.'
-            : 'This game has already started.'}
+          {info.deserted !== null
+            ? `This game has already started, but nobody has been at the table for ${duration(info.deserted)}.`
+            : info.watching
+              ? 'This game has already started. You can sit down when this game ends.'
+              : 'This game has already started.'}
         </p>
       ) : full ? (
         <p>This table is full.</p>
@@ -174,6 +182,14 @@ export function JoinCard({
         </form>
       ) : null}
       {complaint !== null && !aboutPassword ? <Problem refusal={complaint} /> : null}
+      {info.deserted !== null ? (
+        <EndGame
+          full={full}
+          disabled={key === null}
+          ending={ending}
+          onEnd={() => key !== null && onEnd(key)}
+        />
+      ) : null}
       <AwaySeats
         seats={away}
         playing={playing}
@@ -221,6 +237,80 @@ function Card({
 }
 
 const focusOnce = (element: HTMLElement | null) => element?.focus();
+
+/** "25 minutes", "2 hours", "3 days": whole ones, rounded down. */
+function duration(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  const [count, unit] =
+    minutes < 60
+      ? [minutes, 'minute']
+      : minutes < 24 * 60
+        ? [Math.floor(minutes / 60), 'hour']
+        : [Math.floor(minutes / (24 * 60)), 'day'];
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
+/** The way out for a table everyone has left. It ends the others' game too: worth a second press. */
+function EndGame({
+  full,
+  disabled,
+  ending,
+  onEnd,
+}: {
+  /** Every seat is somebody's, and stays theirs. */
+  full: boolean;
+  /** The table's password is still missing. */
+  disabled: boolean;
+  ending: boolean;
+  onEnd(): void;
+}) {
+  const why = useId();
+  const [asking, setAsking] = useState(false);
+  const [kept, setKept] = useState(false);
+  return (
+    <div className="flex flex-col gap-3">
+      <p id={why} className="text-ink-muted">
+        You can end this game. Nobody wins it, and nobody’s cards are shown.
+        {full ? null : ' Then you can sit down and start a new one.'}
+      </p>
+      {asking || ending ? (
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="quiet"
+            className="flex-1"
+            disabled={disabled}
+            pending={ending}
+            onClick={onEnd}
+          >
+            Yes, end it
+          </Button>
+          <Button
+            ref={focusOnce}
+            variant="quiet"
+            className="flex-1"
+            aria-describedby={why}
+            onClick={() => {
+              setAsking(false);
+              setKept(true);
+            }}
+          >
+            Keep it
+          </Button>
+        </div>
+      ) : (
+        <Button
+          ref={kept ? focusOnce : null}
+          variant="quiet"
+          aria-describedby={why}
+          disabled={disabled}
+          onClick={() => setAsking(true)}
+        >
+          End this game
+        </Button>
+      )}
+    </div>
+  );
+}
 
 /** "Is one of these you?" A seat only shows here while its player is away. */
 function AwaySeats({

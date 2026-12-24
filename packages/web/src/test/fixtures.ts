@@ -17,6 +17,7 @@ export function roomInfo(over: Partial<RoomInfo> = {}): RoomInfo {
     away: [],
     watching: true,
     password: false,
+    deserted: null,
     ...over,
   };
 }
@@ -72,7 +73,7 @@ export function lobbyView(over: Partial<RoomView<unknown>> = {}): RoomView<unkno
     result: null,
     scores: [],
     gameNumber: 0,
-    endedByUpdate: false,
+    endedBy: null,
     claims: [],
     moves: [],
     players: [],

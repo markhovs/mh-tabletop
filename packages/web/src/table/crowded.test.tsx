@@ -20,6 +20,7 @@ function busy(players: number) {
     watchers: Array.from({ length: 8 }, (_, i) => ({
       id: `watcher_${i}`,
       name: `Watcher ${i}`,
+      next: false,
     })),
     turn: { activeSeatIds: ['seat_bartholomew'], deadline: null, seconds: null },
     game: {

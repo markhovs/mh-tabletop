@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, owlFor } from '@mh-tabletop/platform';
+import { DEFAULT_SETTINGS, owlFor, type RoomView } from '@mh-tabletop/platform';
 import type { GameUi, LogEntry, StageInsets, StageSize } from '@mh-tabletop/ui';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -451,7 +451,9 @@ describe('the table shell', () => {
   });
 
   it('keeps the game’s name whole on a phone while someone watches', async () => {
-    const view = playingView({ watchers: [{ id: 'watcher_wim', name: 'Wim' }] });
+    const view = playingView({
+      watchers: [{ id: 'watcher_wim', name: 'Wim', next: false }],
+    });
     const { screen } = await setup({ view }, 390).rendered;
     await expect
       .element(screen.getByRole('button', { name: '1 watching' }))
@@ -1059,7 +1061,7 @@ describe('seating', () => {
     }
   });
 
-  const wim = { id: 'watcher_wim', name: 'Wim' };
+  const wim = { id: 'watcher_wim', name: 'Wim', next: false };
   const [ana, ben] = playingView().seats;
   if (ana === undefined || ben === undefined) throw new Error('two players');
   const empty = { ...ben, open: true, connected: false };
@@ -1097,6 +1099,56 @@ describe('seating', () => {
     expect(client.claim.mock.contexts).toEqual([client]);
   });
 
+  describe('a watcher who wants to play the next game', () => {
+    const next = 'Join the next game';
+    const watched = (over: Partial<RoomView<unknown>> = {}) =>
+      playingView({ you: null, watcher: wim.id, watchers: [wim], ...over });
+    const xan = { id: 'watcher_x', name: 'Xan', next: true };
+
+    it('can say so, and think again', async () => {
+      const { client, rendered } = setup({ view: watched() }, 390);
+      const { screen } = await rendered;
+      await screen.getByRole('button', { name: next }).click();
+      expect(client.send).toHaveBeenLastCalledWith({ t: 'next', join: true });
+    });
+
+    it('is told they are in it, and can still get out', async () => {
+      const view = watched({ watchers: [{ ...wim, next: true }] });
+      const { client, rendered } = setup({ view }, 390);
+      const { screen } = await rendered;
+      await expect.element(screen.getByText('You’re in the next game')).toBeVisible();
+      await expect.element(screen.getByText('You’re watching')).not.toBeInTheDocument();
+      await screen.getByRole('button', { name: 'Cancel' }).click();
+      expect(client.send).toHaveBeenLastCalledWith({ t: 'next', join: false });
+    });
+
+    it('is not offered a seat that others are waiting for', async () => {
+      const seats = Array.from({ length: 9 }, (_, i) => ({ ...ana, id: `seat_${i}` }));
+      const view = watched({ seats, watchers: [xan, wim] });
+      const { screen } = await setup({ view }, 390).rendered;
+      await expect.element(screen.getByText('You’re watching')).toBeVisible();
+      await expect
+        .element(screen.getByRole('button', { name: next }))
+        .not.toBeInTheDocument();
+    });
+
+    it('hears it when there may be no seat for them after all', async () => {
+      const seats = Array.from({ length: 9 }, (_, i) => ({ ...ana, id: `seat_${i}` }));
+      const view = watched({ seats, watchers: [xan, { ...wim, next: true }] });
+      const { screen } = await setup({ view }, 390).rendered;
+      await expect.element(screen.getByText('Waiting for a free seat')).toBeVisible();
+    });
+
+    it('is not asked once the game is over', async () => {
+      const view = watched({ phase: 'finished', turn: null });
+      const { screen } = await setup({ view }, 390).rendered;
+      await expect.element(screen.getByText('You’re watching')).toBeVisible();
+      await expect
+        .element(screen.getByRole('button', { name: next }))
+        .not.toBeInTheDocument();
+    });
+  });
+
   it('lets a watcher sit down after the game', async () => {
     const view = playingView({
       phase: 'finished',
@@ -1113,7 +1165,9 @@ describe('seating', () => {
   });
 
   it('says how many are watching, and who', async () => {
-    const view = playingView({ watchers: [wim, { id: 'watcher_x', name: 'Xan' }] });
+    const view = playingView({
+      watchers: [wim, { id: 'watcher_x', name: 'Xan', next: false }],
+    });
     const { client, rendered } = setup({ view }, 1280);
     const { screen } = await rendered;
     await screen.getByRole('button', { name: '2 watching' }).click();

@@ -59,7 +59,7 @@ describe('the score at a table', () => {
     t.from('Host', { t: 'intent', intent: { add: 1 } });
     t.update({ ...counterGame, version: 2 } as unknown as AnyGame);
     t.from('Host', { t: 'ready', ready: true });
-    expect(t.state()).toMatchObject({ phase: 'finished', endedByUpdate: true });
+    expect(t.state()).toMatchObject({ phase: 'finished', endedBy: 'update' });
     expect(t.state().scores).toEqual([]);
   });
 

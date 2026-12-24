@@ -20,6 +20,7 @@ export {
   type ChatLine,
   type ChatMessage,
   type ClientMessage,
+  type CutShort,
   DEFAULT_SETTINGS,
   DISCONNECT_GRACE,
   type ErrorCode,
@@ -40,6 +41,7 @@ export {
 export { createRng, newSeed, type Rng } from './rng';
 export {
   createRoom,
+  desertedFor,
   errorMessage,
   MAX_SCORES,
   MAX_WATCHERS,

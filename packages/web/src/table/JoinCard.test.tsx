@@ -28,6 +28,8 @@ function Card({
       onWatch={() => {}}
       onClaim={() => {}}
       onCancel={() => {}}
+      onEnd={() => {}}
+      ending={false}
       claiming={null}
       reached
       problem={null}
@@ -47,6 +49,83 @@ const playing = { phase: 'playing' as const };
 const full = { seats: 8 };
 
 describe('JoinCard', () => {
+  describe('at a table everybody left', () => {
+    const minutes = (n: number) => n * 60_000;
+    const deserted = { ...playing, away: [ana], deserted: minutes(25) };
+
+    it('says for how long, and ends the game on a second press', async () => {
+      const onEnd = vi.fn();
+      const screen = await show(deserted, { onEnd });
+      await expect
+        .element(screen.getByText(/nobody has been at the table for 25 minutes/))
+        .toBeVisible();
+      await expect.element(screen.getByText(/nobody’s cards are shown/)).toBeVisible();
+      await screen.getByRole('button', { name: 'End this game' }).click();
+      expect(onEnd).not.toHaveBeenCalled();
+      await screen.getByRole('button', { name: 'Yes, end it' }).click();
+      expect(onEnd).toHaveBeenCalledWith({});
+      // The seat can still be asked for.
+      await expect
+        .element(screen.getByRole('button', { name: 'Ana, offline' }))
+        .toBeVisible();
+    });
+
+    it('can be left as it is', async () => {
+      const onEnd = vi.fn();
+      const screen = await show(deserted, { onEnd });
+      await screen.getByRole('button', { name: 'End this game' }).click();
+      await screen.getByRole('button', { name: 'Keep it' }).click();
+      const again = screen.getByRole('button', { name: 'End this game' });
+      await expect.element(again).toHaveFocus();
+      expect(onEnd).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [59, '59 minutes'],
+      [60, '1 hour'],
+      [150, '2 hours'],
+      [3 * 24 * 60, '3 days'],
+    ])('counts %i minutes as %s', async (n, text) => {
+      const screen = await show({ ...deserted, deserted: minutes(n) });
+      await expect.element(screen.getByText(new RegExp(`for ${text}\\.`))).toBeVisible();
+    });
+
+    it('needs the table’s password', async () => {
+      const onEnd = vi.fn();
+      const screen = await show({ ...deserted, password: true }, { onEnd });
+      const button = screen.getByRole('button', { name: 'End this game' });
+      await expect.element(button).toBeDisabled();
+      await userEvent.fill(
+        screen.getByRole('textbox', { name: 'Table password' }),
+        'open sesame',
+      );
+      await button.click();
+      await screen.getByRole('button', { name: 'Yes, end it' }).click();
+      expect(onEnd).toHaveBeenCalledWith({ password: 'open sesame' });
+    });
+
+    it('promises a seat only where there is one', async () => {
+      const screen = await show({ ...deserted, ...full });
+      await expect.element(screen.getByText(/nobody’s cards are shown/)).toBeVisible();
+      await expect.element(screen.getByText(/Then you can/)).not.toBeInTheDocument();
+    });
+
+    it('waits for the answer', async () => {
+      const screen = await show(deserted, { ending: true });
+      await expect
+        .element(screen.getByRole('button', { name: 'Yes, end it' }))
+        .toHaveAttribute('aria-busy', 'true');
+    });
+
+    it('is not offered while someone may be there', async () => {
+      const screen = await show({ ...deserted, deserted: null });
+      await expect.element(screen.getByText(/already started/)).toBeVisible();
+      await expect
+        .element(screen.getByRole('button', { name: 'End this game' }))
+        .not.toBeInTheDocument();
+    });
+  });
+
   it('previews the table: the game and how many seats are taken', async () => {
     const screen = await show({});
     await expect

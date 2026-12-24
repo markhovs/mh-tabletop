@@ -118,8 +118,11 @@ export function People({
                 consequence={null}
                 connected={connected}
               >
-                <span className="flex min-w-0 flex-1">
+                <span className="flex min-w-0 flex-1 flex-col">
                   <Name name={watcher.name} you={watcher.id === view.watcher} />
+                  {watcher.next ? (
+                    <span className="text-sm text-ink-muted">Joins the next game</span>
+                  ) : null}
                 </span>
               </Person>
             ))}

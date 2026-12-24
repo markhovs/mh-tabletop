@@ -8,7 +8,7 @@ import {
 } from '@mh-tabletop/platform';
 import type { Refusal } from '@mh-tabletop/ui';
 
-import type { AwaySeat, RoomInfo } from './api';
+import type { AwaySeat, EndRefusal, RoomInfo } from './api';
 import type { ChatSeen } from './chat-seen';
 import type { DeployWatch } from './deploys';
 import type { Page } from './page';
@@ -68,6 +68,8 @@ export interface RoomClientDeps {
   chatSeen: ChatSeen;
   /** The room's public description, `null` if it is gone; throws when the server can't be asked. */
   info(code: string): Promise<RoomInfo | null>;
+  /** Ends the game of a table everyone has left, or says why it can't; throws when the server can't be asked. */
+  end(code: string, key: { password?: string }): Promise<EndRefusal | null>;
   WebSocket: typeof WebSocket;
   now(): number;
   /** Milliseconds on a clock nobody can set, such as `performance.now()`. */
@@ -145,6 +147,8 @@ export class RoomClient {
    * it is kept for as long as they watch. Never stored: it may hold a password.
    */
   private entrant: Entrant | null = null;
+  /** Someone watching wants a seat when the game ends; the room forgets it with the connection. */
+  private next = false;
   /** The room has welcomed this client into its seat at least once. */
   private welcomed = false;
   /** Take the seat even from another connected page: "Use it here". */
@@ -189,6 +193,7 @@ export class RoomClient {
   /** Follows the table without a seat, and keeps doing so through lost connections. */
   watch(as: Entrant): void {
     this.entrant = as;
+    this.next = false;
     this.update({ watching: true, claiming: null, refusal: null });
     this.openSocket();
   }
@@ -229,6 +234,7 @@ export class RoomClient {
       return true;
     }
     if (msg.t === 'leave') this.leaving = true;
+    if (msg.t === 'next') this.next = msg.join;
     return this.transmit(msg);
   }
 
@@ -273,6 +279,11 @@ export class RoomClient {
   /** The room's public description, or `null` if it is gone. */
   describe(): Promise<RoomInfo | null> {
     return this.deps.info(this.code);
+  }
+
+  /** Ends the game everyone has left. Resolves to why the table wouldn't, or `null` once it is over. */
+  endGame(key: { password?: string }): Promise<EndRefusal | null> {
+    return this.deps.end(this.code, key);
   }
 
   /** Milliseconds until `deadline` by the server's clock, never negative. */
@@ -368,7 +379,7 @@ export class RoomClient {
         page: this.deps.page.id,
         name: entrant.name,
         ...(watching
-          ? { t: 'watch' }
+          ? { t: 'watch', ...(this.next ? { next: true as const } : {}) }
           : { t: 'join', ...(entrant.owl === undefined ? {} : { owl: entrant.owl }) }),
         ...password,
       });

@@ -1,11 +1,11 @@
 import type { RoomView } from '@mh-tabletop/platform';
 import { Button, type GameUi, Tally } from '@mh-tabletop/ui';
 
-import { namesList } from './platform-log';
+import { CUT_SHORT, namesList } from './platform-log';
 
 /** How the game ended, in a few words. */
 export function ending(view: RoomView<unknown>): string {
-  if (view.endedByUpdate) return 'This game ended with an update';
+  if (view.endedBy !== null) return `This game ended ${CUT_SHORT[view.endedBy]}`;
   const winners = (view.result?.winners ?? []).map(
     (id) => view.seats.find((s) => s.id === id)?.name ?? 'Someone',
   );
@@ -38,8 +38,8 @@ export function Finished({
 }) {
   const host = view.you === view.hostSeatId;
   const { Result, Score } = ui;
-  // After the first game, its result already says it all.
-  const scored = view.scores.length >= 2;
+  // After the first game, its result already says it all; one cut short has none.
+  const scored = view.scores.length >= (view.endedBy === null ? 2 : 1);
   const played = (id: string | null) => id !== null && view.players.includes(id);
   const newcomers = view.seats.filter((s) => !played(s.id) && s.id !== view.you);
   const enough = view.seats.filter((s) => !s.open).length >= minPlayers;
@@ -47,7 +47,7 @@ export function Finished({
     <div className="flex flex-col items-center gap-6 p-6 text-center">
       {/* The score sits beside the result where there is room for both, under it where not. */}
       <div className="flex max-w-full flex-wrap items-center justify-center gap-x-8 gap-y-6">
-        {!view.endedByUpdate && Result !== undefined && view.game !== null ? (
+        {view.endedBy === null && Result !== undefined && view.game !== null ? (
           <Result view={view.game} room={view} you={played(view.you) ? view.you : null} />
         ) : (
           <h2 className="font-display text-3xl font-extrabold">{ending(view)}</h2>

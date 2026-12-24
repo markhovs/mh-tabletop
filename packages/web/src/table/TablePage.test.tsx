@@ -25,6 +25,7 @@ function deps(info: RoomInfo | null = roomInfo()) {
     seats: localSeatStore(localStorage),
     page: { id: 'test-page', fresh: false },
     info: async () => info,
+    end: async () => null,
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
     steady: () => performance.now(),
@@ -194,6 +195,62 @@ describe('the table page', () => {
     password = false;
     await expect.element(field).not.toBeInTheDocument();
     await expect.element(name).toHaveValue('Anouk');
+  });
+
+  it('ends a game everybody left, and then offers a seat', async () => {
+    let info = roomInfo({ phase: 'playing', deserted: 25 * 60_000, password: true });
+    const over = { ...info, phase: 'finished' as const, deserted: null };
+    const answers = [
+      { code: 'wrong_password' as const, message: 'That isn’t the table’s password.' },
+      null,
+    ];
+    const asked: unknown[] = [];
+    const makeDeps = () => ({
+      ...deps()(),
+      info: async () => info,
+      end: async (code: string, key: { password?: string }) => {
+        asked.push([code, key]);
+        const answer = answers.shift() ?? null;
+        if (answer === null) info = over;
+        return answer;
+      },
+    });
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={makeDeps} />,
+    );
+    const field = screen.getByRole('textbox', { name: 'Table password' });
+    await userEvent.fill(field, 'open says me');
+    await screen.getByRole('button', { name: 'End this game' }).click();
+    await screen.getByRole('button', { name: 'Yes, end it' }).click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('That isn’t the table’s password.');
+    await userEvent.fill(field, 'open sesame');
+    await screen.getByRole('button', { name: 'Yes, end it' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+    expect(asked).toEqual([
+      [CODE, { password: 'open says me' }],
+      [CODE, { password: 'open sesame' }],
+    ]);
+  });
+
+  it('says so when the table can’t be asked to end its game', async () => {
+    const makeDeps = () => ({
+      ...deps(roomInfo({ phase: 'playing', deserted: 25 * 60_000 }))(),
+      end: () => Promise.reject(new Error('offline')),
+    });
+    const { screen } = await renderWithRouter(
+      <TablePage code={CODE} makeDeps={makeDeps} />,
+    );
+    await screen.getByRole('button', { name: 'End this game' }).click();
+    await screen.getByRole('button', { name: 'Yes, end it' }).click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('The table didn’t answer. Try again.');
+    await expect
+      .element(screen.getByRole('button', { name: 'Yes, end it' }))
+      .toBeEnabled();
   });
 
   it('keeps what was typed when the table turns a join down', async () => {

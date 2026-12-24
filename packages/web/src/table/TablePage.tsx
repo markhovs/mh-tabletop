@@ -1,5 +1,5 @@
 import { playerRange, type RoomView } from '@mh-tabletop/platform';
-import type { LogEntry } from '@mh-tabletop/ui';
+import type { LogEntry, Refusal } from '@mh-tabletop/ui';
 import { Button, useToasts } from '@mh-tabletop/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useDeferredValue, useEffect, useRef, useState, ViewTransition } from 'react';
@@ -63,7 +63,31 @@ function useRoomInfo(client: RoomClient | null, wanted: boolean) {
   const retry = () => {
     if (client !== null) track(client.describe(), setInfo);
   };
-  return { info, retry };
+  return { info, setInfo, retry };
+}
+
+const NO_ANSWER: Refusal = {
+  code: 'no_answer',
+  message: 'The table didn’t answer. Try again.',
+};
+
+/** Ending the game of a table everyone has left; `onInfo` hears how the table stands after it. */
+function useEndGame(client: RoomClient | null, onInfo: (info: RoomInfo | null) => void) {
+  const [ending, setEnding] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const end = async (key: { password?: string }) => {
+    if (client === null) return;
+    setEnding(true);
+    setRefusal(null);
+    try {
+      setRefusal(await client.endGame(key));
+      onInfo(await client.describe());
+    } catch {
+      setRefusal(NO_ANSWER);
+    }
+    setEnding(false);
+  };
+  return { ending, refusal, end, forget: () => setRefusal(null) };
 }
 
 const LOG_SIZE = 50;
@@ -118,7 +142,8 @@ export function TablePage({
     snapshot.claiming !== null ||
     status.kind === 'idle' ||
     (status.kind === 'closed' && status.reason === 'no_seat');
-  const { info, retry } = useRoomInfo(client, seatless);
+  const { info, setInfo, retry } = useRoomInfo(client, seatless);
+  const over = useEndGame(client, setInfo);
   const [draft, setDraft] = useState<Draft>(() => ({
     name: localSeatStore(localStorage).lastName() ?? '',
     password: '',
@@ -188,12 +213,23 @@ export function TablePage({
         info={info}
         draft={draft}
         onDraft={setDraft}
-        problem={snapshot.refusal}
-        onJoin={(as) => client.connect(as)}
-        onWatch={(as) => client.watch(as)}
+        problem={over.refusal ?? snapshot.refusal}
+        onEnd={over.end}
+        ending={over.ending}
+        onJoin={(as) => {
+          over.forget();
+          client.connect(as);
+        }}
+        onWatch={(as) => {
+          over.forget();
+          client.watch(as);
+        }}
         claiming={snapshot.claiming}
         reached={status.kind === 'open'}
-        onClaim={(seat, as) => client.claim(seat, as)}
+        onClaim={(seat, as) => {
+          over.forget();
+          client.claim(seat, as);
+        }}
         onCancel={() => client.cancelClaim()}
       />
     );

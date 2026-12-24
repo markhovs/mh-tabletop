@@ -2,6 +2,7 @@ import type { GameModule } from '../game';
 import type { Owl } from '../owl';
 import type {
   ClientMessage,
+  CutShort,
   FinishedGame,
   Move,
   Phase,
@@ -53,6 +54,8 @@ export interface Watcher {
   conn: string;
   /** So a page that reconnects keeps one place. */
   page: string;
+  /** Wants a seat as soon as no game runs. */
+  next: boolean;
 }
 
 export interface RoomState<S = unknown> {
@@ -63,8 +66,8 @@ export interface RoomState<S = unknown> {
   gameNumber: number;
   /** The rules' version the game was started under. */
   gameVersion: number;
-  /** The last game was ended by an update that changed its rules. */
-  endedByUpdate: boolean;
+  /** What cut the last game short, if anything did. */
+  endedBy: CutShort | null;
   /** Who is host now: the owner, or whoever stands in while the owner is away. */
   hostSeatId: string;
   /** Whose table it is: they get the host role back when they return. */
@@ -101,9 +104,12 @@ export interface RoomState<S = unknown> {
 
 /** A room as it was saved, perhaps by an older version that didn't keep everything yet. */
 export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
-  Partial<Omit<Pick<RoomState, LaterFields>, 'claims'>> & {
+  Partial<Omit<Pick<RoomState, LaterFields>, 'claims' | 'watchers'>> & {
     settings: Partial<RoomSettings>;
+    /** What `endedBy` was while an update was the only reason. */
+    endedByUpdate?: boolean;
     seats: Array<Later<Seat, 'open' | 'stoodIn' | 'owl'>>;
+    watchers?: Array<Later<Watcher, 'next'>>;
     claims?: Array<Later<Claim, 'name' | 'owl'>>;
   };
 type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
@@ -111,7 +117,7 @@ type LaterFields =
   | 'password'
   | 'gameNumber'
   | 'gameVersion'
-  | 'endedByUpdate'
+  | 'endedBy'
   | 'watchers'
   | 'claims'
   | 'moves'
@@ -134,6 +140,8 @@ export type RoomInput =
     }
   /** A connection closed: a seat's, ignored unless it is the current one, or one without a seat. */
   | { kind: 'disconnect'; seatId: string | null; conn: string }
+  /** Someone with the link, but no seat, ends a game that everyone has left. */
+  | { kind: 'abandon' }
   /** The alarm rang; `turnKey` is the turn it was set in, if a game was running. */
   | { kind: 'timer'; turnKey: string | null };
 
@@ -160,6 +168,8 @@ export interface RoomResult {
   out: Outgoing[];
   /** Bind this connection to this seat before delivering `out`. */
   bind?: { conn: string; seatId: string };
+  /** Likewise for watchers who were given a seat, as no game runs any more. */
+  seated?: Array<{ conn: string; seatId: string }>;
   /** Close these connections: their place was taken over by a newer one, or taken away. */
   drop?: string[];
 }

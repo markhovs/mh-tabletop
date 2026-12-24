@@ -72,15 +72,26 @@ describe('the platform log', () => {
     expect(say(lobby, { ...lobby, settings })).toEqual([]);
   });
 
+  it('notices a watcher who joins the next game', () => {
+    const wim = { id: 'watcher_wim', name: 'Wim', next: false };
+    const xan = { id: 'watcher_x', name: 'Xan', next: true };
+    const before = playingView({ watchers: [wim, xan] });
+    const after = { ...before, watchers: [{ ...wim, next: true }, xan] };
+    expect(say(before, after)).toEqual(['Wim joins the next game']);
+    expect(say(after, before)).toEqual([]);
+  });
+
   it('says why a game ended with nobody winning', () => {
     const playing = playingView({ seats: [ana, ben] });
     const ended = {
       ...playing,
       phase: 'finished' as const,
       game: null,
-      endedByUpdate: true,
     };
-    expect(say(playing, ended)).toEqual(['The game ended with an update']);
+    const because = (endedBy: 'update' | 'absence') =>
+      say(playing, { ...ended, endedBy });
+    expect(because('update')).toEqual(['The game ended with an update']);
+    expect(because('absence')).toEqual(['The game ended because everyone had left']);
   });
 
   it('notices a new host', () => {

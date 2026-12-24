@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-react';
 import { lobbyView, playingView } from '../test/fixtures';
 import { People } from './People';
 
-const wim = { id: 'watcher_wim', name: 'Wim' };
+const wim = { id: 'watcher_wim', name: 'Wim', next: false };
 
 const show = (view = playingView(), over: { connected?: boolean } = {}) => {
   const onRemove = vi.fn();
@@ -29,6 +29,14 @@ describe('People', () => {
     await expect
       .element(screen.getByRole('list', { name: 'Watching' }).getByRole('listitem'))
       .toMatchTextContent('Wim');
+  });
+
+  it('says which watchers join the next game', async () => {
+    const xan = { id: 'watcher_x', name: 'Xan', next: true };
+    const screen = await show(playingView({ watchers: [wim, xan] })).rendered;
+    const watching = screen.getByRole('list', { name: 'Watching' }).getByRole('listitem');
+    await expect.element(watching.nth(1)).toMatchTextContent(/Xan.*Joins the next game/);
+    await expect.element(watching.nth(0)).not.toMatchTextContent(/Joins/);
   });
 
   it('asks before removing someone, and can be talked out of it', async () => {

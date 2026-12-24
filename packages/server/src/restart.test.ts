@@ -35,6 +35,32 @@ it('knows after a restart that nobody is here until they come back', async () =>
   expect(msg.view.seats.map((s) => s.connected)).toEqual([true, false]);
 });
 
+it('seats nobody as here whose connection the update ended', async () => {
+  const { code, players } = await table(1);
+  await start(players);
+  const cy = await connect(code);
+  cy.send({ t: 'watch', v: PROTOCOL_VERSION, page: 'page-of-cy', name: 'Cy' });
+  cy.send({ t: 'next', join: true });
+  const room = () => exports.Room.getByName(code);
+  const saved = () =>
+    runInDurableObject(room(), (_room, ctx) => ctx.storage.kv.get<RoomState>('room'));
+  await expect.poll(async () => (await saved())?.watchers[0]?.next).toBe(true);
+  // The new rules end the game, so the first word after the restart seats Cy.
+  await runInDurableObject(room(), (_room, ctx) => {
+    const now = ctx.storage.kv.get<RoomState>('room');
+    ctx.storage.kv.put('room', { ...now, gameVersion: 0 });
+  });
+  await restart(code);
+  await room().info();
+  const after = await saved();
+  expect(after?.phase).toBe('finished');
+  expect(after?.seats.map((s) => [s.name, s.connected])).toEqual([
+    ['Host', false],
+    ['P0', false],
+    ['Cy', false],
+  ]);
+});
+
 it('says a game is over once an update has changed its rules', async () => {
   const { code, players } = await table(1);
   await start(players);

@@ -122,6 +122,30 @@ describe('a watcher who wants to play the next game', () => {
     expect(watchers(t)).toEqual([]);
   });
 
+  it('is away when their connection was lost before the seat reached them', () => {
+    const t = testTable();
+    watch(t, 'Cy');
+    wish(t, 'Cy');
+    t.playOut();
+    // The room only hears of it as someone without a seat.
+    t.step({ kind: 'disconnect', seatId: null, conn: 'conn-Cy' });
+    expect(t.seat('Cy')).toMatchObject({ connected: false, conn: null });
+  });
+
+  it('comes back to the seat they were given, not to a second one', () => {
+    const t = testTable();
+    watch(t, 'Cy');
+    wish(t, 'Cy');
+    t.playOut();
+    t.step({ kind: 'disconnect', seatId: null, conn: 'conn-Cy' });
+    const { id } = t.seat('Cy');
+    t.from('Host', { t: 'rematch' });
+    const back = watch(t, 'Cy', true, 'conn-Cy-again');
+    expect(back.bind).toEqual({ conn: 'conn-Cy-again', seatId: id });
+    expect(seats(t)).toEqual(['Host', 'Ana', 'Ben', 'Cy']);
+    expect(watchers(t)).toEqual([]);
+  });
+
   it('has to be watching to ask', () => {
     const t = testTable();
     expect(errorTo(wish(t, 'Cy'), 'conn-Cy')?.code).toBe('bad_message');

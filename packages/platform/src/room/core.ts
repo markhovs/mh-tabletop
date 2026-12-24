@@ -120,8 +120,14 @@ export function reduceRoom(saved: RoomState, input: RoomInput, ctx: RoomCtx): Ro
   const state = underTheseRules(saved, ctx.game);
   switch (input.kind) {
     case 'disconnect': {
-      if (input.seatId === null) return withdraw(state, input.conn, ctx);
-      const seat = state.seats.find((s) => s.id === input.seatId);
+      // Someone who waited for a seat may have got one just as their connection
+      // was lost, which then still counts as one without a seat.
+      const seat = state.seats.find((s) =>
+        input.seatId === null ? s.conn === input.conn : s.id === input.seatId,
+      );
+      if (input.seatId === null && seat === undefined) {
+        return withdraw(state, input.conn, ctx);
+      }
       // A connection replaced by a newer one may close late; the seat is still here.
       if (seat === undefined || !seat.connected || seat.conn !== input.conn) {
         return { state, out: [] };
@@ -745,6 +751,9 @@ function watch(
   ctx: RoomCtx,
   refuse: (code: ErrorCode, message?: string) => RoomResult,
 ): RoomResult {
+  // Given a seat as the game ended, but their connection was lost before they heard.
+  const own = next === true ? state.seats.find((s) => s.holder === page) : undefined;
+  if (own !== undefined) return resume(state, own, conn, page, ctx);
   if (!state.settings.watching) return refuse('no_watching');
   const mine = (w: Watcher) => w.conn === conn || w.page === page;
   const others = state.watchers.filter((w) => !mine(w));

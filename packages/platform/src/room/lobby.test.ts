@@ -467,6 +467,31 @@ describe('host controls', () => {
     expect(asked).toEqual([{ rounds: 1 }]);
   });
 
+  it('tells a game who hosts its table, wherever they sit', () => {
+    const hosts: unknown[] = [];
+    const game = {
+      ...counterGame,
+      create: (
+        players: readonly string[],
+        _seed: string,
+        _options: GameOptions,
+        _carried?: unknown,
+        host?: string,
+      ) => {
+        hosts.push(host);
+        return counterGame.create(players, '', {});
+      },
+    };
+    const { state, seatIds } = room(2);
+    const moved = { ...readyAll(state, seatIds), hostSeatId: seatIds[1] ?? '' };
+    reduceRoom(
+      moved,
+      { kind: 'msg', conn: 'c1', seatId: seatIds[1] ?? '', msg: { t: 'start' } },
+      { ...ctx(), game },
+    );
+    expect(hosts).toEqual([seatIds[1]]);
+  });
+
   it('refuses options the game doesn’t have', () => {
     const { state, seatIds } = room(1);
     const settings = { ...DEFAULT_SETTINGS, options: { rounds: 1 } };

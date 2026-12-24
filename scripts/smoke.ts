@@ -17,6 +17,7 @@
 import type { MutinyIntent, MutinyView } from '@mh-tabletop/game-mutiny';
 import type { SandboxView } from '@mh-tabletop/game-sandbox';
 import type { Intent, ShootoutView } from '@mh-tabletop/game-shootout';
+import type { SkyfolkIntent, SkyfolkView } from '@mh-tabletop/game-skyfolk';
 import type { TempleIntent, TempleView } from '@mh-tabletop/game-temple';
 import type {
   ClientMessage,
@@ -567,6 +568,76 @@ async function playMutiny(): Promise<string> {
   return fail('the mutiny did not end');
 }
 
+const islandOf = ({ view }: Player) => view?.game as unknown as SkyfolkView;
+const count = (goods: readonly number[]) => goods.reduce((sum, n) => sum + n, 0);
+
+/** Everyone knows how many goods and cards the others hold, but not which. */
+function checkGoods() {
+  for (const p of players) {
+    const { you, hand, cards, holds, happened } = islandOf(p);
+    if (you !== p.seatId) fail(`${p.name} was shown the goods of someone else`);
+    const own = holds[p.seatId];
+    if (own?.goods !== count(hand ?? []) || own.cards !== cards?.length)
+      fail(`${p.name} was told wrong what they hold`);
+    for (const what of happened)
+      if (
+        what.type === 'stolen' &&
+        what.by !== you &&
+        what.from !== you &&
+        what.good !== null
+      )
+        fail(`${p.name} was told what someone else lost`);
+  }
+}
+
+/** One move on the island, by whoever is asked. */
+function islandMove(view: SkyfolkView): SkyfolkIntent {
+  const { step, you, storm, talk, deck } = view;
+  const hand = view.hand ?? [0, 0, 0, 0, 0];
+  switch (step.kind) {
+    case 'board':
+      return { type: 'begin' };
+    case 'roll':
+      return { type: 'roll' };
+    case 'discard': {
+      let left = step.owes[you ?? ''] ?? 0;
+      const goods = hand.map((held) => {
+        const back = Math.min(held, left);
+        left -= back;
+        return back;
+      });
+      return { type: 'return', goods: goods as typeof hand };
+    }
+    case 'storm':
+      return { type: 'storm', to: (storm + 1 + Math.floor(Math.random() * 18)) % 19 };
+    case 'steal':
+      return { type: 'steal', from: anyOf(step.from) };
+    case 'act': {
+      if (deck > 0 && hand[2] > 0 && hand[3] > 0 && hand[4] > 0) return { type: 'buy' };
+      if (talk.offer === null && hand[0] > 0)
+        return { type: 'offer', trade: [-1, 0, 1, 0, 0] };
+      return { type: 'end' };
+    }
+    default:
+      return fail(`nobody can answer “${step.kind}”`);
+  }
+}
+
+/** Some rounds on the island: a whole game takes hours. Returns how many turns there were. */
+async function playSkyfolk(): Promise<number> {
+  for (let moves = 0; moves < 60; moves++) {
+    checkGoods();
+    const [active] = players[0]?.view?.turn?.activeSeatIds ?? [];
+    const player = players.find((p) => p.seatId === active);
+    if (player === undefined) fail('nobody is active');
+    await pace(player);
+    send(player, { t: 'intent', intent: islandMove(islandOf(player)) });
+    await everyoneSeesTheRoom();
+  }
+  const [ana] = players;
+  return ana === undefined ? fail('nobody plays') : islandOf(ana).turns;
+}
+
 let total = 0;
 function leaveTable() {
   total += players.reduce((n, p) => n + p.log.length, 0);
@@ -725,6 +796,10 @@ leaveTable();
 
 await fourPlay('mutiny', {});
 console.log(`mutiny over: ${await playMutiny()} has the bridge`);
+leaveTable();
+
+await fourPlay('skyfolk', { board: 'first' });
+console.log(`skyfolk: ${await playSkyfolk()} turns on the island`);
 leaveTable();
 
 console.log(`ok: ${total} messages, none carried another player's secret or hand`);

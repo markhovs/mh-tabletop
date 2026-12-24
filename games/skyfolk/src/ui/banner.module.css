@@ -74,6 +74,12 @@
   align-items: center;
 }
 
+/* Many goods and many cards still fit the cloth. */
+.holds:has(> :nth-child(2)) {
+  gap: 3px;
+  font-size: 14px;
+}
+
 .holds svg {
   width: 14px;
   height: 14px;

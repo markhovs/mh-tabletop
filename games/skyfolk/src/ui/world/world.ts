@@ -117,7 +117,7 @@ export function drawing(): 'fast' | 'slow' | null {
 }
 
 /** Without a graphics card, the page needs most of the time for itself. */
-const SLOW_FRAME = 400;
+const SLOW_FRAME = 500;
 
 export interface WorldOptions {
   /** Whether to do without movement. */
@@ -175,10 +175,13 @@ export class World {
   #slow = { frames: -90, ms: 0 };
   #plain = false;
   #lastEye = '';
+  /** Something on the table is not as it was drawn. */
+  #stale = true;
   readonly #followers = new Set<() => void>();
 
   constructor(canvas: HTMLCanvasElement, { calm, slow, onLost }: WorldOptions) {
-    this.#calm = calm;
+    // By itself nothing moves then: every picture takes the page's own time.
+    this.#calm = calm || slow;
     this.#slowly = slow;
     const renderer = new WebGLRenderer({
       canvas,
@@ -190,7 +193,7 @@ export class World {
     renderer.shadowMap.enabled = !slow;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
-    this.#eye = new Eye(canvas, calm);
+    this.#eye = new Eye(canvas, this.#calm);
     this.#clouds = new Clouds(renderer, slow ? 24 : 96);
     this.#lights = new Lights(this.#scene, renderer, this.#clouds);
     const storm = makeStorm(this.#tides, this.#clouds.noise);
@@ -238,6 +241,7 @@ export class World {
 
   /** Raises the gardens of an island, in place of the one before. */
   lay({ gardens, harbours }: Board) {
+    this.#stale = true;
     this.#clear();
     this.#island = new Group();
     this.#scene.add(this.#island);
@@ -296,6 +300,7 @@ export class World {
 
   /** Puts these pieces on the island, and takes any others off. New ones may drop from above. */
   stand(pieces: readonly Standing[], drop: boolean) {
+    this.#stale = true;
     const kept = new Set<string>();
     for (const { what, at, side } of pieces) {
       const spot = `${what === 'bridge' ? 'edge' : 'corner'} ${at}`;
@@ -320,6 +325,7 @@ export class World {
 
   /** Sends the storm over a garden; it flies there in `lasts` ms. */
   storm(to: number, lasts: number) {
+    this.#stale = true;
     if (to === this.#stormAt) return;
     const { x, z } = gardenAt(to);
     const from = this.#storm.position.clone();
@@ -342,6 +348,7 @@ export class World {
 
   /** Lights up the places to choose from; evening falls meanwhile. */
   offer(choice: Choice | null) {
+    this.#stale = true;
     this.#choice = choice;
     this.choose(null);
     if (choice === null) return;
@@ -351,6 +358,7 @@ export class World {
 
   /** Shows a piece where it would stand. */
   choose(at: number | null) {
+    this.#stale = true;
     this.#ghost?.removeFromParent();
     this.#ghost = null;
     this.#chosen = at;
@@ -393,6 +401,7 @@ export class World {
 
   /** Gardens give: they light up, their numbers hop, and petals or sparks fly. */
   give(hexes: readonly number[]) {
+    this.#stale = true;
     this.#shine(
       hexes.map((hex) => ({ ...gardenAt(hex), wide: 3.4 })),
       2.4,
@@ -410,6 +419,7 @@ export class World {
 
   /** Points out what was built, for a moment. */
   point(place: Place) {
+    this.#stale = true;
     this.#shine([{ ...this.#spot(place), wide: place.what === 'bridge' ? 1 : 1.4 }], 1.6);
   }
 
@@ -420,6 +430,7 @@ export class World {
     rolls: number,
     lies: number,
   ) {
+    this.#stale = true;
     if (this.#calm) return;
     const { width, height, top, bottom, left, right } = this.#frame;
     const { roll, leave } = this.#dice.thrown(
@@ -436,17 +447,20 @@ export class World {
 
   /** Lightning over the whole island. */
   strike() {
+    this.#stale = true;
     if (!this.#calm) this.#strike = 1;
   }
 
   /** Draws a route in gold, and none when there is nothing in it. */
   route(edges: readonly number[]) {
+    this.#stale = true;
     this.#route = edges;
     this.#markers.route(edges.map(bridgeAt));
   }
 
   /** The winner's evening: lanterns rise, and the camera goes round the island. */
   celebrate(side: SideId, homes: readonly number[]) {
+    this.#stale = true;
     if (this.#party) return;
     this.#party = true;
     if (this.#calm) return;
@@ -611,6 +625,7 @@ export class World {
   }
 
   #size() {
+    this.#stale = true;
     const { width, height } = this.#frame;
     const { pixels } = this;
     this.#renderer.setPixelRatio(pixels);
@@ -670,6 +685,9 @@ export class World {
     const eye = this.#eye.camera.matrixWorld.elements.join();
     const moved = eye !== this.#lastEye;
     this.#lastEye = eye;
+    const waits = this.#tweens.length > 0 || this.#shining !== null;
+    if (this.#slowly && !(this.#stale || changed || moved || waits)) return;
+    this.#stale = false;
     this.#clouds.draw(this.#eye.camera, this.#tides.time.value, changed || moved);
     if (this.#plain) this.#renderer.render(this.#scene, this.#eye.camera);
     else this.#composer.render(passed);

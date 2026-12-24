@@ -1,5 +1,6 @@
 import '@mh-tabletop/game-mutiny/title.css';
 import '@mh-tabletop/game-shootout/title.css';
+import '@mh-tabletop/game-skyfolk/title.css';
 import '@mh-tabletop/game-temple/title.css';
 
 import { game as mutiny } from '@mh-tabletop/game-mutiny/about';
@@ -19,6 +20,10 @@ import {
 } from '@mh-tabletop/game-shootout/options';
 import shootoutPicture from '@mh-tabletop/game-shootout/shelf.webp';
 import { theme as shootoutTheme } from '@mh-tabletop/game-shootout/theme';
+import { game as skyfolk } from '@mh-tabletop/game-skyfolk/about';
+import { options as skyfolkOptions } from '@mh-tabletop/game-skyfolk/options';
+import skyfolkPicture from '@mh-tabletop/game-skyfolk/shelf.webp';
+import { theme as skyfolkTheme } from '@mh-tabletop/game-skyfolk/theme';
 import { game as temple } from '@mh-tabletop/game-temple/about';
 import { options as templeOptions } from '@mh-tabletop/game-temple/options';
 import templePicture from '@mh-tabletop/game-temple/shelf.webp';
@@ -117,6 +122,20 @@ export const GAMES: readonly GameEntry[] = [
     defaults: mutinyDefaults,
     devOnly: false,
     load: () => import('@mh-tabletop/game-mutiny/ui'),
+  }),
+  game({
+    id: 'skyfolk',
+    title: skyfolk.title,
+    tagline: skyfolk.tagline,
+    minPlayers: 3,
+    maxPlayers: 4,
+    minutes: '75 min',
+    picture: skyfolkPicture,
+    theme: skyfolkTheme,
+    timers: true,
+    options: skyfolkOptions,
+    devOnly: false,
+    load: () => import('@mh-tabletop/game-skyfolk/ui'),
   }),
   game({
     id: 'sandbox',

@@ -7,27 +7,15 @@ import {
 } from '@mh-tabletop/platform';
 
 import { layBoard } from './board';
-import { CIRCLE_FROM, DECK, POINTS, SUPPLY, TO_WIN } from './content';
+import { CIRCLE_FROM, DECK, isLandmark, POINTS, SUPPLY, TO_WIN } from './content';
 import { firstFlight, firstHomes } from './first-flight';
 import { ALL_GOODS, minus, none, only, plus, total } from './goods';
 import { growsAt, homesOf, routeHolder } from './island';
 import { options } from './options';
-import {
-  type Board,
-  type CardKind,
-  type Good,
-  type Goods,
-  type Happening,
-  LANDMARKS,
-  type Landmark,
-  type SkyfolkState,
-} from './types';
+import type { Board, Good, Goods, Happening, Landmark, SkyfolkState } from './types';
 
 /** How many happenings the table remembers: a good many rounds. */
 const REMEMBERED = 80;
-
-export const isLandmark = (kind: CardKind): kind is Landmark =>
-  (LANDMARKS as readonly CardKind[]).includes(kind);
 
 /** Chance for one thing that happens, the same whenever the game is played again. */
 export const chance = (s: Pick<SkyfolkState, 'seed' | 'moves'>, what: string): Rng =>
@@ -198,6 +186,7 @@ export function create(
     offers: 0,
     happened: [],
     total: 0,
+    before: 0,
     moves: 0,
   };
   if (board !== 'first') {

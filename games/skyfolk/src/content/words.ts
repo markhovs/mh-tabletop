@@ -1,0 +1,357 @@
+/** Everything the table says. */
+import type { PlayerId } from '@mh-tabletop/platform';
+
+import { ALL_GOODS, gains, gives, total } from '../goods';
+import type {
+  Action,
+  CardKind,
+  Good,
+  Goods,
+  Happening,
+  Landmark,
+  Piece,
+  Trade,
+} from '../types';
+import { GOODS } from '../types';
+
+/** What to call someone in the middle of a sentence. */
+export type NameOf = (id: PlayerId) => string;
+
+export const goodName = (good: Good): string => GOODS[good];
+/** "2 amber and 1 silk". */
+export function goodsText(goods: Goods): string {
+  const all = ALL_GOODS.filter((good) => goods[good] > 0).map(
+    (good) => `${goods[good]} ${GOODS[good]}`,
+  );
+  const last = all.pop() ?? 'nothing';
+  return all.length === 0 ? last : `${all.join(', ')} and ${last}`;
+}
+const tradeText = (trade: Trade) =>
+  `${goodsText(gives(trade))} for ${goodsText(gains(trade))}`;
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const several = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** What grows in a garden. */
+export const GARDEN_NAMES: Record<Good, string> = {
+  0: 'blossom orchard',
+  1: 'amber cliff',
+  2: 'moth meadow',
+  3: 'sun terrace',
+  4: 'crystal peak',
+};
+export const HOLLOW = 'the Hollow Isle';
+
+export const PIECE_NAMES: Record<Piece | 'card', string> = {
+  bridge: 'Bridge',
+  cottage: 'Cottage',
+  windmill: 'Windmill',
+  card: 'Card',
+};
+
+export const CARDS: Record<CardKind, { name: string; text: string }> = {
+  stormcaller: {
+    name: 'Stormcaller',
+    text: 'Move the storm, then take a good from someone who lives there.',
+  },
+  builders: { name: 'Bridge builders', text: 'Build 2 bridges for free.' },
+  windfall: { name: 'Windfall', text: 'Take any 2 goods from the supply.' },
+  gathering: {
+    name: 'Gathering',
+    text: 'Name one good. Everyone gives you all they have of it.',
+  },
+  'moon-gate': { name: 'Moon gate', text: 'Worth 1 point.' },
+  'star-dome': { name: 'Star dome', text: 'Worth 1 point.' },
+  'bell-tower': { name: 'Bell tower', text: 'Worth 1 point.' },
+  'cloud-fountain': { name: 'Cloud fountain', text: 'Worth 1 point.' },
+  'wind-harp': { name: 'Wind harp', text: 'Worth 1 point.' },
+};
+
+/**
+ * What happened, as who did it and what: in the past, so that it is right for
+ * you as for anyone else. Nobody in front when it is a sentence by itself.
+ */
+export function told(
+  what: Happening,
+  nameOf: NameOf,
+): { by: PlayerId | null; text: string }[] {
+  const line = (by: PlayerId | null, text: string) => [{ by, text }];
+  switch (what.type) {
+    case 'laid':
+      return line(null, 'A new island rose from the clouds.');
+    case 'first': {
+      const [round = {}] = what.rounds;
+      const rolls = Object.entries(round).map(([id, [a, b]]) => `${nameOf(id)} ${a + b}`);
+      return line(what.by, `got the first turn. The dice: ${rolls.join(', ')}.`);
+    }
+    case 'placed':
+      return line(what.by, `placed a ${what.what}.`);
+    case 'goods':
+      return line(what.to, `started with ${goodsText(what.goods)}.`);
+    case 'turn':
+      return [];
+    case 'rolled': {
+      const number = what.dice[0] + what.dice[1];
+      return line(what.by, `rolled ${number}.${number === 7 ? ' The storm wakes!' : ''}`);
+    }
+    case 'harvest': {
+      const got = Object.entries(what.got);
+      const short = what.short.map((good) =>
+        line(null, `The supply had too little ${GOODS[good]} for everyone.`),
+      );
+      return [
+        ...(got.length === 0 && short.length === 0
+          ? line(null, 'The gardens gave nothing.')
+          : got.map(([by, goods]) => ({ by, text: `got ${goodsText(goods)}.` }))),
+        ...short.flat(),
+      ];
+    }
+    case 'returned':
+      return line(what.by, `gave back ${goodsText(what.goods)}.`);
+    case 'storm':
+      return line(what.by, 'moved the storm.');
+    case 'stolen':
+      return line(
+        what.by,
+        `took ${what.good === null ? 'a good' : `1 ${GOODS[what.good]}`} from ${nameOf(what.from)}.`,
+      );
+    case 'built':
+      return line(what.by, `built a ${what.what}${what.free ? ' for free' : ''}.`);
+    case 'bought':
+      return line(what.by, 'drew a card.');
+    case 'played':
+      return line(what.by, `played ${CARDS[what.card].name}.`);
+    case 'windfall':
+      return line(what.by, `took ${goodsText(what.goods)} from the supply.`);
+    case 'gathered': {
+      const from = Object.entries(what.from).map(([id, n]) => `${n} from ${nameOf(id)}`);
+      return line(
+        what.by,
+        `called for all ${GOODS[what.good]}: ${from.length === 0 ? 'nobody had any' : from.join(', ')}.`,
+      );
+    }
+    case 'traded':
+      return line(
+        what.by,
+        `traded ${tradeText(what.trade)} with ${what.with === null ? 'the supply' : nameOf(what.with)}.`,
+      );
+    case 'route':
+      return what.to === null
+        ? line(null, 'Nobody holds the longest route now.')
+        : line(what.to, 'took the longest route: 2 points.');
+    case 'circle':
+      return line(what.to, 'took the storm circle: 2 points.');
+    case 'won':
+      return line(what.by, 'won the game!');
+  }
+}
+
+/** What is asked of you, and what you wait for. */
+export const says = {
+  island: 'Everyone sees the island. Do you like it?',
+  waitIsland: (name: string) => `${name} is looking for a good island.`,
+  first: 'Place your first cottage.',
+  second: 'Place your second cottage. It brings your first goods.',
+  bridge: 'Now a bridge beside it.',
+  places: (name: string, what: string) => `${name} is placing a ${what}.`,
+  roll: 'Your turn. What will the gardens give?',
+  act: 'Build, trade or end your turn.',
+  turn: (name: string) => `It’s ${name}’s turn.`,
+  give: (owed: number, left: number) =>
+    left === 0
+      ? `Give these ${owed} back?`
+      : `More than 7 goods: give back ${left} more.`,
+  gives: (names: string) => `Waiting for ${names} to give goods back.`,
+  storm: 'Where should the storm go?',
+  storms: (name: string) => `${name} is sending the storm.`,
+  steal: 'Who do you take a good from?',
+  steals: (name: string) => `${name} is taking a good.`,
+  free: (left: number) =>
+    left === 2 ? 'Place your first free bridge.' : 'Place your free bridge.',
+  frees: (name: string) => `${name} is building for free.`,
+  where: (what: Piece) => `Where should your ${what} go?`,
+  again: (what: Piece | 'storm') =>
+    what === 'storm' ? 'Tap it again to send the storm.' : 'Tap it again to build here.',
+  rollFirst: 'Roll the dice first, then build.',
+  needs: (what: Piece | 'card', goods: Goods) =>
+    `A ${what} still needs ${goodsText(goods)}.`,
+  noPlace: (what: Piece) =>
+    what === 'cottage'
+      ? 'No place for a cottage yet: extend your bridges first.'
+      : what === 'windmill'
+        ? 'A windmill takes the place of a cottage, and you have none.'
+        : 'No place for another bridge.',
+  noPieces: (what: Piece) => `You have no ${what}s left.`,
+  noCards: 'All 25 cards are gone.',
+  asked: 'Waiting for the others’ answers.',
+  offered: (name: string) => `${name} has an idea for a trade.`,
+  yes: (name: string) => `You said yes. Now ${name} chooses.`,
+  proposed: (name: string) => `${name} sees your idea for a trade.`,
+  over: '',
+};
+
+export const buttons = {
+  again: 'Another island',
+  begin: 'Begin here',
+  roll: 'Roll',
+  end: 'End turn',
+  trade: 'Trade',
+  propose: 'Offer a trade',
+  cards: 'Cards',
+  back: 'Back',
+  build: 'Build',
+  place: 'Place',
+  send: 'Send',
+  give: 'Give back',
+  retract: 'Take it back',
+  above: 'Look from above',
+  route: 'Show the route',
+  close: 'Close',
+};
+
+export const names = (list: readonly string[]) => {
+  const last = list.at(-1) ?? '';
+  return list.length < 2 ? last : `${list.slice(0, -1).join(', ')} and ${last}`;
+};
+
+/** About a place that was chosen, before anything is done there. */
+export const tips = {
+  storm: (garden: string) => `Send the storm to ${garden}`,
+  stops: (who: string) => `Stops the goods of ${who}`,
+  nobody: 'Nobody lives here',
+  double: 'Doubles what this place gives',
+  pays: (rolls: number) => `Pays on ${rolls} of 36 rolls`,
+  gives: (goods: string) => goods || 'Gives nothing',
+  on: (good: Good, number: number, storm: boolean) =>
+    `${GOODS[good]} on ${number}${storm ? ' (storm)' : ''}`,
+  start: (goods: Goods) => `You start with ${goodsText(goods)}`,
+  harbour: (good: Good | null) =>
+    good === null ? 'Harbour: any 3 of a kind for 1' : `Harbour: 2 ${GOODS[good]} for 1`,
+  opens: 'Opens a place for a cottage',
+  extends: 'Extends your bridges',
+  leads: (to: string) => `Leads to ${to || 'an empty shore'}`,
+  noEnd: 'No free place at the end',
+  route: (before: number, after: number) => `Your longest route: ${before} → ${after}`,
+};
+
+export const things = {
+  island: 'The island',
+  places: 'Places to choose from',
+  hand: 'Your goods',
+  held: (count: number, good: Good) => `${count} ${GOODS[good]}`,
+  giveOne: (good: Good, left: number) => `Give back 1 ${GOODS[good]}, ${left} left`,
+  build: 'What you can build',
+  make: (what: Piece | 'card', missing: Goods) =>
+    total(missing) === 0
+      ? PIECE_NAMES[what]
+      : `${PIECE_NAMES[what]}, needs ${goodsText(missing)}`,
+  player: (
+    name: string,
+    points: number,
+    goods: number,
+    cards: number,
+    route: boolean,
+    circle: boolean,
+  ) =>
+    [
+      `${name}: ${several(points, 'point')}`,
+      several(goods, 'good'),
+      several(cards, 'hidden card'),
+      ...(route ? ['longest route'] : []),
+      ...(circle ? ['storm circle'] : []),
+    ].join(', '),
+  takeFrom: (name: string, goods: number) => `${name}, ${several(goods, 'good')}`,
+  dice: (a: number, b: number) => `The dice show ${a} and ${b}`,
+  loading: 'Raising the island…',
+  missing:
+    'This browser can’t draw the island: it needs WebGL 2. Try a newer browser, or turn on hardware acceleration.',
+  lost: 'The picture of the island was lost.',
+  retry: 'Draw it again',
+};
+
+export const trading = {
+  title: 'Trade',
+  you: 'You',
+  get: '+ you get',
+  give: '− you give',
+  more: (good: Good) => `Get one more ${GOODS[good]}`,
+  less: (good: Good) => `Give one more ${GOODS[good]}`,
+  have: (count: number) => `have ${count}`,
+  rate: (rate: number) => `${rate} for 1`,
+  quick: 'From the supply:',
+  quickly: (rate: number, good: Good) => `Give the supply ${rate} ${GOODS[good]}`,
+  ask: 'Ask everyone',
+  supply: 'Trade with the supply',
+  change: 'Change it',
+  back: 'Back',
+  thinking: 'thinking…',
+  no: 'No, thanks',
+  yes: 'Yes',
+  only: 'Would trade',
+  agree: 'Trade',
+  tradeWith: (name: string) => `Trade with ${name}`,
+  offers: (name: string) => `${name} offers a trade`,
+  propose: (name: string) => `Offer ${name} a trade`,
+  youGet: 'You get',
+  youGive: 'You give',
+  instead: 'Offer this instead',
+  send: 'Offer it',
+  cannot: 'You don’t have what they ask for.',
+  offered: (trade: Trade) => `You give ${tradeText(trade)}`,
+};
+
+export const cardWords = {
+  title: 'Your cards',
+  none: 'You have none yet. A card costs 1 silk, 1 sunseed and 1 skyglass.',
+  play: 'Play',
+  hidden: 'Hidden until you win',
+  notYet: 'From your next turn',
+  once: 'One card a turn',
+  onTurn: 'On your turn',
+  notNow: 'Not right now',
+  callers: (count: number) =>
+    `Stormcallers you played: ${count}. The first with 3 gets the storm circle, 2 points.`,
+  choose: (count: number) =>
+    count === 1
+      ? 'Choose 1 good from the supply.'
+      : 'Choose 2 goods from the supply. The same twice is fine.',
+  name: 'Which good must everyone give you?',
+  clear: 'Clear',
+  drew: 'You drew a card',
+  drawn: (kind: CardKind, landmark: boolean) =>
+    landmark
+      ? 'Worth 1 point. Hidden until it wins you the game.'
+      : `${CARDS[kind].text} From your next turn.`,
+  plays: (name: string, card: Action) => `${name} played ${CARDS[card].name}`,
+};
+
+export const person = {
+  title: (name: string, points: number) => `${name}, ${several(points, 'point')}`,
+  goods: 'Goods in hand',
+  cards: 'Hidden cards',
+  callers: 'Stormcallers played',
+  circle: (count: number, holds: boolean) => `${count}${holds ? ', storm circle' : ''}`,
+  route: 'Longest route',
+  longest: (count: number, holds: boolean) => `${count}${holds ? ', the longest' : ''}`,
+  harbours: 'Harbours',
+  harbour: (good: Good | null) => (good === null ? '3 for 1' : `2 ${GOODS[good]} for 1`),
+  none: 'none',
+  left: 'Pieces left',
+  pieces: (bridges: number, cottages: number, windmills: number) =>
+    [
+      several(bridges, 'bridge'),
+      several(cottages, 'cottage'),
+      several(windmills, 'windmill'),
+    ].join(', '),
+};
+
+export const ending = {
+  you: 'You win!',
+  wins: (name: string) => `${name} wins!`,
+  gone: 'The game is over.',
+  revealed: (landmarks: readonly Landmark[]) =>
+    `Hidden landmarks revealed: ${names(landmarks.map((kind) => CARDS[kind].name))}.`,
+  player: 'Player',
+  all: 'All points',
+  columns: ['Cottages', 'Windmills', 'Longest route', 'Storm circle', 'Landmarks'],
+} as const;

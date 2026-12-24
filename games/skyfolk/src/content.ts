@@ -4,6 +4,7 @@ import {
   type Good,
   type Goods,
   LANDMARKS,
+  type Landmark,
   type Piece,
 } from './types';
 
@@ -87,3 +88,7 @@ export const COASTS: readonly (readonly { edge: number; good: Good | null }[])[]
 /** How likely a number is: this many of the 36 rolls. */
 export const dots = (number: number | null): number =>
   number === null ? 0 : 6 - Math.abs(7 - number);
+
+/** Whether a card is a landmark: a point, never played. */
+export const isLandmark = (kind: CardKind): kind is Landmark =>
+  (LANDMARKS as readonly CardKind[]).includes(kind);

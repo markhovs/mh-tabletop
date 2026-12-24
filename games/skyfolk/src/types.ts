@@ -147,6 +147,8 @@ export interface SkyfolkState extends Island {
   /** The latest of them; `total` is how many there were. */
   happened: Happening[];
   total: number;
+  /** How many there were before the latest move. */
+  before: number;
   moves: number;
 }
 

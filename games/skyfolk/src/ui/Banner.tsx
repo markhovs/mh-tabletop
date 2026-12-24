@@ -1,0 +1,117 @@
+import { cx, Owl, type PlayerProps } from '@mh-tabletop/ui';
+import type { CSSProperties } from 'react';
+
+import { SIDES, SIGNS, sideOf } from '../content/people';
+import { things } from '../content/words';
+import type { SkyfolkIntent, SkyfolkView } from '../types';
+import { bannerArt } from './art';
+import s from './banner.module.css';
+import { Icon } from './Icon';
+import { usePlaying } from './Playing';
+import { hear } from './sound/play';
+import { pointsSeen } from './staging';
+import { isAsked } from './turns';
+
+type Props = PlayerProps<SkyfolkView, SkyfolkIntent>;
+
+/** A player at the table: a cloth with their points. Your own seat below is only your owl. */
+export const Seat = (props: Props) =>
+  props.seatId === props.view.you ? <Self {...props} /> : <Banner {...props} />;
+
+const Self = ({ owl, name, view, seatId }: Props) => (
+  <div className={s.seat}>
+    <div
+      className={s.self}
+      style={{ '--side': SIDES[sideOf(view.players, seatId)].colour } as CSSProperties}
+    >
+      <span className={s.owl}>
+        <Owl owl={owl} />
+      </span>
+      <b>{name}</b>
+    </div>
+  </div>
+);
+
+/** A cloth in someone's colour that hangs from the sky: points, goods, hidden cards, prizes. */
+export function Banner({
+  seatId: id,
+  name,
+  owl,
+  view,
+  send,
+  pending,
+  connected,
+}: Pick<Props, 'seatId' | 'name' | 'view' | 'send' | 'pending' | 'connected'> &
+  Partial<Pick<Props, 'owl'>>) {
+  const { now, plan, change, open } = usePlaying(view);
+  const side = sideOf(view.players, id);
+  const over = view.step.kind === 'over';
+  const holds = now.holds[id] ?? { goods: 0, cards: 0 };
+  const points = pointsSeen(now, id, view.you, over);
+  const [route, circle] = [now.route === id, now.circle === id];
+  const victim =
+    open &&
+    isAsked(view) &&
+    view.step.kind === 'steal' &&
+    view.step.from.includes(id) &&
+    pending === null &&
+    connected;
+  const shown = plan.panel?.kind === 'person' && plan.panel.id === id;
+  const press = () => {
+    hear('tap');
+    if (victim) send({ type: 'steal', from: id });
+    else change({ panel: shown ? null : { kind: 'person', id } });
+  };
+  return (
+    <button
+      type="button"
+      data-spot={id === view.you ? undefined : `player-${id}`}
+      data-place="banner"
+      aria-label={
+        victim
+          ? things.takeFrom(name, holds.goods)
+          : things.player(name, points, holds.goods, holds.cards, route, circle)
+      }
+      aria-expanded={shown}
+      onClick={press}
+      className={cx(s.banner, now.turn === id && !over && s.turn, victim && s.victim)}
+    >
+      <span
+        className={s.cloth}
+        style={{ backgroundImage: `url(${bannerArt(side)})` }}
+        data-ambient
+      >
+        <span className={s.points}>
+          <b>{points}</b>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="#fff">
+            <path d={SIGNS[SIDES[side].sign]} />
+          </svg>
+        </span>
+        <span className={s.holds}>
+          <span>
+            <Icon name="goods" />
+            {holds.goods}
+          </span>
+          {holds.cards > 0 ? (
+            <span>
+              <Icon name="landmark" />
+              {holds.cards}
+            </span>
+          ) : null}
+        </span>
+        <span className={s.prizes}>
+          {route ? <Icon name="route" /> : null}
+          {circle ? <Icon name="circle" /> : null}
+        </span>
+      </span>
+      <span className={s.name}>
+        {owl === undefined ? null : (
+          <span className={s.face}>
+            <Owl owl={owl} />
+          </span>
+        )}
+        <span>{name}</span>
+      </span>
+    </button>
+  );
+}

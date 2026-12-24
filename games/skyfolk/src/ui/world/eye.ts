@@ -28,6 +28,8 @@ export class Eye {
   readonly controls: MapControls;
   /** Straight from above. */
   above = false;
+  /** Whoever looks has moved it from where it began. */
+  moved = false;
   #frame = EMPTY;
   #seen: readonly Seen[] = [];
   readonly #point = new Vector3();
@@ -39,13 +41,22 @@ export class Eye {
     this.controls.maxPolarAngle = 1.2;
     // The keys go through the places instead.
     this.controls.stopListenToKeyEvents();
+    this.controls.addEventListener('start', () => {
+      this.moved = true;
+    });
   }
 
   /** Where the camera stands: how far down from the top, and which way around. */
   get angle(): readonly [down: number, around: number] {
     const upright = this.#frame.width < this.#frame.height;
     const around = upright ? -Math.PI / 2 : this.above ? 0 : 0.2;
-    return [this.above ? 0.002 : upright ? 0.64 : 0.78, around];
+    if (this.above) return [0.002, around];
+    if (!upright) return [0.78, around];
+    // Lower down where there is little height, so that the gardens stay large.
+    const [near] = [0.64, 0.78, 0.9]
+      .map((down) => ({ down, distance: this.#distance(down, around) }))
+      .sort((a, b) => a.distance - b.distance);
+    return [near?.down ?? 0.64, around];
   }
 
   /** Where something is on the screen, in CSS pixels. */
@@ -100,6 +111,8 @@ export class Eye {
   home() {
     const [down, around] = this.angle;
     const distance = this.#distance(down, around);
+    this.moved = false;
+    this.controls.enabled = true;
     this.controls.target.set(0, 0, 0);
     this.camera.position.setFromSphericalCoords(distance, down, around);
     this.controls.maxDistance = distance * 1.25;
@@ -116,6 +129,7 @@ export class Eye {
     const [down, around] = this.angle;
     const distance = this.#distance(down, around);
     const turn = Math.atan2(Math.sin(around - from.theta), Math.cos(around - from.theta));
+    this.moved = false;
     controls.enabled = false;
     controls.enableRotate = !this.above;
     controls.maxDistance = distance * 1.25;

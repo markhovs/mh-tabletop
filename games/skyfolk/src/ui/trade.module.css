@@ -1,0 +1,137 @@
+.axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+.get {
+  color: #1c6f46;
+}
+
+.give {
+  color: #a82a53;
+}
+
+.sides {
+  --good: 44px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sides > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 2px 7px;
+  background: #6a4a8a1c;
+  border-radius: 18px;
+  box-shadow: inset 0 2px 6px #1a103033;
+}
+
+.sides b {
+  font:
+    700 24px / 1 'Alegreya',
+    Georgia,
+    serif;
+}
+
+.sides small {
+  font-size: 14px;
+  line-height: 1.2;
+  color: #6a4f70;
+  text-align: center;
+}
+
+.quick {
+  --good: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.quick span {
+  display: flex;
+  align-items: center;
+}
+
+.deal {
+  --good: 48px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.deal > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  padding: 10px 6px;
+  font:
+    700 29px / 1 'Alegreya',
+    Georgia,
+    serif;
+  background: #6a4a8a1c;
+  border-radius: 18px;
+  box-shadow: inset 0 2px 6px #1a103033;
+}
+
+.deal small {
+  font:
+    400 15px / 1.2 'Alegreya Sans',
+    sans-serif;
+  color: #6a4f70;
+}
+
+.answers {
+  --good: 24px;
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+.answers li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  min-height: 50px;
+}
+
+.answers b {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.words {
+  display: inline-flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
+  color: #6a4f70;
+}
+
+.reply {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.cannot {
+  margin-top: 8px;
+  text-align: center;
+}
+
+@media (max-height: 499px) {
+  .sides {
+    --good: 32px;
+  }
+
+  .deal {
+    --good: 34px;
+  }
+}

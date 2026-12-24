@@ -437,7 +437,7 @@ export function apply(
   player: PlayerId,
   intent: SkyfolkIntent,
 ): ApplyResult<SkyfolkState> {
-  const s = draft(state);
+  const s = { ...draft(state), before: state.total };
   try {
     need(s.players.includes(player), 'not_playing', 'You are not in this game.');
     act(s, player, intent);

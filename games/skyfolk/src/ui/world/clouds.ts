@@ -22,7 +22,6 @@ import {
   WebGLRenderTarget,
 } from 'three';
 
-const SIZE = 96;
 const STEPS = 42;
 /** How many pixels are marched at most. */
 const PIXELS = 300_000;
@@ -184,9 +183,10 @@ export class Clouds {
   #now = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false });
   #past = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false });
 
-  constructor(renderer: WebGLRenderer) {
+  /** `fine` is how many points of noise there are each way. */
+  constructor(renderer: WebGLRenderer, fine: number) {
     this.#renderer = renderer;
-    this.#noise = new WebGL3DRenderTarget(SIZE, SIZE, SIZE, { depthBuffer: false });
+    this.#noise = new WebGL3DRenderTarget(fine, fine, fine, { depthBuffer: false });
     const { texture } = this.#noise;
     texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping;
     texture.minFilter = texture.magFilter = LinearFilter;
@@ -201,8 +201,8 @@ export class Clouds {
     this.#quad = new Mesh(this.#plane, bake);
     this.#quad.frustumCulled = false;
     this.#scene.add(this.#quad);
-    for (let i = 0; i < SIZE; i++) {
-      layer.value = (i + 0.5) / SIZE;
+    for (let i = 0; i < fine; i++) {
+      layer.value = (i + 0.5) / fine;
       renderer.setRenderTarget(this.#noise, i);
       renderer.render(this.#scene, this.#eye);
     }

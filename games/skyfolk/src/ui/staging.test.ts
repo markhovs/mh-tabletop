@@ -1,0 +1,152 @@
+import { createRng } from '@mh-tabletop/platform';
+import { describe, expect, it } from 'vitest';
+
+import { ISLAND } from '../land';
+import { lengthOfAll } from '../pace';
+import { skyfolk } from '../rules';
+import { Game } from '../testing';
+import type { SkyfolkState, SkyfolkView } from '../types';
+import {
+  finish,
+  idle,
+  isOpen,
+  land,
+  playTime,
+  pointsSeen,
+  receive,
+  type Shown,
+  type Staging,
+  shownFrom,
+} from './staging';
+
+/** What the table shows without the cards by name, which only the newest view tells. */
+const seen = ({ cards: _, ...shown }: Shown) => shown;
+
+/** A whole game by chance, as `you` sees it after every move. */
+function views(seed: string, you: string | null): SkyfolkView[] {
+  const rng = createRng(seed);
+  let s: SkyfolkState = skyfolk.create(['p1', 'p2', 'p3'], seed, { board: 'first' });
+  const all = [skyfolk.viewFor(s, you)];
+  while (skyfolk.result(s) === null) {
+    const player = skyfolk.activePlayers(s)[0] ?? '';
+    const legal = skyfolk.legalIntents(s, player);
+    const intent = legal[rng.int(legal.length)];
+    if (intent === undefined) throw new Error('nothing can be done');
+    const next = skyfolk.apply(s, player, intent);
+    if (!next.ok) throw new Error(next.error.message);
+    s = next.state;
+    all.push(skyfolk.viewFor(s, you));
+  }
+  return all;
+}
+
+const played = (staging: Staging): Staging => {
+  const [step] = staging.steps;
+  return step === undefined ? staging : played(finish(staging, step.id));
+};
+
+describe('what the table shows on the way to a view', () => {
+  it.each(['p1', null])('is what each move led to, for %s', (you) => {
+    const all = views('staging', you);
+    let compared = 0;
+    for (let i = 0; i + 3 < all.length; i++) {
+      const [from, a, b, to] = all.slice(i, i + 4);
+      if (!from || !a || !b || !to) throw new Error('four views');
+      // Three moves arrive as one.
+      const { steps } = receive(receive(idle, from), to);
+      for (const between of [a, b]) {
+        const step = steps.find(({ id }) => id === between.total - 1);
+        if (step === undefined) continue;
+        expect(seen(step.after)).toEqual(seen(shownFrom(between)));
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(200);
+  });
+
+  it('ends as the view says', () => {
+    const all = views('ends', 'p2');
+    let staging = idle;
+    for (const view of all) staging = played(receive(staging, view));
+    const last = all.at(-1);
+    if (last === undefined) throw new Error('a game');
+    expect(staging.shown).toEqual(shownFrom(last));
+  });
+});
+
+const CORNER = 20;
+const [EDGE = 0] = ISLAND.corners[CORNER]?.edges ?? [];
+const rich = () =>
+  new Game({
+    cottages: { p1: [CORNER] },
+    hands: { p1: [3, 3, 3, 3, 3], p2: [2, 0, 0, 0, 0] },
+  });
+
+describe('a question', () => {
+  it('waits until everything before it was shown', () => {
+    const game = rich();
+    let staging = receive(idle, game.view('p1'));
+    expect(isOpen(staging, game.view('p1'))).toBe(true);
+    game.do('p1', { type: 'end' });
+    const view = game.view('p2');
+    staging = receive(receive(idle, rich().view('p2')), view);
+    expect(isOpen(staging, view)).toBe(false);
+    expect(isOpen(played(staging), view)).toBe(true);
+  });
+
+  it('stays open while you build on', () => {
+    const game = rich();
+    let staging = receive(idle, game.view('p1'));
+    game.do('p1', { type: 'build', what: 'bridge', at: EDGE });
+    staging = receive(staging, game.view('p1'));
+    expect(staging.steps).toHaveLength(1);
+    expect(isOpen(staging, game.view('p1'))).toBe(true);
+  });
+});
+
+describe('a step', () => {
+  it('puts only what landed on the table until it is over', () => {
+    const game = rich();
+    const start = receive(idle, game.view('p1'));
+    game.do('p1', { type: 'build', what: 'bridge', at: EDGE });
+    const staging = receive(start, game.view('p1'));
+    const id = staging.steps[0]?.id ?? -1;
+    const some = land(staging, id, ['bridges']);
+    expect(some.shown?.bridges).toEqual({ [EDGE]: 'p1' });
+    expect(some.shown?.hand).toEqual([3, 3, 3, 3, 3]);
+    expect(land(staging, id, null).shown?.hand).toEqual([2, 2, 3, 3, 3]);
+    // Whatever comes late from a step that is over changes nothing.
+    expect(land(staging, id + 1, null)).toBe(staging);
+    expect(finish(staging, id + 1)).toBe(staging);
+  });
+
+  it('is not shown to whoever missed too much, or came back to another game', () => {
+    const all = views('missed', 'p1');
+    const [first, last] = [all[0], all.at(-1)];
+    if (!first || !last) throw new Error('a game');
+    expect(receive(receive(idle, first), last).steps).toEqual([]);
+    expect(receive(receive(idle, last), first).steps).toEqual([]);
+  });
+});
+
+it('takes as long as everything that happened', () => {
+  const game = rich();
+  const before = game.view('p1');
+  game.do('p1', { type: 'end' });
+  const after = game.view('p1');
+  expect(playTime(before, after)).toBe(
+    lengthOfAll(after.happened.slice(before.total - after.total)),
+  );
+  expect(playTime(after, after)).toBe(0);
+});
+
+it('counts your hidden landmarks for you alone, and never twice', () => {
+  const view = new Game({
+    cottages: { p1: [CORNER] },
+    cards: { p1: ['moon-gate', 'windfall'] },
+  }).view('p1');
+  const shown = shownFrom(view);
+  expect(pointsSeen(shown, 'p1', 'p1', false)).toBe(2);
+  expect(pointsSeen(shown, 'p1', null, false)).toBe(1);
+  expect(pointsSeen(shown, 'p1', 'p1', true)).toBe(1);
+});

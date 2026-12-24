@@ -1,0 +1,68 @@
+.table {
+  position: absolute;
+  inset: 0;
+  font-family: 'Alegreya Sans', sans-serif;
+}
+
+.own,
+.words {
+  position: absolute;
+  pointer-events: none;
+}
+
+.words {
+  display: flex;
+  justify-content: center;
+}
+
+.words button {
+  pointer-events: auto;
+}
+
+.above {
+  position: absolute;
+  display: grid;
+  place-items: center;
+}
+
+.above[aria-pressed='true'] {
+  color: #ffd27a;
+}
+
+.above svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.tip {
+  position: absolute;
+  /* Over everyone's banners, which the frame draws. */
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(290px, 86vw);
+  padding: 11px 8px 12px;
+  font:
+    400 16px / 1.25 'Alegreya Sans',
+    sans-serif;
+  color: #38213f;
+  text-align: center;
+  pointer-events: none;
+  border: 0 solid transparent;
+  border-width: 0 14px;
+  border-image: url('./art/sign.webp') 0 40 fill / 0 20px / 0 6px stretch;
+  filter: drop-shadow(0 4px 5px #1a103070);
+}
+
+.tip b {
+  display: block;
+  font:
+    700 19px / 1.15 'Alegreya',
+    Georgia,
+    serif;
+  color: #7a2f6a;
+}

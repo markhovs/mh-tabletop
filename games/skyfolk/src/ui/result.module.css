@@ -1,0 +1,70 @@
+.result {
+  max-width: 26rem;
+  font-family: 'Alegreya Sans', sans-serif;
+  text-align: center;
+}
+
+.result h2 {
+  font:
+    700 2rem / 1.1 'Alegreya',
+    Georgia,
+    serif;
+  color: var(--og-accent);
+  overflow-wrap: anywhere;
+}
+
+.result p {
+  margin-top: 0.3rem;
+}
+
+.result table {
+  width: 100%;
+  margin-top: 0.8rem;
+  font-size: 1.1rem;
+  border-collapse: collapse;
+}
+
+.result th,
+.result td {
+  padding: 0.4rem 0.25rem;
+}
+
+.result thead svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  margin: 0 auto;
+}
+
+.result td b {
+  font:
+    700 1.5rem / 1 'Alegreya',
+    Georgia,
+    serif;
+  color: var(--og-accent);
+}
+
+.won {
+  background: #ffd27a26;
+}
+
+.who {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  max-width: 9rem;
+  text-align: left;
+}
+
+.who i {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #ffe2a0;
+}
+
+.who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

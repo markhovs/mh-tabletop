@@ -8,7 +8,12 @@
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./options": "./src/options.ts"
+    "./about": "./src/content/game.ts",
+    "./options": "./src/options.ts",
+    "./shelf.webp": "./src/shelf.webp",
+    "./theme": "./src/theme.ts",
+    "./title.css": "./src/title.css",
+    "./ui": "./src/ui/index.tsx"
   },
   "dependencies": {
     "@fontsource/alegreya": "5.3.1",

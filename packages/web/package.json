@@ -14,6 +14,7 @@
     "@mh-tabletop/game-mutiny": "*",
     "@mh-tabletop/game-sandbox": "*",
     "@mh-tabletop/game-shootout": "*",
+    "@mh-tabletop/game-skyfolk": "*",
     "@mh-tabletop/game-temple": "*",
     "@mh-tabletop/platform": "*",
     "@mh-tabletop/server": "*",

@@ -97,22 +97,40 @@ interface Tween {
   go(k: number): void;
 }
 
-/** Whether this browser can draw the island at all. */
-export function canDraw(): boolean {
+/** What draws when there is no graphics card: the processor, on every system. */
+const BY_HAND = /swiftshader|llvmpipe|softpipe|basic render|software/i;
+
+/**
+ * How this browser can draw the island: with a graphics card, slowly without
+ * one, or not at all.
+ */
+export function drawing(): 'fast' | 'slow' | null {
   const context = document.createElement('canvas').getContext('webgl2');
-  context?.getExtension('WEBGL_lose_context')?.loseContext();
-  return context !== null;
+  if (context === null) return null;
+  const known = context.getExtension('WEBGL_debug_renderer_info');
+  const name = String(
+    context.getParameter(known?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER),
+  );
+  // Browsers only keep a few of these.
+  context.getExtension('WEBGL_lose_context')?.loseContext();
+  return BY_HAND.test(name) ? 'slow' : 'fast';
 }
+
+/** Without a graphics card, the page needs most of the time for itself. */
+const SLOW_FRAME = 400;
 
 export interface WorldOptions {
   /** Whether to do without movement. */
   calm: boolean;
+  /** There is no graphics card: a plain picture, drawn only when something changed. */
+  slow: boolean;
   /** The browser took the picture away, as it may when memory is short. */
   onLost(): void;
 }
 
 export class World {
   readonly #calm: boolean;
+  readonly #slowly: boolean;
   readonly #renderer: WebGLRenderer;
   readonly #composer: EffectComposer;
   readonly #bloom: UnrealBloomPass;
@@ -150,6 +168,8 @@ export class World {
 
   #frame: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
   #running = 0;
+  /** Which way home the camera is on: a new one ends the last. */
+  #way = 0;
   #last = 0;
   #sharp = 1;
   #slow = { frames: -90, ms: 0 };
@@ -157,20 +177,21 @@ export class World {
   #lastEye = '';
   readonly #followers = new Set<() => void>();
 
-  constructor(canvas: HTMLCanvasElement, { calm, onLost }: WorldOptions) {
+  constructor(canvas: HTMLCanvasElement, { calm, slow, onLost }: WorldOptions) {
     this.#calm = calm;
+    this.#slowly = slow;
     const renderer = new WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !slow,
       powerPreference: 'high-performance',
     });
     this.#renderer = renderer;
     renderer.toneMapping = NeutralToneMapping;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !slow;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     this.#eye = new Eye(canvas, calm);
-    this.#clouds = new Clouds(renderer);
+    this.#clouds = new Clouds(renderer, slow ? 24 : 96);
     this.#lights = new Lights(this.#scene, renderer, this.#clouds);
     const storm = makeStorm(this.#tides, this.#clouds.noise);
     this.#storm = storm.group;
@@ -198,6 +219,8 @@ export class World {
     this.#composer.addPass(new RenderPass(this.#scene, this.#eye.camera));
     this.#composer.addPass(this.#bloom);
     this.#composer.addPass(new OutputPass());
+
+    if (slow) this.#simplify(0.6);
 
     const { signal } = this.#stop;
     canvas.addEventListener(
@@ -447,9 +470,13 @@ export class World {
     if (same) return;
     this.#frame = frame;
     this.#size();
+    const turned = frame.width !== before.width || frame.height !== before.height;
+    if (turned || this.#running === 0) {
+      this.#way++;
+      this.#eye.home();
+    }
     // Whoever has moved the camera keeps their view while only the edges change.
-    if (frame.width !== before.width || frame.height !== before.height) this.#eye.home();
-    else if (this.#eye.controls.enabled) this.#goHome();
+    else if (!this.#eye.moved) this.#goHome();
   }
 
   get above() {
@@ -577,7 +604,10 @@ export class World {
 
   #goHome() {
     const way = this.#eye.wayHome();
-    this.#tween(650, (k) => way(step(0, 1, k)));
+    const mine = ++this.#way;
+    this.#tween(650, (k) => {
+      if (mine === this.#way) way(step(0, 1, k));
+    });
   }
 
   #size() {
@@ -593,7 +623,7 @@ export class World {
   }
 
   private get pixels() {
-    return Math.min(devicePixelRatio, 2) * this.#sharp;
+    return Math.min(devicePixelRatio, this.#slowly ? 1 : 2) * this.#sharp;
   }
 
   /** Light and plants as they are for the time of day. */
@@ -626,6 +656,7 @@ export class World {
   readonly #loop = (now: number) => {
     this.#running = requestAnimationFrame(this.#loop);
     const spent = now - this.#last;
+    if (this.#slowly && spent < SLOW_FRAME) return;
     this.#last = now;
     if (document.hidden) return;
     this.#watch(spent);
@@ -721,14 +752,18 @@ export class World {
     const mean = slow.ms / (slow.frames + 1);
     this.#slow = { frames: -1, ms: 0 };
     if (mean <= 21 || this.#plain) return;
-    if (mean > 120) {
-      this.#sharp = 0.5;
-      this.#plain = true;
-      this.#clouds.plain = true;
-    } else if (this.#sharp > 0.55) this.#sharp = Math.max(0.55, this.#sharp * 0.85);
+    if (mean > 120) this.#simplify(0.5);
+    else if (this.#sharp > 0.55) this.#sharp = Math.max(0.55, this.#sharp * 0.85);
     else return;
     this.#slow.frames = -30;
     this.#size();
+  }
+
+  /** No clouds and no glow, and fewer pixels. */
+  #simplify(sharp: number) {
+    this.#sharp = sharp;
+    this.#plain = true;
+    this.#clouds.plain = true;
   }
 
   #clear() {

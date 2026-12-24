@@ -1,0 +1,383 @@
+/** How everything in the garden sounds: a little different every time. */
+import { type Echo, type Mixer, Take } from '@mh-tabletop/ui';
+import type { FileName } from './files';
+
+type Sound = Take<FileName>;
+
+/** Open air, with hills far away. */
+const GARDEN: Echo = { length: 2.4, level: 0.4, bright: 0.35, fall: 3.2 };
+
+const chance = (least: number, most: number) => least + Math.random() * (most - least);
+/** Close to a number: up to this part of it more or less. */
+const near = (value: number, by = 0.04) => value * chance(1 - by, 1 + by);
+const any = <T>(...all: readonly [T, ...T[]]): T =>
+  all[Math.floor(Math.random() * all.length)] ?? all[0];
+
+/** Five notes that go together in any order. */
+const SCALE = [0, 2, 4, 7, 9] as const;
+/** A step of the scale, from a first note; the sixth is the first again, higher. */
+export const note = (degree: number, base = 392) =>
+  base * 2 ** (((SCALE[degree % 5] ?? 0) + 12 * Math.floor(degree / 5)) / 12);
+
+/** A small bell, as of glass. */
+export const bell = (
+  take: Sound,
+  hz: number,
+  delay: number,
+  level = 0.16,
+  down = 1.6,
+) => {
+  for (const [part, loud, long] of [
+    [1, 1, 1],
+    [2.01, 0.42, 0.6],
+    [3.02, 0.16, 0.35],
+    [5.4, 0.08, 0.18],
+  ] as const)
+    take.tone(hz * part, delay, { down: down * long, level: level * loud, wet: 0.5 });
+};
+
+const pluck = (take: Sound, hz: number, delay: number, level = 0.2) => {
+  take.tone(hz, delay, { type: 'triangle', down: 0.9, level, wet: 0.45 });
+  take.tone(hz * 2, delay, { down: 0.35, level: level * 0.3, wet: 0.3 });
+  take.hiss(delay, {
+    from: 2600,
+    to: 2600,
+    q: 1,
+    up: 0.002,
+    down: 0.03,
+    level: level * 0.25,
+    wet: 0,
+  });
+};
+
+const times = (count: number, what: (i: number) => void) => {
+  for (let i = 0; i < count; i++) what(i);
+};
+
+const RECIPES = {
+  /** Blossom orchards: leaves, wood, three notes on a flute. */
+  garden0(take: Sound) {
+    times(7, (i) => {
+      const hz = near(4200, 0.3);
+      take.hiss(i * near(0.09, 0.4), {
+        from: hz,
+        to: hz,
+        up: 0.03,
+        down: 0.16,
+        level: 0.09,
+        wet: 0.25,
+      });
+    });
+    take.file(any('wood-1', 'wood-2'), 0.06, { level: 0.4, rate: 0.8, wet: 0.3 });
+    const first = any(2, 4, 5);
+    [0, 2, 4].forEach((step, i) => {
+      take.tone(note(first + step, 294), 0.12 + i * 0.13, {
+        type: 'triangle',
+        up: 0.006,
+        down: 0.5,
+        level: 0.13,
+        wet: 0.5,
+      });
+    });
+  },
+  /** Amber cliffs: picks, and drops that ring. */
+  garden1(take: Sound) {
+    take.file(any('pick-1', 'pick-2'), 0, { level: 0.42, rate: 1.25, wet: 0.35 });
+    take.file(any('pick-1', 'pick-2'), near(0.24, 0.15), {
+      level: 0.3,
+      rate: 1.45,
+      wet: 0.35,
+    });
+    times(4, (i) => {
+      bell(
+        take,
+        near(note(any(5, 6, 8, 9), 330), 0.01),
+        0.3 + i * near(0.07, 0.4),
+        0.06,
+        0.5,
+      );
+    });
+    take.tone(near(196), 0.22, { to: 165, up: 0.03, down: 0.9, level: 0.16, wet: 0.4 });
+  },
+  /** Moth meadows: wings, then three soft calls. */
+  garden2(take: Sound) {
+    const beats = near(17, 0.15);
+    times(11, (i) => {
+      const hz = near(620, 0.15);
+      take.hiss(i / beats, {
+        from: hz,
+        to: hz,
+        q: 1.4,
+        up: 0.012,
+        down: 0.035,
+        level: 0.2 * Math.sin(((i + 1) / 12) * Math.PI) + 0.01,
+        wet: 0.15,
+      });
+    });
+    const first = any(5, 7, 8);
+    [0, 1, 3].forEach((step, i) => {
+      take.tone(note(first + step, 262), 0.15 + i * 0.2, {
+        up: 0.12,
+        down: 0.9,
+        level: 0.14,
+        wet: 0.7,
+      });
+    });
+  },
+  /** Sun terraces: water running down, and a harp. */
+  garden3(take: Sound) {
+    times(9, (i) => {
+      const hz = near(900, 0.45);
+      take.tone(hz, i * near(0.075, 0.5), {
+        to: hz * 1.7,
+        up: 0.008,
+        down: 0.07,
+        level: 0.07,
+        wet: 0.35,
+      });
+    });
+    take.hiss(0, {
+      from: 1800,
+      to: 1800,
+      q: 0.5,
+      up: 0.15,
+      down: 0.8,
+      level: 0.035,
+      wet: 0.2,
+    });
+    const first = any(3, 5);
+    [0, 2, 4, 7].forEach((step, i) => {
+      pluck(take, note(first + step, 262), 0.1 + i * 0.085, 0.11);
+    });
+  },
+  /** Crystal peaks. */
+  garden4(take: Sound) {
+    const first = any(5, 7, 9);
+    [0, 2, 5, 7].forEach((step, i) => {
+      bell(take, note(first + step, 523), i * near(0.07, 0.3), 0.085, 2.2);
+    });
+    take.tone(note(first, 523), 0, { up: 0.4, down: 1.6, level: 0.03, wet: 0.8 });
+  },
+
+  dice(take: Sound) {
+    take.file(any('dice-1', 'dice-2', 'dice-3'), 0, { level: 0.95, wet: 0.12 });
+  },
+  bridge(take: Sound) {
+    take.file('creak', 0, { level: 0.22, rate: 1.2, wet: 0.12 });
+    (['plank-1', 'plank-2', 'plank-3'] as const).forEach((plank, i) => {
+      take.file(plank, 0.02 + i * 0.1, { level: 0.5, rate: 1 + i * 0.09, wet: 0.15 });
+    });
+  },
+  cottage(take: Sound) {
+    take.file('plank-1', 0, { level: 0.6, rate: 0.8, wet: 0.12 });
+    take.file(any('wood-1', 'wood-2'), 0.11, { level: 0.6, rate: 0.95, wet: 0.12 });
+    take.file(any('wood-1', 'wood-2'), 0.22, { level: 0.5, rate: 1.15, wet: 0.12 });
+    bell(take, note(any(5, 7), 523), 0.36, 0.11, 1.1);
+  },
+  windmill(take: Sound) {
+    take.file('plank-2', 0, { level: 0.7, rate: 0.65, wet: 0.12 });
+    take.file('plank-3', 0.14, { level: 0.55, rate: 0.8, wet: 0.12 });
+    take.file('cloth-1', 0.3, { level: 0.5, rate: 0.8, wet: 0.12 });
+    times(3, (i) => {
+      take.hiss(0.35 + i * 0.3, {
+        from: 420,
+        to: 700,
+        up: 0.1,
+        down: 0.22,
+        level: 0.12,
+        wet: 0.3,
+      });
+    });
+    [5, 7, 9].forEach((step, i) => {
+      bell(take, note(step, 440), 0.38 + i * 0.12, 0.1, 1.6);
+    });
+  },
+  /** A card is drawn. */
+  card(take: Sound) {
+    take.file('slide', 0, { level: 0.8, wet: 0.12 });
+    take.hiss(0.08, { from: 2200, to: 5000, up: 0.1, down: 0.3, level: 0.05, wet: 0.5 });
+  },
+  /** A card is played. */
+  flip(take: Sound) {
+    take.file('place', 0, { level: 0.8, wet: 0.12 });
+    [7, 9, 12].forEach((step, i) => {
+      take.tone(note(step), 0.08 + i * 0.07, {
+        up: 0.01,
+        down: 0.8,
+        level: 0.06,
+        wet: 0.7,
+      });
+    });
+  },
+  /** A good reaches your hand. */
+  gain(take: Sound) {
+    pluck(take, note(any(5, 6, 7, 8, 9)), 0, 0.07);
+  },
+  offer(take: Sound) {
+    pluck(take, note(5), 0, 0.17);
+    pluck(take, note(7), 0.13, 0.17);
+  },
+  trade(take: Sound) {
+    take.file('slide', 0, { level: 0.5, rate: 1.15, wet: 0.1 });
+    take.file('slide', 0.13, { level: 0.5, rate: 1.25, wet: 0.1 });
+    pluck(take, note(5), 0.16, 0.15);
+    pluck(take, note(8), 0.26, 0.15);
+  },
+  /** Someone turns an offer down. */
+  no(take: Sound) {
+    take.tone(294, 0, { type: 'triangle', up: 0.01, down: 0.22, level: 0.17, wet: 0.2 });
+    take.tone(247, 0.13, {
+      type: 'triangle',
+      up: 0.01,
+      down: 0.3,
+      level: 0.17,
+      wet: 0.2,
+    });
+  },
+  turn(take: Sound) {
+    bell(take, note(5), 0, 0.15, 1.4);
+    bell(take, note(8), 0.17, 0.15, 1.9);
+  },
+  tap(take: Sound) {
+    take.tone(near(700), 0, {
+      type: 'triangle',
+      up: 0.002,
+      down: 0.05,
+      level: 0.06,
+      wet: 0.08,
+    });
+  },
+  /** Thunder: a 7. */
+  seven(take: Sound) {
+    take.tone(62, 0, { to: 38, up: 0.05, down: 1.8, level: 0.5, wet: 0.3 });
+    take.hiss(0, {
+      type: 'lowpass',
+      from: 900,
+      to: 200,
+      q: 0.4,
+      up: 0.03,
+      down: 0.35,
+      level: 0.32,
+      wet: 0.6,
+    });
+    take.hiss(0.25, {
+      type: 'lowpass',
+      from: 260,
+      to: 80,
+      q: 0.4,
+      up: 0.1,
+      down: 2.2,
+      level: 0.26,
+      wet: 0.7,
+    });
+    take.tone(147, 0, {
+      type: 'sawtooth',
+      to: 139,
+      up: 0.1,
+      down: 1.6,
+      level: 0.07,
+      wet: 0.5,
+    });
+  },
+  /** The storm flies to another garden. */
+  storm(take: Sound) {
+    take.hiss(0, {
+      from: 300,
+      to: 1100,
+      q: 0.9,
+      up: 0.55,
+      down: 0.9,
+      level: 0.28,
+      wet: 0.5,
+    });
+    take.hiss(0.35, {
+      type: 'highpass',
+      from: 2400,
+      to: 2400,
+      q: 0.5,
+      up: 0.5,
+      down: 1.1,
+      level: 0.16,
+      wet: 0.3,
+    });
+    take.hiss(1.05, {
+      type: 'lowpass',
+      from: 420,
+      to: 70,
+      q: 0.4,
+      up: 0.02,
+      down: 1.7,
+      level: 0.34,
+      wet: 0.7,
+    });
+  },
+  steal(take: Sound) {
+    take.hiss(0, {
+      from: 700,
+      to: 3000,
+      q: 1.2,
+      up: 0.12,
+      down: 0.2,
+      level: 0.2,
+      wet: 0.2,
+    });
+    take.file('slide', 0.18, { level: 0.7, rate: 1.2, wet: 0.1 });
+    take.tone(330, 0.2, {
+      type: 'triangle',
+      to: 220,
+      up: 0.01,
+      down: 0.4,
+      level: 0.08,
+      wet: 0.4,
+    });
+  },
+  /** The longest route, or the storm circle. */
+  prize(take: Sound) {
+    [5, 7, 8, 10, 12].forEach((step, i) => {
+      bell(take, note(step), i * 0.1, 0.1, 1.7);
+    });
+    take.file('cloth-2', 0, { level: 0.4, rate: 0.9, wet: 0.12 });
+  },
+  win(take: Sound) {
+    (
+      [
+        [0, 2, 4],
+        [1, 3, 5],
+        [2, 4, 7],
+      ] as const
+    ).forEach((chord, bar) => {
+      chord.forEach((step, i) => {
+        pluck(take, note(step, 262), bar * 0.42 + i * 0.06, 0.2);
+        take.tone(note(step, 131), bar * 0.42, {
+          type: 'triangle',
+          up: 0.2,
+          down: 1.1,
+          level: 0.06,
+          wet: 0.6,
+        });
+      });
+    });
+    [5, 7, 9, 10, 12, 14, 15].forEach((step, i) => {
+      bell(take, note(step), 1.4 + i * 0.11, 0.1, 2.4);
+    });
+    for (const step of [5, 9, 12])
+      take.tone(note(step, 196), 1.35, {
+        type: 'triangle',
+        up: 0.3,
+        down: 3.2,
+        level: 0.07,
+        wet: 0.8,
+      });
+  },
+  /** Little time is left. */
+  clock(take: Sound) {
+    take.tone(1046.5, 0, { up: 0.008, down: 0.07, level: 0.14, wet: 0.3 });
+  },
+} satisfies Record<string, (take: Sound) => void>;
+
+export type SoundName = keyof typeof RECIPES;
+export const SOUNDS = Object.keys(RECIPES) as SoundName[];
+
+/** Plays a sound `at` a time on the mixer's clock, in seconds. */
+export const perform = (name: SoundName, mixer: Mixer<FileName>, at: number) =>
+  RECIPES[name](new Take(mixer, at, GARDEN));

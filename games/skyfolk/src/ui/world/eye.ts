@@ -1,0 +1,175 @@
+/** The camera: it shows the whole island, and lets you come closer and look around. */
+import { PerspectiveCamera, Spherical, Vector3 } from 'three';
+import { MapControls } from 'three/addons/controls/MapControls.js';
+
+/** A window on the island, and what lies over its edges, in CSS pixels. */
+export interface Frame {
+  width: number;
+  height: number;
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** What must be seen from the start, and how much room it takes around it on the screen. */
+export interface Seen {
+  x: number;
+  z: number;
+  room: readonly [across: number, up: number];
+}
+
+/** How far the middle of the picture may be from the middle of the island. */
+const REACH = 4.6;
+const EMPTY: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
+
+export class Eye {
+  readonly camera = new PerspectiveCamera(32, 1, 0.1, 220);
+  readonly controls: MapControls;
+  /** Straight from above. */
+  above = false;
+  #frame = EMPTY;
+  #seen: readonly Seen[] = [];
+  readonly #point = new Vector3();
+
+  constructor(canvas: HTMLCanvasElement, calm: boolean) {
+    this.controls = new MapControls(this.camera, canvas);
+    this.controls.enableDamping = !calm;
+    this.controls.minDistance = 3;
+    this.controls.maxPolarAngle = 1.2;
+    // The keys go through the places instead.
+    this.controls.stopListenToKeyEvents();
+  }
+
+  /** Where the camera stands: how far down from the top, and which way around. */
+  get angle(): readonly [down: number, around: number] {
+    const upright = this.#frame.width < this.#frame.height;
+    const around = upright ? -Math.PI / 2 : this.above ? 0 : 0.2;
+    return [this.above ? 0.002 : upright ? 0.64 : 0.78, around];
+  }
+
+  /** Where something is on the screen, in CSS pixels. */
+  project(x: number, y: number, z: number): [x: number, y: number] {
+    this.#point.set(x, y, z).project(this.camera);
+    return [
+      ((this.#point.x + 1) / 2) * this.#frame.width,
+      ((1 - this.#point.y) / 2) * this.#frame.height,
+    ];
+  }
+
+  resize(frame: Frame, seen: readonly Seen[]) {
+    this.#frame = frame;
+    this.#seen = seen;
+    const { width, height, top, right, bottom, left } = frame;
+    this.camera.aspect = width / height;
+    this.camera.setViewOffset(
+      width,
+      height,
+      (right - left) / 2,
+      (bottom - top) / 2,
+      width,
+      height,
+    );
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** How far away all of the island is in the picture. It leaves the camera there. */
+  #distance(down: number, around: number): number {
+    const { width, height, top, right, bottom, left } = this.#frame;
+    let distance = 8;
+    for (let i = 0; i < 60; i++) {
+      this.camera.position.setFromSphericalCoords(distance, down, around);
+      this.camera.lookAt(0, 0, 0);
+      this.camera.updateMatrixWorld();
+      const fits = this.#seen.every(({ x, z, room: [across, up] }) => {
+        const [px, py] = this.project(x, 0.25, z);
+        return (
+          px > left + across &&
+          px < width - right - across &&
+          py > top + up &&
+          py < height - bottom - up
+        );
+      });
+      if (fits) break;
+      distance *= 1.035;
+    }
+    return distance;
+  }
+
+  /** All of the island, at once. */
+  home() {
+    const [down, around] = this.angle;
+    const distance = this.#distance(down, around);
+    this.controls.target.set(0, 0, 0);
+    this.camera.position.setFromSphericalCoords(distance, down, around);
+    this.controls.maxDistance = distance * 1.25;
+    this.controls.update();
+  }
+
+  /** The way there from where the camera is, from 0 to 1. */
+  wayHome(): (k: number) => void {
+    const { controls, camera } = this;
+    const from = new Spherical().setFromVector3(
+      camera.position.clone().sub(controls.target),
+    );
+    const target = controls.target.clone();
+    const [down, around] = this.angle;
+    const distance = this.#distance(down, around);
+    const turn = Math.atan2(Math.sin(around - from.theta), Math.cos(around - from.theta));
+    controls.enabled = false;
+    controls.enableRotate = !this.above;
+    controls.maxDistance = distance * 1.25;
+    return (k) => {
+      controls.target.copy(target).multiplyScalar(1 - k);
+      camera.position
+        .setFromSphericalCoords(
+          from.radius + (distance - from.radius) * k,
+          Math.max(0.002, from.phi + (down - from.phi) * k),
+          from.theta + turn * k,
+        )
+        .add(controls.target);
+      camera.lookAt(controls.target);
+      if (k < 1) return;
+      controls.enabled = true;
+      controls.update();
+    };
+  }
+
+  /** Whether all of these can be seen now. */
+  sees(places: readonly { x: number; z: number }[]): boolean {
+    const { width, height, top, bottom } = this.#frame;
+    return places.every(({ x, z }) => {
+      const [px, py] = this.project(x, 0.1, z);
+      return px > 12 && px < width - 12 && py > top && py < height - bottom;
+    });
+  }
+
+  /** Goes on from the last frame; `turning` circles the island by itself. */
+  update(passed: number, turning: boolean) {
+    const { controls, camera } = this;
+    if (!controls.enabled) return;
+    const { target } = controls;
+    target.y = 0;
+    const out = Math.hypot(target.x, target.z);
+    if (out > REACH) {
+      const back = 1 - REACH / out;
+      camera.position.x -= target.x * back;
+      camera.position.z -= target.z * back;
+      target.multiplyScalar(1 - back);
+    }
+    if (turning)
+      camera.position
+        .sub(target)
+        .applyAxisAngle(this.#point.set(0, 1, 0), passed * 0.09)
+        .add(target);
+    controls.update();
+  }
+
+  get distance() {
+    return this.camera.position.distanceTo(this.controls.target);
+  }
+
+  dispose() {
+    this.controls.dispose();
+  }
+}

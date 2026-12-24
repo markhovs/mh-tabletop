@@ -1,6 +1,7 @@
 import '@fontsource/alegreya-sans/400.css';
 import '@fontsource/alegreya-sans/700.css';
-import '@fontsource/metamorphous/400.css';
+
+import '../title.css';
 
 import type { GameUi, StageSize } from '@mh-tabletop/ui';
 

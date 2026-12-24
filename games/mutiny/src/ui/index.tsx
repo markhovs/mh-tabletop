@@ -1,5 +1,6 @@
-import '@fontsource/michroma/400.css';
 import '@fontsource-variable/saira/wght.css';
+
+import '../title.css';
 
 import type { GameUi, StageSize } from '@mh-tabletop/ui';
 

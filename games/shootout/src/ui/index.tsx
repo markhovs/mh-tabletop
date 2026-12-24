@@ -1,6 +1,7 @@
-import '@fontsource/holtwood-one-sc';
 import '@fontsource/old-standard-tt';
 import '@fontsource/old-standard-tt/700.css';
+
+import '../title.css';
 
 import type { GameUi } from '@mh-tabletop/ui';
 

@@ -908,7 +908,13 @@ function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
   const seed = seedFrom(rng);
   const { game: last, carried: before } = state;
   const carried = last === null ? before : (ctx.game.carryOver?.(last, before) ?? before);
-  const game = ctx.game.create(players, seed, state.settings.options, carried);
+  const game = ctx.game.create(
+    players,
+    seed,
+    state.settings.options,
+    carried,
+    state.hostSeatId,
+  );
   // Whoever still waits for a seat that isn't in this game waits for nothing.
   const inVain = state.claims.filter((c) => !players.includes(c.seatId));
   const result = changed(state, ctx, {

@@ -46,12 +46,15 @@ export interface GameModule<S, I, V, C = unknown> {
   /**
    * `options` is what the host chose: read it with `readOptions`, which fills in
    * the rest. `carried` is what the games before it at this table passed on.
+   * `host` is whoever hosts the table as it starts, for a game that lets them
+   * settle something before play. They may leave the table later.
    */
   create(
     players: readonly PlayerId[],
     seed: string,
     options: GameOptions,
     carried?: C | null,
+    host?: PlayerId,
   ): S;
   /**
    * What a finished game passes on to the next one at its table, given what it

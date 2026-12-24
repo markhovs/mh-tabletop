@@ -13,6 +13,7 @@
     "./shelf.webp": "./src/shelf.webp",
     "./testing": "./src/testing.ts",
     "./theme": "./src/theme.ts",
+    "./title.css": "./src/title.css",
     "./ui": "./src/ui/index.tsx"
   },
   "dependencies": {

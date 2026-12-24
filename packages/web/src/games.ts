@@ -1,3 +1,7 @@
+import '@mh-tabletop/game-mutiny/title.css';
+import '@mh-tabletop/game-shootout/title.css';
+import '@mh-tabletop/game-temple/title.css';
+
 import { game as mutiny } from '@mh-tabletop/game-mutiny/about';
 import {
   defaults as mutinyDefaults,

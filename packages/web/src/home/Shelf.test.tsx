@@ -17,6 +17,25 @@ describe('the shelf', () => {
     expect(width).toBeCloseTo(tile.element().clientWidth, 0);
   });
 
+  it('writes each title in its game’s own letters, before that game is ever opened', async () => {
+    const { screen } = await renderWithRouter(<Shelf />);
+    for (const { title, theme } of GAMES.filter((g) => !g.devOnly)) {
+      await expect.element(screen.getByText(title, { exact: true })).toBeVisible();
+      const [own = ''] = theme.displayFont.split(',');
+      await expect
+        .poll(
+          () =>
+            [...document.fonts].some(
+              ({ family, status }) =>
+                family.replaceAll(/["']/g, '') === own.replaceAll("'", '') &&
+                status === 'loaded',
+            ),
+          { message: `${title} in ${own}` },
+        )
+        .toBe(true);
+    }
+  });
+
   it('names a game by its words alone', async () => {
     const { screen } = await renderWithRouter(<Shelf />);
     await expect.element(screen.getByRole('link', { name: /^Shootout/ })).toBeVisible();

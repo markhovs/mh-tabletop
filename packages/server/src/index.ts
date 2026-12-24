@@ -1,5 +1,6 @@
 import {
   DEFAULT_SETTINGS,
+  errorMessage,
   isRoomCode,
   newRoomCode,
   optionsAllowed,
@@ -15,8 +16,8 @@ import { allowed } from './limits';
 
 export { Room } from './room';
 
-/** A create request is a few dozen bytes; anything much larger is not one. */
-const MAX_CREATE_BODY = 2_048;
+/** What pages post is a few dozen bytes; anything much larger is not from one. */
+const MAX_BODY = 2_048;
 
 const zCreate = z.strictObject({
   gameId: z.string().max(40),
@@ -25,6 +26,9 @@ const zCreate = z.strictObject({
   settings: zRoomSettings.optional(),
   password: zPassword.optional(),
 });
+
+/** Any text may be tried as the password; the room says whether it is right. */
+const zEnd = z.strictObject({ password: z.string().optional() });
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -70,6 +74,13 @@ export default {
       return ctx.exports.Room.getByName(code).fetch(request);
     }
 
+    const ended = /^\/rooms\/([^/]+)\/end$/.exec(pathname);
+    if (ended !== null) {
+      if (request.method !== 'POST') return status(405);
+      if (!(await allowed(env.CONNECTIONS, request))) return slowDown();
+      return endGame(request, ended[1] ?? '', ctx);
+    }
+
     // Browsers that say they are opening a page never get here. Older ones, those
     // on a plain http address and link previews don't say, and get the app too.
     const page = !pathname.startsWith('/rooms/') && !/\.[^/]*$/.test(pathname);
@@ -93,20 +104,12 @@ function withoutPreview(page: Response): Response {
 }
 
 async function createRoom(request: Request, ctx: ExecutionContext): Promise<Response> {
-  const text = await readText(request, MAX_CREATE_BODY);
-  if (text === null) return status(413);
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return status(400);
-  }
-  const parsed = zCreate.safeParse(body);
-  if (!parsed.success) return status(400);
-  const { gameId, hostName, hostOwl, password } = parsed.data;
+  const asked = await readBody(request, zCreate);
+  if (asked instanceof Response) return asked;
+  const { gameId, hostName, hostOwl, password } = asked;
   const game = gameById(gameId);
   if (game === undefined) return status(400);
-  const settings = parsed.data.settings ?? { ...DEFAULT_SETTINGS, ...game.defaults };
+  const settings = asked.settings ?? { ...DEFAULT_SETTINGS, ...game.defaults };
   if (settings.turnTimerSec > 0 && game.autoMove === undefined) return status(400);
   if (!optionsAllowed(game.options ?? [], settings.options)) return status(400);
 
@@ -135,6 +138,44 @@ async function createRoom(request: Request, ctx: ExecutionContext): Promise<Resp
     }
   }
   return status(503);
+}
+
+/** Ends the game of a table that everyone has left, or says why not. */
+async function endGame(
+  request: Request,
+  code: string,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const asked = await readBody(request, zEnd);
+  if (asked instanceof Response) return asked;
+  if (!isRoomCode(code)) return status(404);
+  const refusal = await ctx.exports.Room.getByName(code).end(asked.password);
+  if (refusal === null) return status(204);
+  if (refusal === 'gone') return status(404);
+  if (refusal === 'unavailable') return status(503);
+  return refusal === 'not_away'
+    ? Response.json(
+        { code: refusal, message: 'Someone was at the table just now.' },
+        { status: 409 },
+      )
+    : Response.json({ code: refusal, message: errorMessage(refusal) }, { status: 403 });
+}
+
+/** The body as `schema` has it, or the answer to one that isn't. */
+async function readBody<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+): Promise<T | Response> {
+  const text = await readText(request, MAX_BODY);
+  if (text === null) return status(413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return status(400);
+  }
+  const parsed = schema.safeParse(body);
+  return parsed.success ? parsed.data : status(400);
 }
 
 /** Reads a body as text, giving up with `null` as soon as it passes `max` bytes. */

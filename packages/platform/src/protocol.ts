@@ -96,8 +96,12 @@ export const zClientMessage = z.discriminatedUnion('t', [
     v: zVersion,
     page: zPage,
     name: zName,
+    /** Said before the connection was lost: they want to play the next game. */
+    next: z.literal(true).optional(),
     password: zGiven,
   }),
+  /** A watcher wants a seat as soon as no game runs, or no longer does. */
+  z.strictObject({ t: z.literal('next'), join: z.boolean() }),
   /** Take someone's seat, or a watcher's place, away. */
   z.strictObject({ t: z.literal('remove'), id: zId }),
   z.strictObject({ t: z.literal('ready'), ready: z.boolean() }),
@@ -138,6 +142,9 @@ export type ErrorCode =
 
 export type Phase = 'lobby' | 'playing' | 'finished';
 
+/** Why a game ended before its time: an update changed its rules, or everyone had left. */
+export type CutShort = 'update' | 'absence';
+
 /** A seat that moved to another device: whose it is, and who allowed it. */
 export interface Move {
   id: string;
@@ -163,8 +170,8 @@ export interface RoomView<V> {
   phase: Phase;
   /** Which game this is at this table: 0 before the first, and one more for every rematch. */
   gameNumber: number;
-  /** The last game was ended by an update that changed its rules. */
-  endedByUpdate: boolean;
+  /** What cut the last game short, if anything did. */
+  endedBy: CutShort | null;
   /** The viewer's seat, or `null` for a watcher. */
   you: string | null;
   /** The viewer's place among the watchers, or `null` for a player. */
@@ -181,7 +188,12 @@ export interface RoomView<V> {
     open: boolean;
   }>;
   /** People following the table without a seat. */
-  watchers: Array<{ id: string; name: string }>;
+  watchers: Array<{
+    id: string;
+    name: string;
+    /** They get a seat, if one is free, as soon as the game is over. */
+    next: boolean;
+  }>;
   /**
    * The seats the current game is played with, empty before the first. Someone
    * who sat down after a game has a seat but no part in it.

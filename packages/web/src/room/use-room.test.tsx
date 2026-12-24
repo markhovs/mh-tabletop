@@ -13,6 +13,7 @@ const testDeps = (): RoomClientDeps => ({
   seats: localSeatStore(localStorage),
   page: { id: 'test-page', fresh: false },
   info: async () => null,
+  end: async () => null,
   WebSocket: FakeSocket as unknown as typeof WebSocket,
   now: () => Date.now(),
   steady: () => performance.now(),

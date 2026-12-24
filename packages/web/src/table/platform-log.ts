@@ -1,4 +1,4 @@
-import type { Move, RoomView } from '@mh-tabletop/platform';
+import type { CutShort, Move, RoomView } from '@mh-tabletop/platform';
 import type { LogEntry } from '@mh-tabletop/ui';
 
 type Seat = RoomView<unknown>['seats'][number];
@@ -8,6 +8,12 @@ export function namesList(names: readonly string[]): string {
   if (names.length <= 1) return names.join('');
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
+
+/** Why a game ended before its time, after "ended". */
+export const CUT_SHORT: Record<CutShort, string> = {
+  update: 'with an update',
+  absence: 'because everyone had left',
+};
 
 /** Seats that moved to another device since `prev`, or all the room remembers. */
 export function newMoves(
@@ -53,6 +59,10 @@ export function platformLog(
     else if (was.open && !seat.open) add(`${seat.name} took ${was.name}’s seat`);
     else if (seat.ready && !was.ready && next.phase === 'lobby') add('is ready', seat.id);
   }
+  const waited = new Set(prev.watchers.filter((w) => w.next).map((w) => w.id));
+  for (const { id, name, next: joins } of next.watchers) {
+    if (joins && !waited.has(id)) add(`${name} joins the next game`);
+  }
   // A whole sentence: the next view no longer has the seat to name it by.
   // One nobody sat in was cleared away for the next game: no news.
   for (const seat of prev.seats) {
@@ -75,7 +85,7 @@ export function platformLog(
     const names = (next.result?.winners ?? []).map(
       (id) => next.seats.find((s) => s.id === id)?.name ?? 'Someone',
     );
-    if (next.endedByUpdate) add('The game ended with an update');
+    if (next.endedBy !== null) add(`The game ended ${CUT_SHORT[next.endedBy]}`);
     else add(names.length === 0 ? 'Nobody won' : `${namesList(names)} won`);
   }
   return entries;

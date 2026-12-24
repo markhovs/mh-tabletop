@@ -1,7 +1,7 @@
 import type { Owl, Phase, RoomSettings } from '@mh-tabletop/platform';
 import type * as z from 'zod/mini';
 
-import { zCreatedRoom, zRoomInfo } from './schemas';
+import { zCreatedRoom, zEndRefusal, zRoomInfo } from './schemas';
 
 export interface AwaySeat {
   id: string;
@@ -23,6 +23,14 @@ export interface RoomInfo {
   watching: boolean;
   /** Newcomers need the table's password. */
   password: boolean;
+  /** For how long everyone has been away from a game that can be ended for it, in ms. */
+  deserted: number | null;
+}
+
+/** Why the table didn't end its game. */
+export interface EndRefusal {
+  code: 'not_away' | 'needs_password' | 'wrong_password' | 'too_many_guesses';
+  message: string;
 }
 
 export interface CreatedRoom {
@@ -67,6 +75,21 @@ export async function roomInfo(code: string): Promise<RoomInfo | null> {
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(response.status);
   return read(response, zRoomInfo);
+}
+
+/** Ends the game of a table everyone has left. Says why the table wouldn't, or `null` once it is over. */
+export async function endGame(
+  code: string,
+  key: { password?: string },
+): Promise<EndRefusal | null> {
+  const response = await fetch(`/rooms/${code}/end`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(key),
+    signal: AbortSignal.timeout(PATIENCE),
+  });
+  if (response.ok) return null;
+  return read(response, zEndRefusal);
 }
 
 /** The response's JSON if it has the expected shape; otherwise an `ApiError`. */

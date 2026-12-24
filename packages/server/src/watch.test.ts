@@ -33,7 +33,7 @@ const canWatch = async (code: string) => {
 
 it('keeps a watcher through the room’s sleep, and hears them', async () => {
   const { code, host, wim, view } = await watching();
-  expect(view.watchers).toEqual([{ id: view.watcher, name: 'Wim' }]);
+  expect(view.watchers).toEqual([{ id: view.watcher, name: 'Wim', next: false }]);
   await evictDurableObject(exports.Room.getByName(code));
   wim.send({ t: 'chat', text: 'still here' });
   for (const client of [host, wim]) {

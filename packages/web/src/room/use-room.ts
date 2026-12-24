@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { browserReloader, reloadForUpdate } from '../stale-build';
-import { roomInfo, socketUrl } from './api';
+import { endGame, roomInfo, socketUrl } from './api';
 import { chatSeen } from './chat-seen';
 import { RoomClient, type RoomClientDeps, type RoomSnapshot } from './client';
 import { deployWatch } from './deploys';
@@ -33,6 +33,7 @@ export function browserDeps(code: string): RoomClientDeps {
     page: pages().pageFor(code),
     chatSeen: chatSeen(sessionStorage, code),
     info: roomInfo,
+    end: endGame,
     WebSocket,
     now: () => Date.now(),
     steady: () => performance.now(),

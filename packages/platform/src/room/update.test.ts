@@ -19,18 +19,18 @@ describe('a game whose rules changed with an update', () => {
       phase: 'finished',
       game: null,
       turn: null,
-      endedByUpdate: true,
+      endedBy: 'update',
     });
     expect(views.Ana).toMatchObject({
       phase: 'finished',
       game: null,
-      endedByUpdate: true,
+      endedBy: 'update',
     });
     t.from('Host', { t: 'rematch' });
     expect(t.state()).toMatchObject({
       phase: 'playing',
       gameVersion: 2,
-      endedByUpdate: false,
+      endedBy: null,
     });
     expect(t.state().game).not.toBeNull();
   });
@@ -43,7 +43,7 @@ describe('a game whose rules changed with an update', () => {
     expect(t.state()).toMatchObject({
       phase: 'finished',
       game: null,
-      endedByUpdate: true,
+      endedBy: 'update',
     });
   });
 
@@ -53,12 +53,12 @@ describe('a game whose rules changed with an update', () => {
     const game = t.state().game;
     t.update(rules(3));
     t.away('Ana');
-    expect(t.state()).toMatchObject({ phase: 'playing', game, endedByUpdate: false });
+    expect(t.state()).toMatchObject({ phase: 'playing', game, endedBy: null });
   });
 
   it('counts games saved before versions as the first version', () => {
     const t = testTable({ game: rules(1) });
-    const { gameVersion: _, endedByUpdate: __, ...saved } = t.state();
+    const { gameVersion: _, endedBy: __, ...saved } = t.state();
     t.load(saved, restoreRoom);
     t.away('Ana');
     expect(t.state()).toMatchObject({ phase: 'playing', gameVersion: 1 });

@@ -69,7 +69,7 @@ const view = (
     result: null,
     scores: [],
     gameNumber: 1,
-    endedByUpdate: false,
+    endedBy: null,
     claims: [],
     moves: [],
     watcher: null,
@@ -108,6 +108,7 @@ function setup(
     socketUrl: `wss://rooms.test/rooms/${CODE}/ws`,
     seats,
     info,
+    end: async () => null,
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     now: () => Date.now(),
     steady: () => performance.now(),
@@ -305,6 +306,41 @@ describe('watching', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     FakeSocket.last.open();
     expect(FakeSocket.last.messages).toEqual([watch]);
+  });
+
+  it('still wants to play the next game after a lost connection, until it says no', async () => {
+    const { client } = setup({ seat: false });
+    client.watch(wim);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(view());
+    const again = async () => {
+      FakeSocket.last.drop();
+      await vi.advanceTimersByTimeAsync(1_000);
+      FakeSocket.last.open();
+      const sent = FakeSocket.last.messages;
+      FakeSocket.last.receive(view());
+      return sent;
+    };
+    client.send({ t: 'next', join: true });
+    expect(await again()).toEqual([{ ...watch, next: true }]);
+    client.send({ t: 'next', join: false });
+    expect(await again()).toEqual([watch]);
+  });
+
+  it('gets a seat as the game ends, and comes back to it', async () => {
+    const { client, seats } = setup({ seat: false });
+    client.watch(wim);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(view());
+    client.send({ t: 'next', join: true });
+    FakeSocket.last.receive({ t: 'welcome', seatId: 'seat_me', seatSecret: SECRET });
+    FakeSocket.last.receive(room(Date.now(), 'finished'));
+    expect(client.getSnapshot()).toMatchObject({ watching: false, synced: true });
+    expect(seats.get(CODE)).toMatchObject({ seatId: 'seat_me', name: 'Wim' });
+    FakeSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.messages).toMatchObject([{ t: 'rejoin', seatSecret: SECRET }]);
   });
 
   it('can turn into a seat, with the table staying in view', () => {

@@ -1,7 +1,7 @@
 import { owlFor } from '@mh-tabletop/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { roomInfo as fixture } from '../test/fixtures';
-import { ApiError, createRoom, roomInfo, socketUrl } from './api';
+import { ApiError, createRoom, endGame, roomInfo, socketUrl } from './api';
 
 const respond = (status: number, body?: unknown) =>
   vi
@@ -41,10 +41,35 @@ describe('createRoom', () => {
   });
 });
 
+describe('endGame', () => {
+  it('asks the table to end the game everybody left', async () => {
+    const fetch = respond(204);
+    expect(await endGame('ABCD2345', { password: 'open sesame' })).toBeNull();
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('/rooms/ABCD2345/end');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({ password: 'open sesame' });
+  });
+
+  it('says why the table would not', async () => {
+    const refusal = { code: 'not_away', message: 'Someone is at the table again.' };
+    respond(409, refusal);
+    expect(await endGame('ABCD2345', {})).toEqual(refusal);
+    respond(403, { code: 'wrong_password', message: 'No.' });
+    expect(await endGame('ABCD2345', {})).toMatchObject({ code: 'wrong_password' });
+  });
+
+  it('fails when the server has no such answer', async () => {
+    respond(503);
+    await expect(endGame('ABCD2345', {})).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
 describe('a server that never answers', () => {
   it.each([
     ['a new room', () => createRoom({ gameId: 'sandbox', hostName: 'Ana' })],
     ['a room’s description', () => roomInfo('ABCD2345')],
+    ['the end of a game', () => endGame('ABCD2345', {})],
   ])('is given up on after ten seconds, for %s', async (_what, ask) => {
     const late = new AbortController();
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal);

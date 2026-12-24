@@ -41,6 +41,27 @@ test('friends play a game to the end, the next one with a newcomer, and see the 
   expectNoProblems([...players, dana]);
 });
 
+test('someone who came during a game plays the next one', async ({ device }) => {
+  const ana = await device('Ana');
+  const ben = await device('Ben', PHONE);
+  const cy = await device('Cy', PHONE);
+  const link = await hostTable(ana, { rounds: '1' });
+  await join(ben, link);
+  await start([ana, ben]);
+
+  await cy.page.goto(link);
+  await cy.page.getByRole('textbox', { name: 'Your name' }).fill('Cy');
+  await cy.page.getByRole('button', { name: 'Watch' }).click();
+  await cy.page.getByRole('button', { name: 'Join the next game' }).click();
+  await expect(cy.page.getByText('You’re in the next game')).toBeVisible();
+
+  // Seated as the game ends: the host needn't wait for them.
+  await playToTheEnd([ana, ben]);
+  await ana.page.getByRole('button', { name: 'Rematch' }).click();
+  for (const { page } of [ana, ben, cy]) await expect(hand(page)).toBeVisible();
+  expectNoProblems([ana, ben, cy]);
+});
+
 test('a reload keeps the seat and the chat, and a lost connection comes back', async ({
   device,
 }) => {

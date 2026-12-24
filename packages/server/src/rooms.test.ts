@@ -274,6 +274,7 @@ describe('describing a room', () => {
       away: [],
       watching: true,
       password: false,
+      deserted: null,
     });
     expect(text).not.toContain('Host');
     expect(text).not.toContain(seatSecret);

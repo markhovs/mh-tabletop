@@ -4,6 +4,7 @@ import { optionsAllowed } from '../options';
 import { freeOwl, type Owl, owlFor } from '../owl';
 import {
   type ClientMessage,
+  type CutShort,
   DEFAULT_SETTINGS,
   type ErrorCode,
   type FinishedGame,
@@ -43,7 +44,7 @@ export function createRoom(p: {
       phase: 'lobby',
       gameNumber: 0,
       gameVersion: 1,
-      endedByUpdate: false,
+      endedBy: null,
       hostSeatId: hostSeat.id,
       ownerSeatId: hostSeat.id,
       hostDeadline: null,
@@ -70,17 +71,17 @@ export function createRoom(p: {
  * A saved room as this version needs it, so an update never ends the games
  * that are running. Whatever `RoomState` gains later gets its default here.
  */
-export function restoreRoom(saved: SavedRoom): RoomState {
+export function restoreRoom({ endedByUpdate, ...saved }: SavedRoom): RoomState {
   return {
     ...saved,
     settings: { ...DEFAULT_SETTINGS, ...saved.settings },
     gameNumber: saved.gameNumber ?? (saved.phase === 'lobby' ? 0 : 1),
     gameVersion: saved.gameVersion ?? 1,
-    endedByUpdate: saved.endedByUpdate ?? false,
+    endedBy: saved.endedBy ?? (endedByUpdate === true ? 'update' : null),
     password: saved.password ?? null,
     players: saved.players ?? (saved.game === null ? [] : saved.seats.map((s) => s.id)),
     seats: withOwls(saved.seats),
-    watchers: saved.watchers ?? [],
+    watchers: (saved.watchers ?? []).map((watcher) => ({ next: false, ...watcher })),
     claims: (saved.claims ?? []).map((claim) => ({ name: null, owl: null, ...claim })),
     ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
     hostDeadline: saved.hostDeadline ?? null,
@@ -133,6 +134,10 @@ export function reduceRoom(saved: RoomState, input: RoomInput, ctx: RoomCtx): Ro
       return onTimer(state, input.turnKey, ctx);
     case 'password':
       return setPassword(state, input, ctx);
+    case 'abandon':
+      return desertedFor(state, ctx.now) === null
+        ? { state, out: [] }
+        : changed(state, ctx, cutShort('absence'));
     case 'msg':
       return onMessage(state, input.conn, input.seatId, input.msg, ctx);
   }
@@ -147,14 +152,31 @@ const versionOf = (game: RoomCtx['game']) => game.version ?? 1;
  */
 export function underTheseRules(state: RoomState, game: RoomCtx['game']): RoomState {
   if (state.game === null || state.gameVersion === versionOf(game)) return state;
-  return {
-    ...state,
-    phase: 'finished',
-    game: null,
-    intents: [],
-    turn: null,
-    endedByUpdate: true,
-  };
+  return { ...state, ...cutShort('update') };
+}
+
+/** Ends the running game with no winner. Nothing of it is kept, so nothing of it is ever shown. */
+const cutShort = (endedBy: CutShort) => ({
+  phase: 'finished' as const,
+  game: null,
+  intents: [],
+  turn: null,
+  endedBy,
+});
+
+/** So long nobody may be at the table before anyone may end its game: a break with every phone locked is shorter. */
+const DESERTED_MS = 10 * 60_000;
+
+/**
+ * For how many ms nobody has been at a table whose game still runs, once that
+ * is long enough to end it; `null` before that. Without a way to end it, such a
+ * table is stuck when nobody who played has their device any more: only someone
+ * at the table can let anyone in.
+ */
+export function desertedFor(state: RoomState, now: number): number | null {
+  if (state.phase !== 'playing' || anyoneHere(state)) return null;
+  const since = Math.max(...state.seats.map((s) => s.disconnectedAt ?? now));
+  return now - since >= DESERTED_MS ? now - since : null;
 }
 
 const MESSAGES: Record<ErrorCode, string> = {
@@ -364,12 +386,42 @@ function settleHost(
   };
 }
 
-/** Applies a patch, settles who is host, reschedules the turn, and sends every connected seat its view. */
+/**
+ * Applies a patch, seats who waited for the game to end, settles who is host,
+ * reschedules the turn, and sends every connected seat its view.
+ */
 function changed(state: RoomState, ctx: RoomCtx, patch: Partial<RoomState>): RoomResult {
   const next: RoomState = { ...state, ...patch, updatedAt: ctx.now };
+  const newcomers = seatWaiting(next, ctx);
   Object.assign(next, settleHost(next, ctx));
   next.turn = scheduleTurn(next, state, ctx);
-  return { state: next, out: viewsForAll(next, ctx) };
+  const out = viewsForAll(next, ctx);
+  if (newcomers.length === 0) return { state: next, out };
+  return {
+    state: next,
+    out: [...newcomers.map(({ conn, seat }) => welcoming(conn, seat)), ...out],
+    seated: newcomers.map(({ conn, seat }) => ({ conn, seatId: seat.id })),
+  };
+}
+
+/**
+ * Between games, moves the watchers who want to play to seats of their own, in
+ * the order they came, while there are any. Whoever finds none keeps waiting.
+ */
+function seatWaiting(next: RoomState, ctx: RoomCtx): Array<{ conn: string; seat: Seat }> {
+  if (next.phase === 'playing') return [];
+  const { max } = playerRange(ctx.game, next.settings.options);
+  const newcomers: Array<{ conn: string; seat: Seat }> = [];
+  for (const watcher of next.watchers.filter((w) => w.next)) {
+    if (taken(next.seats).length >= max) break;
+    const { conn, page } = watcher;
+    next.watchers = next.watchers.filter((w) => w !== watcher);
+    const name = uniqueName(watcher.name, [...taken(next.seats), ...next.watchers]);
+    const seat = newSeat(name, undefined, next.seats, ctx.now, conn, page);
+    next.seats = [...next.seats, seat];
+    newcomers.push({ conn, seat });
+  }
+  return newcomers;
 }
 
 function onMessage(
@@ -408,6 +460,13 @@ function onMessage(
       return say(state, { ...watcher, watching: true }, msg.text, ctx);
     }
     if (msg.t === 'leave') return withdraw(state, conn, ctx);
+    if (msg.t === 'next') {
+      return changed(state, ctx, {
+        watchers: state.watchers.map((w) =>
+          w === watcher ? { ...w, next: msg.join } : w,
+        ),
+      });
+    }
   }
 
   // Only the seat's current connection speaks for it; a replaced one is out.
@@ -472,6 +531,8 @@ function onMessage(
       return remove(state, seat, msg.id, ctx);
     case 'admit':
       return admit(state, seat, msg, ctx, refuse);
+    case 'next':
+      return refuse('bad_message');
     case 'leave':
       return leave(state, seat, ctx);
   }
@@ -680,7 +741,7 @@ export const MAX_WATCHERS = 8;
 function watch(
   state: RoomState,
   conn: string,
-  { page, name }: Extract<ClientMessage, { t: 'watch' }>,
+  { page, name, next }: Extract<ClientMessage, { t: 'watch' }>,
   ctx: RoomCtx,
   refuse: (code: ErrorCode, message?: string) => RoomResult,
 ): RoomResult {
@@ -693,6 +754,7 @@ function watch(
     name: uniqueName(name, [...state.seats, ...others]),
     conn,
     page,
+    next: next === true,
   };
   const stale = state.watchers.filter((w) => mine(w) && w.conn !== conn);
   return {
@@ -818,19 +880,15 @@ function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {
   return {
     ...result,
     bind: { conn, seatId: seat.id },
-    out: [
-      {
-        to: { conn },
-        msg: {
-          t: 'welcome',
-          seatId: seat.id,
-          seatSecret: seat.secret,
-        },
-      },
-      ...result.out,
-    ],
+    out: [welcoming(conn, seat), ...result.out],
   };
 }
+
+/** Tells a connection which seat is theirs, and the secret that proves it. */
+const welcoming = (conn: string, seat: Seat): Outgoing => ({
+  to: { conn },
+  msg: { t: 'welcome', seatId: seat.id, seatSecret: seat.secret },
+});
 
 /** Starts a game, the first or the next, with everyone who has a seat now. */
 function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
@@ -855,7 +913,7 @@ function startGame(state: RoomState, ctx: RoomCtx): RoomResult {
     phase: 'playing',
     gameNumber: state.gameNumber + 1,
     gameVersion: versionOf(ctx.game),
-    endedByUpdate: false,
+    endedBy: null,
     turn: null,
   });
   const refusals = inVain.map((c) => error(c.conn, 'claim', 'not_away', SEAT_GONE));

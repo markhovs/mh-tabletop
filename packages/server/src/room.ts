@@ -3,6 +3,7 @@ import {
   type ChatLine,
   type ClientMessage,
   createRoom,
+  desertedFor,
   type ErrorCode,
   errorMessage,
   MAX_WATCHERS,
@@ -112,7 +113,8 @@ export class Room extends DurableObject<Env> {
    * What anyone with the code may know: the game, the phase, how full the
    * table is, and which seats can be asked for: those whose player is away, and
    * in a running game those nobody sits in any more. `watching` says whether there
-   * is a place to watch from.
+   * is a place to watch from, and `deserted` for how long nobody has been at a
+   * table whose game can be ended for that, in ms.
    * `'unavailable'` is a room whose game this server doesn't have, such as
    * after a rollback: it still exists, and its seats are still held.
    */
@@ -126,6 +128,7 @@ export class Room extends DurableObject<Env> {
         away: Array<{ id: string; name: string; owl: Owl; open: boolean }>;
         watching: boolean;
         password: boolean;
+        deserted: number | null;
       }
     | null {
     const saved = this.load();
@@ -143,7 +146,27 @@ export class Room extends DurableObject<Env> {
         .map(({ id, name, owl, open }) => ({ id, name, owl, open })),
       watching: state.settings.watching && state.watchers.length < MAX_WATCHERS,
       password: state.password !== null,
+      deserted: desertedFor(state, Date.now()),
     };
+  }
+
+  /**
+   * Ends the game of a table everyone has left, for someone who knows its
+   * password if it has one. Says why not, or `null` once no game runs there.
+   */
+  async end(
+    password: string | undefined,
+  ): Promise<ErrorCode | 'gone' | 'unavailable' | null> {
+    let answer: ErrorCode | 'gone' | 'unavailable' | null = 'unavailable';
+    await this.inTurn(async () => {
+      const wrong = await this.passwordProblem(password);
+      if (wrong === null) this.step({ kind: 'abandon' });
+      const state = this.load();
+      if (state === undefined) answer = 'gone';
+      else if (gameById(state.gameId) === undefined) answer = 'unavailable';
+      else answer = wrong ?? (state.phase === 'playing' ? 'not_away' : null);
+    });
+    return answer;
   }
 
   override fetch(_request: Request): Response {
@@ -267,24 +290,27 @@ export class Room extends DurableObject<Env> {
 
   /** Checks a newcomer's password, and tells them when it isn't right. */
   private async knowsPassword(ws: WebSocket, msg: Entry): Promise<boolean> {
+    const problem = await this.passwordProblem(msg.password);
+    if (problem !== null) reply(ws, problem, msg.t);
+    return problem === null;
+  }
+
+  /** What is wrong with `password` for this table, if anything. Wrong ones are counted. */
+  private async passwordProblem(password: string | undefined): Promise<ErrorCode | null> {
     const stored = this.load()?.password ?? null;
-    if (stored === null) return true;
-    const refuse = (code: ErrorCode) => {
-      reply(ws, code, msg.t);
-      return false;
-    };
-    if (msg.password === undefined) return refuse('needs_password');
+    if (stored === null) return null;
+    if (password === undefined) return 'needs_password';
     const now = Date.now();
     const saved = this.ctx.storage.kv.get<{ since: number; count: number }>(GUESSES_KEY);
     const wrong =
       saved !== undefined && now - saved.since < GUESSES.windowMs
         ? saved
         : { since: now, count: 0 };
-    if (wrong.count >= GUESSES.tries) return refuse('too_many_guesses');
-    const given = zPassword.safeParse(msg.password);
-    if (given.success && (await passwordMatches(given.data, stored))) return true;
+    if (wrong.count >= GUESSES.tries) return 'too_many_guesses';
+    const given = zPassword.safeParse(password);
+    if (given.success && (await passwordMatches(given.data, stored))) return null;
     this.ctx.storage.kv.put(GUESSES_KEY, { ...wrong, count: wrong.count + 1 });
-    return refuse('wrong_password');
+    return 'wrong_password';
   }
 
   /**
@@ -413,8 +439,11 @@ export class Room extends DurableObject<Env> {
     // Each alarm write is billed; set it only when its time may have moved,
     // or to replace the alarm a timer just spent.
     if (result.state !== state || input.kind === 'timer') this.arm(result.state);
-    if (result.bind !== undefined) {
-      const { conn, seatId } = result.bind;
+    const binds = [
+      ...(result.bind === undefined ? [] : [result.bind]),
+      ...(result.seated ?? []),
+    ];
+    for (const { conn, seatId } of binds) {
       for (const ws of this.ctx.getWebSockets(conn)) {
         ws.serializeAttachment({ ...attachment(ws), seatId } satisfies Attachment);
       }
@@ -424,7 +453,7 @@ export class Room extends DurableObject<Env> {
     this.remember(result.out);
     const came =
       result.bind?.conn ??
-      (msg?.t === 'watch' ? watcherOf(result.state, input) : undefined);
+      (msg?.t === 'watch' ? placeOf(result.state, input) : undefined);
     if (came !== undefined) this.recall(came);
     for (const conn of result.drop ?? []) {
       for (const ws of this.ctx.getWebSockets(conn)) {
@@ -486,9 +515,10 @@ export class Room extends DurableObject<Env> {
   }
 }
 
-/** The input's connection, if it watches now. */
-const watcherOf = (state: RoomState, input: RoomInput) =>
-  state.watchers.find((w) => 'conn' in input && w.conn === input.conn)?.conn;
+/** The input's connection, if it has a place now: among the watchers, or a seat it waited for. */
+const placeOf = ({ watchers, seats }: RoomState, input: RoomInput) =>
+  [...watchers, ...seats].find((p) => 'conn' in input && p.conn === input.conn)?.conn ??
+  undefined;
 
 function attachment(ws: WebSocket): Attachment {
   return ws.deserializeAttachment() as Attachment;

@@ -99,7 +99,7 @@ describe('the game registry', () => {
           result: null,
           scores: [],
           gameNumber: 1,
-          endedByUpdate: false,
+          endedBy: null,
           claims: [],
           moves: [],
           players: ['seat_a', 'seat_b'],

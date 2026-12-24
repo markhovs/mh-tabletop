@@ -1,7 +1,7 @@
 import { DISCONNECT_GRACE, type ServerMessage, TURN_TIMERS } from '@mh-tabletop/platform';
 import * as z from 'zod/mini';
 
-import type { CreatedRoom, RoomInfo } from './api';
+import type { CreatedRoom, EndRefusal, RoomInfo } from './api';
 
 const zPhase = z.enum(['lobby', 'playing', 'finished']);
 
@@ -18,7 +18,7 @@ const zRoomView = z.object({
   gameId: z.string(),
   phase: zPhase,
   gameNumber: z.number(),
-  endedByUpdate: z.boolean(),
+  endedBy: z.nullable(z.enum(['update', 'absence'])),
   you: z.nullable(z.string()),
   watcher: z.nullable(z.string()),
   hostSeatId: z.string(),
@@ -32,7 +32,7 @@ const zRoomView = z.object({
       open: z.boolean(),
     }),
   ),
-  watchers: z.array(z.object({ id: z.string(), name: z.string() })),
+  watchers: z.array(z.object({ id: z.string(), name: z.string(), next: z.boolean() })),
   players: z.array(z.string()),
   settings: z.object({
     turnTimerSec: z.literal(TURN_TIMERS),
@@ -117,6 +117,7 @@ export const zServerMessage = z.discriminatedUnion('t', [
         'rejoin',
         'claim',
         'watch',
+        'next',
         'admit',
         'remove',
         'ready',
@@ -149,7 +150,13 @@ export const zRoomInfo = z.object({
   ),
   watching: z.boolean(),
   password: z.boolean(),
+  deserted: z.nullable(z.number()),
 }) satisfies z.ZodMiniType<RoomInfo>;
+
+export const zEndRefusal = z.object({
+  code: z.enum(['not_away', 'needs_password', 'wrong_password', 'too_many_guesses']),
+  message: z.string(),
+}) satisfies z.ZodMiniType<EndRefusal>;
 
 export const zCreatedRoom = z.object({
   code: z.string(),

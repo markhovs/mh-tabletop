@@ -1,4 +1,4 @@
-/** Sky liners: long striped airships with fins and lit cabins, unlike anything you play with. */
+/** Sky liners: long striped airships with fins and lit cabins. */
 import {
   type BufferGeometry,
   Color,

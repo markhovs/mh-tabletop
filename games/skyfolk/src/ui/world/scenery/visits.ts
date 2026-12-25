@@ -24,3 +24,6 @@ export function visitAt(now: number): Visit | null {
   const passed = (seconds - turn * EVERY) / LASTS[who];
   return passed > 1 ? null : { who, turn, passed };
 }
+
+/** Whether someone has only just set out; later, they would appear out of nowhere. */
+export const setsOut = ({ passed }: Visit) => passed < 0.05;

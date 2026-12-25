@@ -2,12 +2,18 @@
  * What lies and passes far away. Near the island there is only water that falls
  * from it: all the rest is in the distance, in and behind the clouds.
  */
-import { DoubleSide, Group, InstancedMesh, type Material, Mesh, Vector2 } from 'three';
+import {
+  DoubleSide,
+  Group,
+  InstancedMesh,
+  type Material,
+  Mesh,
+  Vector2,
+  type Vector3,
+} from 'three';
 
 import { ISLAND } from '../../../land';
 import type { Harbour } from '../../../types';
-import type { Clouds } from '../clouds';
-import type { Eye } from '../eye';
 import type { Materials, Tides } from '../materials';
 import { gardenAt, harbourAt, type Spot } from '../places';
 import { makeBirds } from './birds';
@@ -17,7 +23,7 @@ import { makeLands } from './lands';
 import { makeLiners } from './liners';
 import { makeSky } from './sky';
 import { type Veil, veiled } from './veil';
-import { visitAt } from './visits';
+import { setsOut, type Visitor, visitAt } from './visits';
 import { makeWaters } from './water';
 import { makeSkin, makeWhale } from './whale';
 
@@ -30,23 +36,34 @@ const AMOUNTS = {
   large: { lands: 10, puffs: 12 },
 } as const;
 
+/** An eye lower than this may be in the way of whoever passes. */
+const CLOSE = 4;
+
 const amountFor = (width: number, height: number) => {
   const [short, long] = [Math.min(width, height), Math.max(width, height)];
   if (short < 520) return AMOUNTS.small;
   return long < 1300 || short < 640 ? AMOUNTS.middle : AMOUNTS.large;
 };
 
+/** Where someone looks from. */
+interface View {
+  camera: { position: Vector3 };
+  controls: { target: Vector3 };
+  /** The side of the island that is in front. */
+  side: number;
+}
+
 export interface SceneryOptions {
   tides: Tides;
   materials: Materials;
-  clouds: Clouds;
-  eye: Eye;
+  clouds: { picture: Veil['uC']; uniforms: { uFar: Veil['uHaze'] } };
+  eye: View;
 }
 
 export class Scenery {
   readonly group = new Group();
   readonly #materials: Materials;
-  readonly #eye: Eye;
+  readonly #eye: View;
   readonly #veil: Veil;
   readonly #waters: ReturnType<typeof makeWaters>;
   readonly #lands: ReturnType<typeof makeLands>;
@@ -63,8 +80,10 @@ export class Scenery {
   #around = 0;
   #amount: (typeof AMOUNTS)[keyof typeof AMOUNTS] = AMOUNTS.small;
 
-  /** The visit that is on its way. One that had begun before you came is not for you. */
-  #turn: number | null;
+  /** Who passes now. */
+  passing: Visitor | null = null;
+  /** The visit that is on its way, or was. */
+  #turn: number | null = null;
   #course: Course | null = null;
   /** How low each visitor passes: the three liners, and the whale. */
   readonly #dips = [0, 0, 0, 0];
@@ -109,7 +128,6 @@ export class Scenery {
       this.#sky.material,
       ...Object.values(this.#waters),
     ];
-    this.#turn = visitAt(Date.now())?.turn ?? null;
     this.group.add(this.#sky, this.#lands.group);
     for (const { group } of [this.#whale, this.#liners, this.#birds]) {
       group.visible = false;
@@ -141,8 +159,10 @@ export class Scenery {
     this.#pour();
   }
 
-  readonly tick = (seconds: number, passed: number) => {
-    this.#lands.float(seconds);
+  readonly tick = (seconds: number) => this.#lands.float(seconds);
+
+  /** Lets visitors pass by, `passed` seconds after the last time. */
+  visit(seconds: number, passed: number) {
     const visit = visitAt(Date.now());
     const { camera, controls } = this.#eye;
     const look: Look = {
@@ -152,12 +172,16 @@ export class Scenery {
     };
     if (visit !== null && visit.turn !== this.#turn) {
       this.#turn = visit.turn;
-      this.#course = setOut(look, this.#posts, this.#room);
+      const { x, y, z } = camera.position;
+      // Whoever is close to the coast has them pass further out.
+      const posts = y < CLOSE ? [...this.#posts, { x, z }] : this.#posts;
+      this.#course = setsOut(visit) ? setOut(look, posts, this.#room) : null;
       this.#dips.fill(0);
     }
     if (visit === null) this.#course = null;
     const course = this.#course;
-    const who = course === null ? null : visit?.who;
+    const who = course === null ? null : (visit?.who ?? null);
+    this.passing = who;
     this.#whale.group.visible = who === 'whale';
     this.#liners.group.visible = who === 'liners';
     this.#birds.group.visible = who === 'birds';
@@ -173,7 +197,7 @@ export class Scenery {
       this.#whale.swim(course, visit.passed, seconds, (x, z) => dip(3, x, z));
     else if (who === 'liners') this.#liners.fly(course, visit.passed, seconds, dip);
     else this.#birds.fly(course, visit.passed, seconds);
-  };
+  }
 
   dispose() {
     this.group.removeFromParent();
@@ -183,6 +207,7 @@ export class Scenery {
 
   /** Water falls where this island has no harbour, on the side you look from. */
   #pour() {
+    if (this.#harbours.length === 0) return;
     if (this.#falls !== null) {
       this.#falls.removeFromParent();
       letGo(this.#falls);
@@ -194,7 +219,6 @@ export class Scenery {
       this.#materials,
       this.#waters,
     );
-    this.#falls.visible = this.#harbours.length > 0;
     this.group.add(this.#falls);
   }
 }

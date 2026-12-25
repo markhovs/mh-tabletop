@@ -175,7 +175,6 @@ export class Eye {
     const [down, around] = this.angle;
     const distance = this.#distance(down, around);
     controls.enabled = false;
-    controls.target.set(0, 0, 0);
     controls.maxDistance = distance * 1.25;
     const { far, low, turn, high } = OPENING;
     const from = this.#upright ? far.upright : far.wide;
@@ -187,7 +186,8 @@ export class Eye {
         around + turn * (1 - k),
       );
       camera.position.y += y * 0.4;
-      camera.lookAt(0, y, 0);
+      controls.target.set(0, y, 0);
+      camera.lookAt(controls.target);
       if (k < 1) return;
       controls.enabled = true;
       controls.update();

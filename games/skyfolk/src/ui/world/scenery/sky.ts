@@ -49,7 +49,7 @@ export function makeSky({ time, dusk }: Tides): Mesh<SphereGeometry, ShaderMater
     }),
   );
   sky.frustumCulled = false;
-  // After the clouds, and before everything else.
+  // Before the water and all else that lets it shine through.
   sky.renderOrder = -999;
   return sky;
 }

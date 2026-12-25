@@ -553,7 +553,8 @@ export class World {
 
   /** Flies in from far away, as a game begins. */
   open() {
-    if (this.#calm) return;
+    // Whoever has something to choose needs to see it.
+    if (this.#calm || this.#choice !== null) return;
     this.#opening = this.#eye.wayIn();
     const mine = ++this.#way;
     const go = (k: number) => {
@@ -755,6 +756,7 @@ export class World {
     const { time } = this.#tides;
     time.value += passed;
     for (const tick of this.#always) tick(time.value, passed);
+    if (passed > 0) this.#scenery?.visit(time.value, passed);
     for (const tick of this.#ticks) tick(time.value, passed);
     for (const { sails } of this.#pieces.values())
       if (sails !== null) sails.rotation.z = -time.value * 0.6;
@@ -864,6 +866,7 @@ export class World {
     if (this.#sharpness.rests) {
       this.#lights.sun.castShadow = false;
       this.#eye.controls.enableDamping = false;
+      if (this.#opening !== null) this.#arrive();
     }
     this.#size();
   }

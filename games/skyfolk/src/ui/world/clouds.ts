@@ -142,6 +142,8 @@ precision highp float; varying vec2 v; uniform sampler2D uC; uniform vec2 uSize;
 void main() {
   vec2 e = .5 / uSize;
   gl_FragColor = vec4((texture(uC, v + e).rgb + texture(uC, v - e).rgb + texture(uC, v + vec2(e.x, -e.y)).rgb + texture(uC, v + vec2(-e.x, e.y)).rgb) * .25, 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
 }`;
 
 const FLAT = { depthTest: false, depthWrite: false, vertexShader: QUAD };

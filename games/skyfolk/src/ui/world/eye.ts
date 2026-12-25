@@ -46,12 +46,20 @@ export class Eye {
     });
   }
 
+  get #upright() {
+    return this.#frame.width < this.#frame.height;
+  }
+
+  /** Which way around the island the camera stands at home; homes look there. */
+  get around(): number {
+    return this.#upright ? -Math.PI / 2 : this.above ? 0 : 0.2;
+  }
+
   /** Where the camera stands: how far down from the top, and which way around. */
   get angle(): readonly [down: number, around: number] {
-    const upright = this.#frame.width < this.#frame.height;
-    const around = upright ? -Math.PI / 2 : this.above ? 0 : 0.2;
+    const { around } = this;
     if (this.above) return [0.002, around];
-    if (!upright) return [0.78, around];
+    if (!this.#upright) return [0.78, around];
     // Lower down where there is little height, so that the gardens stay large.
     const [near] = [0.64, 0.78, 0.9]
       .map((down) => ({ down, distance: this.#distance(down, around) }))
@@ -84,9 +92,10 @@ export class Eye {
     this.camera.updateProjectionMatrix();
   }
 
-  /** How far away all of the island is in the picture. It leaves the camera there. */
+  /** How far away all of the island is in the picture. */
   #distance(down: number, around: number): number {
     const { width, height, top, right, bottom, left } = this.#frame;
+    const { position, quaternion } = this.camera.clone();
     let distance = 8;
     for (let i = 0; i < 60; i++) {
       this.camera.position.setFromSphericalCoords(distance, down, around);
@@ -104,6 +113,10 @@ export class Eye {
       if (fits) break;
       distance *= 1.035;
     }
+    // This was only to measure.
+    this.camera.position.copy(position);
+    this.camera.quaternion.copy(quaternion);
+    this.camera.updateMatrixWorld();
     return distance;
   }
 

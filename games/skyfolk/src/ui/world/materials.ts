@@ -180,6 +180,8 @@ void main() {
   float n = n3(vec3(v.x * 11., v.y * 5. + uT * 2.6, 1.));
   float a = smoothstep(0., .18, v.x) * smoothstep(1., .82, v.x) * smoothstep(0., .5, v.y);
   gl_FragColor = vec4(mix(vec3(.4, .68, .82), vec3(.95), n), a * (.4 + .5 * n));
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
 }`,
     }),
   } satisfies Record<string, Material>;

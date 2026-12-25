@@ -220,9 +220,12 @@ function usePress(
   };
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
-      fingers.current++;
+      // A first finger or a mouse starts anew, even if the last one never came up here.
+      fingers.current = event.isPrimary ? 1 : fingers.current + 1;
       down.current =
-        fingers.current === 1 ? { x: event.clientX, y: event.clientY } : null;
+        fingers.current === 1 && event.button === 0
+          ? { x: event.clientX, y: event.clientY }
+          : null;
     },
     onPointerCancel() {
       fingers.current = Math.max(0, fingers.current - 1);

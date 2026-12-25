@@ -49,6 +49,8 @@ void main() {
     if (T < .02) break;
   }
   gl_FragColor = vec4(c, 1. - T);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
 }`;
 
 const RAIN = /* glsl */ `
@@ -56,6 +58,8 @@ uniform float uT; varying vec2 v;${NOISE}
 void main() {
   float n = n3(vec3(v.x * 70., v.y * 2.2 + uT * 3.4, 1.));
   gl_FragColor = vec4(.62, .7, .95, smoothstep(.62, .9, n) * smoothstep(0., .25, v.y) * smoothstep(1., .8, v.y) * .55);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
 }`;
 
 export function makeStorm(

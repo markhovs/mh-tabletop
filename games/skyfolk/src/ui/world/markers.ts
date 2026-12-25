@@ -102,6 +102,8 @@ uniform float uT; varying float y, s; varying vec3 n, e;
 void main() {
   float a = pow(clamp(1. - y, 0., 1.), 1.6) * pow(clamp(abs(dot(normalize(n), normalize(e))), 0., 1.), 1.5) * (.8 + .2 * sin(uT * 2.2 + s * 3.));
   gl_FragColor = vec4(vec3(1.7, 1.05, .42) * a * .75, 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
 }`,
       }),
       14,

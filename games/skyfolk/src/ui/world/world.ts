@@ -39,6 +39,7 @@ import { makeMaterials } from './materials';
 import { Workshop } from './pieces';
 import { bridgeAt, gardenAt, harbourAt, homeAt, type Spot } from './places';
 import { chanceFrom, step } from './sculpt';
+import { Sharpness } from './sharpness';
 import { makeStorm } from './storm';
 
 type SideId = 0 | 1 | 2 | 3;
@@ -118,6 +119,12 @@ export function drawing(): 'fast' | 'slow' | null {
 
 /** Without a graphics card, the page needs most of the time for itself. */
 const SLOW_FRAME = 500;
+/** Fast screens show 120 frames a second; half of them look the same and spare the battery. */
+const FRAME = 10.5;
+/** A larger window is drawn less finely, or the memory of a tablet runs out. */
+const MOST_PIXELS = 4_500_000;
+/** After this many frames the clouds have come to rest when nothing moves. */
+const SETTLED = 30;
 
 export interface WorldOptions {
   /** Whether to do without movement. */
@@ -171,14 +178,14 @@ export class World {
   /** Which way home the camera is on: a new one ends the last. */
   #way = 0;
   #last = 0;
-  #sharp = 1;
-  #slow = { frames: -90, ms: 0 };
-  #plain = false;
+  readonly #sharpness = new Sharpness();
   #lastEye = '';
   /** How often the dice were thrown. */
   #throws = 0;
   /** Something on the table is not as it was drawn. */
   #stale = true;
+  /** How many frames nothing has changed for. */
+  #still = 0;
   readonly #followers = new Set<() => void>();
 
   constructor(canvas: HTMLCanvasElement, { calm, slow, onLost }: WorldOptions) {
@@ -187,7 +194,8 @@ export class World {
     this.#slowly = slow;
     const renderer = new WebGLRenderer({
       canvas,
-      antialias: !slow,
+      // The composer has smooth edges of its own.
+      antialias: false,
       powerPreference: 'high-performance',
     });
     this.#renderer = renderer;
@@ -225,7 +233,10 @@ export class World {
     this.#composer.addPass(this.#bloom);
     this.#composer.addPass(new OutputPass());
 
-    if (slow) this.#simplify(0.6);
+    if (slow) {
+      this.#sharpness.simplify(0.6);
+      this.#clouds.plain = true;
+    }
 
     const { signal } = this.#stop;
     canvas.addEventListener(
@@ -506,7 +517,9 @@ export class World {
     return this.#eye.above;
   }
   set above(above: boolean) {
+    this.#stale = true;
     this.#eye.above = above;
+    this.#turnHomes();
     this.#goHome();
   }
 
@@ -552,7 +565,17 @@ export class World {
   #put(group: Group, place: Place) {
     const { x, z, turn } = this.#spot(place);
     group.position.set(x, 0, z);
-    group.rotation.y = turn ?? this.#eye.angle[1];
+    group.rotation.y = turn ?? this.#eye.around;
+  }
+
+  /** The camera has another home, as when a phone is turned: all homes look there. */
+  #turnHomes() {
+    const { around } = this.#eye;
+    for (const { group, key } of this.#pieces.values())
+      if (!key.startsWith('bridge')) group.rotation.y = around;
+    if (this.#choice?.what !== 'bridge' && this.#ghost !== null)
+      this.#ghost.rotation.y = around;
+    this.#shade();
   }
 
   #drop(group: Group) {
@@ -643,11 +666,14 @@ export class World {
     this.#composer.setSize(width, height);
     this.#clouds.size(width * pixels, height * pixels);
     this.#eye.resize(this.#frame, this.#seen);
+    this.#turnHomes();
     this.#settle();
   }
 
   private get pixels() {
-    return Math.min(devicePixelRatio, this.#slowly ? 1 : 2) * this.#sharp;
+    const { width, height } = this.#frame;
+    const most = Math.sqrt(MOST_PIXELS / (width * height));
+    return Math.min(devicePixelRatio, this.#slowly ? 1 : 2, most) * this.#sharpness.value;
   }
 
   /** Light and plants as they are for the time of day. */
@@ -680,7 +706,7 @@ export class World {
   readonly #loop = (now: number) => {
     this.#running = requestAnimationFrame(this.#loop);
     const spent = now - this.#last;
-    if (this.#slowly && spent < SLOW_FRAME) return;
+    if (spent < (this.#slowly ? SLOW_FRAME : FRAME)) return;
     this.#last = now;
     if (document.hidden) return;
     this.#watch(spent);
@@ -689,16 +715,18 @@ export class World {
     this.#eye.update(passed, this.#party && !this.#calm);
     if (!this.#calm) this.#tick(passed);
     const changed = this.#evening(passed);
-    this.#shineOn(passed);
+    this.#shineOn(spent / 1000);
     this.#face();
     const eye = this.#eye.camera.matrixWorld.elements.join();
     const moved = eye !== this.#lastEye;
     this.#lastEye = eye;
     const waits = this.#tweens.length > 0 || this.#shining !== null;
-    if (this.#slowly && !(this.#stale || changed || moved || waits)) return;
+    this.#still = this.#stale || changed || moved || waits ? 0 : this.#still + 1;
+    // Without movement the same picture would be drawn again and again.
+    if (this.#calm && this.#still > (this.#slowly ? 0 : SETTLED)) return;
     this.#stale = false;
     this.#clouds.draw(this.#eye.camera, this.#tides.time.value, changed || moved);
-    if (this.#plain) this.#renderer.render(this.#scene, this.#eye.camera);
+    if (this.#sharpness.plain) this.#renderer.render(this.#scene, this.#eye.camera);
     else this.#composer.render(passed);
     if (moved) for (const follower of this.#followers) follower();
   };
@@ -748,7 +776,10 @@ export class World {
     if (shining === null) return;
     shining.left -= passed;
     const over = shining.left <= 0;
-    if (over) this.#shining = null;
+    if (over) {
+      this.#shining = null;
+      this.#stale = true;
+    }
     // The places to choose from have light of their own.
     if (this.#choice !== null) return;
     const high = 1.9 * Math.sin(Math.max(0, shining.left / shining.lasts) * Math.PI);
@@ -768,29 +799,11 @@ export class World {
     this.#markers.shine(this.#calm ? 1 : 0.8 + 0.2 * Math.sin(this.#last / 260));
   }
 
-  /** Draws less finely on a device that can't keep up, and at last without clouds and glow. */
+  /** Draws as finely as the device can keep up with, and at last without clouds and glow. */
   #watch(ms: number) {
-    const slow = this.#slow;
-    slow.frames++;
-    // The first frames, and a tab that was away, say nothing.
-    if (slow.frames < 0 || ms > 2_000) return;
-    slow.ms += ms;
-    if (slow.frames < 90 && slow.ms < 4_000) return;
-    const mean = slow.ms / (slow.frames + 1);
-    this.#slow = { frames: -1, ms: 0 };
-    if (mean <= 21 || this.#plain) return;
-    if (mean > 120) this.#simplify(0.5);
-    else if (this.#sharp > 0.55) this.#sharp = Math.max(0.55, this.#sharp * 0.85);
-    else return;
-    this.#slow.frames = -30;
+    if (!this.#sharpness.frame(ms)) return;
+    this.#clouds.plain = this.#sharpness.plain;
     this.#size();
-  }
-
-  /** No clouds and no glow, and fewer pixels. */
-  #simplify(sharp: number) {
-    this.#sharp = sharp;
-    this.#plain = true;
-    this.#clouds.plain = true;
   }
 
   #clear() {

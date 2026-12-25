@@ -67,7 +67,7 @@ test('three friends settle on the island and take their turns', async ({
   device,
   browserName,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   // The island is drawn without a graphics card here, so on small screens.
   const ana = await device('Ana', { viewport: { width: 900, height: 640 } });
   const ben = await device('Ben', PHONE);
@@ -85,7 +85,9 @@ test('three friends settle on the island and take their turns', async ({
   // Whoever's turn it is, a flare is seen by everyone whose island is there.
   const gardens = (page: Page) =>
     page.getByRole('group', { name: 'Send a flare' }).getByRole('button');
-  for (const { page } of players) await expect(gardens(page)).toHaveCount(19);
+  // Without a graphics card, it takes its time to rise.
+  for (const { page } of players)
+    await expect(gardens(page)).toHaveCount(19, { timeout: 60_000 });
   await expect(async () => {
     const seen = [ana, ben, cy].map(({ page }) =>
       page
@@ -93,7 +95,7 @@ test('three friends settle on the island and take their turns', async ({
         .waitFor({ state: 'attached', timeout: 8_000 }),
     );
     await Promise.all([gardens(ben.page).nth(4).press('Enter'), ...seen]);
-  }).toPass({ timeout: 40_000 });
+  }).toPass({ timeout: 60_000 });
 
   await play(players, slow ? 1 : 3);
   for (const { page } of players) {

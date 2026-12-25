@@ -343,6 +343,13 @@ describe('the table shell', () => {
     await expect.element(screen.getByText('connected: false')).toBeVisible();
   });
 
+  it('keeps a refused chat message from the game', async () => {
+    const { screen } = await setup({
+      refusal: { code: 'rate_limited', message: 'Too fast.', of: 'chat' },
+    }).rendered;
+    await expect.element(screen.getByText('refusal: none')).toBeVisible();
+  });
+
   it('passes the waiting move and the refusal to the game, and shows the refusal', async () => {
     const { screen } = await setup({
       pending: { go: true },
@@ -608,6 +615,20 @@ describe('the table shell', () => {
       .toBeVisible();
     // The last move first, then the ending.
     expect(performance.now() - began).toBeGreaterThan(2_090);
+  });
+
+  it('does not play out all that a page missed while it was asleep', async () => {
+    const { screen, update } = await live(
+      { view: playingView({ game: { n: 0 } }) },
+      {
+        ...probe,
+        playTime: () => 3_000,
+        log: ({ n }) => [{ id: `${n}`, text: `move ${n}` }],
+      },
+    );
+    await screen.getByRole('button', { name: 'Log' }).click();
+    for (let n = 1; n <= 8; n++) update({ view: playingView({ game: { n } }) });
+    await expect.element(screen.getByText('move 8'), { timeout: 2_000 }).toBeVisible();
   });
 
   it('shows no result for a game that is followed by a rematch at once', async () => {

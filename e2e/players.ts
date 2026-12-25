@@ -129,7 +129,9 @@ export async function start(
   for (const { page } of players)
     await page.getByRole('button', { name: 'I’m ready' }).click();
   await players[0]?.page.getByRole('button', { name: 'Start' }).click();
-  for (const { page } of players) await expect(dealt(page)).toBeVisible();
+  // The first picture of a table can take a while where several share one machine.
+  for (const { page } of players)
+    await expect(dealt(page)).toBeVisible({ timeout: 30_000 });
 }
 
 export const hand = (page: Page) => page.getByRole('group', { name: 'Your hand' });

@@ -1,0 +1,179 @@
+.prompt {
+  display: flex;
+  flex: 1 1 var(--say-width, 100%);
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: var(--say-width, 100%);
+}
+
+.say {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  justify-content: center;
+  /* Always the same, so that the island keeps its place: more lines grow upwards. */
+  height: var(--say, 62px);
+  max-width: 100%;
+}
+
+.sign {
+  max-width: 440px;
+  padding: 10px 6px;
+  font:
+    400 17px / 1.2 'Alegreya Sans',
+    sans-serif;
+  color: #38213f;
+  text-align: center;
+  text-wrap: balance;
+  border: 0 solid transparent;
+  border-width: 0 14px;
+  border-image: url('./art/sign.webp') 0 40 fill / 0 20px / 0 6px stretch;
+  filter: drop-shadow(0 4px 5px #1a103070);
+}
+
+.sign b {
+  display: block;
+  font:
+    700 18px / 1.15 'Alegreya',
+    Georgia,
+    serif;
+  color: #7a2f6a;
+}
+
+.empty {
+  visibility: hidden;
+}
+
+.dice {
+  display: flex;
+  align-self: center;
+  flex: none;
+  gap: 3px;
+}
+
+.dice svg {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 4px 3px #1a103080);
+}
+
+.buttons {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+}
+
+.cards {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font:
+    700 23px / 1 'Alegreya',
+    Georgia,
+    serif;
+  color: #ffd27a;
+}
+
+.cards img {
+  height: 40px;
+}
+
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  color: #38213f;
+  text-shadow: none;
+  background: #ffd27a;
+  border-radius: 11px;
+}
+
+.roll {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 124px;
+}
+
+.roll img {
+  height: 58px;
+  margin: -18px 0 -8px -16px;
+  filter: drop-shadow(0 5px 4px #1a103080);
+}
+
+.roll:hover:enabled img {
+  animation: shake 500ms;
+}
+
+@keyframes shake {
+  25% {
+    transform: rotate(-9deg) translateY(-3px);
+  }
+
+  60% {
+    transform: rotate(8deg);
+  }
+}
+
+/* Beside the island, on a phone on its side. */
+.aside {
+  flex: none;
+  gap: 4px;
+  width: 100%;
+}
+
+.aside .say {
+  height: auto;
+  align-items: center;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.aside .sign {
+  font-size: 15.5px;
+}
+
+.aside .sign b {
+  font-size: 16px;
+}
+
+.aside .dice svg {
+  width: 26px;
+  height: 26px;
+}
+
+.aside .buttons {
+  flex-wrap: wrap;
+}
+
+/* The smallest phones, on their side. */
+@media (max-height: 339px) {
+  .aside .sign {
+    padding: 5px 10px;
+    font-size: 14px;
+  }
+
+  .aside .dice svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Your cards and the trade side by side. */
+  .aside .buttons button {
+    padding-inline: 2px;
+    border-inline-width: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll:hover:enabled img {
+    animation: none;
+  }
+}

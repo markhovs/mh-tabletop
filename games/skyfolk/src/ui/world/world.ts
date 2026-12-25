@@ -1,0 +1,839 @@
+/** The floating island: everything that is drawn in 3D, behind a few plain calls. */
+import {
+  Group,
+  HalfFloatType,
+  InstancedMesh,
+  Mesh,
+  NeutralToneMapping,
+  type Object3D,
+  PCFShadowMap,
+  Scene,
+  Sprite,
+  Vector2,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+import { cornerOf, edgeOf, ISLAND } from '../../land';
+import type { Board, Good, Piece } from '../../types';
+import { Clouds } from './clouds';
+import { Dice } from './dice';
+import { Eye, type Frame, type Seen } from './eye';
+import { newGroup, type Plot, type Tick } from './garden';
+import { cliffs } from './gardens/cliffs';
+import { hollow } from './gardens/hollow';
+import { meadow } from './gardens/meadow';
+import { orchard } from './gardens/orchard';
+import { peaks } from './gardens/peaks';
+import { terraces } from './gardens/terraces';
+import { makeHarbour } from './harbours';
+import { numberSign } from './labels';
+import { riseLanterns } from './lanterns';
+import { Lights } from './light';
+import { type Mark, Markers } from './markers';
+import { makeMaterials } from './materials';
+import { Workshop } from './pieces';
+import { bridgeAt, gardenAt, harbourAt, homeAt, type Spot } from './places';
+import { chanceFrom, step } from './sculpt';
+import { Sharpness } from './sharpness';
+import { makeStorm } from './storm';
+
+type SideId = 0 | 1 | 2 | 3;
+
+/** One place on the island: a home by its corner, a bridge by its edge, a garden by its hex. */
+export interface Place {
+  what: Piece | 'storm';
+  at: number;
+}
+/** A piece that stands somewhere. */
+export interface Standing {
+  what: Piece;
+  at: number;
+  side: SideId;
+}
+/** What you may choose from now. */
+export interface Choice {
+  what: Piece | 'storm';
+  places: readonly number[];
+  /** The first cottages and bridges: the whole island is open, so the marks are smaller. */
+  first: boolean;
+  side: SideId;
+}
+
+/** How a garden fills its tile: full, but a little lower than life, so pieces rise above it. */
+const FIT: Record<Good, { wide: number; high: number }> = {
+  0: { wide: 0.76, high: 0.66 },
+  1: { wide: 0.8, high: 0.66 },
+  2: { wide: 0.9, high: 0.82 },
+  3: { wide: 0.8, high: 0.66 },
+  4: { wide: 0.76, high: 0.78 },
+};
+const GROWS: Record<Good, (plot: Plot) => void> = {
+  0: orchard,
+  1: cliffs,
+  2: meadow,
+  3: terraces,
+  4: peaks,
+};
+/** The storm hangs a little behind the middle, so the number can be read. */
+const STORM = { y: 0.02, back: 0.22 };
+/** How far in front of the middle a number lies. */
+const NUMBER = { y: 0.24, front: 0.44 };
+
+interface Garden {
+  hex: number;
+  land: Object3D;
+  plants: Group;
+  fit: { wide: number; high: number };
+  /** From 0, upright, to 1, out of the way. */
+  bow: number;
+}
+interface Tween {
+  passed: number;
+  lasts: number;
+  go(k: number): void;
+}
+
+/** What draws when there is no graphics card: the processor, on every system. */
+const BY_HAND = /swiftshader|llvmpipe|softpipe|basic render|software/i;
+
+/**
+ * How this browser can draw the island: with a graphics card, slowly without
+ * one, or not at all.
+ */
+export function drawing(): 'fast' | 'slow' | null {
+  const context = document.createElement('canvas').getContext('webgl2');
+  if (context === null) return null;
+  const known = context.getExtension('WEBGL_debug_renderer_info');
+  const name = String(
+    context.getParameter(known?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER),
+  );
+  // Browsers only keep a few of these.
+  context.getExtension('WEBGL_lose_context')?.loseContext();
+  return BY_HAND.test(name) ? 'slow' : 'fast';
+}
+
+/** Without a graphics card, the page needs most of the time for itself. */
+const SLOW_FRAME = 500;
+/** Fast screens show 120 frames a second; half of them look the same and spare the battery. */
+const FRAME = 10.5;
+/** A larger window is drawn less finely, or the memory of a tablet runs out. */
+const MOST_PIXELS = 4_500_000;
+/** After this many frames the clouds have come to rest when nothing moves. */
+const SETTLED = 30;
+
+export interface WorldOptions {
+  /** Whether to do without movement. */
+  calm: boolean;
+  /** There is no graphics card: a plain picture, drawn only when something changed. */
+  slow: boolean;
+  /** The browser took the picture away, as it may when memory is short. */
+  onLost(): void;
+}
+
+export class World {
+  readonly #calmly: boolean;
+  readonly #renderer: WebGLRenderer;
+  readonly #composer: EffectComposer;
+  readonly #bloom: UnrealBloomPass;
+  readonly #scene = new Scene();
+  readonly #tides = { time: { value: 0 }, dusk: { value: 0 } };
+  readonly #materials = makeMaterials(this.#tides);
+  readonly #workshop = new Workshop(this.#materials);
+  readonly #clouds: Clouds;
+  readonly #lights: Lights;
+  readonly #eye: Eye;
+  readonly #dice = new Dice();
+  readonly #markers = new Markers(this.#tides);
+  readonly #storm: Group;
+  readonly #stop = new AbortController();
+
+  /** All that belongs to the island as it was laid. */
+  #island = new Group();
+  #gardens: Garden[] = [];
+  #numbers = new Map<number, Sprite>();
+  #seen: Seen[] = [];
+  #ticks: Tick[] = [];
+  #gives = new Map<number, () => void>();
+  readonly #always: Tick[] = [];
+  readonly #pieces = new Map<string, { group: Group; sails: Mesh | null; key: string }>();
+  #stormAt = -1;
+
+  #tweens: Tween[] = [];
+  #choice: Choice | null = null;
+  #chosen: number | null = null;
+  #ghost: Group | null = null;
+  #shining: { marks: Mark[]; left: number; lasts: number } | null = null;
+  #route: readonly number[] = [];
+  #party = false;
+  #strike = 0;
+
+  #frame: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
+  #running = 0;
+  /** Which way home the camera is on: a new one ends the last. */
+  #way = 0;
+  #last = 0;
+  readonly #sharpness = new Sharpness();
+  #lastEye = '';
+  /** How often the dice were thrown. */
+  #throws = 0;
+  /** Something on the table is not as it was drawn. */
+  #stale = true;
+  /** How many frames nothing has changed for. */
+  #still = 0;
+  readonly #followers = new Set<() => void>();
+
+  constructor(canvas: HTMLCanvasElement, { calm, slow, onLost }: WorldOptions) {
+    this.#calmly = calm;
+    if (slow) this.#sharpness.rest(0.6);
+    const renderer = new WebGLRenderer({
+      canvas,
+      // The composer has smooth edges of its own.
+      antialias: false,
+      powerPreference: 'high-performance',
+    });
+    this.#renderer = renderer;
+    renderer.toneMapping = NeutralToneMapping;
+    renderer.shadowMap.enabled = !slow;
+    renderer.shadowMap.type = PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    this.#eye = new Eye(canvas, this.#calm);
+    this.#clouds = new Clouds(renderer, slow ? 24 : 96);
+    this.#lights = new Lights(this.#scene, renderer, this.#clouds);
+    const storm = makeStorm(this.#tides, this.#clouds.noise);
+    this.#storm = storm.group;
+    this.#always.push(storm.tick);
+    this.#eye.camera.add(this.#dice.group);
+    this.#scene.add(
+      this.#clouds.mesh,
+      this.#eye.camera,
+      this.#storm,
+      this.#markers.group,
+    );
+
+    this.#composer = new EffectComposer(
+      renderer,
+      new WebGLRenderTarget(4, 4, {
+        type: HalfFloatType,
+        samples: 4,
+        stencilBuffer: true,
+      }),
+    );
+    this.#bloom = new UnrealBloomPass(new Vector2(4, 4), 0.14, 0.5, 1);
+    // Half the size glows just as softly.
+    const full = this.#bloom.setSize.bind(this.#bloom);
+    this.#bloom.setSize = (width, height) => full(width / 2, height / 2);
+    this.#composer.addPass(new RenderPass(this.#scene, this.#eye.camera));
+    this.#composer.addPass(this.#bloom);
+    this.#composer.addPass(new OutputPass());
+
+    this.#clouds.plain = slow;
+
+    const { signal } = this.#stop;
+    canvas.addEventListener(
+      'webglcontextlost',
+      (event) => {
+        event.preventDefault();
+        cancelAnimationFrame(this.#running);
+        if (!signal.aborted) onLost();
+      },
+      { signal },
+    );
+  }
+
+  // ---- What lies on the table ----
+
+  /** Raises the gardens of an island, in place of the one before. */
+  lay({ gardens, harbours }: Board) {
+    this.#stale = true;
+    this.#clear();
+    this.#island = new Group();
+    this.#scene.add(this.#island);
+    gardens.forEach(({ good, number }, hex) => {
+      const { x, z } = gardenAt(hex);
+      const group = newGroup(x, z);
+      this.#island.add(group);
+      const gives: (() => void)[] = [];
+      const plot: Plot = {
+        group,
+        x,
+        z,
+        chance: chanceFrom(777 + Math.round((x + 9) * 91 + (z + 9) * 57)),
+        materials: this.#materials,
+        tick: (what) => this.#ticks.push(what),
+        give: (what) => gives.push(what),
+      };
+      if (good === null) {
+        hollow(plot);
+        return;
+      }
+      GROWS[good](plot);
+      this.#gives.set(hex, () => {
+        for (const give of gives) give();
+      });
+      // All that grows stands in a group of its own, to bow when you choose a place.
+      const [land, , ...grown] = [...group.children];
+      const plants = new Group();
+      plants.add(...grown);
+      group.add(plants);
+      if (land !== undefined)
+        this.#gardens.push({ hex, land, plants, fit: FIT[good], bow: 0 });
+      if (number === null) return;
+      const sign = numberSign(number);
+      sign.position.set(x, NUMBER.y, z);
+      this.#island.add(sign);
+      this.#numbers.set(hex, sign);
+    });
+    const chance = chanceFrom(777);
+    for (const harbour of harbours) {
+      const { group, tick } = makeHarbour(harbour, this.#materials, chance);
+      this.#island.add(group);
+      this.#ticks.push(tick);
+    }
+    this.#seen = [
+      ...ISLAND.corners.map((_, i): Seen => ({ ...homeAt(i), room: [10, 8] })),
+      ...harbours.map(({ edge }): Seen => ({ ...harbourAt(edge), room: [18, 10] })),
+    ];
+    this.#stormAt = -1;
+    this.#settle();
+    this.#tick(0);
+    this.#eye.resize(this.#frame, this.#seen);
+    this.#eye.home();
+    this.#shade();
+  }
+
+  /** Puts these pieces on the island, and takes any others off. New ones may drop from above. */
+  stand(pieces: readonly Standing[], drop: boolean) {
+    this.#stale = true;
+    const kept = new Set<string>();
+    for (const { what, at, side } of pieces) {
+      const spot = `${what === 'bridge' ? 'edge' : 'corner'} ${at}`;
+      const key = `${what} ${side}`;
+      kept.add(spot);
+      const before = this.#pieces.get(spot);
+      if (before?.key === key) continue;
+      before?.group.removeFromParent();
+      const { group, sails } = this.#workshop.make(what, side);
+      this.#put(group, { what, at });
+      this.#scene.add(group);
+      this.#pieces.set(spot, { group, sails, key });
+      if (drop) this.#drop(group);
+    }
+    for (const [spot, { group }] of this.#pieces) {
+      if (kept.has(spot)) continue;
+      group.removeFromParent();
+      this.#pieces.delete(spot);
+    }
+    this.#shade();
+  }
+
+  /** Sends the storm over a garden; it flies there in `lasts` ms. */
+  storm(to: number, lasts: number) {
+    this.#stale = true;
+    if (to === this.#stormAt) return;
+    const { x, z } = gardenAt(to);
+    const from = this.#storm.position.clone();
+    this.#stormAt = to;
+    for (const [hex, sign] of this.#numbers)
+      sign.material.color
+        .set(hex === to ? '#8d8aa6' : '#ffffff')
+        .multiplyScalar(hex === to ? 1 : 1.25);
+    this.#tween(lasts, (k) => {
+      const e = step(0, 1, k);
+      this.#storm.position.set(
+        from.x + (x - from.x) * e,
+        STORM.y + Math.sin(e * Math.PI) * 0.7,
+        from.z + (z - STORM.back - from.z) * e,
+      );
+    });
+  }
+
+  // ---- What can be done ----
+
+  /** Lights up the places to choose from; evening falls meanwhile. */
+  offer(choice: Choice | null) {
+    this.#stale = true;
+    this.#choice = choice;
+    this.choose(null);
+    if (choice === null) return;
+    const spots = choice.places.map((at) => this.#spot({ what: choice.what, at }));
+    if (!this.#eye.sees(spots)) this.#goHome();
+  }
+
+  /** Shows a piece where it would stand. */
+  choose(at: number | null) {
+    this.#stale = true;
+    this.#ghost?.removeFromParent();
+    this.#ghost = null;
+    this.#chosen = at;
+    const choice = this.#choice;
+    if (choice !== null && at !== null && choice.what !== 'storm') {
+      this.#ghost = this.#workshop.make(choice.what, choice.side, true).group;
+      this.#put(this.#ghost, { what: choice.what, at });
+      this.#ghost.position.y = 0.03;
+      this.#scene.add(this.#ghost);
+    }
+    const replaced = choice?.what === 'windmill' ? `corner ${at}` : null;
+    for (const [spot, { group }] of this.#pieces) group.visible = spot !== replaced;
+    this.#mark();
+  }
+
+  /** Where a place is on the screen, in CSS pixels; `high` above it, for words about it. */
+  screen(place: Place, high = false): [x: number, y: number] {
+    const { x, z } = this.#spot(place);
+    const mill = place.what === 'windmill';
+    const y = high ? (mill ? 1.15 : 0.75) : mill ? 0.3 : 0.12;
+    return this.#eye.project(x, y, z);
+  }
+
+  /** The place to choose from nearest to a point on the screen, no further than `reach`. */
+  nearest(x: number, y: number, reach: number): number | null {
+    const { what, places } = this.#choice ?? { what: 'storm', places: [] };
+    let found: number | null = null;
+    let closest = reach;
+    for (const at of places) {
+      const [px, py] = this.screen({ what, at });
+      const distance = Math.hypot(px - x, py - y);
+      if (distance >= closest) continue;
+      closest = distance;
+      found = at;
+    }
+    return found;
+  }
+
+  // ---- What happens ----
+
+  /** Gardens give: they light up, their numbers hop, and petals or sparks fly. */
+  give(hexes: readonly number[]) {
+    this.#stale = true;
+    this.#shine(
+      hexes.map((hex) => ({ ...gardenAt(hex), wide: 3.4 })),
+      2.4,
+    );
+    if (this.#calm) return;
+    for (const hex of hexes) {
+      this.#gives.get(hex)?.();
+      const sign = this.#numbers.get(hex);
+      this.#tween(900, (k) => {
+        const hop = Math.abs(Math.sin(k * Math.PI * 3)) * 0.4 * (1 - k);
+        if (sign !== undefined) sign.position.y = NUMBER.y + hop;
+      });
+    }
+  }
+
+  /** Points out what was built, for a moment. */
+  point(place: Place) {
+    this.#stale = true;
+    this.#shine([{ ...this.#spot(place), wide: place.what === 'bridge' ? 1 : 1.4 }], 1.6);
+  }
+
+  /** Two dice from a point on the screen; they lie after `rolls` ms and go after `lies` more. */
+  roll(
+    values: readonly [number, number],
+    from: readonly [x: number, y: number],
+    rolls: number,
+    lies: number,
+  ) {
+    this.#stale = true;
+    if (this.#calm) return;
+    const { width, height, top, bottom, left, right } = this.#frame;
+    const { roll, leave } = this.#dice.thrown(
+      values,
+      [
+        (from[0] / width) * 2 - 1 - (left - right) / width,
+        1 - (from[1] / height) * 2 - (bottom - top) / height,
+      ],
+      this.#eye.camera,
+    );
+    this.#tween(rolls + lies, (k) => roll(Math.min(1, (k * (rolls + lies)) / rolls)));
+    this.#throws += 1;
+    const now = this.#throws;
+    this.#later(rolls + lies, () =>
+      this.#tween(420, (k) => {
+        // Someone may have the dice again already.
+        if (now === this.#throws) leave(step(0, 1, k));
+      }),
+    );
+  }
+
+  /** Lightning over the whole island. */
+  strike() {
+    this.#stale = true;
+    if (!this.#calm) this.#strike = 1;
+  }
+
+  /** Draws a route in gold, and none when there is nothing in it. */
+  route(edges: readonly number[]) {
+    this.#stale = true;
+    this.#route = edges;
+    this.#markers.route(edges.map(bridgeAt));
+  }
+
+  /** The winner's evening: lanterns rise, and the camera goes round the island. */
+  celebrate(side: SideId, homes: readonly number[]) {
+    this.#stale = true;
+    if (this.#party) return;
+    this.#party = true;
+    if (this.#calm) return;
+    const { tick } = riseLanterns(
+      this.#island,
+      homes.map(homeAt),
+      side,
+      this.#tides.time.value,
+    );
+    this.#ticks.push(tick);
+  }
+
+  // ---- How it is seen ----
+
+  /** The window changed, or what lies over its edges. */
+  resize(frame: Frame) {
+    const before = this.#frame;
+    const same = (Object.keys(frame) as (keyof Frame)[]).every(
+      (side) => frame[side] === before[side],
+    );
+    if (same) return;
+    this.#frame = frame;
+    this.#size();
+    const turned = frame.width !== before.width || frame.height !== before.height;
+    if (turned || this.#running === 0) {
+      this.#way++;
+      this.#eye.home();
+    }
+    // Whoever has moved the camera keeps their view while only the edges change.
+    else if (!this.#eye.moved) this.#goHome();
+  }
+
+  get above() {
+    return this.#eye.above;
+  }
+  set above(above: boolean) {
+    this.#stale = true;
+    this.#eye.above = above;
+    this.#turnHomes();
+    this.#goHome();
+  }
+
+  /** Calls `what` after every frame in which the camera moved; returns what ends it. */
+  follow(what: () => void): () => void {
+    this.#followers.add(what);
+    return () => this.#followers.delete(what);
+  }
+
+  /** Draws from now on. */
+  start() {
+    this.#last = performance.now();
+    this.#running = requestAnimationFrame(this.#loop);
+  }
+
+  dispose() {
+    this.#stop.abort();
+    cancelAnimationFrame(this.#running);
+    this.#clear();
+    this.#markers.group.removeFromParent();
+    for (const part of [this.#storm, this.#markers.group, this.#dice.group])
+      disposeAll(part);
+    this.#workshop.dispose();
+    for (const material of Object.values(this.#materials)) material.dispose();
+    this.#eye.dispose();
+    this.#lights.dispose();
+    this.#clouds.dispose();
+    for (const pass of this.#composer.passes) pass.dispose();
+    this.#composer.dispose();
+    this.#renderer.dispose();
+    // A browser only has so many, and takes its time to find out that one is free.
+    this.#renderer.forceContextLoss();
+  }
+
+  // ---- Inside ----
+
+  #spot({ what, at }: Place): Spot & { turn?: number } {
+    if (what === 'storm') return gardenAt(at);
+    return what === 'bridge' ? bridgeAt(at) : homeAt(at);
+  }
+
+  /** Homes look at the camera, bridges lie along their edge. */
+  #put(group: Group, place: Place) {
+    const { x, z, turn } = this.#spot(place);
+    group.position.set(x, 0, z);
+    group.rotation.y = turn ?? this.#eye.around;
+  }
+
+  /** The camera has another home, as when a phone is turned: all homes look there. */
+  #turnHomes() {
+    const { around } = this.#eye;
+    for (const { group, key } of this.#pieces.values())
+      if (!key.startsWith('bridge')) group.rotation.y = around;
+    if (this.#choice?.what !== 'bridge' && this.#ghost !== null)
+      this.#ghost.rotation.y = around;
+    this.#shade();
+  }
+
+  #drop(group: Group) {
+    this.#tween(520, (k) => {
+      group.position.y = (1 - k) ** 2 * 1.2;
+      const squash = k > 0.75 ? 1 - Math.sin((k - 0.75) * 4 * Math.PI) * 0.12 : 1;
+      group.scale.set(2 - squash, squash, 2 - squash);
+      if (k === 1) this.#shade();
+    });
+  }
+
+  #shine(marks: Mark[], lasts: number) {
+    this.#shining = { marks, left: lasts, lasts };
+  }
+
+  /** The marks on the places to choose from. */
+  #mark() {
+    const choice = this.#choice;
+    if (choice === null) {
+      this.#markers.places([], 'ring');
+      return;
+    }
+    const { what, first } = choice;
+    const [small, bridge, storm] = [first, what === 'bridge', what === 'storm'];
+    this.#markers.places(
+      choice.places
+        .filter((at) => at !== this.#chosen)
+        .map((at) => ({
+          ...this.#spot({ what, at }),
+          y: what === 'windmill' ? 0.62 : 0.14,
+          size: storm ? 1.7 : small && !bridge ? 0.8 : 1,
+          wide: storm ? 1.6 : bridge ? 0.75 : small ? 0.55 : 1,
+          high: bridge || small ? 0.6 : 1,
+        })),
+      bridge ? 'bar' : 'ring',
+    );
+  }
+
+  /** How far a garden bows, so what is behind it can be seen. */
+  #bowOf(hex: number): number {
+    if (this.#eye.above) return 0.7;
+    const choice = this.#choice;
+    if (choice === null || choice.what === 'storm') return 0;
+    if (choice.first) return 0.25;
+    const beside = choice.places.some((at) =>
+      (choice.what === 'bridge'
+        ? edgeOf(at).ends.flatMap((corner) => cornerOf(corner).hexes)
+        : cornerOf(at).hexes
+      ).includes(hex),
+    );
+    return beside ? 1 : 0;
+  }
+
+  #tween(lasts: number, go: (k: number) => void) {
+    if (this.#calm || lasts <= 0) {
+      go(1);
+      return;
+    }
+    go(0);
+    this.#tweens.push({ passed: 0, lasts, go });
+  }
+
+  #later(wait: number, what: () => void) {
+    this.#tweens.push({
+      passed: 0,
+      lasts: wait,
+      go: (k) => {
+        if (k === 1) what();
+      },
+    });
+  }
+
+  #goHome() {
+    const way = this.#eye.wayHome();
+    const mine = ++this.#way;
+    this.#tween(650, (k) => {
+      if (mine === this.#way) way(step(0, 1, k));
+    });
+  }
+
+  #size() {
+    this.#stale = true;
+    const { width, height } = this.#frame;
+    const { pixels } = this;
+    this.#renderer.setPixelRatio(pixels);
+    this.#renderer.setSize(width, height, false);
+    this.#composer.setPixelRatio(pixels);
+    this.#composer.setSize(width, height);
+    this.#clouds.size(width * pixels, height * pixels);
+    this.#eye.resize(this.#frame, this.#seen);
+    this.#turnHomes();
+    this.#settle();
+  }
+
+  /** By itself nothing moves: as someone asked for, or because every picture takes the page's own time. */
+  get #calm() {
+    return this.#calmly || this.#sharpness.rests;
+  }
+
+  private get pixels() {
+    const { width, height } = this.#frame;
+    const most = Math.sqrt(MOST_PIXELS / (width * height));
+    return (
+      Math.min(devicePixelRatio, this.#sharpness.rests ? 1 : 2, most) *
+      this.#sharpness.value
+    );
+  }
+
+  /** Light and plants as they are for the time of day. */
+  #settle() {
+    const dusk = this.#tides.dusk.value;
+    this.#lights.set(dusk);
+    this.#bloom.strength = 0.14 + 0.3 * dusk;
+    for (const { land, plants, fit, bow } of this.#gardens) {
+      const height = 1 - 0.5 * bow;
+      plants.scale.set(fit.wide, fit.high * height, fit.wide);
+      land.scale.y = height;
+    }
+    const size = this.#eye.above ? 0.6 : this.#frame.width < 600 ? 0.62 : 0.46;
+    for (const sign of this.#numbers.values()) sign.scale.setScalar(size);
+  }
+
+  #shade() {
+    this.#renderer.shadowMap.needsUpdate = true;
+  }
+
+  #tick(passed: number) {
+    const { time } = this.#tides;
+    time.value += passed;
+    for (const tick of this.#always) tick(time.value, passed);
+    for (const tick of this.#ticks) tick(time.value, passed);
+    for (const { sails } of this.#pieces.values())
+      if (sails !== null) sails.rotation.z = -time.value * 0.6;
+  }
+
+  readonly #loop = (now: number) => {
+    this.#running = requestAnimationFrame(this.#loop);
+    const spent = now - this.#last;
+    if (spent < (this.#sharpness.rests ? SLOW_FRAME : FRAME)) return;
+    this.#last = now;
+    if (document.hidden) return;
+    this.#watch(spent);
+    this.#play(spent);
+    const passed = Math.min(60, spent) / 1000;
+    this.#eye.update(passed, this.#party && !this.#calm);
+    if (!this.#calm) this.#tick(passed);
+    const changed = this.#evening(passed);
+    this.#shineOn(spent / 1000);
+    this.#face();
+    const eye = this.#eye.camera.matrixWorld.elements.join();
+    const moved = eye !== this.#lastEye;
+    this.#lastEye = eye;
+    const waits = this.#tweens.length > 0 || this.#shining !== null;
+    this.#still = this.#stale || changed || moved || waits ? 0 : this.#still + 1;
+    // Without movement the same picture would be drawn again and again.
+    if (this.#calm && this.#still > (this.#sharpness.rests ? 0 : SETTLED)) return;
+    this.#stale = false;
+    this.#clouds.draw(this.#eye.camera, this.#tides.time.value, changed || moved);
+    if (this.#sharpness.plain) this.#renderer.render(this.#scene, this.#eye.camera);
+    else this.#composer.render(passed);
+    if (moved) for (const follower of this.#followers) follower();
+  };
+
+  /** Goes on with everything that is on its way. Time that was missed has passed all the same. */
+  #play(spent: number) {
+    const all = this.#tweens;
+    this.#tweens = [];
+    for (const tween of all) {
+      tween.passed += spent;
+      const k = Math.min(1, tween.passed / tween.lasts);
+      tween.go(k);
+      if (k < 1) this.#tweens.push(tween);
+    }
+  }
+
+  /** Lets evening fall or day come, and the plants bow or rise. True while the light changes. */
+  #evening(passed: number): boolean {
+    const { dusk } = this.#tides;
+    const goal =
+      this.#choice !== null || this.#party ? 1 : this.#route.length > 0 ? 0.75 : 0;
+    const by = this.#calm ? 1 : Math.min(1, passed * 4.5);
+    const towards = (value: number, to: number, near: number) => {
+      const next = value + (to - value) * by;
+      return Math.abs(to - next) < near ? to : next;
+    };
+    const turned = dusk.value !== goal;
+    dusk.value = towards(dusk.value, goal, 0.004);
+    let bent = false;
+    for (const garden of this.#gardens) {
+      const bow = this.#bowOf(garden.hex);
+      if (garden.bow === bow) continue;
+      garden.bow = towards(garden.bow, bow, 0.01);
+      bent = true;
+    }
+    if (bent) this.#shade();
+    if (turned || bent || this.#strike > 0) this.#settle();
+    if (this.#strike > 0) {
+      this.#strike = Math.max(0, this.#strike - passed / 1.3);
+      this.#lights.strike(this.#strike);
+    }
+    return turned || this.#strike > 0;
+  }
+
+  #shineOn(passed: number) {
+    const shining = this.#shining;
+    if (shining === null) return;
+    shining.left -= passed;
+    const over = shining.left <= 0;
+    if (over) {
+      this.#shining = null;
+      this.#stale = true;
+    }
+    // The places to choose from have light of their own.
+    if (this.#choice !== null) return;
+    const high = 1.9 * Math.sin(Math.max(0, shining.left / shining.lasts) * Math.PI);
+    this.#markers.beams(over ? [] : shining.marks.map((mark) => ({ ...mark, high })));
+  }
+
+  /** Numbers lie in front of their garden, wherever you look from. */
+  #face() {
+    this.#lights.haze(this.#eye.distance);
+    const around = this.#eye.controls.getAzimuthalAngle();
+    const front = this.#eye.above ? 0 : NUMBER.front;
+    for (const [hex, sign] of this.#numbers) {
+      const { x, z } = gardenAt(hex);
+      sign.position.x = x + Math.sin(around) * front;
+      sign.position.z = z + Math.cos(around) * front;
+    }
+    this.#markers.shine(this.#calm ? 1 : 0.8 + 0.2 * Math.sin(this.#last / 260));
+  }
+
+  /** Draws as finely as the device can keep up with, and at last without clouds and glow. */
+  #watch(ms: number) {
+    if (!this.#sharpness.frame(ms)) return;
+    this.#clouds.plain = this.#sharpness.plain;
+    if (this.#sharpness.rests) {
+      this.#lights.sun.castShadow = false;
+      this.#eye.controls.enableDamping = false;
+    }
+    this.#size();
+  }
+
+  #clear() {
+    this.#island.removeFromParent();
+    disposeAll(this.#island);
+    this.#ticks = [];
+    this.#gives.clear();
+    this.#gardens = [];
+    this.#numbers.clear();
+    this.#shining = null;
+    this.#party = false;
+  }
+}
+
+/** Lets go of everything drawn only here; the shared materials stay. */
+function disposeAll(root: Object3D) {
+  root.traverse((part) => {
+    if (part instanceof Mesh) part.geometry.dispose();
+    if (part instanceof InstancedMesh) part.dispose();
+    if (part instanceof Sprite) {
+      const { material } = part;
+      material.map?.dispose();
+      material.dispose();
+    }
+  });
+}

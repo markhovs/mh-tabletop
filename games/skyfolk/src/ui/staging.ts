@@ -1,0 +1,288 @@
+/** What is played on the table, and how the table looks meanwhile. */
+import type { PlayerId } from '@mh-tabletop/platform';
+
+import { COST, isLandmark, POINTS } from '../content';
+import { minus, none, only, plus } from '../goods';
+import { lengthOfAll } from '../pace';
+import type { Goods, Happening, SkyfolkView, Throws } from '../types';
+
+/** What lies on the table and in front of everyone. */
+export type Shown = Pick<
+  SkyfolkView,
+  | 'board'
+  | 'bridges'
+  | 'homes'
+  | 'storm'
+  | 'hand'
+  | 'cards'
+  | 'holds'
+  | 'callers'
+  | 'route'
+  | 'circle'
+  | 'points'
+> & {
+  /** Nobody's yet, while everyone throws for the first. */
+  turn: PlayerId | null;
+  /** Who throws for the first turn, and what they threw, once it lies. */
+  throws: { among: readonly PlayerId[]; thrown: Throws } | null;
+  /** The dice of this turn, once they lie. */
+  dice: readonly [number, number] | null;
+};
+
+export interface Step {
+  /** Tells it apart from every other step of this game. */
+  id: number;
+  what: Happening;
+  /** What led to it, and the table right before and after. */
+  prior: Happening | null;
+  after: Shown;
+}
+
+export interface Staging {
+  /** The newest view that was received. */
+  latest: SkyfolkView | null;
+  shown: Shown | null;
+  /** What is still to be played, the one that plays now first. */
+  steps: readonly Step[];
+  /** The newest question that everything leading up to it was shown for. */
+  asked: string;
+}
+
+export const idle: Staging = { latest: null, shown: null, steps: [], asked: '' };
+
+/** Whoever has more than this still to see sees how things are, not everything they missed. */
+const MOST = 14;
+
+/** How the end of the game takes the stage, in ms, before the result does. */
+export const endingTime = () => 5_000;
+
+/** Tells what is asked now apart from what was asked before. */
+export const questionOf = ({ turns, step, talk: _, ...view }: SkyfolkView): string =>
+  [
+    turns,
+    step.kind,
+    'placed' in step ? step.placed : '',
+    'left' in step ? step.left : '',
+    'round' in step ? step.round : '',
+    step.kind === 'board' ? view.total : '',
+  ].join('.');
+
+/** The dice of the turn that is being played. */
+function diceOf(happened: readonly Happening[]): Shown['dice'] {
+  const last = happened.findLast(({ type }) => type === 'rolled' || type === 'turn');
+  return last?.type === 'rolled' ? last.dice : null;
+}
+
+/** The table as a view says it is, for someone who just came. */
+export const shownFrom = (view: SkyfolkView): Shown => ({
+  board: view.board,
+  bridges: view.bridges,
+  homes: view.homes,
+  storm: view.storm,
+  hand: view.hand,
+  cards: view.cards,
+  holds: view.holds,
+  callers: view.callers,
+  route: view.route,
+  circle: view.circle,
+  points: view.points,
+  turn: view.step.kind === 'first' ? null : view.turn,
+  throws:
+    view.step.kind === 'first'
+      ? { among: view.step.among, thrown: view.step.thrown }
+      : null,
+  dice: diceOf(view.happened),
+});
+
+/** The table right after something happened, on the way to `view`. */
+function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
+  /** Someone's goods change; only your own are known one by one. */
+  const goods = (now: Shown, id: PlayerId, by: Goods): Shown => {
+    const held = now.holds[id] ?? { goods: 0, cards: 0 };
+    const sum = by.reduce((a, b) => a + b, 0);
+    return {
+      ...now,
+      hand: id === view.you && now.hand !== null ? plus(now.hand, by) : now.hand,
+      holds: { ...now.holds, [id]: { ...held, goods: held.goods + sum } },
+    };
+  };
+  const score = (now: Shown, id: PlayerId | null, by: number): Shown =>
+    id === null
+      ? now
+      : { ...now, points: { ...now.points, [id]: (now.points[id] ?? 0) + by } };
+  const cards = (now: Shown, id: PlayerId, by: number): Shown => {
+    const held = now.holds[id] ?? { goods: 0, cards: 0 };
+    return {
+      ...now,
+      cards: id === view.you ? view.cards : now.cards,
+      holds: { ...now.holds, [id]: { ...held, cards: held.cards + by } },
+    };
+  };
+  switch (what.type) {
+    case 'laid':
+      return { ...shown, board: view.board, storm: view.storm };
+    case 'threw':
+      return {
+        ...shown,
+        throws: {
+          among: shown.throws?.among ?? view.players,
+          thrown: { ...shown.throws?.thrown, [what.by]: what.dice },
+        },
+      };
+    case 'tied':
+      return { ...shown, throws: { among: what.who, thrown: {} } };
+    case 'first':
+      return { ...shown, turn: what.by, throws: null };
+    case 'turn':
+      return { ...shown, turn: what.by, dice: null };
+    case 'rolled':
+      return { ...shown, dice: what.dice };
+    case 'placed':
+    case 'built': {
+      const { by, at } = what;
+      const paid =
+        what.type === 'built' && !what.free
+          ? goods(shown, by, minus(none(), COST[what.what]))
+          : shown;
+      if (what.what === 'bridge')
+        return { ...paid, bridges: { ...paid.bridges, [at]: by } };
+      const windmill = what.what === 'windmill';
+      return score(
+        { ...paid, homes: { ...paid.homes, [at]: { by, windmill } } },
+        by,
+        windmill ? POINTS.windmill - POINTS.cottage : POINTS.cottage,
+      );
+    }
+    case 'goods':
+      return goods(shown, what.to, what.goods);
+    case 'harvest':
+      return Object.entries(what.got).reduce(
+        (now, [id, got]) => goods(now, id, got),
+        shown,
+      );
+    case 'returned':
+      return goods(shown, what.by, minus(none(), what.goods));
+    case 'storm':
+      return { ...shown, storm: what.to };
+    case 'stolen': {
+      // Whoever may not know which still sees that it is one.
+      const one = only(what.good ?? 0);
+      return goods(goods(shown, what.from, minus(none(), one)), what.by, one);
+    }
+    case 'bought':
+      return cards(goods(shown, what.by, minus(none(), COST.card)), what.by, 1);
+    case 'played': {
+      const callers = {
+        ...shown.callers,
+        [what.by]: (shown.callers[what.by] ?? 0) + (what.card === 'stormcaller' ? 1 : 0),
+      };
+      return cards({ ...shown, callers }, what.by, -1);
+    }
+    case 'windfall':
+      return goods(shown, what.by, what.goods);
+    case 'gathered':
+      return Object.entries(what.from).reduce(
+        (now, [id, n]) =>
+          goods(goods(now, id, only(what.good, -n)), what.by, only(what.good, n)),
+        shown,
+      );
+    case 'traded': {
+      const now = goods(shown, what.by, what.trade);
+      return what.with === null ? now : goods(now, what.with, minus(none(), what.trade));
+    }
+    case 'route':
+      return {
+        ...score(score(shown, shown.route, -POINTS.route), what.to, POINTS.route),
+        route: what.to,
+      };
+    case 'circle':
+      return {
+        ...score(score(shown, shown.circle, -POINTS.circle), what.to, POINTS.circle),
+        circle: what.to,
+      };
+    case 'won':
+      return shown;
+  }
+}
+
+/** What happened between two views of a game; `null` when it can't be told. */
+function between(before: SkyfolkView, after: SkyfolkView): Happening[] | null {
+  const news = after.total - before.total;
+  if (news < 0 || news > MOST) return null;
+  return news === 0 ? [] : after.happened.slice(-news);
+}
+
+/** How long everything between two views takes, in ms. */
+export const playTime = (before: SkyfolkView, after: SkyfolkView): number =>
+  lengthOfAll(between(before, after) ?? []);
+
+export function receive(staging: Staging, view: SkyfolkView): Staging {
+  const { latest, shown, steps, asked } = staging;
+  if (latest === view) return staging;
+  const news = latest === null ? null : between(latest, view);
+  // Many small moves at once are as much to miss as a big one: a page that was asleep.
+  const tooMuch = news !== null && news.length > 0 && steps.length + news.length > MOST;
+  if (latest === null || shown === null || news === null || tooMuch)
+    return { latest: view, shown: shownFrom(view), steps: [], asked: questionOf(view) };
+  if (news.length === 0) {
+    const last = steps.at(-1);
+    return last === undefined
+      ? { latest: view, shown: shownFrom(view), steps, asked: questionOf(view) }
+      : {
+          latest: view,
+          shown,
+          asked,
+          steps: [...steps.slice(0, -1), { ...last, after: shownFrom(view) }],
+        };
+  }
+  const more: Step[] = [];
+  const first = view.total - news.length;
+  let now = steps.at(-1)?.after ?? shown;
+  let prior = steps.at(-1)?.what ?? latest.happened.at(-1) ?? null;
+  for (const [i, what] of news.entries()) {
+    now = i === news.length - 1 ? shownFrom(view) : roll(now, what, view);
+    more.push({ id: first + i, what, prior, after: now });
+    prior = what;
+  }
+  return { latest: view, shown, steps: [...steps, ...more], asked };
+}
+
+/** What the first step changes is on the table already, all of it or some. */
+export function land(
+  staging: Staging,
+  id: number,
+  parts: readonly (keyof Shown)[] | null,
+): Staging {
+  const [now] = staging.steps;
+  if (now?.id !== id || staging.shown === null) return staging;
+  const landed =
+    parts === null
+      ? now.after
+      : Object.fromEntries(parts.map((part) => [part, now.after[part]]));
+  return { ...staging, shown: { ...staging.shown, ...landed } };
+}
+
+/** The first step was played. */
+export function finish(staging: Staging, id: number): Staging {
+  const [now, ...rest] = staging.steps;
+  if (now?.id !== id) return staging;
+  const { latest } = staging;
+  const asked = rest.length === 0 && latest !== null ? questionOf(latest) : staging.asked;
+  return { ...staging, shown: now.after, steps: rest, asked };
+}
+
+/** Whether what leads up to the question was shown, so it can be answered. */
+export const isOpen = ({ asked }: Staging, view: SkyfolkView) =>
+  asked === questionOf(view);
+
+/** The points someone is seen with; you also count what only you know. */
+export const pointsSeen = (
+  { points, cards }: Pick<Shown, 'points' | 'cards'>,
+  id: PlayerId,
+  you: PlayerId | null,
+  over: boolean,
+): number =>
+  (points[id] ?? 0) +
+  (id === you && !over
+    ? (cards ?? []).filter(({ kind }) => isLandmark(kind)).length * POINTS.landmark
+    : 0);

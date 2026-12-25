@@ -1,0 +1,305 @@
+.tray {
+  --good-size: 60px;
+  --thing: 88px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  font-family: 'Alegreya Sans', sans-serif;
+}
+
+.hand {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  /* Level with the pieces, whose prices are below them. */
+  padding-bottom: 20px;
+}
+
+.good {
+  position: relative;
+  display: block;
+  width: var(--good-size);
+  /* The room of the picture, also while it is on its way. */
+  aspect-ratio: 132 / 160;
+  padding: 0;
+  line-height: 0;
+}
+
+.good img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 4px 4px #1a103066);
+  animation: bob 5s infinite ease-in-out;
+  animation-delay: calc(var(--i) * -1.7s);
+}
+
+.good b,
+.thing em {
+  position: absolute;
+  left: 50%;
+  font-style: normal;
+  color: #38213f;
+  background: #fbeed4;
+  border-radius: 13px;
+  box-shadow:
+    0 0 0 2px #e8b64a,
+    0 3px 5px #1a103066;
+  translate: -50% 0;
+}
+
+.good b {
+  bottom: 0;
+  min-width: 28px;
+  padding: 2px 6px 3px;
+  font:
+    700 19px / 1.1 'Alegreya',
+    Georgia,
+    serif;
+  text-align: center;
+  animation: land 450ms;
+}
+
+.none img {
+  filter: grayscale(0.55) brightness(0.72);
+}
+
+.none b {
+  background: #d9cfc4;
+}
+
+.good i {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 3px 6px;
+  font:
+    700 16px / 1 'Alegreya Sans',
+    sans-serif;
+  color: #38213f;
+  background: #ffd27a;
+  border-radius: 10px;
+}
+
+button.good:enabled {
+  cursor: pointer;
+}
+
+button.good:enabled img {
+  filter: drop-shadow(0 0 7px #ffd27a) drop-shadow(0 0 3px #ffd27a);
+}
+
+.make {
+  display: flex;
+  flex: none;
+}
+
+.thing {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--thing);
+  padding: 0;
+  line-height: 1;
+  cursor: default;
+}
+
+.model {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--model, 92 / 101);
+  filter: grayscale(0.45) brightness(0.78);
+  transition: transform 200ms;
+}
+
+.piece {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 5px #1a103066);
+  animation: bob 6s infinite ease-in-out;
+  animation-delay: calc(var(--i) * -1.7s);
+}
+
+.sails {
+  position: absolute;
+  top: 31.4%;
+  left: 13.6%;
+  width: 72.7%;
+  height: auto;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+}
+
+.yours {
+  cursor: pointer;
+}
+
+.yours .model {
+  filter: grayscale(0.25) brightness(0.88);
+}
+
+.can .model {
+  filter: drop-shadow(0 0 9px #ffd27acc);
+}
+
+.can .sails {
+  animation: turn 7s infinite linear;
+}
+
+.yours:hover .model,
+.thing[aria-pressed='true'] .model {
+  transform: translateY(-6px) scale(1.05);
+}
+
+.thing em {
+  bottom: 25px;
+  padding: 3px 9px 4px;
+  font:
+    700 15px / 1.1 'Alegreya Sans',
+    sans-serif;
+  white-space: nowrap;
+}
+
+.thing .who {
+  max-width: calc(100% - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.thing[aria-pressed='true'] em {
+  background: #ffd27a;
+}
+
+.price {
+  /* A long one stays under its own piece. */
+  --overlap: 4px;
+  --good: 19px;
+  z-index: 0;
+  height: 25px;
+  padding: 2px 6px 0;
+  margin-top: -5px;
+  background: #2b2350b8;
+  border-radius: 12px;
+}
+
+.good:focus-visible,
+.thing:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+@keyframes bob {
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+@keyframes land {
+  40% {
+    transform: translateY(-9px) scale(1.12);
+  }
+}
+
+@keyframes turn {
+  from {
+    transform: translateY(-50%);
+  }
+
+  to {
+    transform: translateY(-50%) rotate(1turn);
+  }
+}
+
+.slim {
+  --model: 92 / 88;
+  --good-size: min(56px, 16vw);
+  --thing: min(82px, 23vw);
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 2px;
+  align-items: center;
+  width: 100%;
+}
+
+.slim .hand {
+  padding-bottom: 0;
+}
+
+.slim .thing em {
+  bottom: 23px;
+  padding: 2px 7px 3px;
+  font-size: 14px;
+}
+
+.slim .price {
+  --good: 17px;
+}
+
+.tight {
+  --good-size: 46px;
+  --thing: 70px;
+  --say: 46px;
+}
+
+/* Everything in one row, the words no wider than what is left. */
+.row {
+  --say-width: 330px;
+  --good-size: clamp(52px, 4.2vw, 62px);
+  --thing: clamp(80px, 6.1vw, 92px);
+  flex-wrap: nowrap;
+}
+
+.short {
+  --good-size: min(42px, 5.6vw);
+  --thing: min(66px, 8.4vw);
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.short .thing em:not(.who) {
+  display: none;
+}
+
+.short .thing .who {
+  bottom: 0;
+}
+
+/* Now the goods are what a finger must hit, and nothing can be built. */
+.short.giving {
+  --good-size: 58px;
+}
+
+.short.giving .make {
+  display: none;
+}
+
+.short .good b {
+  min-width: 24px;
+  padding: 1px 5px 2px;
+  font-size: 16px;
+}
+
+.short .price {
+  --good: 14px;
+  height: 21px;
+  padding: 2px 3px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .good img,
+  .good b,
+  .piece,
+  .can .sails {
+    animation: none;
+  }
+
+  .model {
+    transition: none;
+  }
+}

@@ -1,0 +1,497 @@
+import type { ApplyResult, PlayerId } from '@mh-tabletop/platform';
+
+import { COST, HAND_LIMIT } from './content';
+import {
+  ALL_GOODS,
+  fitsRates,
+  gains,
+  gives,
+  has,
+  isTrade,
+  none,
+  only,
+  plus,
+  reversed,
+  sameTrade,
+  total,
+} from './goods';
+import {
+  freeCorners,
+  freeEdgesAt,
+  neighbours,
+  piecesLeft,
+  placesFor,
+  ratesOf,
+} from './island';
+import { hexOf, ISLAND } from './land';
+import { lengthOfAll, stepKey } from './pace';
+import {
+  askForFirst,
+  bringGoods,
+  chance,
+  draft,
+  findCircle,
+  findRoute,
+  findWinner,
+  handOf,
+  latest,
+  layIsland,
+  nextAfter,
+  randomGood,
+  silence,
+  startTurn,
+  supplyOf,
+  tell,
+  throwDice,
+} from './state';
+import type {
+  Action,
+  Good,
+  Goods,
+  Piece,
+  SkyfolkIntent,
+  SkyfolkState,
+  Step,
+  Trade,
+} from './types';
+
+/** Why something can't be done, said to whoever tried. */
+class Refused extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function need(ok: boolean, code: string, message: string): asserts ok {
+  if (!ok) throw new Refused(code, message);
+}
+
+type Of<T extends SkyfolkIntent['type']> = Extract<SkyfolkIntent, { type: T }>;
+
+/** Back to where the turn was before the storm or the free bridges. */
+const carryOn = (s: SkyfolkState): void => {
+  s.step = { kind: s.rolled ? 'act' : 'roll' };
+};
+
+/** Changes what someone holds; the supply has the rest. */
+const change = (s: SkyfolkState, p: PlayerId, by: Goods): void => {
+  s.hands[p] = plus(handOf(s, p), by);
+};
+
+/** Their hand changed, so their offer is off; what others proposed still stands. */
+function newHand(s: SkyfolkState): void {
+  s.talk = {
+    offer: null,
+    answers: Object.fromEntries(
+      Object.entries(s.talk.answers).filter(([, answer]) => answer.kind === 'trade'),
+    ),
+  };
+}
+
+function place(s: SkyfolkState, p: PlayerId, at: number): void {
+  if (s.step.kind === 'cottage') {
+    need(freeCorners(s).includes(at), 'taken', 'That is too close to another home.');
+    s.homes[at] = { by: p, windmill: false };
+    tell(s, { type: 'placed', by: p, what: 'cottage', at });
+    if (s.step.placed >= s.players.length) bringGoods(s, p, at);
+    s.step = { kind: 'bridge', placed: s.step.placed, from: at };
+    return;
+  }
+  need(s.step.kind === 'bridge', 'not_now', 'Nothing is placed for free now.');
+  need(
+    freeEdgesAt(s, s.step.from).includes(at),
+    'not_beside',
+    'Your bridge starts at the cottage you just placed.',
+  );
+  s.bridges[at] = p;
+  tell(s, { type: 'placed', by: p, what: 'bridge', at });
+  const placed = s.step.placed + 1;
+  const count = s.players.length;
+  if (placed === 2 * count) {
+    // Whoever placed last also placed first.
+    startTurn(s, p);
+    return;
+  }
+  // Once round, then back again from the last.
+  if (placed < count) s.turn = nextAfter(s, p);
+  else if (placed > count) s.turn = nextAfter(s, p, count - 1);
+  s.step = { kind: 'cottage', placed };
+}
+
+/** Everything a roll brings, as far as the supply goes. */
+function harvest(s: SkyfolkState, number: number): void {
+  const due: Record<PlayerId, Goods> = {};
+  s.board.gardens.forEach((garden, hex) => {
+    if (garden.number !== number || garden.good === null || hex === s.storm) return;
+    for (const corner of hexOf(hex).corners) {
+      const home = s.homes[corner];
+      if (home === undefined) continue;
+      const goods = only(garden.good, home.windmill ? 2 : 1);
+      due[home.by] = plus(due[home.by] ?? none(), goods);
+    }
+  });
+  const supply = supplyOf(s);
+  const short: Good[] = [];
+  for (const good of ALL_GOODS) {
+    const to = Object.values(due).filter((goods) => goods[good] > 0);
+    const left = supply[good];
+    if (to.reduce((sum, goods) => sum + goods[good], 0) <= left) continue;
+    // Too few for everyone: nobody gets any, but one alone gets what is left.
+    short.push(good);
+    for (const goods of to) goods[good] = to.length === 1 ? left : 0;
+  }
+  const got = Object.fromEntries(Object.entries(due).filter(([, g]) => total(g) > 0));
+  for (const [p, goods] of Object.entries(got)) change(s, p, goods);
+  tell(s, { type: 'harvest', got, short });
+}
+
+/** Someone throws for the first turn; the last of a round settles it, or those who tie go on. */
+function throwForFirst(
+  s: SkyfolkState,
+  p: PlayerId,
+  step: Extract<Step, { kind: 'first' }>,
+): void {
+  const { among, round } = step;
+  need(
+    among.includes(p) && step.thrown[p] === undefined,
+    'not_now',
+    'Wait for the others.',
+  );
+  const dice = throwDice(s);
+  const thrown = { ...step.thrown, [p]: dice };
+  tell(s, { type: 'threw', by: p, dice });
+  s.step = { ...step, thrown };
+  if (among.some((q) => thrown[q] === undefined)) return;
+  const sum = (q: PlayerId) => (thrown[q]?.[0] ?? 0) + (thrown[q]?.[1] ?? 0);
+  const highest = Math.max(...among.map(sum));
+  const left = among.filter((q) => sum(q) === highest);
+  const [by = p] = left;
+  if (left.length > 1) {
+    tell(s, { type: 'tied', who: left });
+    askForFirst(s, left, round + 1);
+    return;
+  }
+  tell(s, { type: 'first', by, sum: highest });
+  s.turn = by;
+  // On the first flight everyone has their homes already.
+  if (Object.keys(s.homes).length > 0) startTurn(s, by);
+  else s.step = { kind: 'cottage', placed: 0 };
+}
+
+function roll(s: SkyfolkState, p: PlayerId): void {
+  need(s.step.kind === 'roll', 'not_now', 'The dice are thrown already.');
+  const dice = throwDice(s);
+  s.rolled = true;
+  tell(s, { type: 'rolled', by: p, dice });
+  const number = dice[0] + dice[1];
+  if (number !== 7) {
+    harvest(s, number);
+    s.step = { kind: 'act' };
+    return;
+  }
+  const owes = Object.fromEntries(
+    s.players.flatMap((q) => {
+      const held = total(handOf(s, q));
+      return held > HAND_LIMIT ? [[q, Math.floor(held / 2)]] : [];
+    }),
+  );
+  s.step = Object.keys(owes).length > 0 ? { kind: 'discard', owes } : { kind: 'storm' };
+}
+
+function giveBack(s: SkyfolkState, p: PlayerId, goods: Goods): void {
+  need(s.step.kind === 'discard', 'not_now', 'Nothing has to be returned now.');
+  const { [p]: owed, ...owes } = s.step.owes;
+  need(owed !== undefined, 'not_now', 'You have nothing to return.');
+  need(total(goods) === owed, 'wrong_number', `Return exactly ${owed}.`);
+  need(has(handOf(s, p), goods), 'not_yours', 'You don’t have those goods.');
+  change(s, p, reversed(goods));
+  tell(s, { type: 'returned', by: p, goods });
+  s.step = Object.keys(owes).length > 0 ? { kind: 'discard', owes } : { kind: 'storm' };
+}
+
+function steal(s: SkyfolkState, by: PlayerId, from: PlayerId): void {
+  const good = randomGood(chance(s, 'steal'), handOf(s, from));
+  carryOn(s);
+  if (good === null) return;
+  change(s, from, only(good, -1));
+  change(s, by, only(good));
+  tell(s, { type: 'stolen', by, from, good });
+}
+
+function moveStorm(s: SkyfolkState, p: PlayerId, to: number): void {
+  need(s.step.kind === 'storm', 'not_now', 'The storm stays where it is for now.');
+  need(to < ISLAND.hexes.length, 'nowhere', 'There is no such garden.');
+  need(to !== s.storm, 'same_place', 'The storm has to move on.');
+  s.storm = to;
+  tell(s, { type: 'storm', by: p, to });
+  const others = neighbours(s, to).filter((q) => q !== p);
+  const [first] = others;
+  if (first === undefined) carryOn(s);
+  else if (others.length === 1) steal(s, p, first);
+  else s.step = { kind: 'steal', from: others };
+}
+
+function build(s: SkyfolkState, p: PlayerId, what: Piece, at: number): void {
+  const free = s.step.kind === 'bridges';
+  need(free || s.step.kind === 'act', 'not_now', 'Roll the dice first.');
+  need(!free || what === 'bridge', 'not_now', 'Build your free bridges first.');
+  need(free || has(handOf(s, p), COST[what]), 'too_poor', 'You can’t pay for that yet.');
+  need(piecesLeft(s, p, what) > 0, 'no_pieces', 'You have none of those left.');
+  need(placesFor(s, p, what).includes(at), 'no_place', 'That can’t be built there.');
+  if (what === 'bridge') s.bridges[at] = p;
+  else s.homes[at] = { by: p, windmill: what === 'windmill' };
+  tell(s, { type: 'built', by: p, what, at, free });
+  findRoute(s);
+  if (s.step.kind === 'bridges') {
+    const left = s.step.left - 1;
+    if (left > 0 && placesFor(s, p, 'bridge').length > 0)
+      s.step = { kind: 'bridges', left };
+    else carryOn(s);
+    return;
+  }
+  change(s, p, reversed(COST[what]));
+  newHand(s);
+}
+
+function buy(s: SkyfolkState, p: PlayerId): void {
+  need(s.step.kind === 'act', 'not_now', 'Roll the dice first.');
+  need(has(handOf(s, p), COST.card), 'too_poor', 'You can’t pay for that yet.');
+  const kind = s.deck.pop();
+  need(kind !== undefined, 'no_cards', 'There are no cards left.');
+  change(s, p, reversed(COST.card));
+  s.cards[p] = [...(s.cards[p] ?? []), { kind, turn: s.turns }];
+  tell(s, { type: 'bought', by: p });
+  newHand(s);
+}
+
+/** Why a card can't be played now, or `null` when it can. */
+export function whyNot(s: SkyfolkState, p: PlayerId, card: Action): string | null {
+  if (s.step.kind !== 'act' && s.step.kind !== 'roll')
+    return 'Finish what you are doing first.';
+  if (s.carded) return 'You can play one card a turn.';
+  const own = (s.cards[p] ?? []).filter((held) => held.kind === card);
+  if (own.length === 0) return 'You don’t have that card.';
+  if (own.every((held) => held.turn === s.turns))
+    return 'You can’t play a card in the turn you bought it.';
+  if (card === 'builders' && placesFor(s, p, 'bridge').length === 0)
+    return 'There is no place for another bridge.';
+  if (card === 'windfall' && total(supplyOf(s)) === 0) return 'The supply is empty.';
+  return null;
+}
+
+function playCard(s: SkyfolkState, p: PlayerId, intent: Of<'play'>): void {
+  const reason = whyNot(s, p, intent.card);
+  need(reason === null, 'not_playable', reason ?? '');
+  if (intent.card === 'windfall') {
+    const supply = supplyOf(s);
+    const count = Math.min(2, total(supply));
+    need(total(intent.goods) === count, 'wrong_number', `Take ${count}.`);
+    need(has(supply, intent.goods), 'no_supply', 'The supply doesn’t have that.');
+  }
+  const held = s.cards[p] ?? [];
+  const used = held.findIndex((c) => c.kind === intent.card && c.turn !== s.turns);
+  s.cards[p] = held.filter((_, i) => i !== used);
+  s.carded = true;
+  silence(s);
+  tell(s, { type: 'played', by: p, card: intent.card });
+  switch (intent.card) {
+    case 'stormcaller':
+      s.callers[p] = (s.callers[p] ?? 0) + 1;
+      findCircle(s);
+      s.step = { kind: 'storm' };
+      return;
+    case 'builders':
+      s.step = { kind: 'bridges', left: Math.min(2, piecesLeft(s, p, 'bridge')) };
+      return;
+    case 'windfall':
+      change(s, p, intent.goods);
+      tell(s, { type: 'windfall', by: p, goods: intent.goods });
+      return;
+    case 'gathering': {
+      const { good } = intent;
+      const from: Record<PlayerId, number> = {};
+      for (const q of s.players) {
+        const count = handOf(s, q)[good];
+        if (q === p || count === 0) continue;
+        from[q] = count;
+        change(s, q, only(good, -count));
+        change(s, p, only(good, count));
+      }
+      tell(s, { type: 'gathered', by: p, good, from });
+    }
+  }
+}
+
+function supplyTrade(s: SkyfolkState, p: PlayerId, trade: Trade): void {
+  need(s.step.kind === 'act', 'not_now', 'Roll the dice first.');
+  need(fitsRates(trade, ratesOf(s, p)), 'wrong_rate', 'The supply asks another price.');
+  need(has(handOf(s, p), gives(trade)), 'not_yours', 'You don’t have those goods.');
+  need(has(supplyOf(s), gains(trade)), 'no_supply', 'The supply doesn’t have that.');
+  change(s, p, trade);
+  tell(s, { type: 'traded', by: p, with: null, trade });
+  newHand(s);
+}
+
+/** Two players agree; only what the two of them hold can still stop it. */
+function deal(s: SkyfolkState, p: PlayerId, { with: other, trade }: Of<'deal'>): void {
+  const answer = s.talk.answers[other];
+  const agreed =
+    answer?.kind === 'trade'
+      ? answer.trade
+      : answer?.kind === 'yes'
+        ? s.talk.offer?.trade
+        : undefined;
+  need(
+    agreed !== undefined && sameTrade(agreed, trade),
+    'changed',
+    'That trade is no longer on the table.',
+  );
+  need(has(handOf(s, p), gives(trade)), 'not_yours', 'You don’t have those goods.');
+  need(has(handOf(s, other), gains(trade)), 'not_theirs', 'They can’t trade that now.');
+  change(s, p, trade);
+  change(s, other, reversed(trade));
+  tell(s, { type: 'traded', by: p, with: other, trade });
+  silence(s);
+}
+
+function speak(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
+  need(
+    intent.type === 'answer' || intent.type === 'propose' || intent.type === 'retract',
+    'not_your_turn',
+    'It is not your turn.',
+  );
+  need(s.step.kind === 'act', 'not_now', 'There is no trading now.');
+  if (intent.type === 'retract') {
+    const { [p]: said, ...rest } = s.talk.answers;
+    need(said !== undefined, 'not_now', 'You have nothing to take back.');
+    s.talk.answers = rest;
+    return;
+  }
+  if (intent.type === 'propose') {
+    const { trade } = intent;
+    need(isTrade(trade), 'no_gift', 'A trade has something on both sides.');
+    // Seen from whoever's turn it is, so what they gain is what you give.
+    need(has(handOf(s, p), gains(trade)), 'not_yours', 'You don’t have those goods.');
+    s.talk.answers[p] = { kind: 'trade', trade };
+    return;
+  }
+  const { offer } = s.talk;
+  need(offer?.id === intent.offer, 'changed', 'That offer is no longer on the table.');
+  need(
+    !intent.yes || has(handOf(s, p), gains(offer.trade)),
+    'not_yours',
+    'You don’t have those goods.',
+  );
+  s.talk.answers[p] = { kind: intent.yes ? 'yes' : 'no' };
+}
+
+function act(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
+  need(s.step.kind !== 'over', 'finished', 'The game is over.');
+  if (intent.type === 'begin' || intent.type === 'again') {
+    need(s.step.kind === 'board', 'not_now', 'The game has begun.');
+    need(p === s.host, 'not_host', 'The host settles on an island.');
+    if (intent.type === 'again') layIsland(s, s.balanced);
+    else askForFirst(s, s.players);
+    return;
+  }
+  need(s.step.kind !== 'board', 'not_now', 'The host is still choosing an island.');
+  if (s.step.kind === 'first') {
+    need(intent.type === 'roll', 'not_now', 'First roll for the first turn.');
+    throwForFirst(s, p, s.step);
+    return;
+  }
+  if (intent.type === 'return') {
+    giveBack(s, p, intent.goods);
+    return;
+  }
+  if (p !== s.turn) {
+    speak(s, p, intent);
+    return;
+  }
+  switch (intent.type) {
+    case 'place':
+      place(s, p, intent.at);
+      return;
+    case 'roll':
+      roll(s, p);
+      return;
+    case 'storm':
+      moveStorm(s, p, intent.to);
+      return;
+    case 'steal':
+      need(
+        s.step.kind === 'steal' && s.step.from.includes(intent.from),
+        'not_there',
+        'They have no home at the storm.',
+      );
+      steal(s, p, intent.from);
+      return;
+    case 'build':
+      build(s, p, intent.what, intent.at);
+      return;
+    case 'buy':
+      buy(s, p);
+      return;
+    case 'play':
+      playCard(s, p, intent);
+      return;
+  }
+  need(s.step.kind === 'act', 'not_now', 'Finish what you are doing first.');
+  switch (intent.type) {
+    case 'supply':
+      supplyTrade(s, p, intent.trade);
+      return;
+    case 'offer':
+      need(isTrade(intent.trade), 'no_gift', 'A trade has something on both sides.');
+      need(
+        has(handOf(s, p), gives(intent.trade)),
+        'not_yours',
+        'You don’t have those goods.',
+      );
+      silence(s);
+      s.offers += 1;
+      s.talk.offer = { id: s.offers, trade: intent.trade };
+      return;
+    case 'withdraw':
+      silence(s);
+      return;
+    case 'decline': {
+      const { [intent.with]: _, ...rest } = s.talk.answers;
+      s.talk.answers = rest;
+      return;
+    }
+    case 'deal':
+      deal(s, p, intent);
+      return;
+    case 'end':
+      startTurn(s, nextAfter(s, p));
+      return;
+    default:
+      need(false, 'your_turn', 'It is your turn: make an offer of your own.');
+  }
+}
+
+export function apply(
+  state: SkyfolkState,
+  player: PlayerId,
+  intent: SkyfolkIntent,
+): ApplyResult<SkyfolkState> {
+  const s = { ...draft(state), before: state.total };
+  try {
+    need(s.players.includes(player), 'not_playing', 'You are not in this game.');
+    act(s, player, intent);
+  } catch (e) {
+    if (e instanceof Refused)
+      return { ok: false, error: { code: e.code, message: e.message } };
+    throw e;
+  }
+  findWinner(s);
+  // Everyone throws for the first turn at once, and sees it one after the other.
+  const goesOn = stepKey(s) === stepKey(state) || state.step.kind === 'first';
+  s.shows = (goesOn ? state.shows : 0) + lengthOfAll(latest(s));
+  s.moves += 1;
+  return { ok: true, state: s };
+}

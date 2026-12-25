@@ -1,0 +1,33 @@
+/** Small signs on the banners and in the panels. */
+const SIGNS = {
+  goods: <rect x="6" y="3" width="12" height="18" rx="2.5" />,
+  landmark: (
+    <path d="M12 3l2.6 6.2 6.7.5-5.1 4.3 1.6 6.5L12 17l-5.8 3.5 1.6-6.5-5.1-4.3 6.7-.5z" />
+  ),
+  route: (
+    <path
+      d="M4 18c2-9 14-3 16-12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="4"
+      strokeLinecap="round"
+    />
+  ),
+  circle: (
+    <path
+      d="M7 15a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1.2A3.5 3.5 0 0 1 17 15zM9 17l-1.5 4M13 17l-1.5 4M17 17l-1.5 4"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    />
+  ),
+  cottage: <path d="M12 3l9 8h-2.5v9h-13v-9H3z" />,
+  windmill: <path d="M12 10l-7-6 1-1 7 6 6-7 1 1-6 7 7 6-1 1-6-5 2 10H8l2-9-6 5-1-1z" />,
+} as const;
+
+export type IconName = keyof typeof SIGNS;
+
+export const Icon = ({ name, className }: { name: IconName; className?: string }) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+    {SIGNS[name]}
+  </svg>
+);

@@ -27,7 +27,8 @@ const DISCARDING = /^Discard (it|them)$/;
 const PATIENCE = { timeout: 2_000 };
 
 /**
- * Where a card shows: those in a hand overlap, and are turned. `null` while it is on its way.
+ * Where a card shows: those in a hand overlap, and are turned. `null` while it is on its way,
+ * or past the edge of a full hand, which is then moved along for the next look.
  * Gives up like a press does, should the card be gone: options come after the argument.
  */
 const visibleAt = (card: Locator) =>
@@ -42,6 +43,11 @@ const visibleAt = (card: Locator) =>
           );
           if (shows) return { x: x + 5, y };
         }
+      }
+      const row = element.closest('.overflow-x-auto');
+      if (row !== null) {
+        const { left: from, width: room } = row.getBoundingClientRect();
+        row.scrollLeft += left + width / 2 - (from + room / 2);
       }
       return null;
     },

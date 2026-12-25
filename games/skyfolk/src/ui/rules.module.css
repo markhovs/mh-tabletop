@@ -1,0 +1,51 @@
+.sheet {
+  font:
+    400 1.05rem / 1.35 'Alegreya Sans',
+    sans-serif;
+}
+
+.sheet h3 {
+  margin: 1.1rem 0 0.35rem;
+  font:
+    700 1.35rem / 1.1 'Alegreya',
+    Georgia,
+    serif;
+  color: var(--og-accent);
+}
+
+.things {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.things li {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+.things img {
+  flex: none;
+  width: 4.2rem;
+}
+
+.things b {
+  margin-right: 0.5rem;
+}
+
+.things span {
+  color: var(--og-accent);
+}
+
+.lines {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.credits {
+  margin-top: 1.2rem;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}

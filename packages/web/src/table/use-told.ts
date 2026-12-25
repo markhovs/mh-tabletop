@@ -17,6 +17,12 @@ interface Told {
 }
 
 /**
+ * How far behind the room the frame may be, in ms. Many moves come at once to a
+ * page that was asleep, and nobody wants to watch them all while the clock runs.
+ */
+const BEHIND = 20_000;
+
+/**
  * The room as the stage shows it: while a move still plays there, the frame
  * keeps to what was known before it, or it would give away how the move ends.
  * `playTime` says how long the stage plays from one view of a game to the next.
@@ -39,12 +45,16 @@ export function useTold(
       same && before.view.game !== null && view.game !== null
         ? (playTime?.(before.view.game, view.game) ?? 0)
         : 0;
+    const waits = state.playing.reduce((sum, move) => sum + move.takes, 0);
     told = {
       latest: { view, log },
-      playing: [
-        ...(same ? state.playing : []),
-        ...(takes > 0 ? [{ id: state.count, takes, before }] : []),
-      ],
+      playing:
+        waits > BEHIND
+          ? []
+          : [
+              ...(same ? state.playing : []),
+              ...(takes > 0 ? [{ id: state.count, takes, before }] : []),
+            ],
       count: state.count + 1,
     };
     setState(told);

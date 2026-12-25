@@ -1,0 +1,355 @@
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { commands, page, userEvent } from 'vitest/browser';
+
+import { playTable, renderTable } from '../test/crowd';
+import {
+  ANA,
+  act,
+  BEN,
+  begin,
+  CLEO,
+  entry,
+  played,
+  type State,
+  seenBy,
+} from '../test/skyfolk-room';
+
+vi.mock(
+  '../../../../games/skyfolk/src/ui/world/world',
+  () => import('../test/still-island'),
+);
+
+afterEach(() => page.viewport(414, 896));
+
+type Screen = Awaited<ReturnType<typeof playTable>>['screen'];
+const button = (screen: Screen, name: string | RegExp) =>
+  screen.getByRole('button', { name, exact: typeof name === 'string' });
+const places = (screen: Screen) =>
+  screen.getByRole('group', { name: 'Places to choose from' }).getByRole('button');
+/** What the sign says. */
+const sign = (screen: Screen) =>
+  screen.getByRole('status').filter({ hasNot: page.getByText('Raising the island…') });
+const held = (screen: Screen, count: number, good: string) =>
+  screen
+    .getByRole('group', { name: 'Your goods' })
+    .getByRole('img', { name: `${count} ${good}` });
+
+const rich = (given: Partial<State> = {}) =>
+  begin(3, {
+    ...given,
+    hands: { [ANA]: [3, 3, 3, 3, 3], [BEN]: [0, 2, 0, 0, 0], [CLEO]: [0, 0, 1, 0, 0] },
+  });
+
+describe('your turn', () => {
+  it('rolls the dice, and then asks what you do', async () => {
+    const { screen } = await playTable(
+      entry,
+      played(begin(3, { step: { kind: 'roll' }, rolled: false })),
+    );
+    await button(screen, 'Roll').click();
+    // Nothing tells what they show before they lie there.
+    await expect.element(screen.getByText('The dice are rolling…')).toBeVisible();
+    await expect
+      .element(screen.getByRole('img', { name: /^The dice show/ }))
+      .toBeVisible();
+    await expect.poll(() => button(screen, 'Roll').elements()).toEqual([]);
+  });
+
+  it('starts with a throw of yours for the first turn', async () => {
+    const thrown = { [BEN]: [6, 5] } as Record<string, [number, number]>;
+    const { screen } = await playTable(
+      entry,
+      played(
+        begin(3, {
+          turns: 0,
+          step: { kind: 'first', round: 0, among: [ANA, BEN, CLEO], thrown },
+        }),
+      ),
+    );
+    await expect
+      .element(screen.getByText('Roll the dice: the highest goes first.'))
+      .toBeVisible();
+    await expect.element(button(screen, /^Bartholomew.*: rolled 11$/)).toBeVisible();
+    await button(screen, 'Roll').click();
+    await expect.element(button(screen, /^You: rolled \d+$/)).toBeVisible();
+    await expect.element(screen.getByText('Waiting for Cleo to roll.')).toBeVisible();
+    expect(button(screen, 'Roll').elements()).toEqual([]);
+  });
+
+  it('builds where you choose, by keyboard alone', async () => {
+    const { screen } = await playTable(entry, played(rich()));
+    await expect.element(button(screen, 'Bridge')).toBeEnabled();
+    (button(screen, 'Bridge').element() as HTMLElement).focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => places(screen).elements().length).toBeGreaterThan(3);
+    (places(screen).elements()[0] as HTMLElement).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Bridge at/);
+    await userEvent.keyboard('{Enter}');
+    await expect.element(held(screen, 2, 'bloomwood')).toBeVisible();
+    await expect.element(held(screen, 2, 'amber')).toBeVisible();
+    expect(places(screen).elements()).toEqual([]);
+  });
+
+  it('says what is missing, and has the trade for it ready', async () => {
+    const start = begin(3, { hands: { [ANA]: [0, 4, 0, 0, 0] } });
+    const { screen } = await playTable(entry, played(start));
+    await button(screen, /^Bridge/).click();
+    await expect
+      .element(screen.getByText('A bridge still needs 1 bloomwood.'))
+      .toBeVisible();
+    await expect.element(screen.getByText('+1', { exact: true })).toBeVisible();
+    await button(screen, 'Give the supply 4 amber').click();
+    await button(screen, 'Trade with the supply').click();
+    await expect.element(held(screen, 1, 'bloomwood')).toBeVisible();
+    await expect.element(held(screen, 0, 'amber')).toBeVisible();
+  });
+});
+
+describe('a trade', () => {
+  it('no longer counts what others proposed once your turn is over', async () => {
+    const start = act(rich(), BEN, { type: 'propose', trade: [0, 1, 0, 0, -1] });
+    // The next player has rolled as soon as you are done.
+    const { screen } = await playTable(entry, {
+      ...played(start),
+      move: (state, intent): State => ({
+        ...act(state, ANA, intent as object),
+        rolled: true,
+        step: { kind: 'act' },
+      }),
+    });
+    await expect.element(button(screen, /^Trade ?1$/)).toBeVisible();
+    await button(screen, 'End turn').click();
+    await expect.element(button(screen, 'Offer a trade')).toBeVisible();
+  });
+
+  it('asks for what is missing now, not for what was missing before', async () => {
+    const start = begin(3, { hands: { [ANA]: [0, 1, 1, 1, 0] } });
+    await page.viewport(1180, 820);
+    const { screen } = await playTable(entry, played(start));
+    await button(screen, /^Bridge/).click();
+    await expect
+      .element(screen.getByText('You give nothing and get 1 bloomwood'))
+      .toBeInTheDocument();
+    await button(screen, /^Card, /).click();
+    await expect
+      .element(screen.getByText('You give nothing and get 1 skyglass'))
+      .toBeInTheDocument();
+  });
+
+  it('says so when nobody wants it', async () => {
+    const start = act(rich(), ANA, { type: 'offer', trade: [0, 1, 0, 0, -1] });
+    const no = { type: 'answer', offer: start.talk.offer?.id ?? 0, yes: false };
+    const { screen } = await playTable(entry, played(act(act(start, BEN, no), CLEO, no)));
+    await expect.element(screen.getByText('Nobody wants this trade.')).toBeVisible();
+  });
+
+  it('goes from your offer to a deal', async () => {
+    const { screen, others } = await playTable(entry, played(rich()));
+    await button(screen, 'Trade').click();
+    await expect.element(button(screen, 'Ask everyone')).toBeDisabled();
+    await button(screen, 'Get one more amber').click();
+    await button(screen, 'Give one more skyglass').click();
+    await button(screen, 'Ask everyone').click();
+    await expect.element(screen.getByText('thinking…').first()).toBeVisible();
+    others((state) =>
+      act(state, BEN, { type: 'answer', offer: state.talk.offer?.id ?? 0, yes: true }),
+    );
+    await button(screen, 'Trade with Bartholomew').click();
+    await expect.element(held(screen, 4, 'amber')).toBeVisible();
+    await expect.element(held(screen, 2, 'skyglass')).toBeVisible();
+  });
+
+  it('is seen from your side when someone else offers it', async () => {
+    const start = act(rich(), ANA, { type: 'offer', trade: [0, 1, 0, 0, -1] });
+    const { screen } = await playTable(entry, played(start, BEN));
+    const panel = screen.getByText('Ana offers a trade').element().closest('section');
+    await expect
+      .element(screen.getByRole('region', { name: 'Ana offers a trade' }))
+      .toHaveFocus();
+    // Named for whoever can't see the pictures.
+    expect(panel?.textContent).toMatch(/You get1 skyglass.*You give1 amber/);
+    await button(screen, 'Yes').click();
+    await expect
+      .element(screen.getByText('You said yes. Now Ana chooses.'))
+      .toBeVisible();
+    await button(screen, 'Take it back').click();
+    await expect.element(button(screen, 'Yes')).toBeVisible();
+  });
+
+  it('can’t be agreed to without the goods', async () => {
+    const start = act(rich(), ANA, { type: 'offer', trade: [0, 2, 0, 0, -1] });
+    const { screen } = await playTable(entry, played(start, CLEO));
+    await expect
+      .element(screen.getByText('You don’t have what they ask for.'))
+      .toBeVisible();
+    await expect.element(button(screen, 'Yes')).toBeDisabled();
+    await expect.element(button(screen, 'No, thanks')).toBeEnabled();
+  });
+});
+
+describe('a 7', () => {
+  it('has you give back exactly as many as you must', async () => {
+    const start = rich({ step: { kind: 'discard', owes: { [ANA]: 7 } } });
+    const { screen } = await playTable(entry, played(start));
+    const give = button(screen, 'Give back');
+    await expect.element(give).toBeDisabled();
+    for (const good of ['bloomwood', 'amber'])
+      for (let i = 0; i < 3; i++)
+        await button(screen, new RegExp(`^Give back 1 ${good}`)).click();
+    await expect.element(give).toBeDisabled();
+    await button(screen, /^Give back 1 silk/).click();
+    await expect.element(button(screen, /^Give back 1 silk/)).toBeDisabled();
+    await give.click();
+    await expect.element(held(screen, 2, 'silk')).toBeVisible();
+  });
+
+  it('lets you choose whom to take from', async () => {
+    const start = rich({ step: { kind: 'steal', from: [BEN, CLEO] } });
+    const { screen } = await playTable(entry, played(start));
+    await screen
+      .getByRole('group', { name: 'What you can build' })
+      .getByRole('button', { name: 'Bartholomew, 2 goods' })
+      .click();
+    await expect.element(held(screen, 4, 'amber')).toBeVisible();
+  });
+});
+
+describe('your cards', () => {
+  const cards = rich({
+    cards: {
+      [ANA]: [
+        { kind: 'windfall', turn: 1 },
+        { kind: 'moon-gate', turn: 1 },
+        { kind: 'gathering', turn: 3 },
+      ],
+      [BEN]: [],
+      [CLEO]: [],
+    },
+  });
+
+  it('can be played, but not one you just bought', async () => {
+    const { screen } = await playTable(entry, played(cards));
+    await button(screen, 'Cards: 3').click();
+    await expect.element(screen.getByText('From your next turn')).toBeVisible();
+    await button(screen, 'Play Windfall').click();
+    const play = button(screen, 'Play');
+    await expect.element(play).toBeDisabled();
+    await button(screen, 'silk, 0').click();
+    await button(screen, 'silk, 1').click();
+    await expect.element(button(screen, 'amber, 0')).toBeDisabled();
+    await play.click();
+    await expect.element(held(screen, 5, 'silk')).toBeVisible();
+  });
+
+  it('are closed with Escape, back to where you were', async () => {
+    const { screen } = await playTable(entry, played(cards));
+    // Safari gives a button no focus when it is clicked.
+    await expect.element(button(screen, 'Cards: 3')).toBeVisible();
+    (button(screen, 'Cards: 3').element() as HTMLElement).focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(screen.getByText('Your cards')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => screen.getByText('Your cards').elements()).toEqual([]);
+    await expect.element(button(screen, 'Cards: 3')).toHaveFocus();
+  });
+});
+
+it('shows each card you draw, however fast you buy', async () => {
+  const start = rich({ deck: ['windfall', 'stormcaller'] });
+  const { screen, others } = await playTable(entry, played(start));
+  await button(screen, 'Card').click();
+  others((state) => act(state, ANA, { type: 'buy' }));
+  await expect.element(screen.getByText('You drew a card')).toBeVisible();
+  const [big] = document.querySelectorAll('[class*="big"]');
+  expect(big?.textContent).toContain('Stormcaller');
+  await expect
+    .poll(() => document.querySelector('[class*="big"]')?.textContent)
+    .toContain('Windfall');
+});
+
+it('says who someone is, with their hidden points only for yourself', async () => {
+  const start = rich({
+    cards: { [ANA]: [{ kind: 'moon-gate', turn: 1 }], [BEN]: [], [CLEO]: [] },
+  });
+  const { screen } = await playTable(entry, played(start));
+  await expect.element(button(screen, /^You: 3 points/)).toBeVisible();
+  await screen.unmount();
+  const other = await renderTable(entry, seenBy(start, BEN));
+  await button(other.screen, /^Ana: 2 points, 15 goods, 1 hidden card/).click();
+  await expect.element(other.screen.getByText('Pieces left')).toBeVisible();
+});
+
+describe('the end', () => {
+  const homes = Object.fromEntries(
+    Object.entries(begin(3).homes).map(([at, home]) => [
+      at,
+      { ...home, windmill: home.by === ANA },
+    ]),
+  );
+  /** Ana has 9 points, 5 of them hidden, and the next card is a landmark. */
+  const almost = rich({
+    homes,
+    circle: ANA,
+    callers: { [ANA]: 3, [BEN]: 0, [CLEO]: 0 },
+    deck: ['wind-harp'],
+    cards: {
+      [ANA]: (['moon-gate', 'star-dome', 'bell-tower'] as const).map((kind) => ({
+        kind,
+        turn: 1,
+      })),
+      [BEN]: [],
+      [CLEO]: [],
+    },
+  });
+
+  it.each([false, true])(
+    'shows everyone’s points, with less motion: %s',
+    async (calm) => {
+      await commands.reducedMotion(calm);
+      onTestFinished(() => commands.reducedMotion(false));
+      const { screen } = await playTable(entry, played(almost));
+      await button(screen, 'Card').click();
+      await expect
+        .element(screen.getByRole('heading', { name: 'You win!' }))
+        .toBeVisible();
+      await expect
+        .element(screen.getByText(/^Hidden landmarks revealed: Moon gate/))
+        .toBeVisible();
+      const row = screen.getByRole('row', { name: /^You/ });
+      expect([...row.element().children].map((cell) => cell.textContent)).toEqual([
+        'You',
+        '0',
+        '4',
+        '0',
+        '2',
+        '4',
+        '10',
+      ]);
+    },
+  );
+});
+
+describe('someone who watches', () => {
+  it('is asked nothing, and sees nobody’s goods', async () => {
+    const { screen } = await renderTable(entry, seenBy(rich(), null));
+    await expect
+      .element(sign(screen).filter({ hasText: 'It’s Ana’s turn.' }))
+      .toBeVisible();
+    expect(screen.getByRole('group', { name: 'Your goods' }).elements()).toEqual([]);
+    expect(button(screen, 'Offer a trade').elements()).toEqual([]);
+    await button(screen, /^Ana: 2 points, 15 goods/).click();
+    await expect.element(screen.getByText('Goods in hand')).toBeVisible();
+  });
+});
+
+it('keeps the room for your goods while their pictures are on the way', async () => {
+  const { screen } = await playTable(entry, played(rich()));
+  const goods = screen.getByRole('group', { name: 'Your goods' });
+  await expect.element(goods).toBeVisible();
+  const pictures = [...goods.element().querySelectorAll('img')];
+  await Promise.all(pictures.map((picture) => picture.decode()));
+  const { height } = goods.element().getBoundingClientRect();
+  for (const picture of pictures) picture.removeAttribute('src');
+  expect(goods.element().getBoundingClientRect().height).toBeCloseTo(height, 0);
+});

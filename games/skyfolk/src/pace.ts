@@ -1,0 +1,81 @@
+import type { Happening, SkyfolkState } from './types';
+
+/**
+ * How long the table takes to show what happens, in ms. The rules know it
+ * because the clock of the next step starts at once: what is shown first must
+ * not take from the time to think.
+ */
+export const PACE = {
+  laid: 900,
+  /** Who goes first, or that some throw again for it. */
+  first: 2_200,
+  tied: 1_800,
+  /** A piece drops from above. */
+  built: 620,
+  turn: 600,
+  /** The dice roll, lie there, and leave while the gardens already give. */
+  dice: { rolls: 1_150, lies: 620 },
+  /** Thunder before the storm wakes. */
+  seven: 1_300,
+  /** Something flies from one place to another; with it a new number shows. */
+  flight: 1_200,
+  harvest: 1_550,
+  nothing: 900,
+  storm: 1_500,
+  card: 1_700,
+  prize: 1_700,
+} as const;
+
+export function lengthOf(what: Happening): number {
+  switch (what.type) {
+    case 'laid':
+      return PACE.laid;
+    case 'first':
+      return PACE.first;
+    case 'tied':
+      return PACE.tied;
+    case 'threw':
+      return PACE.dice.rolls + PACE.dice.lies;
+    case 'placed':
+    case 'built':
+      return PACE.built;
+    case 'turn':
+      return PACE.turn;
+    case 'rolled': {
+      const { rolls, lies } = PACE.dice;
+      return rolls + lies + (what.dice[0] + what.dice[1] === 7 ? PACE.seven : 0);
+    }
+    case 'harvest':
+      return Object.keys(what.got).length > 0 ? PACE.harvest : PACE.nothing;
+    case 'goods':
+    case 'returned':
+    case 'stolen':
+    case 'windfall':
+    case 'traded':
+      return PACE.flight + 100;
+    case 'gathered':
+      return Object.keys(what.from).length > 0 ? PACE.harvest : PACE.nothing;
+    case 'storm':
+      return PACE.storm;
+    case 'bought':
+    case 'played':
+      return PACE.card;
+    case 'route':
+    case 'circle':
+      return PACE.prize;
+    case 'won':
+      return 300;
+  }
+}
+
+export const lengthOfAll = (all: readonly Happening[]): number =>
+  all.reduce((sum, what) => sum + lengthOf(what), 0);
+
+/** Tells a step apart from the next: the clock is for a whole turn, and for each thing that interrupts it. */
+export const stepKey = ({ turns, step }: Pick<SkyfolkState, 'turns' | 'step'>): string =>
+  [
+    turns,
+    step.kind,
+    'placed' in step ? step.placed : '',
+    'round' in step ? step.round : '',
+  ].join('.');

@@ -1,0 +1,22 @@
+.facts {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+
+.facts > div {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.facts dt {
+  flex: none;
+  color: #6a4f70;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}

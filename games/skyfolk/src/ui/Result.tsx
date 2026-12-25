@@ -1,21 +1,17 @@
 import { cx, type ResultProps } from '@mh-tabletop/ui';
 import { useState } from 'react';
 
-import { isLandmark, POINTS } from '../content';
+import { isLandmark } from '../content';
 import { SIDES, sideOf } from '../content/people';
 import { ending as words } from '../content/words';
-import { homesOf } from '../island';
-import type { SkyfolkView } from '../types';
-import { Icon, type IconName } from './Icon';
+import type { SkyfolkView, Source } from '../types';
+import { bannerArt } from './art';
+import { partsOf } from './finale';
+import { Icon } from './Icon';
+import { Lanterns } from './Lanterns';
 import s from './result.module.css';
 
-const COLUMNS: readonly IconName[] = [
-  'cottage',
-  'windmill',
-  'route',
-  'circle',
-  'landmark',
-];
+const COLUMNS: readonly Source[] = ['cottage', 'windmill', 'route', 'circle', 'landmark'];
 
 /** Who won, and what everyone's points were for. */
 export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
@@ -36,16 +32,25 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
       Number(b === winner) - Number(a === winner) ||
       (view.points[b] ?? 0) - (view.points[a] ?? 0),
   );
-  const parts = (id: string) => [
-    homesOf(view, id, false).length * POINTS.cottage,
-    homesOf(view, id, true).length * POINTS.windmill,
-    view.route === id ? POINTS.route : 0,
-    view.circle === id ? POINTS.circle : 0,
-    (view.landmarks?.[id] ?? []).length * POINTS.landmark,
-  ];
+  const parts = (id: string) => {
+    const all = partsOf(view, id);
+    return COLUMNS.map((column) =>
+      all.reduce((sum, { source, points }) => sum + (source === column ? points : 0), 0),
+    );
+  };
   return (
     <div className={s.result}>
-      <h2>{winner === you ? words.you : words.wins(names.get(winner) ?? '')}</h2>
+      <div className={s.head}>
+        <span
+          className={s.flag}
+          style={{ backgroundImage: `url(${bannerArt(sideOf(view.players, winner))})` }}
+          aria-hidden="true"
+        >
+          <Lanterns lit={view.points[winner] ?? 0} />
+          <b>{view.points[winner]}</b>
+        </span>
+        <h2>{winner === you ? words.you : words.wins(names.get(winner) ?? '')}</h2>
+      </div>
       {landmarks.length > 0 ? <p>{words.revealed(landmarks)}</p> : null}
       <table>
         <thead>

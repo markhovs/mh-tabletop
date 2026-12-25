@@ -1,0 +1,53 @@
+.near {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.near p {
+  max-width: 86vw;
+  padding: 7px 18px 8px;
+  font:
+    700 18px / 1.25 'Alegreya Sans',
+    sans-serif;
+  color: #38213f;
+  text-align: center;
+  background: #fbeed4;
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 1.5px #e8b64a,
+    0 0 18px #ffd27a99,
+    0 3px 8px #1a103066;
+  animation: come 3.2s both;
+}
+
+@keyframes come {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+
+  12%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Under the banners, where they take the whole width. */
+@media (max-width: 639px) {
+  .near {
+    margin-top: 104px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .near p {
+    animation: none;
+  }
+}

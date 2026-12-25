@@ -4,6 +4,32 @@
   text-align: center;
 }
 
+.head {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.flag {
+  position: relative;
+  flex: none;
+  width: 54px;
+  aspect-ratio: 100 / 172;
+  background: center top / 100% 100% no-repeat;
+}
+
+.flag b {
+  position: absolute;
+  inset: 27% 0 auto;
+  font:
+    700 25px / 1 'Alegreya',
+    Georgia,
+    serif;
+  color: #fff;
+  text-shadow: 0 1px 3px #1a1030b0;
+}
+
 .result h2 {
   font:
     700 2rem / 1.1 'Alegreya',

@@ -2,23 +2,30 @@ import { type SoundEngine, soundEngine } from '@mh-tabletop/ui';
 import { useEffect } from 'react';
 
 import { soundFiles } from './files';
-import { perform, type SoundName } from './recipes';
+import { perform, performPoint, type SoundMixer, type SoundName } from './recipes';
 import { startWind } from './wind';
 
 /** Whether sound can be heard now: not before the first tap, nor while the tab is hidden. */
 const isRunning = ({ context }: SoundEngine) => context?.state === 'running';
 
-/** Plays a sound now, or in `delay` ms, if there is sound. */
-export function hear(name: SoundName, delay = 0) {
+/** Plays something in `delay` ms, if there is sound. */
+function play(what: (mixer: SoundMixer, at: number) => void, delay: number) {
   const engine = soundEngine();
   const { context, effects: out } = engine;
   if (context === null || out === null || !isRunning(engine)) return;
-  perform(
-    name,
+  what(
     { context, out, file: (file) => engine.buffer(soundFiles[file]) },
     context.currentTime + 0.02 + delay / 1000,
   );
 }
+
+/** Plays a sound now, or in `delay` ms. */
+export const hear = (name: SoundName, delay = 0) =>
+  play((mixer, at) => perform(name, mixer, at), delay);
+
+/** A bell for someone's points: the more they have, the higher. */
+export const hearPoint = (points: number) =>
+  play((mixer, at) => performPoint(points, mixer, at), 0);
 
 /** Fetches the recordings once the table is there, so they are ready by the first tap. */
 export function useSoundFiles() {

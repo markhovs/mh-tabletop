@@ -22,7 +22,7 @@ import { cornerOf, edgeOf, ISLAND } from '../../land';
 import type { Board, Good, Piece } from '../../types';
 import { Clouds } from './clouds';
 import { Dice } from './dice';
-import { Eye, type Frame, type Seen } from './eye';
+import { Eye, type Flight, type Frame, type Seen } from './eye';
 import { newGroup, type Plot, type Tick } from './garden';
 import { cliffs } from './gardens/cliffs';
 import { hollow } from './gardens/hollow';
@@ -39,6 +39,7 @@ import { makeMaterials } from './materials';
 import { Workshop } from './pieces';
 import { bridgeAt, gardenAt, harbourAt, homeAt, type Spot } from './places';
 import { Scenery } from './scenery/scenery';
+import { honour } from './scenery/whale';
 import { chanceFrom, step } from './sculpt';
 import { Sharpness } from './sharpness';
 import { makeStorm } from './storm';
@@ -130,6 +131,17 @@ const MOST_PIXELS = 4_500_000;
 const MISSED = 60;
 /** How many ms the way in takes as a game opens. */
 const OPENING = 7_500;
+/** The end of a game: how the camera flies as the points are counted, and as the winner is named. */
+const FINALE = {
+  counts: { close: 0.84, down: 1, turn: 0.35, high: 0.3 },
+  wins: {
+    wide: { close: 0.92, down: 1.2, turn: 0.4, high: 1.6 },
+    upright: { close: 0.98, down: 1.12, turn: 0.4, high: 1.2 },
+  },
+  /** In ms, for each flight, and to make room for the result. */
+  flight: 4_600,
+  lean: 1_400,
+};
 /** After this many frames the clouds have come to rest when nothing moves. */
 const SETTLED = 30;
 
@@ -179,12 +191,16 @@ export class World {
   #shining: { marks: Mark[]; left: number; lasts: number } | null = null;
   #route: readonly number[] = [];
   #party = false;
+  #lanterns = false;
+  #twilight = 0;
   #strike = 0;
 
   #frame: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
   #running = 0;
-  /** Which way home the camera is on: a new one ends the last. */
+  /** Which way the camera is on: a new one ends the last. */
   #way = 0;
+  /** The same for the room that is made at the edges. */
+  #leans = 0;
   /** The way in, while a game opens. */
   #opening: ((k: number) => void) | null = null;
   #last = 0;
@@ -501,19 +517,58 @@ export class World {
     this.#markers.route(edges.map(bridgeAt));
   }
 
-  /** The winner's evening: lanterns rise, and the camera goes round the island. */
-  celebrate(side: SideId, homes: readonly number[]) {
+  /** How much of the evening has come while the game is played, from 0 to 1. */
+  set twilight(much: number) {
     this.#stale = true;
-    if (this.#party) return;
+    this.#twilight = much;
+  }
+
+  /** The game is won: evening falls, and the camera comes closer. */
+  finale() {
+    this.#stale = true;
     this.#party = true;
-    if (this.#calm) return;
-    const { tick } = riseLanterns(
-      this.#island,
-      homes.map(homeAt),
-      side,
-      this.#tides.time.value,
+    this.#fly(FINALE.counts);
+  }
+
+  /** Light over some homes, as their points are counted. */
+  light(homes: readonly number[]) {
+    this.#stale = true;
+    this.#shine(
+      homes.map((at) => ({ ...homeAt(at), wide: 1.7 })),
+      2.2,
     );
-    this.#ticks.push(tick);
+  }
+
+  /**
+   * The winner's evening: lanterns rise from their homes and the camera goes
+   * round the island. Whoever sees the `whole` of it also sees the whale.
+   */
+  celebrate(side: SideId, homes: readonly number[], whole: boolean) {
+    this.#stale = true;
+    this.#party = true;
+    if (this.#lanterns) return;
+    this.#lanterns = true;
+    // Nobody needs the signs any more.
+    this.#island.traverse((part) => {
+      if (part instanceof Sprite) part.visible = false;
+    });
+    if (this.#calm) return;
+    const { time } = this.#tides;
+    this.#ticks.push(riseLanterns(this.#island, homes.map(homeAt), side, time.value));
+    if (!whole) return;
+    const { upright, controls } = this.#eye;
+    const flight = upright ? FINALE.wins.upright : FINALE.wins.wide;
+    const around = controls.getAzimuthalAngle() + flight.turn;
+    if (this.#scenery !== null && this.#scenery.passing === null)
+      this.#ticks.push(honour(this.#island, this.#tides, around, upright, time.value));
+    this.#fly(flight);
+  }
+
+  /** The camera is yours again. */
+  release() {
+    if (this.#opening !== null) this.#arrive();
+    this.#way++;
+    this.#eye.release();
   }
 
   // ---- How it is seen ----
@@ -525,9 +580,14 @@ export class World {
       (side) => frame[side] === before[side],
     );
     if (same) return;
+    const turned = frame.width !== before.width || frame.height !== before.height;
+    if (this.#party && !turned) {
+      this.#lean(before, frame);
+      return;
+    }
+    this.#leans++;
     this.#frame = frame;
     this.#size();
-    const turned = frame.width !== before.width || frame.height !== before.height;
     if (turned || this.#running === 0) this.#arrive();
     // The way in ends where home is now.
     else if (this.#opening !== null) this.#opening = this.#eye.wayIn();
@@ -705,6 +765,37 @@ export class World {
     });
   }
 
+  #fly(flight: Flight) {
+    if (this.#calm) return;
+    this.#opening = null;
+    const way = this.#eye.flight(flight);
+    const mine = ++this.#way;
+    const go = (k: number) => {
+      if (mine === this.#way) way(step(0, 1, k));
+    };
+    this.#tween(FINALE.flight, go, true);
+  }
+
+  /** Makes room at the edges bit by bit, and leaves the camera where it is. */
+  #lean(before: Frame, frame: Frame) {
+    const mine = ++this.#leans;
+    const between = (side: 'top' | 'right' | 'bottom' | 'left', k: number) =>
+      before[side] + (frame[side] - before[side]) * k;
+    this.#tween(FINALE.lean, (k) => {
+      if (mine !== this.#leans) return;
+      const by = step(0, 1, k);
+      this.#stale = true;
+      this.#frame = {
+        ...frame,
+        top: between('top', by),
+        right: between('right', by),
+        bottom: between('bottom', by),
+        left: between('left', by),
+      };
+      this.#eye.resize(this.#frame, this.#seen);
+    });
+  }
+
   #size() {
     this.#stale = true;
     const { width, height } = this.#frame;
@@ -756,7 +847,9 @@ export class World {
     const { time } = this.#tides;
     time.value += passed;
     for (const tick of this.#always) tick(time.value, passed);
-    if (passed > 0) this.#scenery?.visit(time.value, passed);
+    // Nobody else sets out while the winner is honoured.
+    if (passed > 0 && (!this.#party || this.#scenery?.passing !== null))
+      this.#scenery?.visit(time.value, passed);
     for (const tick of this.#ticks) tick(time.value, passed);
     for (const { sails } of this.#pieces.values())
       if (sails !== null) sails.rotation.z = -time.value * 0.6;
@@ -806,8 +899,14 @@ export class World {
   #evening(passed: number): boolean {
     const { dusk } = this.#tides;
     const goal =
-      this.#choice !== null || this.#party ? 1 : this.#route.length > 0 ? 0.75 : 0;
-    const by = this.#calm ? 1 : Math.min(1, passed * 4.5);
+      this.#choice !== null || this.#party
+        ? 1
+        : this.#route.length > 0
+          ? 0.75
+          : this.#twilight;
+    // What everyone shall notice comes slowly; what you do yourself is there at once.
+    const slow = this.#choice === null && this.#route.length === 0 && dusk.value < goal;
+    const by = this.#calm ? 1 : Math.min(1, passed * (slow ? 1.6 : 4.5));
     const towards = (value: number, to: number, near: number) => {
       const next = value + (to - value) * by;
       return Math.abs(to - next) < near ? to : next;
@@ -889,6 +988,7 @@ export class World {
     this.#numbers.clear();
     this.#shining = null;
     this.#party = false;
+    this.#lanterns = false;
   }
 }
 

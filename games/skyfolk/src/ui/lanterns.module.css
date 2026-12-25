@@ -1,0 +1,29 @@
+.lantern {
+  position: absolute;
+  width: 12.5%;
+  aspect-ratio: 5 / 6;
+  background: #2a1c46d9;
+  border-radius: 42%;
+  box-shadow: 0 0 0 1px #e8b64a;
+  translate: -50% -50%;
+  scale: 0.88;
+  /* A new one flares up before it burns steadily. */
+  transition:
+    background 300ms,
+    box-shadow 900ms cubic-bezier(0.2, 5, 0.4, 1),
+    scale 900ms cubic-bezier(0.2, 9, 0.4, 1);
+}
+
+.lit {
+  background: radial-gradient(#fffbe6 20%, #ffcf62 75%);
+  box-shadow:
+    0 0 0 1px #fff0c0,
+    0 0 7px 2px #ffc14dcc;
+  scale: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lantern {
+    transition: none;
+  }
+}

@@ -53,9 +53,6 @@ export const idle: Staging = { latest: null, shown: null, steps: [], asked: '' }
 /** Whoever has more than this still to see sees how things are, not everything they missed. */
 const MOST = 14;
 
-/** How the end of the game takes the stage, in ms, before the result does. */
-export const endingTime = () => 5_000;
-
 /** Tells what is asked now apart from what was asked before. */
 export const questionOf = ({ turns, step, talk: _, ...view }: SkyfolkView): string =>
   [

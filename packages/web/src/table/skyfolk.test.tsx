@@ -311,6 +311,12 @@ describe('the end', () => {
       onTestFinished(() => commands.reducedMotion(false));
       const { screen } = await playTable(entry, played(almost));
       await button(screen, 'Card').click();
+      // Part by part, up to a hidden landmark.
+      const skip = button(screen, 'Show the result');
+      await expect.element(skip.getByText('2 windmills +4')).toBeVisible();
+      await expect.element(skip.getByText('Moon gate +1')).toBeVisible();
+      await skip.click();
+      expect(skip.elements()).toEqual([]);
       await expect
         .element(screen.getByRole('heading', { name: 'You win!' }))
         .toBeVisible();
@@ -329,6 +335,50 @@ describe('the end', () => {
       ]);
     },
   );
+
+  it('names the winner before the result comes by itself', async () => {
+    const { screen } = await playTable(entry, played(almost));
+    await button(screen, 'Card').click();
+    await expect
+      .poll(() => button(screen, 'Show the result').element().textContent, {
+        timeout: 12_000,
+      })
+      .toContain('You win!');
+    expect(screen.getByRole('heading', { name: 'You win!' }).elements()).toEqual([]);
+    await expect
+      .poll(() => screen.getByRole('heading', { name: 'You win!' }).elements().length, {
+        timeout: 9_000,
+      })
+      .toBe(1);
+  }, 40_000);
+
+  it('is not played again for someone who comes later', async () => {
+    const over = act(almost, ANA, { type: 'buy' });
+    const { screen } = await renderTable(entry, seenBy(over, BEN));
+    await expect
+      .element(screen.getByRole('heading', { name: 'Ana wins!' }))
+      .toBeVisible();
+    expect(button(screen, 'Show the result').elements()).toEqual([]);
+  });
+});
+
+it('tells everyone when someone is close to winning', async () => {
+  const homes = Object.fromEntries(
+    Object.entries(begin(3).homes).map(([at, home]) => [
+      at,
+      { ...home, windmill: home.by === ANA },
+    ]),
+  );
+  // Six points for all to see, and a third Stormcaller brings two more.
+  const start = rich({
+    homes: { ...homes, 0: { by: ANA, windmill: true } },
+    callers: { [ANA]: 2, [BEN]: 0, [CLEO]: 0 },
+    cards: { [ANA]: [{ kind: 'stormcaller', turn: 1 }], [BEN]: [], [CLEO]: [] },
+  });
+  const { screen } = await playTable(entry, played(start));
+  await button(screen, 'Cards: 1').click();
+  await button(screen, 'Play Stormcaller').click();
+  await expect.element(screen.getByText('You have 8 of 10 points')).toBeVisible();
 });
 
 describe('someone who watches', () => {

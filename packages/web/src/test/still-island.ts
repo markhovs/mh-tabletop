@@ -12,6 +12,7 @@ export const drawing = () => 'fast' as const;
 
 export class World implements Island {
   above = false;
+  twilight = 0;
   /** Every place is somewhere else, on a grid. */
   screen({ at }: Parameters<Island['screen']>[0]): [x: number, y: number] {
     return [60 + (at % 9) * 32, 220 + Math.floor(at / 9) * 32];
@@ -32,7 +33,10 @@ export class World implements Island {
   roll() {}
   strike() {}
   route() {}
+  finale() {}
+  light() {}
   celebrate() {}
+  release() {}
   resize() {}
   open() {}
   start() {}

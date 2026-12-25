@@ -52,6 +52,22 @@ export const knobAt = (stage: StageSize, { top }: StageInsets) =>
     ? { left: 14, top: top + bannerSize(stage, 'short').height + 6 }
     : { right: 10, top: top + 6 };
 
+/** How much of the window the result takes, at the right or on a phone below. */
+const RESULT = { right: 440, bottom: 0.62 };
+
+/** What is free for the island beside the result. */
+export function resultFrame({ width, height }: StageSize): Frame {
+  const below = width < 640;
+  return {
+    width,
+    height,
+    top: 10,
+    right: below ? 0 : RESULT.right,
+    bottom: below ? height * RESULT.bottom : 10,
+    left: 0,
+  };
+}
+
 /** What of the stage is free for the island. */
 export function islandFrame(stage: StageSize, insets: StageInsets): Frame {
   const { width, height } = stage;

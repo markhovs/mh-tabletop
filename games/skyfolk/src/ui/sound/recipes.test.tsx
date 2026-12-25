@@ -1,7 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { FILES, type FileName, soundFiles } from './files';
-import { perform, SOUNDS, type SoundName } from './recipes';
+import {
+  perform,
+  performPoint,
+  SOUNDS,
+  type SoundMixer,
+  type SoundName,
+} from './recipes';
 
 /** Web Audio is missing from some test browsers (WebKit on Windows); real ones have it. */
 const audible = typeof OfflineAudioContext !== 'undefined';
@@ -44,15 +50,13 @@ describe.runIf(audible)('every sound', () => {
     }
   });
 
-  it.each(SOUNDS)('%s is heard, never clips, and is over in time', async (name) => {
-    const lasts = LASTS[name];
+  async function listen(lasts: number, play: (mixer: SoundMixer) => void) {
     const context = new OfflineAudioContext(2, Math.ceil(RATE * (lasts + 0.5)), RATE);
-    const mixer = {
+    play({
       context,
       out: context.destination,
       file: (file: FileName) => decoded.get(file) ?? null,
-    };
-    perform(name, mixer, 0.02);
+    });
     const heard = (await context.startRendering()).getChannelData(0);
     const end = Math.floor(RATE * lasts);
     const loudest = (from: number, to?: number) =>
@@ -60,5 +64,13 @@ describe.runIf(audible)('every sound', () => {
     expect(loudest(0, end)).toBeGreaterThan(0.005);
     expect(loudest(0)).toBeLessThanOrEqual(1);
     expect(loudest(end)).toBeLessThan(0.01);
-  });
+  }
+
+  it.each(SOUNDS)('%s is heard, never clips, and is over in time', (name) =>
+    listen(LASTS[name], (mixer) => perform(name, mixer, 0.02)),
+  );
+
+  it.each([1, 10, 12])('so are the bells for %s points', (points) =>
+    listen(4.5, (mixer) => performPoint(points, mixer, 0.02)),
+  );
 });

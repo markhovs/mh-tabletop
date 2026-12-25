@@ -20,10 +20,11 @@ type Props = TableProps<SkyfolkView, SkyfolkIntent>;
 /** What you hold, what you can do and what you can build. */
 export function Tray(props: Props) {
   const { view, you, stage } = props;
-  const { winner } = usePlaying(view);
+  const { winner, open } = usePlaying(view);
   if (you === null || view.hand === null || stage.width === 0) return null;
   const shape = shapeOf(stage);
-  const asked = isAsked(view);
+  // Nobody learns from the tray what is still to be shown.
+  const asked = open && isAsked(view);
   return (
     <div
       data-place="tray"

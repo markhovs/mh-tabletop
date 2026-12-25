@@ -11,8 +11,14 @@ type Island = { [Part in keyof DrawnWorld]: DrawnWorld[Part] };
 export const drawing = () => 'fast' as const;
 
 export class World implements Island {
+  /** The one that was drawn last. */
+  static last: World | null = null;
+  constructor() {
+    World.last = this;
+  }
   above = false;
   twilight = 0;
+  stormy = false;
   /** Every place is somewhere else, on a grid. */
   screen({ at }: Parameters<Island['screen']>[0]): [x: number, y: number] {
     return [60 + (at % 9) * 32, 220 + Math.floor(at / 9) * 32];
@@ -41,6 +47,9 @@ export class World implements Island {
   point() {}
   roll() {}
   strike() {}
+  cloud(): [x: number, y: number] {
+    return [200, 260];
+  }
   route() {}
   finale() {}
   light() {}

@@ -1,6 +1,8 @@
 /** How everything in the garden sounds: a little different every time. */
 import { type Echo, type Mixer, Take } from '@mh-tabletop/ui';
+import { PACE } from '../../pace';
 import { FLARE } from '../flare';
+import { HITS } from '../storm';
 import type { FileName } from './files';
 
 type Sound = Take<FileName>;
@@ -19,6 +21,47 @@ const SCALE = [0, 2, 4, 7, 9] as const;
 /** A step of the scale, from a first note; the sixth is the first again, higher. */
 export const note = (degree: number, base = 392) =>
   base * 2 ** (((SCALE[degree % 5] ?? 0) + 12 * Math.floor(degree / 5)) / 12);
+
+/** Lightning close by: a dry tear, a crack, and the thunder that rolls off. */
+const crack = (take: Sound, at: number, loud: number) => {
+  take.hiss(at, {
+    type: 'highpass',
+    from: 5200,
+    to: 2200,
+    q: 0.5,
+    up: 0.002,
+    down: 0.07,
+    level: 0.22 * loud,
+    wet: 0.25,
+  });
+  take.hiss(at + 0.03, {
+    type: 'lowpass',
+    from: 2600,
+    to: 180,
+    q: 0.5,
+    up: 0.004,
+    down: 0.42,
+    level: 0.45 * loud,
+    wet: 0.5,
+  });
+  take.tone(74, at + 0.02, {
+    to: 31,
+    up: 0.006,
+    down: 0.9,
+    level: 0.45 * loud,
+    wet: 0.3,
+  });
+  take.hiss(at + 0.2, {
+    type: 'lowpass',
+    from: 300,
+    to: 70,
+    q: 0.4,
+    up: 0.12,
+    down: 1.8,
+    level: 0.24 * loud,
+    wet: 0.7,
+  });
+};
 
 /** A small bell, as of glass. */
 export const bell = (
@@ -250,6 +293,7 @@ const RECIPES = {
   },
   /** Thunder: a 7. */
   seven(take: Sound) {
+    crack(take, 0, 0.45);
     take.tone(62, 0, { to: 38, up: 0.05, down: 1.8, level: 0.5, wet: 0.3 });
     take.hiss(0, {
       type: 'lowpass',
@@ -301,16 +345,40 @@ const RECIPES = {
       level: 0.16,
       wet: 0.3,
     });
-    take.hiss(1.05, {
-      type: 'lowpass',
-      from: 420,
-      to: 70,
-      q: 0.4,
-      up: 0.02,
-      down: 1.7,
-      level: 0.34,
-      wet: 0.7,
+    crack(take, (PACE.storm / 1000) * HITS, 1);
+  },
+  /** A gust out of the storm that carries something off. */
+  gust(take: Sound) {
+    take.hiss(0, {
+      from: 380,
+      to: 2300,
+      q: 1.3,
+      up: 0.28,
+      down: 0.16,
+      level: 0.26,
+      wet: 0.3,
     });
+    take.hiss(0.34, {
+      from: 1900,
+      to: 500,
+      q: 0.9,
+      up: 0.1,
+      down: 0.7,
+      level: 0.15,
+      wet: 0.4,
+    });
+    // What it carries flutters.
+    for (let i = 0; i < 9; i++)
+      take.hiss(0.34 + i * 0.085, {
+        from: 1500 + (i % 2) * 900,
+        to: 900,
+        q: 1.8,
+        up: 0.015,
+        down: 0.07,
+        level: 0.13 * (1 - i * 0.06),
+        wet: 0.25,
+      });
+    take.file('slide', 0.3, { level: 0.7, rate: 1.25, wet: 0.1 });
   },
   steal(take: Sound) {
     take.hiss(0, {

@@ -36,6 +36,7 @@ const LASTS: Record<SoundName, number> = {
   seven: 5,
   storm: 5,
   steal: 3,
+  gust: 3.5,
   prize: 4.5,
   win: 7,
   clock: 2.5,

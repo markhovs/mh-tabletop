@@ -10,6 +10,7 @@ import {
   Scene,
   Sprite,
   Vector2,
+  type Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
@@ -20,6 +21,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 import { cornerOf, edgeOf, ISLAND } from '../../land';
 import type { Board, Good, Piece } from '../../types';
+import { HITS } from '../storm';
+import { Bolts } from './bolts';
 import { Clouds } from './clouds';
 import { Dice } from './dice';
 import { Eye, type Flight, type Frame, type Seen } from './eye';
@@ -41,7 +44,7 @@ import { Workshop } from './pieces';
 import { bridgeAt, gardenAt, gardenNear, harbourAt, homeAt, type Spot } from './places';
 import { Scenery } from './scenery/scenery';
 import { honour } from './scenery/whale';
-import { chanceFrom, step } from './sculpt';
+import { chanceFrom, step, TAU, vec } from './sculpt';
 import { Sharpness } from './sharpness';
 import { makeStorm } from './storm';
 
@@ -84,6 +87,10 @@ const GROWS: Record<Good, (plot: Plot) => void> = {
 };
 /** The storm hangs a little behind the middle, so the number can be read. */
 const STORM = { y: 0.02, back: 0.22 };
+/** How big the storm is asleep and awake, how high its cloud is, and how dark it gets around it. */
+const AWAKE = { sleeps: 0.8, wakes: 1.12, cloud: 0.92, dusk: 0.8 };
+/** Where the great bolts come from, over the storm; on an upright phone more of the sky is seen. */
+const HEIGHT = { wide: 4.6, upright: 9 };
 /** How far in front of the middle a number lies. */
 const NUMBER = { y: 0.24, front: 0.44 };
 /** How high the gardens lie. */
@@ -163,7 +170,11 @@ export class World {
   readonly #composer: EffectComposer;
   readonly #bloom: UnrealBloomPass;
   readonly #scene = new Scene();
-  readonly #tides = { time: { value: 0 }, dusk: { value: 0 } };
+  readonly #tides = {
+    time: { value: 0 },
+    dusk: { value: 0 },
+    sunk: { value: 0 },
+  };
   readonly #materials = makeMaterials(this.#tides);
   readonly #workshop = new Workshop(this.#materials);
   readonly #clouds: Clouds;
@@ -173,6 +184,9 @@ export class World {
   readonly #markers = new Markers(this.#tides);
   readonly #flares = new Flares();
   readonly #storm: Group;
+  readonly #bolts = new Bolts();
+  /** The island and all that stands on it: a blow moves it as one. */
+  readonly #ground = new Group();
   /** What is far away; nothing without a graphics card that keeps up. */
   #scenery: Scenery | null = null;
   readonly #stop = new AbortController();
@@ -199,6 +213,9 @@ export class World {
   #honours: Group | null = null;
   #twilight = 0;
   #strike = 0;
+  #stormy = false;
+  /** When the storm sends out its next small bolt, by the time of the world. */
+  #flickers = 0;
 
   #frame: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
   #running = 0;
@@ -244,9 +261,10 @@ export class World {
       this.#clouds.mesh,
       this.#eye.camera,
       this.#storm,
-      this.#markers.group,
-      this.#flares.group,
+      this.#bolts.group,
+      this.#ground,
     );
+    this.#ground.add(this.#markers.group, this.#flares.group);
 
     this.#composer = new EffectComposer(
       renderer,
@@ -301,7 +319,7 @@ export class World {
     this.#stale = true;
     this.#clear();
     this.#island = new Group();
-    this.#scene.add(this.#island);
+    this.#ground.add(this.#island);
     gardens.forEach(({ good, number }, hex) => {
       const { x, z } = gardenAt(hex);
       const group = newGroup(x, z);
@@ -369,7 +387,7 @@ export class World {
       before?.group.removeFromParent();
       const { group, sails } = this.#workshop.make(what, side);
       this.#put(group, { what, at });
-      this.#scene.add(group);
+      this.#ground.add(group);
       this.#pieces.set(spot, { group, sails, key });
       if (drop) this.#drop(group);
     }
@@ -381,18 +399,16 @@ export class World {
     this.#shade();
   }
 
-  /** Sends the storm over a garden; it flies there in `lasts` ms. */
+  /** Sends the storm over a garden, within `lasts` ms: lightning strikes where it arrives. */
   storm(to: number, lasts: number) {
     this.#stale = true;
     if (to === this.#stormAt) return;
     const { x, z } = gardenAt(to);
     const from = this.#storm.position.clone();
     this.#stormAt = to;
-    for (const [hex, sign] of this.#numbers)
-      sign.material.color
-        .set(hex === to ? '#8d8aa6' : '#ffffff')
-        .multiplyScalar(hex === to ? 1 : 1.25);
-    this.#tween(lasts, (k) => {
+    const still = this.#calm || lasts <= 0;
+    this.#dim(still ? to : null);
+    this.#tween(lasts * HITS, (k) => {
       const e = step(0, 1, k);
       this.#storm.position.set(
         from.x + (x - from.x) * e,
@@ -400,6 +416,21 @@ export class World {
         from.z + (z - STORM.back - from.z) * e,
       );
     });
+    if (still) return;
+    this.#later(lasts * HITS, () => {
+      // It may have been sent on, or the island laid anew.
+      if (to !== this.#stormAt) return;
+      this.#dim(to);
+      this.strike();
+    });
+  }
+
+  /** The number of the garden that gives nothing. */
+  #dim(stormy: number | null) {
+    for (const [hex, sign] of this.#numbers)
+      sign.material.color
+        .set(hex === stormy ? '#8d8aa6' : '#ffffff')
+        .multiplyScalar(hex === stormy ? 1 : 1.25);
   }
 
   // ---- What can be done ----
@@ -425,7 +456,7 @@ export class World {
       this.#ghost = this.#workshop.make(choice.what, choice.side, true).group;
       this.#put(this.#ghost, { what: choice.what, at });
       this.#ghost.position.y = 0.03;
-      this.#scene.add(this.#ghost);
+      this.#ground.add(this.#ghost);
     }
     const replaced = choice?.what === 'windmill' ? `corner ${at}` : null;
     for (const [spot, { group }] of this.#pieces) group.visible = spot !== replaced;
@@ -534,10 +565,28 @@ export class World {
     );
   }
 
-  /** Lightning over the whole island. */
+  /** A great bolt strikes the garden under the storm, and lights up the whole island. */
   strike() {
     this.#stale = true;
-    if (!this.#calm) this.#strike = 1;
+    if (this.#calm || this.#stormAt < 0) return;
+    this.#strike = 1;
+    const { x, z } = gardenAt(this.#stormAt);
+    const { upright, wide } = HEIGHT;
+    const sky = this.#cloud.add(vec(0.7, this.#eye.upright ? upright : wide, -0.9));
+    this.#bolts.strike(sky, vec(x, 0.14, z), 1);
+    this.#flickers = this.#tides.time.value + 0.7;
+  }
+
+  /** Awake, the storm swells and flickers, and the sky around it is dark. */
+  set stormy(stormy: boolean) {
+    this.#stale = true;
+    this.#stormy = stormy;
+  }
+
+  /** Where the storm's cloud is on the screen, in CSS pixels. */
+  cloud(): [x: number, y: number] {
+    const { x, y, z } = this.#cloud;
+    return this.#eye.project(x, y, z);
   }
 
   /** Draws a route in gold, and none when there is nothing in it. */
@@ -670,6 +719,7 @@ export class World {
     for (const part of [this.#storm, this.#markers.group, this.#dice.group])
       disposeAll(part);
     this.#flares.dispose();
+    this.#bolts.dispose();
     this.#workshop.dispose();
     for (const material of Object.values(this.#materials)) material.dispose();
     this.#eye.dispose();
@@ -839,6 +889,9 @@ export class World {
 
   #size() {
     this.#stale = true;
+    // Where nothing moves, no bolt may stay in the sky.
+    this.#bolts.group.visible = !this.#calm;
+    if (this.#calm) this.#sink(0);
     const { width, height } = this.#frame;
     const { pixels } = this;
     this.#renderer.setPixelRatio(pixels);
@@ -850,6 +903,31 @@ export class World {
     this.#scenery?.fit(width, height, this.#renderer.getDrawingBufferSize(new Vector2()));
     this.#turnHomes();
     this.#settle();
+  }
+
+  get #cloud(): Vector3 {
+    const { position, scale } = this.#storm;
+    return position.clone().add(vec(0, AWAKE.cloud * scale.y, 0));
+  }
+
+  #sink(high: number) {
+    this.#ground.position.y = high;
+    this.#tides.sunk.value = high;
+  }
+
+  /** The storm grows or shrinks, sends out small bolts, and the island swings after a blow. */
+  #brew(passed: number) {
+    const { scale, position } = this.#storm;
+    const goal = this.#stormy ? AWAKE.wakes : AWAKE.sleeps;
+    scale.setScalar(scale.x + (goal - scale.x) * Math.min(1, passed * 2.6));
+    const now = this.#tides.time.value;
+    if (this.#stormy && passed > 0 && now > this.#flickers) {
+      this.#flickers = now + 0.42 + Math.random() * 0.9;
+      const turn = Math.random() * TAU;
+      const to = vec(Math.cos(turn) * 0.55, 0.1, STORM.back + Math.sin(turn) * 0.45);
+      this.#bolts.strike(this.#cloud, to.add(position), 0.3);
+    }
+    this.#sink(this.#bolts.tick(passed));
   }
 
   /** By itself nothing moves: as someone asked for, or because every picture takes the page's own time. */
@@ -888,6 +966,7 @@ export class World {
     const { time } = this.#tides;
     time.value += passed;
     for (const tick of this.#always) tick(time.value, passed);
+    this.#brew(passed);
     // Nobody else sets out while the winner is honoured.
     if (passed > 0 && (!this.#party || this.#scenery?.passing !== null))
       this.#scenery?.visit(time.value, passed);
@@ -945,9 +1024,13 @@ export class World {
         ? 1
         : this.#route.length > 0
           ? 0.75
-          : this.#twilight;
+          : Math.max(this.#twilight, this.#stormy ? AWAKE.dusk : 0);
     // What everyone shall notice comes slowly; what you do yourself is there at once.
-    const slow = this.#choice === null && this.#route.length === 0 && dusk.value < goal;
+    const slow =
+      this.#choice === null &&
+      this.#route.length === 0 &&
+      !this.#stormy &&
+      dusk.value < goal;
     const by = this.#calm ? 1 : Math.min(1, passed * (slow ? 1.6 : 4.5));
     const towards = (value: number, to: number, near: number) => {
       const next = value + (to - value) * by;

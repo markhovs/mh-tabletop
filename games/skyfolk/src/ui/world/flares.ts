@@ -39,7 +39,7 @@ const drawn = (paint: (c: CanvasRenderingContext2D) => void): Texture => {
   return new CanvasTexture(canvas);
 };
 
-const drawHalo = () =>
+export const drawHalo = () =>
   drawn((c) => {
     const light = c.createRadialGradient(64, 64, 0, 64, 64, 64);
     light.addColorStop(0, '#fff');

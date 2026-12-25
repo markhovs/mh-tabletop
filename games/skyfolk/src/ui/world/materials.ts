@@ -29,7 +29,7 @@ const WHERE = /* glsl */ `
   q = instanceMatrix * q;
   r = mat3(instanceMatrix) * r;
   #endif
-  wP = (modelMatrix * q).xyz;
+  wP = (modelMatrix * q).xyz - vec3(0., uS, 0.);
   wN = normalize(mat3(modelMatrix) * r);
 }`;
 
@@ -44,7 +44,7 @@ interface Look {
 
 /** A standard material with a few lines of its own. */
 function painted(
-  time: IUniform<number>,
+  { time, sunk }: Pick<Tides, 'time' | 'sunk'>,
   options: MeshStandardMaterialParameters,
   { colour = '', normal = '', glow = '', power }: Look = {},
 ): MeshStandardMaterial {
@@ -54,11 +54,11 @@ function painted(
     ...options,
   });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uT: time, ...(power && { uP: power }) });
+    Object.assign(shader.uniforms, { uT: time, uS: sunk, ...(power && { uP: power }) });
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 wP; varying vec3 wN;',
+        '#include <common>\nuniform float uS; varying vec3 wP; varying vec3 wN;',
       )
       .replace('#include <project_vertex>', `#include <project_vertex>\n${WHERE}`);
     const known = `uniform float uT; ${power ? 'uniform float uP;' : ''} varying vec3 wP; varying vec3 wN;`;
@@ -93,16 +93,19 @@ export interface Tides {
   time: IUniform<number>;
   /** 0 by day, 1 in the evening. */
   dusk: IUniform<number>;
+  /** How high a blow has the island now: what is painted on it moves with it. */
+  sunk: IUniform<number>;
 }
 
 export type Materials = ReturnType<typeof makeMaterials>;
 
-export function makeMaterials({ time, dusk }: Tides) {
+export function makeMaterials(tides: Tides) {
+  const { time, dusk } = tides;
   return {
-    land: painted(time, {}, { colour: WASH, normal: GRAIN }),
+    land: painted(tides, {}, { colour: WASH, normal: GRAIN }),
     /** Bridges and homes; their lanterns wake in the evening. */
     piece: painted(
-      time,
+      tides,
       { roughness: 0.6 },
       {
         colour: WASH,
@@ -114,7 +117,7 @@ totalEmissiveRadiance += vec3(1., .62, .24) * lamp * (.35 + 2.6 * uP);`,
       },
     ),
     leaf: painted(
-      time,
+      tides,
       { side: DoubleSide, roughness: 0.85 },
       {
         colour: 'diffuseColor.rgb *= .82 + .36 * n3(wP * 9.);',
@@ -122,7 +125,7 @@ totalEmissiveRadiance += vec3(1., .62, .24) * lamp * (.35 + 2.6 * uP);`,
       },
     ),
     amber: painted(
-      time,
+      tides,
       { roughness: 0.16 },
       {
         glow: /* glsl */ `
@@ -131,7 +134,7 @@ totalEmissiveRadiance += vec3(1., .42, .05) * (.1 + .3 * (1. - fr) * (.75 + .25 
       },
     ),
     crystal: painted(
-      time,
+      tides,
       { roughness: 0.1, metalness: 0.05, flatShading: true },
       {
         colour: 'diffuseColor.rgb *= .8 + .4 * n3(wP * 5.);',
@@ -143,7 +146,7 @@ totalEmissiveRadiance += vec3(.55, .95, .95) * (gl * .5 + fr * .35) + vec3(.1, .
       },
     ),
     wing: painted(
-      time,
+      tides,
       { side: DoubleSide, roughness: 0.7 },
       {
         glow: 'totalEmissiveRadiance += diffuseColor.rgb * (.42 + uP * .6);',
@@ -151,7 +154,7 @@ totalEmissiveRadiance += vec3(.55, .95, .95) * (gl * .5 + fr * .35) + vec3(.1, .
       },
     ),
     silk: painted(
-      time,
+      tides,
       { roughness: 0.4 },
       { glow: 'totalEmissiveRadiance += diffuseColor.rgb * .1;' },
     ),

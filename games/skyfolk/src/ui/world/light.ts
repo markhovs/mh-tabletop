@@ -124,7 +124,7 @@ export class Lights {
   strike(left: number) {
     const flash = left > 0.86 || (left > 0.6 && left < 0.66) ? 0.55 : 0;
     this.#renderer.toneMappingExposure =
-      this.#exposure * (1 - 0.45 * Math.sin(left * Math.PI) + flash);
+      this.#exposure * (1 - 0.18 * Math.sin(left * Math.PI) + flash);
   }
 
   /** The haze begins behind the island, however far away you are. */

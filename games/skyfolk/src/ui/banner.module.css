@@ -51,6 +51,26 @@
   filter: drop-shadow(0 5px 5px #1a103066) drop-shadow(0 0 9px #ffd27a);
 }
 
+/* Whoever has more than the storm leaves them. */
+.heavy {
+  transform-origin: 50% 0;
+  animation: shiver 160ms linear 9;
+}
+
+.heavy .cloth {
+  filter: drop-shadow(0 0 9px #aeb4ff) brightness(1.05);
+}
+
+@keyframes shiver {
+  25% {
+    rotate: -1.6deg;
+  }
+
+  75% {
+    rotate: 1.6deg;
+  }
+}
+
 /* Whose flare it is that burns. */
 .calls {
   transform-origin: 50% 0;
@@ -268,6 +288,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .heavy,
   .calls {
     animation: none;
   }
@@ -280,4 +301,11 @@
     filter: drop-shadow(0 0 12px #ffd27a);
     animation: none;
   }
+}
+
+.heavy .holds > span:first-child {
+  padding: 1px 5px;
+  background: #5b3fd0;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1.5px #cfd2ff;
 }

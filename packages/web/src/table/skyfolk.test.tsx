@@ -217,6 +217,81 @@ describe('a 7', () => {
   });
 });
 
+describe('the storm', () => {
+  afterEach(() => {
+    World.last = null;
+  });
+  const stormy = () => World.last?.stormy;
+
+  it('darkens the sky until it has what it came for', async () => {
+    const start = rich({ step: { kind: 'steal', from: [BEN, CLEO] } });
+    const { screen } = await playTable(entry, played(start));
+    const from = screen
+      .getByRole('group', { name: 'What you can build' })
+      .getByRole('button', { name: 'Bartholomew, 2 goods' });
+    await expect.element(from).toBeEnabled();
+    await expect.poll(stormy).toBe(true);
+    await from.click();
+    // A gust carries it over, and only then is it in your hand.
+    await expect.poll(() => document.querySelector('[data-place="gust"]')).not.toBeNull();
+    expect(stormy()).toBe(true);
+    expect(held(screen, 4, 'amber').elements()).toEqual([]);
+    await expect.element(held(screen, 4, 'amber')).toBeVisible();
+    await expect.poll(stormy).toBe(false);
+    expect(document.querySelector('[data-place="gust"]')).toBeNull();
+  });
+
+  it('is not there on any other turn', async () => {
+    const { screen } = await playTable(entry, played(rich()));
+    await expect.element(button(screen, 'Bridge')).toBeEnabled();
+    await expect.poll(stormy).toBe(false);
+  });
+
+  it('is a secret until the dice lie there', async () => {
+    await page.viewport(844, 390);
+    const strike = vi.spyOn(World.prototype, 'strike');
+    onTestFinished(() => strike.mockRestore());
+    const starts = Array.from({ length: 40 }, (_, moves) =>
+      rich({ step: { kind: 'roll' }, rolled: false, moves }),
+    );
+    const start = starts.find(
+      (state) => act(state, ANA, { type: 'roll' }).step.kind === 'discard',
+    );
+    if (start === undefined) throw new Error('nobody rolls a 7');
+    const { screen } = await playTable(entry, played(start));
+    await expect.element(button(screen, 'Roll')).toBeEnabled();
+    const hint = () =>
+      [...document.querySelectorAll('[class*="heavy"], [class*="giving"]')].length;
+    /** What gave the 7 away in each picture, for as long as the dice rolled. */
+    const early: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      if (document.body.textContent.includes('The dice are rolling…'))
+        early.push(hint() > 0 || stormy() === true || strike.mock.calls.length > 0);
+    });
+    watch.observe(document.body, { attributes: true, childList: true, subtree: true });
+    onTestFinished(() => watch.disconnect());
+    await button(screen, 'Roll').click();
+    await expect.poll(() => strike.mock.calls.length, { timeout: 4000 }).toBe(1);
+    expect(stormy()).toBe(true);
+    await expect.poll(hint, { timeout: 4000 }).toBe(2);
+    expect(early.length).toBeGreaterThan(0);
+    expect(early).not.toContain(true);
+  });
+
+  it('shows who has too many goods', async () => {
+    const owing = begin(3, {
+      step: { kind: 'discard', owes: { [BEN]: 4 } },
+      happened: [{ type: 'rolled', by: ANA, dice: [3, 4] }],
+      hands: { [ANA]: [1, 0, 0, 0, 0], [BEN]: [2, 2, 2, 2, 0], [CLEO]: [0, 0, 1, 0, 0] },
+    });
+    const { screen } = await playTable(entry, played(owing));
+    const banner = (name: RegExp) => button(screen, name).element().className;
+    await expect.poll(() => banner(/^Bartholomew/)).toMatch(/heavy/);
+    expect(banner(/^Cleo/)).not.toMatch(/heavy/);
+    await expect.poll(stormy).toBe(true);
+  });
+});
+
 describe('your cards', () => {
   const cards = rich({
     cards: {
@@ -260,14 +335,19 @@ describe('your cards', () => {
 it('shows each card you draw, however fast you buy', async () => {
   const start = rich({ deck: ['windfall', 'stormcaller'] });
   const { screen, others } = await playTable(entry, played(start));
+  // Each is only there for a moment: a slow machine may look too late.
+  const drawn: string[] = [];
+  const watch = new MutationObserver(() => {
+    const text = document.querySelector('[class*="big"]')?.textContent ?? '';
+    const name = /Stormcaller|Windfall/.exec(text)?.[0];
+    if (name !== undefined && drawn.at(-1) !== name) drawn.push(name);
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+  onTestFinished(() => watch.disconnect());
   await button(screen, 'Card').click();
   others((state) => act(state, ANA, { type: 'buy' }));
   await expect.element(screen.getByText('You drew a card')).toBeVisible();
-  const [big] = document.querySelectorAll('[class*="big"]');
-  expect(big?.textContent).toContain('Stormcaller');
-  await expect
-    .poll(() => document.querySelector('[class*="big"]')?.textContent)
-    .toContain('Windfall');
+  await expect.poll(() => drawn).toEqual(['Stormcaller', 'Windfall']);
 });
 
 it('says who someone is, with their hidden points only for yourself', async () => {

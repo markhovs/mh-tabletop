@@ -29,6 +29,7 @@ import { confirm, namesAt, Prompt } from './Prompt';
 import { Scene } from './Scene';
 import { hear, useSoundFiles, useWind } from './sound/play';
 import { pointsSeen, questionOf } from './staging';
+import { isStormy } from './storm';
 import { OfferPanel, TradePanel } from './Trade';
 import s from './table.module.css';
 import { choiceOf, isAsked, tipFor } from './turns';
@@ -75,6 +76,13 @@ export function Table(props: Props) {
   useEffect(() => {
     if (world !== null) world.twilight = twilightAt(most);
   }, [world, most]);
+
+  const stormy = isStormy(step, view);
+  const playingNow = step?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a 7 wakes it by itself, until the next step
+  useEffect(() => {
+    if (world !== null) world.stormy = stormy;
+  }, [world, stormy, playingNow]);
 
   const shape = shapeOf(stage);
   const frame =

@@ -18,7 +18,7 @@ afterEach(() => {
 
 function make(now: number) {
   vi.setSystemTime(now);
-  const tides = { time: { value: 0 }, dusk: { value: 0 } };
+  const tides = { time: { value: 0 }, dusk: { value: 0 }, sunk: { value: 0 } };
   const camera = new PerspectiveCamera();
   camera.position.set(2, 12, 12);
   const scenery = new Scenery({

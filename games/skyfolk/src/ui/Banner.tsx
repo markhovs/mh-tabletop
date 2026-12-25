@@ -13,6 +13,7 @@ import { Lanterns } from './Lanterns';
 import { usePlaying } from './Playing';
 import { hear } from './sound/play';
 import { pointsSeen } from './staging';
+import { givesBack } from './storm';
 import { isAsked, toThrow } from './turns';
 
 type Props = PlayerProps<SkyfolkView, SkyfolkIntent>;
@@ -89,6 +90,7 @@ export function Banner({
         turns && !over && s.turn,
         victim && s.victim,
         points >= NEAR && s.near,
+        givesBack(now, view, id) && s.heavy,
         flares.some(({ by }) => by === id) && s.calls,
         // The sky belongs to the winner's flag now, and the result says the rest.
         winner !== null && s.away,

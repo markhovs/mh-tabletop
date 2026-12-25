@@ -7,18 +7,19 @@ import { CARDS, capital, cardWords, type NameOf } from '../content/words';
 import { ALL_GOODS, minus, none } from '../goods';
 import { longestRoute } from '../island';
 import { cornerOf, hexOf } from '../land';
-import { PACE } from '../pace';
+import { lengthOf, PACE } from '../pace';
 import type { CardKind, Good, Goods, Happening, SkyfolkView } from '../types';
 import { backArt, goodArt } from './art';
 import { Card } from './Card';
 import cards from './card.module.css';
+import { Gust } from './Gust';
 import type { Plan } from './Playing';
 import s from './scene.module.css';
 import { hear } from './sound/play';
 import type { Shown, Step } from './staging';
+import { GUST, HITS, type Point, wakes } from './storm';
 import type { World } from './world/world';
 
-type Point = readonly [x: number, y: number];
 interface Flight {
   from: Point;
   to: Point;
@@ -26,6 +27,10 @@ interface Flight {
   delay: number;
   /** It comes to you, so you hear it. */
   heard: boolean;
+  /** It is sucked up in the storm. */
+  sucked?: boolean;
+  /** A gust from here carries it. */
+  gust?: Point;
 }
 
 export interface SceneProps {
@@ -65,6 +70,15 @@ class Places {
   of(id: string, good: Good = 2): Point {
     return this.#middle(id === this.#you ? `hand-${good}` : `player-${id}`);
   }
+  /** What stands for a good of someone's: in your hand, or their banner. */
+  holder(id: string, good: Good = 2): Element | null {
+    return document.querySelector(
+      `[data-spot="${CSS.escape(id === this.#you ? `hand-${good}` : `player-${id}`)}"]`,
+    );
+  }
+  get cloud(): Point {
+    return this.#world?.cloud() ?? this.supply;
+  }
   get supply(): Point {
     return this.#middle('supply');
   }
@@ -95,6 +109,19 @@ const swarm = (
     heard,
   }));
 };
+
+/** How long the storm takes to suck up one good, and between the first and the last, in ms. */
+const SUCKED = { lasts: 930, apart: 330 };
+/** How a hand or a banner moves when something is torn from it, and when it gets something. */
+const TORN: Keyframe[] = [
+  { rotate: '0deg', translate: '0 0' },
+  { rotate: '14deg', translate: '5px 3px', offset: 0.12 },
+  { rotate: '-9deg', offset: 0.35 },
+  { rotate: '5deg', offset: 0.6 },
+  { rotate: '-2deg', offset: 0.8 },
+  { rotate: '0deg', translate: '0 0' },
+];
+const GETS: Keyframe[] = [{ scale: 1 }, { scale: 1.16 }, { scale: 1 }];
 
 interface Act {
   play(run: Run, places: Places): Flight[] | undefined;
@@ -230,10 +257,12 @@ function act(props: SceneProps): Act['play'] {
         const from = what.by === you ? places.supply : places.of(what.by);
         world?.roll(what.dice, from, rolls, lies);
         at(calm ? 0 : rolls, () => land(null));
-        if (what.type === 'rolled' && what.dice[0] + what.dice[1] === 7)
+        if (what.type === 'rolled' && wakes(what.dice))
           at(rolls + lies, () => {
             hear('seven');
-            world?.strike();
+            if (world === null) return;
+            world.stormy = true;
+            world.strike();
           });
         return undefined;
       };
@@ -247,31 +276,50 @@ function act(props: SceneProps): Act['play'] {
         const flights = send(
           what.goods,
           (good) => places.of(what.by, good),
-          () => places.supply,
+          () => places.cloud,
           false,
         );
-        hear('card');
+        hear('gust');
         land(null);
-        return flights;
+        // However many there are, they are gone in time.
+        const apart = Math.min(90, SUCKED.apart / flights.length);
+        return flights.map((flight, i) => ({
+          ...flight,
+          sucked: true,
+          delay: i * apart,
+        }));
       };
     case 'storm':
-      return () => {
+      return ({ at, calm }) => {
         hear('storm');
         land(null);
+        if (!calm) at(PACE.storm * HITS, () => navigator.vibrate?.([18, 40, 30]));
         return undefined;
       };
     case 'stolen':
-      return ({ at }, places) => {
-        hear('steal');
-        at(arrive, () => land(null));
+      return ({ at, calm, move }, places) => {
+        hear('gust');
+        const lasts = lengthOf(what);
+        const [tears, lands] = [lasts * GUST.tears, lasts * GUST.lands];
+        at(lands, () => land(null));
         const good = what.good ?? undefined;
-        return swarm(
-          places.of(what.from, good),
-          places.of(what.by, good),
-          what.good === null ? backArt : goodArt(what.good),
-          1,
-          what.by === you,
-        );
+        const [from, to] = [what.from, what.by] as const;
+        if (!calm) {
+          move(places.holder(from, good), TORN, { delay: tears, duration: 800 });
+          move(places.holder(to, good), GETS, { delay: lands - 60, duration: 240 });
+          if (from === you) at(tears, () => navigator.vibrate?.(40));
+        }
+        if (to === you) at(lands, () => hear('gain'));
+        return [
+          {
+            from: places.of(from, good),
+            to: places.of(to, good),
+            art: what.good === null ? backArt : goodArt(what.good),
+            delay: 0,
+            heard: false,
+            gust: places.cloud,
+          },
+        ];
       };
     case 'bought':
       return ({ at }, places) => {
@@ -365,13 +413,19 @@ export function Scene(props: SceneProps & { lasts: number }) {
     <>
       {flights.map((flight, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: they all leave at once and never change
-        <Flying key={i} {...flight} />
+        <Flown key={i} lasts={lasts} {...flight} />
       ))}
       {card === null ? null : (
         <ShownCard card={card} what={step.what} {...{ view, nameOf }} />
       )}
     </>
   );
+}
+
+/** The way that something takes through the air. */
+function Flown({ lasts, gust, sucked, ...flight }: Flight & { lasts: number }) {
+  if (gust !== undefined) return <Gust storm={gust} lasts={lasts} {...flight} />;
+  return sucked ? <Sucked {...flight} /> : <Flying {...flight} />;
 }
 
 /** The card that everyone sees played, or that you alone see drawn. */
@@ -439,6 +493,27 @@ function Flying({ from, to, art, delay, heard }: Flight) {
       { duration: PACE.flight - 200, delay, fill: 'both' },
     );
     if (heard) at(PACE.flight - 230 + delay, () => hear('gain'));
+  });
+  return <img ref={picture} src={art} alt="" className={s.flying} />;
+}
+
+/** Something small that whirls into the storm. */
+function Sucked({ from, to, art, delay }: Flight) {
+  const picture = useRef<HTMLImageElement>(null);
+  useScript(({ move }) => {
+    const own = delay / 40;
+    const frames = Array.from({ length: 21 }, (_, i): Keyframe => {
+      const k = i / 20;
+      const gone = k * k * (2.4 - 1.4 * k);
+      const wide = Math.sin(k * Math.PI) * 60;
+      const x = from[0] + (to[0] - from[0]) * gone + Math.cos(own + k * 9) * wide;
+      const y = from[1] + (to[1] - from[1]) * gone + Math.sin(own + k * 9) * wide;
+      return {
+        opacity: 1,
+        transform: `translate(${x}px, ${y}px) rotate(${k * 500}deg) scale(${1.2 - gone * 0.9})`,
+      };
+    });
+    move(picture.current, frames, { delay, duration: SUCKED.lasts });
   });
   return <img ref={picture} src={art} alt="" className={s.flying} />;
 }

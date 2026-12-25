@@ -1,5 +1,11 @@
 import { DEFAULT_SETTINGS, owlFor, type RoomView } from '@mh-tabletop/platform';
-import type { GameUi, LogEntry, StageInsets, StageSize } from '@mh-tabletop/ui';
+import type {
+  GameUi,
+  LogEntry,
+  StageInsets,
+  StageSize,
+  TableProps,
+} from '@mh-tabletop/ui';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -233,6 +239,13 @@ const strict: typeof probe = {
   Tray: ({ you }) => <p>tray for {known(you)}</p>,
   Seat: ({ seatId }) => <span>extra for {known(seatId)}</span>,
 };
+
+/** A stage that is left when someone has seen enough. */
+const Patient = ({ showResult }: Pick<TableProps<unknown, unknown>, 'showResult'>) => (
+  <button type="button" className="absolute top-1/3 left-1/2" onClick={showResult}>
+    Enough
+  </button>
+);
 
 describe('the table shell', () => {
   for (const [width, layout] of [
@@ -577,6 +590,32 @@ describe('the table shell', () => {
       .element(screen.getByRole('heading', { name: 'Nobody won' }))
       .toBeVisible();
     expect(performance.now() - began).toBeGreaterThan(1990);
+  });
+
+  it('shows the result early, and at the side, for a game that wants it', async () => {
+    const { screen, update } = await live(
+      {},
+      {
+        ...probe,
+        endingTime: () => 60_000,
+        resultAside: true,
+        Table: Patient,
+      },
+    );
+    const enough = screen.getByRole('button', { name: 'Enough' });
+    // There is nothing to show yet.
+    await enough.click();
+    update({
+      view: playingView({ phase: 'finished', turn: null, result: { winners: [] } }),
+    });
+    const result = screen.getByRole('heading', { name: 'Nobody won' });
+    await new Promise((done) => setTimeout(done, 100));
+    expect(result.elements()).toEqual([]);
+    await enough.click();
+    await expect.element(result).toBeVisible();
+    const box = result.element().getBoundingClientRect();
+    // On this upright phone, that is below.
+    expect(box.top).toBeGreaterThan(window.innerHeight / 2);
   });
 
   it('says nothing ahead of what the game still plays', async () => {

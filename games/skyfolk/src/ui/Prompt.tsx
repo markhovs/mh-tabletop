@@ -200,6 +200,10 @@ function Buttons({
       </Button>
     );
   const trading = plan.panel?.kind === 'trade';
+  const answers =
+    view.turn === you
+      ? Object.values(talk.answers).filter(({ kind }) => kind !== 'no').length
+      : 0;
   const trade = (word: string) => (
     <Button
       aria-expanded={trading}
@@ -211,10 +215,6 @@ function Buttons({
       {answers > 0 ? <span className={s.count}>{answers}</span> : null}
     </Button>
   );
-  const answers =
-    view.turn === you
-      ? Object.values(talk.answers).filter(({ kind }) => kind !== 'no').length
-      : 0;
 
   if (asked && (step.kind === 'roll' || step.kind === 'first'))
     return (

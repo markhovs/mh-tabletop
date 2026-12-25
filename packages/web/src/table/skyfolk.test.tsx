@@ -107,6 +107,22 @@ describe('your turn', () => {
 });
 
 describe('a trade', () => {
+  it('no longer counts what others proposed once your turn is over', async () => {
+    const start = act(rich(), BEN, { type: 'propose', trade: [0, 1, 0, 0, -1] });
+    // The next player has rolled as soon as you are done.
+    const { screen } = await playTable(entry, {
+      ...played(start),
+      move: (state, intent): State => ({
+        ...act(state, ANA, intent as object),
+        rolled: true,
+        step: { kind: 'act' },
+      }),
+    });
+    await expect.element(button(screen, /^Trade ?1$/)).toBeVisible();
+    await button(screen, 'End turn').click();
+    await expect.element(button(screen, 'Offer a trade')).toBeVisible();
+  });
+
   it('asks for what is missing now, not for what was missing before', async () => {
     const start = begin(3, { hands: { [ANA]: [0, 1, 1, 1, 0] } });
     await page.viewport(1180, 820);

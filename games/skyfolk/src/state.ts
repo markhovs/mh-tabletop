@@ -60,24 +60,15 @@ export const silence = (s: SkyfolkState): void => {
   s.talk = { offer: null, answers: {} };
 };
 
-/** Dice for the first turn: only those who tie for the highest throw again. */
-function throwForFirst(s: SkyfolkState): PlayerId {
-  const rng = chance(s, 'first');
-  const rounds: Record<PlayerId, [number, number]>[] = [];
-  let left = s.players;
-  while (left.length > 1) {
-    const round = Object.fromEntries(
-      left.map((p) => [p, [1 + rng.int(6), 1 + rng.int(6)] as [number, number]]),
-    );
-    const sum = (p: PlayerId) => (round[p]?.[0] ?? 0) + (round[p]?.[1] ?? 0);
-    const highest = Math.max(...left.map(sum));
-    left = left.filter((p) => sum(p) === highest);
-    rounds.push(round);
-  }
-  const by = left[0] ?? '';
-  tell(s, { type: 'first', rounds, by });
-  return by;
+/** Everyone among them throws for the first turn. */
+export function askForFirst(s: SkyfolkState, among: PlayerId[], round = 0): void {
+  s.step = { kind: 'first', round, among, thrown: {} };
 }
+
+export const throwDice = (s: SkyfolkState): [number, number] => {
+  const rng = chance(s, 'dice');
+  return [1 + rng.int(6), 1 + rng.int(6)];
+};
 
 /** One of each good that grows around a cottage. */
 export function bringGoods(s: SkyfolkState, to: PlayerId, corner: number): void {
@@ -106,12 +97,6 @@ export function layIsland(s: SkyfolkState, balanced: boolean): void {
   lay(s, layBoard(createRng(`${s.seed}:island-${s.laid}`), balanced));
   s.laid += 1;
   tell(s, { type: 'laid' });
-}
-
-/** Everyone has seen the island: who goes first? */
-export function beginPlacing(s: SkyfolkState): void {
-  s.turn = throwForFirst(s);
-  s.step = { kind: 'cottage', placed: 0 };
 }
 
 /** Something was built, so the longest route may belong to someone else, or to nobody. */
@@ -203,7 +188,7 @@ export function create(
     const second = starts[i]?.[1];
     if (second !== undefined) bringGoods(s, p, second.cottage);
   });
-  startTurn(s, throwForFirst(s));
+  askForFirst(s, s.players);
   return s;
 }
 

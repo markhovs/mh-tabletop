@@ -210,7 +210,7 @@ function Buttons({
       ? Object.values(talk.answers).filter(({ kind }) => kind !== 'no').length
       : 0;
 
-  if (asked && step.kind === 'roll')
+  if (asked && (step.kind === 'roll' || step.kind === 'first'))
     return (
       <>
         {cards}

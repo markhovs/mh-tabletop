@@ -79,11 +79,12 @@ export function told(
   switch (what.type) {
     case 'laid':
       return line(null, 'A new island rose from the clouds.');
-    case 'first': {
-      const [round = {}] = what.rounds;
-      const rolls = Object.entries(round).map(([id, [a, b]]) => `${nameOf(id)} ${a + b}`);
-      return line(what.by, `got the first turn. The dice: ${rolls.join(', ')}.`);
-    }
+    case 'threw':
+      return line(what.by, `rolled ${what.dice[0] + what.dice[1]} for the first turn.`);
+    case 'tied':
+      return line(null, `${capital(names(what.who.map(nameOf)))} tied and roll again.`);
+    case 'first':
+      return line(what.by, `got the first turn with ${what.sum}.`);
     case 'placed':
       return line(what.by, `placed a ${what.what}.`);
     case 'goods':
@@ -150,6 +151,9 @@ export function told(
 export const says = {
   island: 'Everyone sees the island. Do you like it?',
   waitIsland: (name: string) => `${name} is looking for a good island.`,
+  throw: 'Roll the dice: the highest goes first.',
+  throwAgain: 'You tied for the highest. Roll again!',
+  throws: (names: string) => `Waiting for ${names} to roll.`,
   first: 'Place your first cottage.',
   second: 'Place your second cottage. It brings your first goods.',
   bridge: 'Now a bridge beside it.',
@@ -261,6 +265,7 @@ export const things = {
       ...(circle ? ['storm circle'] : []),
     ].join(', '),
   takeFrom: (name: string, goods: number) => `${name}, ${several(goods, 'good')}`,
+  threw: (name: string, a: number, b: number) => `${name}: rolled ${a + b}`,
   dice: (a: number, b: number) => `The dice show ${a} and ${b}`,
   loading: 'Raising the island…',
   missing:

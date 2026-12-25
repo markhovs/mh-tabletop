@@ -42,6 +42,7 @@ it('makes only the moves of someone away that can’t wait, and changes no old s
     'bridges build',
     'cottage place',
     'discard return',
+    'first roll',
     'roll roll',
     'steal steal',
     'storm storm',

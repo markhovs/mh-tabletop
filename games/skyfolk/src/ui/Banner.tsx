@@ -6,11 +6,12 @@ import { things } from '../content/words';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { bannerArt } from './art';
 import s from './banner.module.css';
+import { Die } from './Die';
 import { Icon } from './Icon';
 import { usePlaying } from './Playing';
 import { hear } from './sound/play';
 import { pointsSeen } from './staging';
-import { isAsked } from './turns';
+import { isAsked, toThrow } from './turns';
 
 type Props = PlayerProps<SkyfolkView, SkyfolkIntent>;
 
@@ -56,6 +57,11 @@ export function Banner({
     view.step.from.includes(id) &&
     pending === null &&
     connected;
+  const threw = now.throws?.[id];
+  const turns =
+    now.turn === id ||
+    // While everyone throws, the table waits for whoever has not.
+    (now.turn === null && view.step.kind === 'first' && toThrow(view.step).includes(id));
   const shown = plan.panel?.kind === 'person' && plan.panel.id === id;
   const press = () => {
     hear('tap');
@@ -70,39 +76,53 @@ export function Banner({
       aria-label={
         victim
           ? things.takeFrom(name, holds.goods)
-          : things.player(name, points, holds.goods, holds.cards, route, circle)
+          : threw !== undefined
+            ? things.threw(name, ...threw)
+            : things.player(name, points, holds.goods, holds.cards, route, circle)
       }
       aria-expanded={shown}
       onClick={press}
-      className={cx(s.banner, now.turn === id && !over && s.turn, victim && s.victim)}
+      className={cx(s.banner, turns && !over && s.turn, victim && s.victim)}
     >
       <span
         className={s.cloth}
         style={{ backgroundImage: `url(${bannerArt(side)})` }}
         data-ambient
       >
-        <span className={s.points}>
-          <b>{points}</b>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="#fff">
-            <path d={SIGNS[SIDES[side].sign]} />
-          </svg>
-        </span>
-        <span className={s.holds}>
-          <span>
-            <Icon name="goods" />
-            {holds.goods}
-          </span>
-          {holds.cards > 0 ? (
-            <span>
-              <Icon name="landmark" />
-              {holds.cards}
+        {now.throws === null ? (
+          <>
+            <span className={s.points}>
+              <b>{points}</b>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="#fff">
+                <path d={SIGNS[SIDES[side].sign]} />
+              </svg>
             </span>
-          ) : null}
-        </span>
-        <span className={s.prizes}>
-          {route ? <Icon name="route" /> : null}
-          {circle ? <Icon name="circle" /> : null}
-        </span>
+            <span className={s.holds}>
+              <span>
+                <Icon name="goods" />
+                {holds.goods}
+              </span>
+              {holds.cards > 0 ? (
+                <span>
+                  <Icon name="landmark" />
+                  {holds.cards}
+                </span>
+              ) : null}
+            </span>
+            <span className={s.prizes}>
+              {route ? <Icon name="route" /> : null}
+              {circle ? <Icon name="circle" /> : null}
+            </span>
+          </>
+        ) : threw === undefined ? null : (
+          <>
+            <b className={s.sum}>{threw[0] + threw[1]}</b>
+            <span className={s.dice}>
+              <Die value={threw[0]} />
+              <Die value={threw[1]} />
+            </span>
+          </>
+        )}
       </span>
       <span className={s.name}>
         {owl === undefined ? null : (

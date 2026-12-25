@@ -57,10 +57,18 @@ export interface Held {
   turn: number;
 }
 
+/** The dice everyone threw. */
+export type Throws = Record<PlayerId, [number, number]>;
+
 /** What is asked now, and of whom. */
 export type Step =
   /** The host may have the island laid again. */
   | { kind: 'board' }
+  /**
+   * Dice for the first turn. Whoever is `among` them throws once a round, in
+   * any order; those who tie for the highest go on to the next.
+   */
+  | { kind: 'first'; round: number; among: PlayerId[]; thrown: Throws }
   /** The first cottages, once round and once back. */
   | { kind: 'cottage'; placed: number }
   | { kind: 'bridge'; placed: number; from: number }
@@ -86,8 +94,10 @@ export interface Talk {
 /** Everything that happened, in order. What only some may know is `null` for the rest. */
 export type Happening =
   | { type: 'laid' }
-  /** Each round of dice for the first turn: those who tie for the highest go again. */
-  | { type: 'first'; rounds: Record<PlayerId, [number, number]>[]; by: PlayerId }
+  /** Dice for the first turn. */
+  | { type: 'threw'; by: PlayerId; dice: [number, number] }
+  | { type: 'tied'; who: PlayerId[] }
+  | { type: 'first'; by: PlayerId; sum: number }
   | { type: 'placed'; by: PlayerId; what: 'bridge' | 'cottage'; at: number }
   | { type: 'goods'; to: PlayerId; goods: Goods }
   | { type: 'turn'; by: PlayerId }

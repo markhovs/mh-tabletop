@@ -4,7 +4,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 import { COST, isLandmark, POINTS } from '../content';
 import { minus, none, only, plus } from '../goods';
 import { lengthOfAll } from '../pace';
-import type { Goods, Happening, SkyfolkView } from '../types';
+import type { Goods, Happening, SkyfolkView, Throws } from '../types';
 
 /** What lies on the table and in front of everyone. */
 export type Shown = Pick<
@@ -20,8 +20,11 @@ export type Shown = Pick<
   | 'route'
   | 'circle'
   | 'points'
-  | 'turn'
 > & {
+  /** Nobody's yet, while everyone throws for the first. */
+  turn: PlayerId | null;
+  /** What everyone threw for the first turn, once it lies. */
+  throws: Throws | null;
   /** The dice of this turn, once they lie. */
   dice: readonly [number, number] | null;
 };
@@ -60,6 +63,7 @@ export const questionOf = ({ turns, step, talk: _, ...view }: SkyfolkView): stri
     step.kind,
     'placed' in step ? step.placed : '',
     'left' in step ? step.left : '',
+    'round' in step ? step.round : '',
     step.kind === 'board' ? view.total : '',
   ].join('.');
 
@@ -82,7 +86,8 @@ export const shownFrom = (view: SkyfolkView): Shown => ({
   route: view.route,
   circle: view.circle,
   points: view.points,
-  turn: view.turn,
+  turn: view.step.kind === 'first' ? null : view.turn,
+  throws: view.step.kind === 'first' ? view.step.thrown : null,
   dice: diceOf(view.happened),
 });
 
@@ -113,8 +118,12 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
   switch (what.type) {
     case 'laid':
       return { ...shown, board: view.board, storm: view.storm };
+    case 'threw':
+      return { ...shown, throws: { ...shown.throws, [what.by]: what.dice } };
+    case 'tied':
+      return { ...shown, throws: {} };
     case 'first':
-      return { ...shown, turn: what.by };
+      return { ...shown, turn: what.by, throws: null };
     case 'turn':
       return { ...shown, turn: what.by, dice: null };
     case 'rolled':

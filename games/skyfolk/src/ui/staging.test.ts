@@ -150,3 +150,36 @@ it('counts your hidden landmarks for you alone, and never twice', () => {
   expect(pointsSeen(shown, 'p1', null, false)).toBe(1);
   expect(pointsSeen(shown, 'p1', 'p1', true)).toBe(1);
 });
+
+it('shows everyone’s dice for the first turn until it is clear who has it', () => {
+  // Someone always wins in the end; enough games also have a tie.
+  const seen = new Set<string>();
+  for (let i = 0; i < 40; i++) {
+    let s: SkyfolkState = skyfolk.create(['p1', 'p2', 'p3'], `dice-${i}`, {
+      board: 'first',
+    });
+    let staging = receive(idle, skyfolk.viewFor(s, 'p1'));
+    expect(staging.shown).toMatchObject({ turn: null, throws: {} });
+    while (s.step.kind === 'first') {
+      const [player = ''] = skyfolk.activePlayers(s);
+      const next = skyfolk.apply(s, player, { type: 'roll' });
+      if (!next.ok) throw new Error(next.error.message);
+      s = next.state;
+      staging = receive(staging, skyfolk.viewFor(s, 'p1'));
+      for (let [step] = staging.steps; step !== undefined; [step] = staging.steps) {
+        const { what } = step;
+        if (what.type === 'tied' || what.type === 'first') {
+          seen.add(what.type);
+          // The dice that decide lie there while everyone hears what they mean.
+          const thrown = Object.values(staging.shown?.throws ?? {});
+          const sums = thrown.map(([a, b]) => a + b);
+          expect(sums.length).toBeGreaterThan(1);
+          if (what.type === 'first') expect(Math.max(...sums)).toBe(what.sum);
+        }
+        staging = finish(staging, step.id);
+      }
+    }
+    expect(staging.shown).toMatchObject({ turn: s.turn, throws: null });
+  }
+  expect([...seen].sort()).toEqual(['first', 'tied']);
+});

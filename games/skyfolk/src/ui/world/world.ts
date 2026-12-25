@@ -175,6 +175,8 @@ export class World {
   #slow = { frames: -90, ms: 0 };
   #plain = false;
   #lastEye = '';
+  /** How often the dice were thrown. */
+  #throws = 0;
   /** Something on the table is not as it was drawn. */
   #stale = true;
   readonly #followers = new Set<() => void>();
@@ -442,7 +444,14 @@ export class World {
       this.#eye.camera,
     );
     this.#tween(rolls + lies, (k) => roll(Math.min(1, (k * (rolls + lies)) / rolls)));
-    this.#later(rolls + lies, () => this.#tween(420, (k) => leave(step(0, 1, k))));
+    this.#throws += 1;
+    const now = this.#throws;
+    this.#later(rolls + lies, () =>
+      this.#tween(420, (k) => {
+        // Someone may have the dice again already.
+        if (now === this.#throws) leave(step(0, 1, k));
+      }),
+    );
   }
 
   /** Lightning over the whole island. */

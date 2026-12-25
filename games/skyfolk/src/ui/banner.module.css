@@ -49,6 +49,7 @@
   align-items: center;
 }
 
+.sum,
 .points b {
   font:
     700 27px / 1 'Alegreya',
@@ -72,6 +73,17 @@
 .holds > span {
   display: flex;
   align-items: center;
+}
+
+/* What someone threw for the first turn. */
+.dice {
+  display: flex;
+  gap: 3px;
+}
+
+.dice svg {
+  width: 20px;
+  height: 20px;
 }
 
 /* Many goods and many cards still fit the cloth. */
@@ -190,8 +202,14 @@
     padding-top: 22px;
   }
 
+  .sum,
   .points b {
     font-size: 22px;
+  }
+
+  .dice svg {
+    width: 17px;
+    height: 17px;
   }
 
   .name {

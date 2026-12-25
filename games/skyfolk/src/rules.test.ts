@@ -35,27 +35,60 @@ describe('the start', () => {
     expect(again.board.gardens[again.storm]?.good).toBeNull();
   });
 
+  /** Everyone throws for the first turn, whoever is asked last first, until one wins. */
+  const throwAll = (s: SkyfolkState): SkyfolkState => {
+    const by = s.step.kind === 'first' ? skyfolk.activePlayers(s).at(-1) : undefined;
+    return by === undefined ? s : throwAll(go(s, by, { type: 'roll' }));
+  };
+
+  it('lets everyone throw for the first turn, in any order, once each', () => {
+    let s = go(start(3), 'p2', { type: 'begin' });
+    expect(skyfolk.activePlayers(s)).toEqual(people(3));
+    s = go(s, 'p3', { type: 'roll' });
+    expect(skyfolk.activePlayers(s)).toEqual(['p1', 'p2']);
+    expect(skyfolk.apply(s, 'p3', { type: 'roll' }).ok).toBe(false);
+    expect(skyfolk.apply(s, 'p1', { type: 'place', at: 0 }).ok).toBe(false);
+    expect(skyfolk.apply(s, 'p1', { type: 'end' }).ok).toBe(false);
+    const threw = s.happened.at(-1);
+    if (threw?.type !== 'threw' || s.step.kind !== 'first') throw new Error('no dice');
+    expect(threw.by).toBe('p3');
+    expect(s.step.thrown).toEqual({ p3: threw.dice });
+  });
+
   it('begins with whoever throws highest; only those who tie throw again', () => {
-    const lengths = new Set<number>();
+    const rounds = new Set<number>();
     for (let i = 0; i < 60; i++) {
-      const s = go(start(4, `first-${i}`), 'p2', { type: 'begin' });
-      const first = s.happened.find((h) => h.type === 'first');
-      if (first?.type !== 'first') throw new Error('nobody threw');
-      let left = people(4);
-      for (const round of first.rounds) {
-        expect(Object.keys(round)).toEqual(left);
-        const sums = left.map((p) => (round[p]?.[0] ?? 0) + (round[p]?.[1] ?? 0));
-        left = left.filter((_, k) => sums[k] === Math.max(...sums));
+      let s = go(start(4, `first-${i}`), 'p2', { type: 'begin' });
+      let [left, round] = [people(4), 0];
+      while (s.step.kind === 'first') {
+        expect(s.step.round).toBe(round);
+        expect(skyfolk.activePlayers(s)).toEqual(left);
+        const sums: Record<string, number> = {};
+        const clock = skyfolk.turnKey(s);
+        for (const p of left) {
+          expect(skyfolk.turnKey(s)).toBe(clock);
+          s = go(s, p, { type: 'roll' });
+          const threw = s.happened.findLast((h) => h.type === 'threw');
+          if (threw?.by !== p) throw new Error('someone else threw');
+          sums[p] = threw.dice[0] + threw.dice[1];
+        }
+        expect(skyfolk.turnKey(s)).not.toBe(clock);
+        left = left.filter((p) => sums[p] === Math.max(...Object.values(sums)));
+        round++;
+        const last = s.happened.at(-1);
+        if (left.length > 1) expect(last).toEqual({ type: 'tied', who: left });
+        else
+          expect(last).toEqual({ type: 'first', by: left[0], sum: sums[left[0] ?? ''] });
       }
-      expect(left).toEqual([first.by]);
-      expect(s.turn).toBe(first.by);
-      lengths.add(first.rounds.length);
+      expect([s.turn]).toEqual(left);
+      expect(s.step).toEqual({ kind: 'cottage', placed: 0 });
+      rounds.add(round);
     }
-    expect(lengths.size).toBeGreaterThan(1);
+    expect(rounds.size).toBeGreaterThan(1);
   });
 
   it.each([3, 4])('places once round and back again, then the first begins (%i)', (n) => {
-    let s = go(start(n), 'p2', { type: 'begin' });
+    let s = throwAll(go(start(n), 'p2', { type: 'begin' }));
     const first = s.turn;
     const round = Array.from({ length: n }, (_, i) => nextAfter(s, first, i));
     const order: string[] = [];
@@ -99,7 +132,9 @@ describe('the start', () => {
 
   it('has the first homes in place on the first flight', () => {
     for (const n of [3, 4]) {
-      const s = start(n, 'flight', 'first');
+      const laid = start(n, 'flight', 'first');
+      expect(laid.step.kind).toBe('first');
+      const s = throwAll(laid);
       expect(s.step.kind).toBe('roll');
       expect(s.turns).toBe(1);
       for (const p of people(n)) {

@@ -227,7 +227,8 @@ const LAST_SECONDS = 5;
 function useCalls(view: SkyfolkView, asked: boolean, seconds: number) {
   const { step, talk, you, turn } = view;
   const question = questionOf(view);
-  const calls = asked && ['cottage', 'roll', 'discard', 'board'].includes(step.kind);
+  const calls =
+    asked && ['board', 'first', 'cottage', 'roll', 'discard'].includes(step.kind);
   useEffect(() => {
     if (calls) hear('turn');
   }, [calls]);

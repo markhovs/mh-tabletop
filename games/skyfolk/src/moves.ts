@@ -25,7 +25,7 @@ import {
 } from './island';
 import { hexOf, ISLAND } from './land';
 import {
-  beginPlacing,
+  askForFirst,
   bringGoods,
   chance,
   draft,
@@ -40,6 +40,7 @@ import {
   startTurn,
   supplyOf,
   tell,
+  throwDice,
 } from './state';
 import type {
   Action,
@@ -48,6 +49,7 @@ import type {
   Piece,
   SkyfolkIntent,
   SkyfolkState,
+  Step,
   Trade,
 } from './types';
 
@@ -144,10 +146,42 @@ function harvest(s: SkyfolkState, number: number): void {
   tell(s, { type: 'harvest', got, short });
 }
 
+/** Someone throws for the first turn; the last of a round settles it, or those who tie go on. */
+function throwForFirst(
+  s: SkyfolkState,
+  p: PlayerId,
+  step: Extract<Step, { kind: 'first' }>,
+): void {
+  const { among, round } = step;
+  need(
+    among.includes(p) && step.thrown[p] === undefined,
+    'not_now',
+    'Wait for the others.',
+  );
+  const dice = throwDice(s);
+  const thrown = { ...step.thrown, [p]: dice };
+  tell(s, { type: 'threw', by: p, dice });
+  s.step = { ...step, thrown };
+  if (among.some((q) => thrown[q] === undefined)) return;
+  const sum = (q: PlayerId) => (thrown[q]?.[0] ?? 0) + (thrown[q]?.[1] ?? 0);
+  const highest = Math.max(...among.map(sum));
+  const left = among.filter((q) => sum(q) === highest);
+  const [by = p] = left;
+  if (left.length > 1) {
+    tell(s, { type: 'tied', who: left });
+    askForFirst(s, left, round + 1);
+    return;
+  }
+  tell(s, { type: 'first', by, sum: highest });
+  s.turn = by;
+  // On the first flight everyone has their homes already.
+  if (Object.keys(s.homes).length > 0) startTurn(s, by);
+  else s.step = { kind: 'cottage', placed: 0 };
+}
+
 function roll(s: SkyfolkState, p: PlayerId): void {
   need(s.step.kind === 'roll', 'not_now', 'The dice are thrown already.');
-  const rng = chance(s, 'dice');
-  const dice: [number, number] = [1 + rng.int(6), 1 + rng.int(6)];
+  const dice = throwDice(s);
   s.rolled = true;
   tell(s, { type: 'rolled', by: p, dice });
   const number = dice[0] + dice[1];
@@ -357,10 +391,15 @@ function act(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
     need(s.step.kind === 'board', 'not_now', 'The game has begun.');
     need(p === s.host, 'not_host', 'The host settles on an island.');
     if (intent.type === 'again') layIsland(s, s.balanced);
-    else beginPlacing(s);
+    else askForFirst(s, s.players);
     return;
   }
   need(s.step.kind !== 'board', 'not_now', 'The host is still choosing an island.');
+  if (s.step.kind === 'first') {
+    need(intent.type === 'roll', 'not_now', 'First roll for the first turn.');
+    throwForFirst(s, p, s.step);
+    return;
+  }
   if (intent.type === 'return') {
     giveBack(s, p, intent.goods);
     return;

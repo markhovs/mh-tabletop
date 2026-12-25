@@ -176,9 +176,14 @@ function act(props: SceneProps): Act['play'] {
       };
     case 'first':
       return () => {
-        what.rounds.forEach((_, i) => {
-          hear('dice', i * PACE.again);
-        });
+        // The dice still lie there, to see that they are the highest.
+        hear('prize');
+        land(['turn']);
+        return undefined;
+      };
+    case 'tied':
+      return () => {
+        hear('offer');
         return undefined;
       };
     case 'turn':
@@ -217,6 +222,7 @@ function act(props: SceneProps): Act['play'] {
           );
         });
       };
+    case 'threw':
     case 'rolled':
       return ({ at, calm }, places) => {
         const { rolls, lies } = PACE.dice;
@@ -224,7 +230,7 @@ function act(props: SceneProps): Act['play'] {
         const from = what.by === you ? places.supply : places.of(what.by);
         world?.roll(what.dice, from, rolls, lies);
         at(calm ? 0 : rolls, () => land(null));
-        if (what.dice[0] + what.dice[1] === 7)
+        if (what.type === 'rolled' && what.dice[0] + what.dice[1] === 7)
           at(rolls + lies, () => {
             hear('seven');
             world?.strike();

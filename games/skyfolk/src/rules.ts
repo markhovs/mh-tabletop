@@ -67,7 +67,12 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
   optionalPlayers,
   // The clock is for a whole turn; what interrupts it has a clock of its own.
   turnKey: ({ turns, step }) =>
-    [turns, step.kind, 'placed' in step ? step.placed : ''].join('.'),
+    [
+      turns,
+      step.kind,
+      'placed' in step ? step.placed : '',
+      'round' in step ? step.round : '',
+    ].join('.'),
   stepSeconds: (s, turnSec) => turnSec + Math.ceil(leadUp(s) / 1000),
   standInPace: (s) => leadUp(s) + THINKS_MS,
   result: ({ step }) => (step.kind === 'over' ? { winners: [step.winner] } : null),

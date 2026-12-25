@@ -597,6 +597,7 @@ function islandMove(view: SkyfolkView): SkyfolkIntent {
   switch (step.kind) {
     case 'board':
       return { type: 'begin' };
+    case 'first':
     case 'roll':
       return { type: 'roll' };
     case 'discard': {

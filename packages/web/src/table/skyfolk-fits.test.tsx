@@ -39,6 +39,16 @@ const rich = (given: Partial<State> = {}): State =>
 const MOMENTS: Readonly<Record<string, () => State>> = {
   'your turn': rich,
   'the dice to roll': () => rich({ step: { kind: 'roll' }, rolled: false }),
+  'the dice for the first turn': () =>
+    rich({
+      step: {
+        kind: 'first',
+        round: 0,
+        among: [ANA, BEN, CLEO],
+        thrown: { [BEN]: [6, 5] },
+      },
+      turns: 0,
+    }),
   'the first cottage': () => rich({ step: { kind: 'cottage', placed: 0 }, turns: 0 }),
   'goods to give back': () => rich({ step: { kind: 'discard', owes: { [ANA]: 30 } } }),
   'someone to take from': () =>

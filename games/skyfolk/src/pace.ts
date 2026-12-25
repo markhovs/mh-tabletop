@@ -7,9 +7,9 @@ import type { Happening } from './types';
  */
 export const PACE = {
   laid: 900,
-  /** Everyone's dice for the first turn, and each time some go again. */
-  first: 2_600,
-  again: 1_400,
+  /** Who goes first, or that some throw again for it. */
+  first: 2_200,
+  tied: 1_800,
   /** A piece drops from above. */
   built: 620,
   turn: 600,
@@ -31,7 +31,11 @@ export function lengthOf(what: Happening): number {
     case 'laid':
       return PACE.laid;
     case 'first':
-      return PACE.first + PACE.again * (what.rounds.length - 1);
+      return PACE.first;
+    case 'tied':
+      return PACE.tied;
+    case 'threw':
+      return PACE.dice.rolls + PACE.dice.lies;
     case 'placed':
     case 'built':
       return PACE.built;

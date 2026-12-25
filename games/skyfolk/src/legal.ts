@@ -34,6 +34,10 @@ export function activePlayers(s: SkyfolkState): readonly PlayerId[] {
       return [];
     case 'board':
       return [s.host];
+    case 'first': {
+      const { among, thrown } = s.step;
+      return among.filter((p) => thrown[p] === undefined);
+    }
     case 'discard': {
       const { owes } = s.step;
       return s.players.filter((p) => owes[p] !== undefined);
@@ -143,6 +147,8 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
       return [];
     case 'board':
       return [{ type: 'begin' }, { type: 'again' }];
+    case 'first':
+      return [{ type: 'roll' }];
     case 'cottage':
       return freeCorners(s).map((at) => ({ type: 'place', at }));
     case 'bridge':

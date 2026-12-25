@@ -14,7 +14,7 @@ export const sections = [
   {
     title: 'The start',
     lines: [
-      'The highest roll goes first. Everyone places a cottage and a bridge beside it, then a second pair in the opposite order.',
+      'Everyone rolls, and the highest goes first; whoever ties rolls again. Then everyone places a cottage and a bridge beside it, then a second pair in the opposite order.',
       'Your second cottage brings one good from each garden around it.',
       'On the First flight island these are in place already.',
     ],

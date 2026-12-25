@@ -25,8 +25,12 @@ import {
   placesFor,
 } from '../island';
 import { cornerOf, edgeOf } from '../land';
-import type { Goods, Piece, SkyfolkView } from '../types';
+import type { Goods, Piece, SkyfolkView, Step } from '../types';
 import type { Choice } from './world/world';
+
+/** Who has yet to throw for the first turn. */
+export const toThrow = ({ among, thrown }: Extract<Step, { kind: 'first' }>) =>
+  among.filter((id) => thrown[id] === undefined);
 
 /** Whether the table waits for you. */
 export function isAsked({ you, turn, host, step }: SkyfolkView): boolean {
@@ -36,6 +40,8 @@ export function isAsked({ you, turn, host, step }: SkyfolkView): boolean {
       return false;
     case 'board':
       return you === host;
+    case 'first':
+      return toThrow(step).includes(you);
     case 'discard':
       return step.owes[you] !== undefined;
     default:
@@ -205,6 +211,9 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
       return says.over;
     case 'board':
       return yours ? says.island : says.waitIsland(nameOf(host));
+    case 'first':
+      if (!yours) return says.throws(names(toThrow(step).map(nameOf)));
+      return step.round === 0 ? says.throw : says.throwAgain;
     case 'cottage':
       if (!yours) return says.places(name, 'cottage');
       return step.placed < players.length ? says.first : says.second;

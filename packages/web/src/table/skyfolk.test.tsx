@@ -53,6 +53,27 @@ describe('your turn', () => {
     await expect.poll(() => button(screen, 'Roll').elements()).toEqual([]);
   });
 
+  it('starts with a throw of yours for the first turn', async () => {
+    const thrown = { [BEN]: [6, 5] } as Record<string, [number, number]>;
+    const { screen } = await playTable(
+      entry,
+      played(
+        begin(3, {
+          turns: 0,
+          step: { kind: 'first', round: 0, among: [ANA, BEN, CLEO], thrown },
+        }),
+      ),
+    );
+    await expect
+      .element(screen.getByText('Roll the dice: the highest goes first.'))
+      .toBeVisible();
+    await expect.element(button(screen, /^Bartholomew.*: rolled 11$/)).toBeVisible();
+    await button(screen, 'Roll').click();
+    await expect.element(button(screen, /^You: rolled \d+$/)).toBeVisible();
+    await expect.element(screen.getByText('Waiting for Cleo to roll.')).toBeVisible();
+    expect(button(screen, 'Roll').elements()).toEqual([]);
+  });
+
   it('builds where you choose, by keyboard alone', async () => {
     const { screen } = await playTable(entry, played(rich()));
     await expect.element(button(screen, 'Bridge')).toBeEnabled();

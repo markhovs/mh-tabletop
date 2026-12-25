@@ -5,6 +5,7 @@ import { gameEntry } from '../games';
 import { localSeatStore } from '../room/seats';
 import { Page, Panel } from '../shell/form';
 import { ConnectionBanner } from './ConnectionBanner';
+import { HowToPlay } from './HowToPlay';
 import { Invite } from './Invite';
 import { People } from './People';
 import { TableSettings } from './TableSettings';
@@ -51,9 +52,18 @@ export function Lobby({
 
   return (
     <Page>
-      <h1 className="font-display text-3xl font-extrabold">
-        {entry?.title ?? 'A table'}
-      </h1>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-extrabold">
+          {entry?.title ?? 'A table'}
+        </h1>
+        {entry === undefined ? null : (
+          <HowToPlay
+            entry={entry}
+            options={view.settings.options}
+            players={view.seats.length}
+          />
+        )}
+      </div>
       <Panel>
         <Invite
           code={view.code}

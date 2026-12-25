@@ -1,6 +1,10 @@
 .tray {
   --good-size: 60px;
   --thing: 88px;
+  /* A price is as large as its piece allows, and takes this much room below it. */
+  --cost: calc(var(--thing) * 0.28);
+  --price: calc(var(--cost) + 7px);
+  --below: 20px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 18px;
@@ -167,7 +171,7 @@ button.good:enabled img {
 }
 
 .thing em {
-  bottom: 25px;
+  bottom: calc(var(--price) - 3px);
   padding: 3px 9px 4px;
   font:
     700 15px / 1.1 'Alegreya Sans',
@@ -186,15 +190,14 @@ button.good:enabled img {
 }
 
 .price {
-  /* A long one stays under its own piece. */
-  --overlap: 4px;
-  --good: 19px;
+  --good: var(--cost);
   z-index: 0;
-  height: 25px;
-  padding: 2px 6px 0;
-  margin-top: -5px;
-  background: #2b2350b8;
+  height: var(--price);
+  padding: 3px calc(var(--thing) * 0.02) 0;
+  margin-top: calc(var(--below) - var(--price));
+  background: #fbeed4;
   border-radius: 12px;
+  box-shadow: 0 3px 5px #1a103066;
 }
 
 .good:focus-visible,
@@ -241,13 +244,8 @@ button.good:enabled img {
 }
 
 .slim .thing em {
-  bottom: 23px;
   padding: 2px 7px 3px;
   font-size: 14px;
-}
-
-.slim .price {
-  --good: 17px;
 }
 
 .tight {
@@ -265,6 +263,7 @@ button.good:enabled img {
 }
 
 .short {
+  --below: 16px;
   --good-size: min(42px, 5.6vw);
   --thing: min(66px, 8.4vw);
   flex-wrap: nowrap;
@@ -292,12 +291,6 @@ button.good:enabled img {
   min-width: 24px;
   padding: 1px 5px 2px;
   font-size: 16px;
-}
-
-.short .price {
-  --good: 14px;
-  height: 21px;
-  padding: 2px 3px 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

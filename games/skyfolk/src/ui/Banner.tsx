@@ -1,10 +1,11 @@
 import { cx, Owl, type PlayerProps } from '@mh-tabletop/ui';
 import type { CSSProperties } from 'react';
 
+import { isLarge } from '../content';
 import { SIDES, SIGNS, sideOf } from '../content/people';
 import { things } from '../content/words';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
-import { bannerArt } from './art';
+import { clothOf } from './art';
 import s from './banner.module.css';
 import { Die } from './Die';
 import { NEAR } from './finale';
@@ -53,6 +54,7 @@ export function Banner({
   const holds = now.holds[id] ?? { goods: 0, cards: 0 };
   const points = pointsSeen(now, id, view.you);
   const [route, circle] = [now.route === id, now.circle === id];
+  const next = now.next === id && !over;
   const victim =
     open &&
     isAsked(view) &&
@@ -81,13 +83,15 @@ export function Banner({
           ? things.takeFrom(name, holds.goods)
           : threw !== undefined
             ? things.threw(name, ...threw)
-            : things.player(name, points, holds.goods, holds.cards, route, circle)
+            : things.player(name, points, holds.goods, holds.cards, route, circle, next)
       }
       aria-expanded={shown}
       onClick={press}
       className={cx(
         s.banner,
         turns && !over && s.turn,
+        next && s.next,
+        isLarge(view.players.length) && s.many,
         victim && s.victim,
         points >= NEAR && s.near,
         givesBack(now, view, id) && s.heavy,
@@ -96,21 +100,17 @@ export function Banner({
         winner !== null && s.away,
       )}
     >
-      <span
-        className={s.cloth}
-        style={{ backgroundImage: `url(${bannerArt(side)})` }}
-        data-ambient
-      >
+      <span className={s.cloth} style={clothOf(side)} data-place="cloth" data-ambient>
         {now.throws === null ? (
           <>
             <Lanterns lit={points} />
             <span className={s.points}>
               <b>{points}</b>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="#fff">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                 <path d={SIGNS[SIDES[side].sign]} />
               </svg>
             </span>
-            <span className={s.holds}>
+            <span className={s.holds} data-place="holds">
               <span>
                 <Icon name="goods" />
                 {holds.goods}
@@ -145,6 +145,11 @@ export function Banner({
         )}
         <span>{name}</span>
       </span>
+      {next ? (
+        <span className={s.tag} data-place="next">
+          {things.next}
+        </span>
+      ) : null}
     </button>
   );
 }

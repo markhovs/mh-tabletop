@@ -12,7 +12,7 @@ import {
   type Vector3,
 } from 'three';
 
-import { ISLAND } from '../../../land';
+import { type Land, SMALL } from '../../../land';
 import type { Harbour } from '../../../types';
 import type { Materials, Tides } from '../materials';
 import { gardenAt, harbourAt, type Spot } from '../places';
@@ -74,6 +74,7 @@ export class Scenery {
   /** Materials made only for this. */
   readonly #own: Material[];
   #falls: Group | null = null;
+  #land: Land = SMALL;
   #harbours: readonly Harbour[] = [];
   #posts: Spot[] = [];
   #room: Room = 'wide';
@@ -136,11 +137,12 @@ export class Scenery {
   }
 
   /** Another island was raised. */
-  lay(harbours: readonly Harbour[]) {
+  lay(land: Land, harbours: readonly Harbour[]) {
+    this.#land = land;
     this.#harbours = harbours;
     this.#posts = [
-      ...ISLAND.hexes.map((_, hex) => gardenAt(hex)),
-      ...harbours.map(({ edge }) => harbourAt(edge)),
+      ...land.hexes.map((_, hex) => gardenAt(land, hex)),
+      ...harbours.map(({ edge }) => harbourAt(land, edge)),
     ];
     this.#pour();
   }
@@ -213,6 +215,7 @@ export class Scenery {
       letGo(this.#falls);
     }
     this.#falls = makeFalls(
+      this.#land,
       this.#harbours,
       this.#around,
       this.#amount.puffs,

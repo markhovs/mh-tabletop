@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { firstFlight } from '../../../first-flight';
-import { ISLAND } from '../../../land';
+import { LARGE, SMALL } from '../../../land';
 import { gardenAt, harbourAt } from '../places';
 import {
   birdAt,
@@ -39,10 +39,11 @@ describe('who passes by', () => {
   });
 });
 
-const posts = [
-  ...ISLAND.hexes.map((_, hex) => gardenAt(hex)),
-  ...firstFlight.harbours.map(({ edge }) => harbourAt(edge)),
+const postsOf = (land: typeof SMALL, players: number) => [
+  ...land.hexes.map((_, hex) => gardenAt(land, hex)),
+  ...firstFlight(players).board.harbours.map(({ edge }) => harbourAt(land, edge)),
 ];
+const ISLANDS = { small: postsOf(SMALL, 4), large: postsOf(LARGE, 6) };
 const SIDES = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
 const ROOMS: Room[] = ['wide', 'narrow', 'upright'];
 const lookFrom = (around: number, down: number, distance = 17): Look => ({
@@ -67,7 +68,13 @@ const ALL: Record<string, (course: Course, passed: number) => Way[]> = {
   birds: (course, passed) => [0, 9, 17].map((i) => birdAt(course, passed, i)),
 };
 
-describe.each(ROOMS)('in a %s window, from any side', (room) => {
+describe.each(
+  ROOMS.flatMap((room) =>
+    (['small', 'large'] as const).map((island) => [room, island] as const),
+  ),
+)('in a %s window, from any side of the %s island', (room, island) => {
+  const posts = ISLANDS[island];
+
   it.each(Object.entries(ALL))('the %s keep clear of the island', (_, ways) => {
     let nearest = Infinity;
     for (const around of SIDES) {

@@ -14,10 +14,22 @@ import {
   TorusGeometry,
 } from 'three';
 
-import { SIDES, type Side } from '../../content/people';
+import { SIDES, type Side, type SideId } from '../../content/people';
 import type { Piece } from '../../types';
 import type { Materials } from './materials';
-import { at, ball, box, carve, limb, paint, rod, TAU, turned, vec } from './sculpt';
+import {
+  at,
+  ball,
+  box,
+  carve,
+  limb,
+  merge,
+  paint,
+  rod,
+  TAU,
+  turned,
+  vec,
+} from './sculpt';
 
 /** The lanterns are known to the material by this colour. */
 export const LAMP = '#ffe4a0';
@@ -39,6 +51,16 @@ const finial = (sign: Side['sign']): BufferGeometry => {
       return box(0.046, 0.046, 0.046);
     case 'gem':
       return new OctahedronGeometry(0.036);
+    case 'star':
+      return merge(
+        [0, 1, 2, 3, 4].map((i) => {
+          const a = (i * TAU) / 5;
+          const [x, y] = [Math.sin(a) * 0.024, Math.cos(a) * 0.024 + 0.012];
+          return at(rod(0, 0.017, 0.052, 4), x, y, 0, 0, 0, -a);
+        }),
+      );
+    case 'moon':
+      return at(new TorusGeometry(0.032, 0.013, 7, 14, 4.3), 0, 0.014, 0, 0, 0, 1);
   }
 };
 
@@ -289,7 +311,7 @@ export class Workshop {
     this.#materials = materials;
   }
 
-  #shape(what: Piece | 'sails', side: 0 | 1 | 2 | 3): BufferGeometry {
+  #shape(what: Piece | 'sails', side: SideId): BufferGeometry {
     const key = `${what}-${side}`;
     const known = this.#shapes.get(key);
     if (known !== undefined) return known;
@@ -299,7 +321,7 @@ export class Workshop {
   }
 
   /** A piece to stand on the island; `ghost` is one that isn't built yet. */
-  make(what: Piece, side: 0 | 1 | 2 | 3, ghost = false) {
+  make(what: Piece, side: SideId, ghost = false) {
     const group = new Group();
     const shape = this.#shape(what, side);
     const body = new Mesh(shape, ghost ? this.#ghost : this.#materials.piece);

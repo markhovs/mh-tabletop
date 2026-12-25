@@ -1,6 +1,6 @@
 import type { ApplyResult, PlayerId } from '@mh-tabletop/platform';
 
-import { COST, HAND_LIMIT } from './content';
+import { COST, HAND_LIMIT, NOBODY, PAIRED, partnerOf } from './content';
 import {
   ALL_GOODS,
   fitsRates,
@@ -23,7 +23,7 @@ import {
   placesFor,
   ratesOf,
 } from './island';
-import { hexOf, ISLAND } from './land';
+import { hexOf, landOf } from './land';
 import { lengthOfAll, stepKey } from './pace';
 import {
   askForFirst,
@@ -123,12 +123,13 @@ function place(s: SkyfolkState, p: PlayerId, at: number): void {
 
 /** Everything a roll brings, as far as the supply goes. */
 function harvest(s: SkyfolkState, number: number): void {
+  const land = landOf(s.board);
   const due: Record<PlayerId, Goods> = {};
   s.board.gardens.forEach((garden, hex) => {
     if (garden.number !== number || garden.good === null || hex === s.storm) return;
-    for (const corner of hexOf(hex).corners) {
+    for (const corner of hexOf(land, hex).corners) {
       const home = s.homes[corner];
-      if (home === undefined) continue;
+      if (home === undefined || home.by === NOBODY) continue;
       const goods = only(garden.good, home.windmill ? 2 : 1);
       due[home.by] = plus(due[home.by] ?? none(), goods);
     }
@@ -223,7 +224,7 @@ function steal(s: SkyfolkState, by: PlayerId, from: PlayerId): void {
 
 function moveStorm(s: SkyfolkState, p: PlayerId, to: number): void {
   need(s.step.kind === 'storm', 'not_now', 'The storm stays where it is for now.');
-  need(to < ISLAND.hexes.length, 'nowhere', 'There is no such garden.');
+  need(to < s.board.gardens.length, 'nowhere', 'There is no such garden.');
   need(to !== s.storm, 'same_place', 'The storm has to move on.');
   s.storm = to;
   tell(s, { type: 'storm', by: p, to });
@@ -357,13 +358,21 @@ function deal(s: SkyfolkState, p: PlayerId, { with: other, trade }: Of<'deal'>):
   silence(s);
 }
 
+/** The turn goes on, in a large game first to whoever is paired with the one who had it. */
+function end(s: SkyfolkState, p: PlayerId): void {
+  const partner = partnerOf(s.players, s);
+  if (partner !== null) startTurn(s, partner, true);
+  // On from whoever had the first of the pair.
+  else startTurn(s, nextAfter(s, p, s.second ? s.players.length - PAIRED + 1 : 1));
+}
+
 function speak(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
   need(
     intent.type === 'answer' || intent.type === 'propose' || intent.type === 'retract',
     'not_your_turn',
     'It is not your turn.',
   );
-  need(s.step.kind === 'act', 'not_now', 'There is no trading now.');
+  need(s.step.kind === 'act' && !s.second, 'not_now', 'There is no trading now.');
   if (intent.type === 'retract') {
     const { [p]: said, ...rest } = s.talk.answers;
     need(said !== undefined, 'not_now', 'You have nothing to take back.');
@@ -445,6 +454,7 @@ function act(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
       supplyTrade(s, p, intent.trade);
       return;
     case 'offer':
+      need(!s.second, 'only_supply', 'Now you can only trade with the supply.');
       need(isTrade(intent.trade), 'no_gift', 'A trade has something on both sides.');
       need(
         has(handOf(s, p), gives(intent.trade)),
@@ -467,7 +477,7 @@ function act(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
       deal(s, p, intent);
       return;
     case 'end':
-      startTurn(s, nextAfter(s, p));
+      end(s, p);
       return;
     default:
       need(false, 'your_turn', 'It is your turn: make an offer of your own.');

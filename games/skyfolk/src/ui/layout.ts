@@ -1,6 +1,7 @@
 /** Where everything is around the island. */
 import type { StageInsets, StageSize } from '@mh-tabletop/ui';
 
+import { isLarge } from '../content';
 import type { Frame } from './world/eye';
 
 /** `slim` for an upright phone, `short` for one on its side. */
@@ -27,41 +28,91 @@ const GAP = 3;
 /** How wide the words and buttons are, beside the island, on a phone on its side. */
 export const ASIDE = 176;
 
-function bannerSize({ width }: StageSize, shape: Shape) {
-  if (shape === 'short') return { width: 60, height: 104 };
-  if (shape === 'large') return { width: 84, height: 146 };
-  // Four of them, and the button to look from above.
-  return { width: Math.min(88, Math.floor((width - 16 - 48) / 4) - GAP), height: 98 };
+/** On a phone on its side, more than four hang in rows of three, if they can be this high. */
+const [ROW, LEAST] = [3, 76];
+/** Room under a banner for the word that its player is next. */
+const NEXT = 18;
+/** How large the button to look from above is. */
+const KNOB = 48;
+
+/** How the banners of `count` players hang: how large, and how many in a row. */
+function hangs(count: number, stage: StageSize, insets: StageInsets) {
+  const { width, height } = stage;
+  const many = isLarge(count);
+  switch (shapeOf(stage)) {
+    case 'large':
+      return { x: 14, row: count, width: 84, height: 146 };
+    case 'short': {
+      if (!many) return { x: 8, row: count, width: 60, height: 104 };
+      const free = height - insets.top - insets.bottom - 2;
+      const high = Math.min(104, Math.floor(free / 2) - NEXT);
+      if (high >= LEAST) return { x: 7, row: ROW, width: 56, height: high };
+      const each = Math.floor((width - ASIDE - KNOB - 20) / count) - GAP;
+      return { x: 7, row: count, width: Math.min(56, each), height: 104 };
+    }
+    case 'slim': {
+      // Six of them, or four and the button to look from above.
+      const each = many ? (width - 12) / 6 : (width - 16 - KNOB) / 4;
+      return {
+        x: many ? 7 : 8,
+        row: count,
+        width: Math.min(88, Math.floor(each) - GAP),
+        height: many ? 108 : 98,
+      };
+    }
+  }
 }
 
-/** The banners of `count` players in a row under the title, you first if you play. */
+/** The banners of `count` players under the title, you first if you play. */
 export function bannersAt(count: number, stage: StageSize, insets: StageInsets): Box[] {
-  const shape = shapeOf(stage);
-  const size = bannerSize(stage, shape);
-  const x = shape === 'large' ? 14 : 8;
+  const { x, row, width, height } = hangs(count, stage, insets);
   return Array.from({ length: count }, (_, i) => ({
-    x: x + i * (size.width + GAP),
-    y: insets.top + 2,
-    ...size,
+    x: x + (i % row) * (width + GAP),
+    y: insets.top + 2 + Math.floor(i / row) * (height + NEXT),
+    width,
+    height,
   }));
 }
 
-/** Where the button to look from above is: at the right, or where that is taken, at the left. */
-export const knobAt = (stage: StageSize, { top }: StageInsets) =>
-  shapeOf(stage) === 'short'
-    ? { left: 14, top: top + bannerSize(stage, 'short').height + 6 }
-    : { right: 10, top: top + 6 };
+/** Where the banners end to the right. */
+const besideAt = (count: number, stage: StageSize, insets: StageInsets) =>
+  Math.max(0, ...bannersAt(count, stage, insets).map(({ x, width }) => x + width));
+
+/** Where the button to look from above is: at the right, or beside or under the banners. */
+export function knobAt(count: number, stage: StageSize, insets: StageInsets) {
+  const { top } = insets;
+  const { height } = hangs(count, stage, insets);
+  const many = isLarge(count);
+  switch (shapeOf(stage)) {
+    case 'large':
+      return { right: 10, top: top + 6 };
+    case 'short':
+      return many
+        ? { left: besideAt(count, stage, insets) + 6, top: top + 2 }
+        : { left: 14, top: top + height + 6 };
+    case 'slim':
+      return { right: 10, top: top + (many ? 2 + height + NEXT + 4 : 6) };
+  }
+}
 
 /** Where a word to everyone is: under the banners, or beside them where there is room. */
 export function noticeAt(count: number, stage: StageSize, insets: StageInsets) {
   const shape = shapeOf(stage);
   const top = insets.top + 6;
-  if (hangsUnder(stage))
-    return { top: top + bannerSize(stage, shape).height, left: 8, right: 8 };
-  const last = bannersAt(count, stage, insets).at(-1);
-  const beside = last === undefined ? 8 : last.x + last.width + 8;
+  const many = isLarge(count);
+  if (hangsUnder(stage)) {
+    const under = top + hangs(count, stage, insets).height + (many ? NEXT : 0);
+    // Beside the button, which hangs there too when there are many.
+    const side = many && shape === 'slim' ? 8 + KNOB : 8;
+    return { top: under, left: side, right: side };
+  }
+  const { row, height } = hangs(count, stage, insets);
+  // Six in one row leave no room beside them.
+  if (many && shape === 'short' && row === count)
+    return { top: top + height + NEXT, left: 8, right: ASIDE };
+  const beside = besideAt(count, stage, insets) + 8;
   return shape === 'short'
-    ? { top, left: beside, right: ASIDE }
+    ? { top, left: many ? beside + KNOB + 4 : beside, right: ASIDE }
     : { top, left: beside, right: beside };
 }
 
@@ -86,11 +137,10 @@ const hangsUnder = (stage: StageSize) =>
   shapeOf(stage) === 'slim' || (shapeOf(stage) === 'large' && stage.width < 1000);
 
 /** What of the stage is free for the island. */
-export function islandFrame(stage: StageSize, insets: StageInsets): Frame {
+export function islandFrame(count: number, stage: StageSize, insets: StageInsets): Frame {
   const { width, height } = stage;
   const shape = shapeOf(stage);
-  const banner = bannerSize(stage, shape);
-  const under = insets.top + banner.height;
+  const under = insets.top + hangs(count, stage, insets).height;
   return {
     width,
     height,
@@ -98,7 +148,7 @@ export function islandFrame(stage: StageSize, insets: StageInsets): Frame {
     top: hangsUnder(stage) ? under : 10,
     right: shape === 'short' ? ASIDE : 0,
     bottom: insets.bottom,
-    left: shape === 'short' ? 150 : 0,
+    left: shape === 'short' ? (isLarge(count) ? 190 : 150) : 0,
   };
 }
 
@@ -119,7 +169,7 @@ export function tagAt(
   insets: StageInsets,
   others: readonly { x: number; y: number }[] = [],
 ): { x: number; y: number; towards: number | null } {
-  const free = islandFrame(stage, insets);
+  const free = islandFrame(count, stage, insets);
   const { width, height } = stage;
   const [x, y] = garden;
   const seen = x > 0 && x < width && y > insets.top && y < height - insets.bottom;
@@ -130,16 +180,28 @@ export function tagAt(
   const up = TAG.up + spare;
 
   const short = shapeOf(stage) === 'short';
-  const last = bannersAt(count, stage, insets).at(-1);
-  const beside = last === undefined ? 0 : last.x + last.width;
+  const banners = bannersAt(count, stage, insets);
+  const knob = knobAt(count, stage, insets);
+  const button = {
+    x: 'left' in knob ? knob.left : width - knob.right - KNOB,
+    y: knob.top,
+    width: KNOB,
+    height: KNOB,
+  };
   // Where there is little height, only beside the banners, never under them.
+  const beside = Math.max(
+    besideAt(count, stage, insets),
+    isLarge(count) ? button.x + KNOB : 0,
+  );
   const least = (short ? beside + GAP : 0) + across;
   const at = Math.max(least, Math.min(width - free.right - across, wantX));
-  const top =
-    last !== undefined && at - across <= beside
-      ? last.y + last.height + up
-      : // Under the title, and under the button at the right.
-        Math.max(free.top, insets.top + (short ? 6 : 60)) + up;
+  /** Under the title, and under what hangs there. */
+  const top = Math.max(
+    Math.max(free.top, insets.top + (short ? 6 : 60)) + up,
+    ...[...banners, button]
+      .filter((one) => at - across <= one.x + one.width && at + across >= one.x)
+      .map((one) => one.y + one.height + up),
+  );
   const low = height - insets.bottom - up;
   const own = Math.min(low, Math.max(top, wantY));
 

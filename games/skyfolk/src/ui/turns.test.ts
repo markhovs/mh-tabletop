@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
 import { capital, says } from '../content/words';
-import { ISLAND } from '../land';
+import { SMALL } from '../land';
 import { Game } from '../testing';
-import { choiceOf, isAsked, lineFor, missing, placeName, tipFor, whyNot } from './turns';
+import {
+  afterFor,
+  choiceOf,
+  isAsked,
+  lineFor,
+  missing,
+  placeName,
+  tipFor,
+  whyNot,
+} from './turns';
 
 const NAMES: Record<string, string> = { p1: 'you', p2: 'Ben', p3: 'Cy' };
 const nameOf = (id: string) => NAMES[id] ?? id;
 const CORNER = 20;
-const [EDGE = 0] = ISLAND.corners[CORNER]?.edges ?? [];
+const [EDGE = 0] = SMALL.corners[CORNER]?.edges ?? [];
 
 describe('why something can’t be built', () => {
   it('names what is missing, and nothing when all is there', () => {
@@ -30,7 +39,11 @@ describe('why something can’t be built', () => {
 
   it('says so when the cards are gone, and before the dice are rolled', () => {
     const hands = { p1: [5, 5, 5, 5, 5] as [number, number, number, number, number] };
-    expect(whyNot(new Game({ hands, deck: [] }).view('p1'), 'card')).toBe(says.noCards);
+    expect(whyNot(new Game({ hands, deck: [] }).view('p1'), 'card')).toBe(
+      'All 25 cards are gone.',
+    );
+    const large = new Game({ count: 6, hands, deck: [] });
+    expect(whyNot(large.view('p1'), 'card')).toBe('All 34 cards are gone.');
     const early = new Game({ hands, step: { kind: 'roll' }, rolled: false });
     expect(whyNot(early.view('p1'), 'card')).toBe(says.rollFirst);
   });
@@ -60,7 +73,7 @@ describe('a place', () => {
     const view = new Game({ step: { kind: 'cottage', placed: 0 }, turns: 0 }).view('p1');
     for (const at of choiceOf(view, null)?.places ?? []) {
       const { title, text } = tipFor(view, 'cottage', at, nameOf);
-      const gardens = (ISLAND.corners[at]?.hexes ?? []).flatMap((hex) => {
+      const gardens = (SMALL.corners[at]?.hexes ?? []).flatMap((hex) => {
         const { good, number } = view.board.gardens[hex] ?? { good: null, number: null };
         return good === null || number === null ? [] : [{ hex, number }];
       });
@@ -75,7 +88,7 @@ describe('a place', () => {
 
   it('says whose goods the storm would stop', () => {
     const game = new Game({ cottages: { p2: [CORNER] }, step: { kind: 'storm' } });
-    const hex = ISLAND.corners[CORNER]?.hexes.find((at) => at !== game.state.storm) ?? 0;
+    const hex = SMALL.corners[CORNER]?.hexes.find((at) => at !== game.state.storm) ?? 0;
     expect(tipFor(game.view('p1'), 'storm', hex, nameOf).text).toBe(
       'Stops goods for Ben',
     );
@@ -116,5 +129,37 @@ describe('the words on the sign', () => {
     game.do('p2', { type: 'propose', trade: [-1, 1, 0, 0, 0] });
     expect(lineFor(game.view('p1'), nameOf)).toBe(says.offered(capital('Ben')));
     expect(lineFor(game.view('p2'), () => 'Ana')).toBe(says.proposed('Ana'));
+  });
+});
+
+describe('a pair of turns, in words', () => {
+  const CALLED: Record<string, string> = { p1: 'Ana', p4: 'Dina' };
+  const seen = (game: Game, id: string | null) => {
+    const view = game.view(id);
+    const called = (other: string) => (other === id ? 'you' : (CALLED[other] ?? other));
+    return [lineFor(view, called), afterFor(view, called)];
+  };
+
+  it('says who builds after this turn', () => {
+    const game = new Game({ count: 6, step: { kind: 'roll' }, rolled: false });
+    expect(seen(game, 'p1')).toEqual([
+      'Your turn: roll the dice.',
+      'Dina builds after you.',
+    ]);
+    expect(seen(game, 'p4')).toEqual(['It’s Ana’s turn.', 'You build right after.']);
+    expect(seen(game, 'p2')).toEqual(['It’s Ana’s turn.', 'Dina builds right after.']);
+    expect(seen(game, null)[1]).toBe('Dina builds right after.');
+  });
+
+  it('says what the second may do', () => {
+    const game = new Game({ count: 6 }).do('p1', { type: 'end' });
+    expect(seen(game, 'p4')).toEqual(['Your turn to build.', says.onlySupply]);
+    expect(seen(game, 'p1')).toEqual(['Dina builds.', says.onlySupply]);
+  });
+
+  it('says nothing of it at a smaller table, or before the first turn', () => {
+    expect(afterFor(new Game({ count: 4 }).view('p1'), nameOf)).toBeNull();
+    const early = { count: 6, turns: 0, step: { kind: 'cottage', placed: 0 } } as const;
+    expect(afterFor(new Game(early).view('p1'), nameOf)).toBeNull();
   });
 });

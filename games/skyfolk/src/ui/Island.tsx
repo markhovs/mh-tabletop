@@ -12,7 +12,7 @@ import {
 import { SIDES, sideOf } from '../content/people';
 import { type NameOf, things } from '../content/words';
 import { longestRoute } from '../island';
-import { ISLAND } from '../land';
+import { landOf } from '../land';
 import { PACE } from '../pace';
 import type { SkyfolkView } from '../types';
 import type { Sender } from './Flares';
@@ -26,7 +26,6 @@ import type { Choice, Place, Standing, World } from './world/world';
 
 /** How far from a place a tap still means it, in px, and how far a finger may slip. */
 const REACH = { tap: 38, mouse: 30, slip: 9 };
-const GARDENS = [...ISLAND.hexes.keys()];
 
 type State = 'loading' | 'ready' | 'missing' | 'lost';
 
@@ -56,6 +55,8 @@ export function Island({
   const { world, setWorld } = usePlaying(view);
   const [state, setState] = useState<State>('loading');
   const [attempt, setAttempt] = useState(0);
+  /** The shape of the island: the same all through a game. */
+  const land = landOf(view.board);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks for a new one
   useEffect(() => {
@@ -77,6 +78,7 @@ export function Island({
         }
         host.current?.append(canvas);
         made = new World(canvas, {
+          land,
           calm,
           slow: how === 'slow',
           onLost: () => setState('lost'),
@@ -94,7 +96,7 @@ export function Island({
       made?.dispose();
       canvas.remove();
     };
-  }, [calm, setWorld, attempt]);
+  }, [calm, land, setWorld, attempt]);
 
   useWorld(world, view, frame, choice, chosen, () => setState('ready'));
 
@@ -139,7 +141,7 @@ export function Island({
         <Places
           world={world}
           what="storm"
-          places={GARDENS}
+          places={[...view.board.gardens.keys()]}
           label={things.gardens}
           nameAt={(at) => things.flare(gardenName(view, at))}
           onPress={flares.send}

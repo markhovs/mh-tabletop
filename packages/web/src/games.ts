@@ -128,7 +128,7 @@ export const GAMES: readonly GameEntry[] = [
     title: skyfolk.title,
     tagline: skyfolk.tagline,
     minPlayers: 3,
-    maxPlayers: 4,
+    maxPlayers: 6,
     minutes: '75 min',
     picture: skyfolkPicture,
     theme: skyfolkTheme,

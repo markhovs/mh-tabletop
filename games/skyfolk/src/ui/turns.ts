@@ -1,7 +1,7 @@
 /** What you may do now, read off the view. */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { COST, dots } from '../content';
+import { boxFor, COST, dots, isLarge, partnerOf } from '../content';
 import { sideOf } from '../content/people';
 import {
   capital,
@@ -24,7 +24,7 @@ import {
   piecesLeft,
   placesFor,
 } from '../island';
-import { cornerOf, edgeOf } from '../land';
+import { cornerOf, edgeOf, landOf } from '../land';
 import type { Goods, Piece, SkyfolkView, Step } from '../types';
 import type { Choice } from './world/world';
 
@@ -65,7 +65,7 @@ export function whyNot(view: SkyfolkView, what: Piece | 'card'): string | null {
   const { you } = view;
   if (you === null || view.step.kind !== 'act') return says.rollFirst;
   if (what === 'card') {
-    if (view.deck === 0) return says.noCards;
+    if (view.deck === 0) return says.noCards(boxFor(view.players.length).deck.length);
   } else if (piecesLeft(view, you, what) === 0) return says.noPieces(what);
   const lacks = missing(view, what);
   if (total(lacks) > 0) return says.needs(what, lacks);
@@ -111,7 +111,7 @@ export const gardenName = ({ board }: SkyfolkView, hex: number): string => {
 
 /** What grows around a corner, and on which numbers. */
 const growing = ({ board, storm }: SkyfolkView, corner: number): string =>
-  cornerOf(corner)
+  cornerOf(landOf(board), corner)
     .hexes.flatMap((hex) => {
       const garden = board.gardens[hex];
       return garden === undefined || garden.good === null || garden.number === null
@@ -123,7 +123,7 @@ const growing = ({ board, storm }: SkyfolkView, corner: number): string =>
 /** How many of the 36 rolls pay something at a corner. */
 function rollsAt({ board, storm }: SkyfolkView, corner: number): number {
   const numbers = new Set(
-    cornerOf(corner).hexes.map((hex) =>
+    cornerOf(landOf(board), corner).hexes.map((hex) =>
       hex === storm ? null : (board.gardens[hex]?.number ?? null),
     ),
   );
@@ -133,8 +133,9 @@ function rollsAt({ board, storm }: SkyfolkView, corner: number): number {
 function bridgeTip(view: SkyfolkView, you: PlayerId, at: number): [string, string] {
   if (view.step.kind === 'bridge') {
     const { from } = view.step;
-    const [a, b] = edgeOf(at).ends;
-    const far = cornerOf(a === from ? b : a)
+    const land = landOf(view.board);
+    const [a, b] = edgeOf(land, at).ends;
+    const far = cornerOf(land, a === from ? b : a)
       .next.filter((corner) => corner !== from && isFree(view, corner))
       .sort((x, y) => rollsAt(view, y) - rollsAt(view, x));
     const [best] = far;
@@ -173,14 +174,18 @@ export function tipFor(
   }
   if (what === 'windmill')
     return { title: tips.double, text: tips.gives(growing(view, at)) };
-  const harbour = view.board.harbours.find(({ edge }) => edgeOf(edge).ends.includes(at));
+  const land = landOf(view.board);
+  // On a large island a corner may have two.
+  const harbours = view.board.harbours.filter(({ edge }) =>
+    edgeOf(land, edge).ends.includes(at),
+  );
   const second = view.step.kind === 'cottage' && view.step.placed >= view.players.length;
   const goods = growsAt(view, at).reduce<Goods>((sum, g) => plus(sum, only(g)), none());
   return {
     title: tips.pays(rollsAt(view, at)),
     text: [
       tips.gives(growing(view, at)),
-      ...(harbour === undefined ? [] : [tips.harbour(harbour.good)]),
+      ...harbours.map(({ good }) => tips.harbour(good)),
       ...(second ? [tips.start(goods)] : []),
     ].join('. '),
   };
@@ -197,7 +202,7 @@ export function placeName(
   if (what === 'storm') return `${title}. ${text}`;
   const where =
     what === 'bridge'
-      ? edgeOf(at)
+      ? edgeOf(landOf(view.board), at)
           .hexes.map((hex) => gardenName(view, hex))
           .join(' and ')
       : '';
@@ -223,7 +228,9 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
     case 'bridge':
       return yours ? says.bridge : says.places(name, 'bridge');
     case 'roll':
-      return yours ? says.roll : says.turn(name);
+      if (!yours) return says.turn(name);
+      // More is said below it.
+      return isLarge(players.length) ? says.rollNow : says.roll;
     case 'discard':
       return says.gives(names(Object.keys(step.owes).map(nameOf)));
     case 'storm':
@@ -238,7 +245,7 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
           ([, { kind }]) => kind === 'trade',
         );
         if (idea !== undefined) return says.offered(capital(nameOf(idea[0])));
-        if (talk.offer === null) return says.act;
+        if (talk.offer === null) return view.second ? says.build : says.act;
         const refused = players.every(
           (id) => id === you || talk.answers[id]?.kind === 'no',
         );
@@ -247,7 +254,21 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
       const answer = you === null ? undefined : talk.answers[you];
       if (answer?.kind === 'yes') return says.yes(name);
       if (answer?.kind === 'trade') return says.proposed(name);
-      return says.turn(name);
+      return view.second ? says.builds(name) : says.turn(name);
     }
   }
+}
+
+/** In a large game, a few more words: who acts after this turn, or what the second of a pair may do. */
+export function afterFor(view: SkyfolkView, nameOf: NameOf): string | null {
+  const { step, you, talk } = view;
+  const quiet = talk.offer === null && Object.keys(talk.answers).length === 0;
+  if (step.kind !== 'roll' && (step.kind !== 'act' || !quiet)) return null;
+  const yours = isAsked(view);
+  if (view.second) return says.onlySupply;
+  const next = partnerOf(view.players, view);
+  if (next === null) return null;
+  if (next === you) return says.youAfter;
+  const name = capital(nameOf(next));
+  return yours ? says.afterYou(name) : says.after(name);
 }

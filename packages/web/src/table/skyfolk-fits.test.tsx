@@ -9,6 +9,7 @@ import {
   BEN,
   begin,
   CLEO,
+  DEV,
   entry,
   type State,
   seenBy,
@@ -23,24 +24,29 @@ afterEach(() => page.viewport(414, 896));
 
 const SCREENS = [...COMMON, [320, 568], [667, 375], [568, 320]] as const;
 
-const NOBODYS = { [ANA]: [], [BEN]: [], [CLEO]: [] };
 /** The hardest there is to fit: many goods, and cards of every kind. */
-const rich = (given: Partial<State> = {}): State =>
-  begin(4, {
+const rich = (given: Partial<State> = {}, players: 4 | 6 = 4): State =>
+  begin(players, {
     route: BEN,
     circle: ANA,
     ...given,
-    hands: { [ANA]: [12, 12, 12, 12, 12], [BEN]: [3, 0, 0, 0, 0] },
+    hands: {
+      [ANA]: [12, 12, 12, 12, 12],
+      [BEN]: [3, 0, 0, 0, 0],
+      [CLEO]: [4, 4, 2, 1, 1],
+    },
     cards: {
-      ...NOBODYS,
       [ANA]: (
         ['stormcaller', 'builders', 'windfall', 'gathering', 'moon-gate'] as const
       ).map((kind) => ({ kind, turn: 1 })),
+      // The longest route, and two numbers of two digits.
+      [BEN]: Array.from({ length: 12 }, () => ({ kind: 'builders', turn: 1 }) as const),
     },
   });
+const ROLL = { step: { kind: 'roll' }, rolled: false } as const;
 const MOMENTS: Readonly<Record<string, () => State>> = {
   'your turn': rich,
-  'the dice to roll': () => rich({ step: { kind: 'roll' }, rolled: false }),
+  'the dice to roll': () => rich(ROLL),
   'the dice for the first turn': () =>
     rich({
       step: {
@@ -53,8 +59,20 @@ const MOMENTS: Readonly<Record<string, () => State>> = {
     }),
   'the first cottage': () => rich({ step: { kind: 'cottage', placed: 0 }, turns: 0 }),
   'goods to give back': () => rich({ step: { kind: 'discard', owes: { [ANA]: 30 } } }),
-  'someone to take from': () =>
-    rich({ step: { kind: 'steal', from: [BEN, CLEO, 'seat_dev'] } }),
+  'someone to take from': () => rich({ step: { kind: 'steal', from: [BEN, CLEO, DEV] } }),
+  'six players': () => rich({}, 6),
+  'six, and the dice to roll': () => rich(ROLL, 6),
+  'six, and the dice for the first turn': () =>
+    rich(
+      {
+        step: { kind: 'first', round: 0, among: [ANA, CLEO], thrown: { [CLEO]: [6, 5] } },
+        turns: 0,
+      },
+      6,
+    ),
+  'six, and goods to give back': () =>
+    rich({ step: { kind: 'discard', owes: { [ANA]: 30 } } }, 6),
+  'the second of a pair': () => rich({ second: true }, 6),
 };
 const boxes = (what: string) =>
   [...document.querySelectorAll(what)].map((el, i): [string, DOMRect] => [
@@ -65,12 +83,23 @@ const boxes = (what: string) =>
 describe.each(SCREENS)('a table at %i×%i', (width, height) => {
   it.each(Object.entries(MOMENTS))('has room for %s', async (_, make) => {
     await page.viewport(width, height);
-    const { screen } = await renderTable(entry, seenBy(make()));
+    const state = make();
+    const { screen } = await renderTable(entry, seenBy(state));
     await expect.element(screen.getByRole('group', { name: 'Your goods' })).toBeVisible();
     await document.fonts.ready;
     await settled();
     const banners = boxes('[data-place="banner"]');
-    expect(banners).toHaveLength(4);
+    expect(banners).toHaveLength(state.players.length);
+    // What a cloth says stays on it.
+    for (const cloth of document.querySelectorAll('[data-place="cloth"]')) {
+      const { left, right, bottom } = cloth.getBoundingClientRect();
+      for (const part of cloth.querySelectorAll('b, [data-place="holds"] > *')) {
+        const box = part.getBoundingClientRect();
+        expect(box.left).toBeGreaterThanOrEqual(left - 1);
+        expect(box.right).toBeLessThanOrEqual(right + 1);
+        expect(box.bottom).toBeLessThanOrEqual(bottom);
+      }
+    }
     const goods = boxes('[aria-label="Your goods"] > *');
     const back = boxes('[aria-label="Your goods"] > button');
     const things = [
@@ -85,6 +114,7 @@ describe.each(SCREENS)('a table at %i×%i', (width, height) => {
       ...banners,
       ...boxes('button[aria-label^="Chat"], button[aria-label^="Log"]'),
       ...boxes('[data-table] button[aria-label="Look from above"]'),
+      ...boxes('[data-place="next"]'),
     ];
     if (back.length === 0) things.push(...goods);
     expect(clashes(things)).toEqual([]);
@@ -92,7 +122,7 @@ describe.each(SCREENS)('a table at %i×%i', (width, height) => {
     // What a finger must hit.
     for (const [name, box] of things.filter(
       (thing) =>
-        !thing[0].startsWith('say') && (back.length > 0 || !goods.includes(thing)),
+        !/^(say|next)/.test(thing[0]) && (back.length > 0 || !goods.includes(thing)),
     ))
       expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(40);
   });
@@ -142,3 +172,14 @@ describe.each(SCREENS)('a table at %i×%i', (width, height) => {
     expect(outside(boxes('[data-place="panel"] button'), width, height)).toEqual([]);
   });
 });
+
+it.each(SCREENS)(
+  'stacks goods and cards only where six hang, at %i×%i',
+  async (width, height) => {
+    await page.viewport(width, height);
+    await renderTable(entry, seenBy(rich()));
+    await expect.poll(() => boxes('[data-place="holds"]').length).toBe(4);
+    for (const holds of document.querySelectorAll('[data-place="holds"]'))
+      expect(getComputedStyle(holds).flexDirection).toBe('row');
+  },
+);

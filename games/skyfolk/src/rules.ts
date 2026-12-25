@@ -1,9 +1,9 @@
 import type { GameModule } from '@mh-tabletop/platform';
 import { z } from 'zod';
 
-import { SUPPLY } from './content';
+import { MOST } from './content';
 import { game } from './content/game';
-import { ISLAND } from './land';
+import { LARGE } from './land';
 import { activePlayers, autoMove, legalIntents, optionalPlayers } from './legal';
 import { apply } from './moves';
 import { options } from './options';
@@ -12,11 +12,14 @@ import { create, latest, pointsOf } from './state';
 import type { SkyfolkIntent, SkyfolkState, SkyfolkView } from './types';
 import { viewFor } from './view';
 
-const place = z.int().min(0).max(100);
+const place = z
+  .int()
+  .min(0)
+  .max(LARGE.edges.length - 1);
 const player = z.string().max(64);
-const count = z.int().min(0).max(SUPPLY);
+const count = z.int().min(0).max(MOST);
 const goods = z.tuple([count, count, count, count, count]);
-const change = z.int().min(-SUPPLY).max(SUPPLY);
+const change = z.int().min(-MOST).max(MOST);
 const trade = z.tuple([change, change, change, change, change]);
 const good = z.literal([0, 1, 2, 3, 4]);
 
@@ -27,7 +30,7 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
   id: 'skyfolk',
   title: game.title,
   minPlayers: 3,
-  maxPlayers: 4,
+  maxPlayers: 6,
   options,
   intentSchema: z.union([
     z.strictObject({ type: z.enum(['begin', 'again', 'roll', 'buy', 'end']) }),
@@ -62,7 +65,7 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
     flare: z
       .int()
       .min(0)
-      .max(ISLAND.hexes.length - 1),
+      .max(LARGE.hexes.length - 1),
   }),
 
   create: (players, seed, given, _carried, host) => create(players, seed, given, host),

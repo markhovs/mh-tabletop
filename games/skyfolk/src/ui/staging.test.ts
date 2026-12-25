@@ -1,7 +1,7 @@
 import { createRng } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
-import { ISLAND } from '../land';
+import { SMALL } from '../land';
 import { lengthOfAll } from '../pace';
 import { skyfolk } from '../rules';
 import { Game } from '../testing';
@@ -23,9 +23,10 @@ import {
 const seen = ({ cards: _, ...shown }: Shown) => shown;
 
 /** A whole game by chance, as `you` sees it after every move. */
-function views(seed: string, you: string | null): SkyfolkView[] {
+function views(seed: string, you: string | null, count = 3): SkyfolkView[] {
   const rng = createRng(seed);
-  let s: SkyfolkState = skyfolk.create(['p1', 'p2', 'p3'], seed, { board: 'first' });
+  const players = Array.from({ length: count }, (_, i) => `p${i + 1}`);
+  let s: SkyfolkState = skyfolk.create(players, seed, { board: 'first' });
   const all = [skyfolk.viewFor(s, you)];
   while (skyfolk.result(s) === null) {
     const player = skyfolk.activePlayers(s)[0] ?? '';
@@ -45,9 +46,25 @@ const played = (staging: Staging): Staging => {
   return step === undefined ? staging : played(finish(staging, step.id));
 };
 
+it('knows who acts after whoever’s turn it is, in a large game', () => {
+  const next = (game: Game) => shownFrom(game.view('p2')).next;
+  const game = new Game({ count: 6 });
+  expect(next(game)).toBe('p4');
+  expect(next(game.do('p1', { type: 'end' }))).toBeNull();
+  expect(next(game.do('p4', { type: 'end' }))).toBe('p5');
+  expect(next(new Game({ count: 4 }))).toBeNull();
+  expect(
+    next(new Game({ count: 6, turns: 0, step: { kind: 'cottage', placed: 3 } })),
+  ).toBeNull();
+});
+
 describe('what the table shows on the way to a view', () => {
-  it.each(['p1', null])('is what each move led to, for %s', (you) => {
-    const all = views('staging', you);
+  it.each([
+    ['p1', 3],
+    [null, 3],
+    ['p1', 6],
+  ] as const)('is what each move led to, for %s of %i', (you, count) => {
+    const all = views('staging', you, count);
     let compared = 0;
     for (let i = 0; i + 3 < all.length; i++) {
       const [from, a, b, to] = all.slice(i, i + 4);
@@ -75,7 +92,7 @@ describe('what the table shows on the way to a view', () => {
 });
 
 const CORNER = 20;
-const [EDGE = 0] = ISLAND.corners[CORNER]?.edges ?? [];
+const [EDGE = 0] = SMALL.corners[CORNER]?.edges ?? [];
 const rich = () =>
   new Game({
     cottages: { p1: [CORNER] },

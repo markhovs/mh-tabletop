@@ -14,9 +14,11 @@ export type State = ReturnType<typeof skyfolk.create>;
 export const ANA = 'seat_ana';
 export const BEN = 'seat_bartholomew';
 export const CLEO = 'seat_cleo';
+/** Acts after Ana in a game of five or six. */
+export const DEV = 'seat_dev';
 
 /** The first flight, where everyone has their homes: Ana acts in the third turn. */
-export function begin(players: 3 | 4, given: Partial<State> = {}): State {
+export function begin(players: 3 | 4 | 5 | 6, given: Partial<State> = {}): State {
   const ids = crowd(players).map(({ id }) => id);
   const state = skyfolk.create(ids, 'skyfolk', { board: 'first' });
   return {

@@ -23,6 +23,8 @@ export interface Course {
   room: Room;
   /** Which way round the island the eye was when it set out. */
   facing: number;
+  /** How far back the liners pass in an upright window. */
+  behind: number;
   whale: Lane;
   liners: Lane;
 }
@@ -57,6 +59,7 @@ export function setOut(look: Look, posts: readonly Spot[], room: Room): Course {
   return {
     room,
     facing,
+    behind: Math.max(ABOVE.liners, Math.max(...seen.map(({ back }) => back)) + 1.6),
     whale: lane(
       (side) =>
         Math.max(
@@ -111,7 +114,7 @@ export function linerAt(course: Course, passed: number, which: number): Way {
   const upright = course.room === 'upright';
   const back = -9 + passed * 22 - behind;
   const { x, z } = upright
-    ? spot(course, passed * 26 - 13 - behind, ABOVE.liners + beside * 0.5)
+    ? spot(course, passed * 26 - 13 - behind, course.behind + beside * 0.5)
     : spot(course, side * (out + back * SLANT + Math.max(0, beside) * 0.2), back);
   return {
     x,

@@ -139,7 +139,8 @@
   font:
     700 18px / 1.2 'Alegreya Sans',
     sans-serif;
-  color: #fff;
+  color: var(--ink, #fff);
+  background: var(--side);
   border-radius: 18px;
   box-shadow:
     0 0 0 2px #ffe2a0,

@@ -248,7 +248,8 @@ export class Eye {
     controls.enabled = false;
     controls.maxDistance = distance * 1.25;
     const { far, low, turn, high } = OPENING;
-    const from = this.upright ? far.upright : far.wide;
+    // A large island is further away as it is.
+    const from = Math.max(this.upright ? far.upright : far.wide, distance * 0.9);
     return (k) => {
       const y = high * (1 - k);
       camera.position.setFromSphericalCoords(

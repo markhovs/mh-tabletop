@@ -86,8 +86,10 @@ export function Table(props: Props) {
 
   const shape = shapeOf(stage);
   const frame =
-    winner !== null && resultShown ? resultFrame(stage) : islandFrame(stage, insets);
-  const [own] = bannersAt(1, stage, insets);
+    winner !== null && resultShown
+      ? resultFrame(stage)
+      : islandFrame(view.players.length, stage, insets);
+  const [own] = bannersAt(view.players.length, stage, insets);
   return (
     <div ref={root} data-table className={s.table}>
       <Island
@@ -118,7 +120,7 @@ export function Table(props: Props) {
               aria-label={buttons.above}
               aria-pressed={plan.above}
               className={s.above}
-              style={knobAt(stage, insets)}
+              style={knobAt(view.players.length, stage, insets)}
               onClick={() => change({ above: !plan.above })}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -183,7 +185,7 @@ function Panels(props: Props & { asked: boolean; open: boolean }) {
     ) : null;
   if (you === null) return person;
   const { offer, answers } = view.talk;
-  const others = open && view.step.kind === 'act' && !asked;
+  const others = open && view.step.kind === 'act' && !asked && !view.second;
   if (others && offer !== null && answers[you] === undefined)
     return <OfferPanel key={offer.id} {...props} idea={false} />;
   switch (panel?.kind) {

@@ -22,7 +22,7 @@ import {
   placesFor,
   ratesOf,
 } from './island';
-import { cornerOf, ISLAND } from './land';
+import { cornerOf, landOf } from './land';
 import { whyNot } from './moves';
 import { chance, handOf, supplyOf } from './state';
 import { ACTIONS, type Goods, type SkyfolkIntent, type SkyfolkState } from './types';
@@ -49,7 +49,7 @@ export function activePlayers(s: SkyfolkState): readonly PlayerId[] {
 
 /** Whoever may answer or propose a trade meanwhile. */
 export const optionalPlayers = (s: SkyfolkState): readonly PlayerId[] =>
-  s.step.kind === 'act' ? s.players.filter((p) => p !== s.turn) : [];
+  s.step.kind === 'act' && !s.second ? s.players.filter((p) => p !== s.turn) : [];
 
 const PAIRS = ALL_GOODS.flatMap((give) =>
   ALL_GOODS.filter((take) => take !== give).map((take) => ({ give, take })),
@@ -92,7 +92,7 @@ function onYourTurn(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
   }
   if (s.talk.offer !== null) intents.push({ type: 'withdraw' });
   // Any trade can be offered; these are the plainest, one for one.
-  else
+  else if (!s.second)
     for (const { give, take } of PAIRS)
       if (hand[give] > 0 && hand[take] === 0)
         intents.push({ type: 'offer', trade: minus(only(take), only(give)) });
@@ -161,7 +161,7 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
         goods,
       }));
     case 'storm':
-      return ISLAND.hexes.flatMap((_, to): SkyfolkIntent[] =>
+      return s.board.gardens.flatMap((_, to): SkyfolkIntent[] =>
         to === s.storm ? [] : [{ type: 'storm', to }],
       );
     case 'steal':
@@ -179,7 +179,7 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
 
 /** What a corner is worth to live at: its dots, and then how many goods it has. */
 const worth = (s: SkyfolkState, corner: number): number =>
-  cornerOf(corner).hexes.reduce(
+  cornerOf(landOf(s.board), corner).hexes.reduce(
     (sum, hex) => sum + dots(s.board.gardens[hex]?.number ?? null),
     0,
   ) +
@@ -208,7 +208,7 @@ export function autoMove(s: SkyfolkState, p: PlayerId): SkyfolkIntent {
     }
     case 'storm': {
       const places = chance(s, `away-${p}`).shuffle(
-        [...ISLAND.hexes.keys()].filter((hex) => hex !== s.storm),
+        [...s.board.gardens.keys()].filter((hex) => hex !== s.storm),
       );
       return { type: 'storm', to: best(places, (hex) => -neighbours(s, hex).length) };
     }

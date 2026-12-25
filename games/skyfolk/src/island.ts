@@ -1,7 +1,7 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { PIECES, RATES, ROUTE_FROM } from './content';
-import { cornerOf, edgeOf, hexOf, ISLAND } from './land';
+import { NOBODY, PIECES, RATES, ROUTE_FROM } from './content';
+import { cornerOf, edgeOf, hexOf, landOf } from './land';
 import type { Good, Goods, Island, Piece } from './types';
 
 /*
@@ -9,49 +9,54 @@ import type { Good, Goods, Island, Piece } from './types';
  * table both ask here.
  */
 
-type Built = Pick<Island, 'bridges' | 'homes'>;
+type Built = Pick<Island, 'board' | 'bridges' | 'homes'>;
 
-const ids = (list: readonly unknown[]) => list.map((_, i) => i);
-const ALL_CORNERS = ids(ISLAND.corners);
-const ALL_EDGES = ids(ISLAND.edges);
-
-export const homesOf = ({ homes }: Built, p: PlayerId, windmill: boolean): number[] =>
+export const homesOf = (
+  { homes }: Pick<Island, 'homes'>,
+  p: PlayerId,
+  windmill: boolean,
+): number[] =>
   Object.entries(homes).flatMap(([at, home]) =>
     home.by === p && home.windmill === windmill ? [Number(at)] : [],
   );
 
-export const bridgesOf = ({ bridges }: Built, p: PlayerId): number[] =>
+export const bridgesOf = ({ bridges }: Pick<Island, 'bridges'>, p: PlayerId): number[] =>
   Object.entries(bridges).flatMap(([at, by]) => (by === p ? [Number(at)] : []));
 
 /** How many of a piece a player still has to build with. */
-export const piecesLeft = (s: Built, p: PlayerId, what: Piece): number =>
+export const piecesLeft = (
+  s: Pick<Island, 'bridges' | 'homes'>,
+  p: PlayerId,
+  what: Piece,
+): number =>
   PIECES[what] -
   (what === 'bridge' ? bridgesOf(s, p) : homesOf(s, p, what === 'windmill')).length;
 
 /** Nobody lives there, nor one bridge away. */
-export const isFree = ({ homes }: Built, corner: number): boolean =>
+export const isFree = ({ board, homes }: Built, corner: number): boolean =>
   homes[corner] === undefined &&
-  cornerOf(corner).next.every((next) => homes[next] === undefined);
+  cornerOf(landOf(board), corner).next.every((next) => homes[next] === undefined);
 
 /** Where a first cottage may stand. */
 export const freeCorners = (s: Built): number[] =>
-  ALL_CORNERS.filter((corner) => isFree(s, corner));
+  [...landOf(s.board).corners.keys()].filter((corner) => isFree(s, corner));
 
 /** Where a bridge from this corner may lie. */
-export const freeEdgesAt = ({ bridges }: Built, corner: number): number[] =>
-  cornerOf(corner).edges.filter((edge) => bridges[edge] === undefined);
+export const freeEdgesAt = ({ board, bridges }: Built, corner: number): number[] =>
+  cornerOf(landOf(board), corner).edges.filter((edge) => bridges[edge] === undefined);
 
 /** Where a player may build a piece now, whatever it costs. */
 export function placesFor(s: Built, p: PlayerId, what: Piece): number[] {
   if (piecesLeft(s, p, what) <= 0) return [];
   if (what === 'windmill') return homesOf(s, p, false);
+  const land = landOf(s.board);
   const reaches = (corner: number) =>
-    cornerOf(corner).edges.some((edge) => s.bridges[edge] === p);
+    cornerOf(land, corner).edges.some((edge) => s.bridges[edge] === p);
   if (what === 'cottage') return freeCorners(s).filter(reaches);
-  return ALL_EDGES.filter(
+  return [...land.edges.keys()].filter(
     (edge) =>
       s.bridges[edge] === undefined &&
-      edgeOf(edge).ends.some((corner) => {
+      edgeOf(land, edge).ends.some((corner) => {
         const home = s.homes[corner];
         return home === undefined ? reaches(corner) : home.by === p;
       }),
@@ -60,6 +65,7 @@ export function placesFor(s: Built, p: PlayerId, what: Piece): number[] {
 
 /** A player's longest route, bridge by bridge; someone else's home breaks it. */
 export function longestRoute(s: Built, p: PlayerId): number[] {
+  const land = landOf(s.board);
   const own = bridgesOf(s, p);
   let best: number[] = [];
   const used = new Set<number>();
@@ -67,15 +73,16 @@ export function longestRoute(s: Built, p: PlayerId): number[] {
     if (used.size > best.length) best = [...used];
     const home = s.homes[corner];
     if (used.size > 0 && home !== undefined && home.by !== p) return;
-    for (const edge of cornerOf(corner).edges) {
+    for (const edge of cornerOf(land, corner).edges) {
       if (s.bridges[edge] !== p || used.has(edge)) continue;
-      const [a, b] = edgeOf(edge).ends;
+      const [a, b] = edgeOf(land, edge).ends;
       used.add(edge);
       walk(a === corner ? b : a);
       used.delete(edge);
     }
   };
-  for (const corner of new Set(own.flatMap((edge) => edgeOf(edge).ends))) walk(corner);
+  for (const corner of new Set(own.flatMap((edge) => edgeOf(land, edge).ends)))
+    walk(corner);
   return best;
 }
 
@@ -96,12 +103,12 @@ export function routeHolder(
   return longest.length === 1 ? (longest[0] ?? null) : null;
 }
 
-/** Who lives around a garden. */
-export const neighbours = ({ homes }: Built, hex: number): PlayerId[] => [
+/** Who lives around a garden, of those who play. */
+export const neighbours = ({ board, homes }: Built, hex: number): PlayerId[] => [
   ...new Set(
-    hexOf(hex).corners.flatMap((corner) => {
+    hexOf(landOf(board), hex).corners.flatMap((corner) => {
       const home = homes[corner];
-      return home === undefined ? [] : [home.by];
+      return home === undefined || home.by === NOBODY ? [] : [home.by];
     }),
   ),
 ];
@@ -110,7 +117,7 @@ export const neighbours = ({ homes }: Built, hex: number): PlayerId[] => [
 export function ratesOf(s: Pick<Island, 'board' | 'homes'>, p: PlayerId): Goods {
   const rates: Goods = [0, 0, 0, 0, 0];
   const harbours = s.board.harbours.filter(({ edge }) =>
-    edgeOf(edge).ends.some((corner) => s.homes[corner]?.by === p),
+    edgeOf(landOf(s.board), edge).ends.some((corner) => s.homes[corner]?.by === p),
   );
   const base = harbours.some(({ good }) => good === null)
     ? RATES.anyHarbour
@@ -122,7 +129,7 @@ export function ratesOf(s: Pick<Island, 'board' | 'homes'>, p: PlayerId): Goods 
 
 /** What the gardens around a corner grow. */
 export const growsAt = ({ board }: Pick<Island, 'board'>, corner: number): Good[] =>
-  cornerOf(corner).hexes.flatMap((hex) => {
+  cornerOf(landOf(board), corner).hexes.flatMap((hex) => {
     const good = board.gardens[hex]?.good ?? null;
     return good === null ? [] : [good];
   });

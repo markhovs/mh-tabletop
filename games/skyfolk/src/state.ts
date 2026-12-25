@@ -7,8 +7,16 @@ import {
 } from '@mh-tabletop/platform';
 
 import { layBoard } from './board';
-import { CIRCLE_FROM, DECK, isLandmark, POINTS, SUPPLY, TO_WIN } from './content';
-import { firstFlight, firstHomes } from './first-flight';
+import {
+  boxFor,
+  CIRCLE_FROM,
+  isLandmark,
+  isLarge,
+  NOBODY,
+  POINTS,
+  TO_WIN,
+} from './content';
+import { firstFlight } from './first-flight';
 import { ALL_GOODS, minus, none, only, plus, total } from './goods';
 import { growsAt, homesOf, routeHolder } from './island';
 import { options } from './options';
@@ -30,7 +38,8 @@ export const handOf = (s: Pick<SkyfolkState, 'hands'>, p: PlayerId): Goods =>
 /** What the supply has left of each good. */
 export function supplyOf(s: Pick<SkyfolkState, 'hands'>): Goods {
   const out = Object.values(s.hands).reduce(plus, none());
-  const all: Goods = [SUPPLY, SUPPLY, SUPPLY, SUPPLY, SUPPLY];
+  const { supply } = boxFor(Object.keys(s.hands).length);
+  const all: Goods = [supply, supply, supply, supply, supply];
   return minus(all, out);
 }
 
@@ -77,24 +86,27 @@ export function bringGoods(s: SkyfolkState, to: PlayerId, corner: number): void 
   if (total(goods) > 0) tell(s, { type: 'goods', to, goods });
 }
 
-export function startTurn(s: SkyfolkState, p: PlayerId): void {
+/** Someone's turn; the `second` of a pair acts without dice, on what they have. */
+export function startTurn(s: SkyfolkState, p: PlayerId, second = false): void {
   s.turn = p;
   s.turns += 1;
-  s.rolled = false;
+  s.second = second;
+  s.rolled = second;
   s.carded = false;
-  s.step = { kind: 'roll' };
+  s.step = { kind: second ? 'act' : 'roll' };
   silence(s);
-  tell(s, { type: 'turn', by: p });
+  tell(s, { type: 'turn', by: p, second });
 }
 
 function lay(s: SkyfolkState, board: Board): void {
   s.board = board;
-  s.storm = board.gardens.findIndex((g) => g.good === null);
+  const hollow = board.gardens.flatMap(({ good }, hex) => (good === null ? [hex] : []));
+  s.storm = hollow[createRng(`${s.seed}:hollow-${s.laid}`).int(hollow.length)] ?? 0;
 }
 
 /** Lays an island to look at, by the choice of the host. */
 export function layIsland(s: SkyfolkState, balanced: boolean): void {
-  lay(s, layBoard(createRng(`${s.seed}:island-${s.laid}`), balanced));
+  lay(s, layBoard(createRng(`${s.seed}:island-${s.laid}`), balanced, s.players.length));
   s.laid += 1;
   tell(s, { type: 'laid' });
 }
@@ -148,6 +160,7 @@ export function create(
   host: PlayerId | undefined,
 ): SkyfolkState {
   const { board } = readOptions(options, given);
+  const first = firstFlight(players.length);
   const each = <T>(what: () => T): Record<PlayerId, T> =>
     Object.fromEntries(players.map((p) => [p, what()]));
   const s: SkyfolkState = {
@@ -155,19 +168,20 @@ export function create(
     players: [...players],
     host: players.find((p) => p === host) ?? players[0] ?? '',
     balanced: board === 'balanced',
-    board: firstFlight,
+    board: first.board,
     laid: 0,
     bridges: {},
     homes: {},
     storm: 0,
     hands: each(none),
     cards: each(() => []),
-    deck: createRng(`${seed}:deck`).shuffle(DECK),
+    deck: createRng(`${seed}:deck`).shuffle(boxFor(players.length).deck),
     callers: each(() => 0),
     route: null,
     circle: null,
     turn: players[0] ?? '',
     turns: 0,
+    second: false,
     rolled: false,
     carded: false,
     step: { kind: 'board' },
@@ -183,8 +197,12 @@ export function create(
     layIsland(s, s.balanced);
     return s;
   }
-  lay(s, firstFlight);
-  const starts = createRng(`${seed}:starts`).shuffle(firstHomes(players.length));
+  lay(s, first.board);
+  // Where five play on the island for six, the places of the sixth are drawn too.
+  const places = isLarge(players.length)
+    ? first.homes
+    : first.homes.slice(0, players.length);
+  const starts = createRng(`${seed}:starts`).shuffle(places);
   players.forEach((p, i) => {
     for (const { cottage, bridge } of starts[i] ?? []) {
       s.homes[cottage] = { by: p, windmill: false };
@@ -193,6 +211,9 @@ export function create(
     const second = starts[i]?.[1];
     if (second !== undefined) bringGoods(s, p, second.cottage);
   });
+  // The colour nobody plays then still has its homes.
+  for (const { cottage } of starts.slice(players.length).flat())
+    s.homes[cottage] = { by: NOBODY, windmill: false };
   askForFirst(s, s.players);
   return s;
 }

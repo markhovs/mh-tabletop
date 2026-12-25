@@ -5,7 +5,7 @@ import { sideOf } from '../content/people';
 import { ending as words } from '../content/words';
 import { homesOf, longestRoute } from '../island';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
-import { bannerArt } from './art';
+import { clothOf } from './art';
 import { Card } from './Card';
 import s from './ending.module.css';
 import { finaleOf } from './finale';
@@ -88,7 +88,7 @@ export function Ending({
         style={{ top: insets.top }}
         aria-hidden="true"
       >
-        <span className={s.cloth} style={{ backgroundImage: `url(${bannerArt(side)})` }}>
+        <span className={s.cloth} style={clothOf(side)}>
           <Lanterns lit={sum} />
           {seat === undefined ? null : (
             <span className={s.owl}>

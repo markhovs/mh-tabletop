@@ -51,6 +51,8 @@ export interface Land {
   edges: Edge[];
   /** The edges along the open sky, counterclockwise from the left of the first hex. */
   coast: number[];
+  /** The hexes round and round to the middle, counterclockwise from each of the six corners. */
+  inwards: number[][];
 }
 
 const at = <T>(list: readonly T[], i: number): T => {
@@ -59,15 +61,18 @@ const at = <T>(list: readonly T[], i: number): T => {
   return found;
 };
 
-/** Works out the corners, edges and coast of any island of hexes. */
-export function layOut(places: readonly (readonly [q: number, r: number])[]): Land {
+/** Works out the corners, edges and coast of any island of hexes, its middle moved by `shift` half widths. */
+function layOut(
+  places: readonly (readonly [q: number, r: number])[],
+  shift: number,
+): Omit<Land, 'inwards'> {
   const corners: Corner[] = [];
   const edges: Edge[] = [];
   const cornerAt = new Map<string, number>();
   const edgeAt = new Map<string, number>();
 
   const hexes = places.map(([q, r], hex): Hex => {
-    const [x, y] = [2 * q + r, 3 * r];
+    const [x, y] = [2 * q + r + shift, 3 * r];
     const own = CORNERS.map(([dx, dy]) => {
       const key = `${x + dx},${y + dy}`;
       const known = cornerAt.get(key);
@@ -117,34 +122,55 @@ export function layOut(places: readonly (readonly [q: number, r: number])[]): La
   return { hexes, corners, edges, coast };
 }
 
-const RADIUS = 2;
-const rows = Array.from({ length: 2 * RADIUS + 1 }, (_, i) => i - RADIUS);
-
-/** The island of nineteen gardens, row by row. */
-export const ISLAND: Land = layOut(
-  rows.flatMap((r) =>
-    rows.filter((q) => Math.abs(q + r) <= RADIUS).map((q) => [q, r] as const),
-  ),
-);
-
-/** The hexes round and round to the middle, counterclockwise from one of the six corners. */
-export function inwards(corner: number): number[] {
+/**
+ * An island with six corners: `top` gardens along the top and the bottom, and
+ * `side` along each of the other four sides, row by row.
+ */
+function islandOf(top: number, side: number): Land {
+  const down = side - 1;
+  const places = Array.from({ length: 2 * down + 1 }, (_, i) => i - down).flatMap((r) =>
+    Array.from(
+      { length: top + down - Math.abs(r) },
+      (_, i) => [i - Math.min(down, down + r), r] as const,
+    ),
+  );
+  const land = layOut(places, side - top);
   const step = (i: number) => at(AROUND, i % 6);
-  const path: number[] = [];
-  for (let ring = RADIUS; ring > 0; ring--) {
-    let [q, r] = [step(corner)[0] * ring, step(corner)[1] * ring];
-    for (let side = 0; side < 6; side++) {
-      const [dq, dr] = step(corner + 2 + side);
-      for (let i = 0; i < ring; i++) {
-        path.push(ISLAND.hexes.findIndex((h) => h.q === q && h.r === r));
-        [q, r] = [q + dq, r + dr];
+  const last = land.hexes.length - 1;
+  const starts = [top - 1, 0, last / 2 - (top + down - 1) / 2];
+  const corners = [...starts, last - (top - 1), last, last - (starts[2] ?? 0)];
+  const inwards = corners.map((start, corner) => {
+    const path: number[] = [];
+    let { q, r } = at(land.hexes, start);
+    for (let ring = 0; path.length < land.hexes.length; ring++) {
+      const visit = () => path.push(land.hexes.findIndex((h) => h.q === q && h.r === r));
+      const before = path.length;
+      for (let i = 0; i < 6; i++) {
+        const along = (corner + i) % 3 === 0 ? top : side;
+        const [dq, dr] = step(corner + 2 + i);
+        for (let n = 0; n < along - 1 - ring; n++) {
+          visit();
+          [q, r] = [q + dq, r + dr];
+        }
       }
+      if (path.length === before) visit();
+      const [dq, dr] = step(corner + 3);
+      [q, r] = [q + dq, r + dr];
     }
-  }
-  path.push(ISLAND.hexes.findIndex((h) => h.q === 0 && h.r === 0));
-  return path;
+    return path;
+  });
+  return { ...land, inwards };
 }
 
-export const cornerOf = (id: number): Corner => at(ISLAND.corners, id);
-export const edgeOf = (id: number): Edge => at(ISLAND.edges, id);
-export const hexOf = (id: number): Hex => at(ISLAND.hexes, id);
+/** The island of nineteen gardens. */
+export const SMALL: Land = islandOf(3, 3);
+/** The island of thirty gardens, for five or six. */
+export const LARGE: Land = islandOf(3, 4);
+
+/** The land that gardens lie on. */
+export const landOf = ({ gardens }: { gardens: readonly unknown[] }): Land =>
+  gardens.length > SMALL.hexes.length ? LARGE : SMALL;
+
+export const cornerOf = (land: Land, id: number): Corner => at(land.corners, id);
+export const edgeOf = (land: Land, id: number): Edge => at(land.edges, id);
+export const hexOf = (land: Land, id: number): Hex => at(land.hexes, id);

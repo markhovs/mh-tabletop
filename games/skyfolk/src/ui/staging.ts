@@ -1,7 +1,7 @@
 /** What is played on the table, and how the table looks meanwhile. */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { COST, isLandmark, POINTS } from '../content';
+import { COST, isLandmark, POINTS, partnerOf } from '../content';
 import { minus, none, only, plus } from '../goods';
 import { lengthOfAll } from '../pace';
 import type { Goods, Happening, SkyfolkView, Throws } from '../types';
@@ -23,6 +23,8 @@ export type Shown = Pick<
 > & {
   /** Nobody's yet, while everyone throws for the first. */
   turn: PlayerId | null;
+  /** In a large game, who acts right after this turn. */
+  next: PlayerId | null;
   /** Who throws for the first turn, and what they threw, once it lies. */
   throws: { among: readonly PlayerId[]; thrown: Throws } | null;
   /** The dice of this turn, once they lie. */
@@ -86,6 +88,7 @@ export const shownFrom = (view: SkyfolkView): Shown => ({
   circle: view.circle,
   points: view.points,
   turn: view.step.kind === 'first' ? null : view.turn,
+  next: view.turns === 0 ? null : partnerOf(view.players, view),
   throws:
     view.step.kind === 'first'
       ? { among: view.step.among, thrown: view.step.thrown }
@@ -134,7 +137,12 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
     case 'first':
       return { ...shown, turn: what.by, throws: null };
     case 'turn':
-      return { ...shown, turn: what.by, dice: null };
+      return {
+        ...shown,
+        turn: what.by,
+        next: partnerOf(view.players, { turn: what.by, ...what }),
+        dice: null,
+      };
     case 'rolled':
       return { ...shown, dice: what.dice };
     case 'placed':

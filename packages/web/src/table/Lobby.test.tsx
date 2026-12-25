@@ -1,9 +1,11 @@
 import { DEFAULT_SETTINGS, owlFor } from '@mh-tabletop/platform';
 import { describe, expect, it, vi } from 'vitest';
 
+import { gameEntry } from '../games';
 import { localSeatStore } from '../room/seats';
 import { lobbyView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
+import { loadUi } from './game-ui';
 import { Lobby } from './Lobby';
 
 const everyoneReady = lobbyView({
@@ -54,6 +56,45 @@ describe('Lobby', () => {
     await expect
       .element(seats.nth(1).getByText('Not ready', { exact: true }))
       .toBeVisible();
+  });
+
+  it.each(['shootout', 'temple', 'mutiny', 'skyfolk'])(
+    'shows how %s is played, and leads back to the button',
+    async (gameId) => {
+      const { screen } = await show(lobbyView({ gameId }));
+      const open = screen.getByRole('button', { name: 'How to play' });
+      await open.click();
+      const sheet = screen.getByRole('dialog', { name: 'How to play' });
+      await expect.element(sheet.getByRole('article')).toBeVisible();
+      // In the game's own colours, as at its table.
+      const accent = getComputedStyle(sheet.element()).getPropertyValue('--og-accent');
+      expect(accent).toBe(gameEntry(gameId)?.theme.accent);
+      await sheet.getByRole('button', { name: 'Close' }).click();
+      await expect.element(open).toHaveFocus();
+    },
+  );
+
+  it('tells the rules how many are here so far', async () => {
+    const view = lobbyView({ gameId: 'temple' });
+    const seats = ['ana', 'ben', 'cleo', 'dev'].map((name) => ({
+      ...(view.seats[0] as (typeof view.seats)[number]),
+      id: `seat_${name}`,
+      name,
+    }));
+    const { screen } = await show({ ...view, seats });
+    await screen.getByRole('button', { name: 'How to play' }).click();
+    await expect
+      .element(screen.getByRole('row', { name: /^4 / }))
+      .toHaveAttribute('aria-current', 'true');
+  });
+
+  it('offers no rules for a game that has none', async () => {
+    const { screen } = await show(lobbyView({ gameId: 'sandbox' }));
+    const entry = gameEntry('sandbox');
+    if (entry === undefined) throw new Error('the sandbox is there');
+    await loadUi(entry);
+    await expect.element(screen.getByRole('button', { name: 'Start' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'How to play' }).elements()).toEqual([]);
   });
 
   it('lets the host remove someone', async () => {

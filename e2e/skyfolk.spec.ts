@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect as expectSoon, type Page } from '@playwright/test';
 
 import {
   expectNoProblems,
@@ -9,6 +9,9 @@ import {
   start,
   test,
 } from './players';
+
+/** Without a graphics card, a page may stand still for 20 seconds as the island is drawn. */
+const expect = expectSoon.configure({ timeout: 45_000 });
 
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: typeof name === 'string', disabled: false });
@@ -53,7 +56,7 @@ async function play(players: readonly Player[], turns: number): Promise<void> {
   let ended = 0;
   let moved = Date.now();
   while (ended < turns) {
-    if (Date.now() - moved > 60_000) throw new Error('nobody can do anything');
+    if (Date.now() - moved > 90_000) throw new Error('nobody can do anything');
     for (const { page } of players) {
       const done = await act(page);
       if (done !== null) moved = Date.now();
@@ -67,7 +70,7 @@ test('three friends settle on the island and take their turns', async ({
   device,
   browserName,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   // The island is drawn without a graphics card here, so on small screens.
   const ana = await device('Ana', { viewport: { width: 900, height: 640 } });
   const ben = await device('Ben', PHONE);
@@ -88,14 +91,23 @@ test('three friends settle on the island and take their turns', async ({
   // Without a graphics card, it takes its time to rise.
   for (const { page } of players)
     await expect(gardens(page)).toHaveCount(19, { timeout: 60_000 });
+  // It only burns for a moment, and a slow page may not be asked in time: each notes it.
+  for (const { page } of players)
+    await page.evaluate(() => {
+      const { body, documentElement } = document;
+      new MutationObserver(() => {
+        const told = /(Ben sends|You send) a flare/.exec(body.textContent)?.[0];
+        if (told !== undefined) documentElement.dataset.flare = told;
+      }).observe(body, { childList: true, subtree: true, characterData: true });
+    });
   await expect(async () => {
-    const seen = [ana, ben, cy].map(({ page }) =>
-      page
-        .getByText(new RegExp(`^${page === ben.page ? 'You send' : 'Ben sends'} a flare`))
-        .waitFor({ state: 'attached', timeout: 8_000 }),
-    );
-    await Promise.all([gardens(ben.page).nth(4).press('Enter'), ...seen]);
-  }).toPass({ timeout: 60_000 });
+    await gardens(ben.page).nth(4).press('Enter');
+    for (const { page } of players)
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-flare',
+        page === ben.page ? 'You send a flare' : 'Ben sends a flare',
+      );
+  }).toPass({ timeout: 120_000 });
 
   await play(players, slow ? 1 : 3);
   for (const { page } of players) {

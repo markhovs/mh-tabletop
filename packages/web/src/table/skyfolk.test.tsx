@@ -440,17 +440,27 @@ describe('a flare', () => {
     await expect
       .poll(() => table.screen.getByText('Raising the island…').elements())
       .toEqual([]);
+    // From here on time only passes when told to, however slow the machine is.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     return { ...table, lit };
   };
-  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const pass = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
+  const ring = () => document.querySelector('[data-place="ring"]');
 
   it('goes up where you hold still, once at a time', async () => {
     const { signals, lit } = await ready();
     pointer('pointerdown', 4);
-    await expect.poll(() => document.querySelector('[data-place="ring"]')).not.toBeNull();
+    pass(100);
+    expect(ring()).toBeNull();
+    pass(300);
+    expect(ring()).not.toBeNull();
     expect(signals.send).not.toHaveBeenCalled();
-    await expect.poll(() => signals.send.mock.calls).toEqual([[{ flare: 4 }]]);
-    await expect.poll(() => document.querySelector('[data-place="ring"]')).toBeNull();
+    pass(50);
+    expect(signals.send.mock.calls).toEqual([[{ flare: 4 }]]);
+    expect(ring()).toBeNull();
     pointer('pointerup', 4);
     expect(lit.mock.calls).toEqual([[0, 4]]);
     expect(tags().map((tag) => tag.querySelector('b')?.textContent)).toEqual(['You']);
@@ -458,7 +468,8 @@ describe('a flare', () => {
     pointer('pointerdown', 5, { button: 2 });
     pointer('pointerup', 5, { button: 2 });
     expect(signals.send).toHaveBeenCalledTimes(1);
-    await expect.poll(tags, { timeout: 4_000 }).toEqual([]);
+    pass(2_700);
+    expect(tags()).toEqual([]);
     pointer('pointerdown', 5, { button: 2 });
     pointer('pointerup', 5, { button: 2 });
     expect(signals.send).toHaveBeenLastCalledWith({ flare: 5 });
@@ -470,11 +481,11 @@ describe('a flare', () => {
     pointer('pointerup', 4);
     pointer('pointerdown', 4);
     pointer('pointermove', 5);
-    await wait(500);
+    pass(500);
     pointer('pointerup', 5);
     pointer('pointerdown', 4);
     pointer('pointerdown', 6, { isPrimary: false, pointerId: 2 });
-    await wait(500);
+    pass(500);
     pointer('pointerup', 4);
     pointer('pointerdown', 4, { button: 2 });
     pointer('pointerup', 6, { button: 2 });
@@ -489,7 +500,8 @@ describe('a flare', () => {
     await expect.poll(() => places(screen).elements().length).toBeGreaterThan(3);
     nearest.mockClear();
     pointer('pointerdown', 4);
-    await expect.poll(() => signals.send.mock.calls).toEqual([[{ flare: 4 }]]);
+    pass(500);
+    expect(signals.send.mock.calls).toEqual([[{ flare: 4 }]]);
     pointer('pointerup', 4);
     expect(nearest).not.toHaveBeenCalled();
   });
@@ -504,8 +516,8 @@ describe('a flare', () => {
     pointer('pointerup', 5, { button: 2 });
     nearest.mockClear();
     pointer('pointerdown', 4);
-    await wait(500);
-    expect(document.querySelector('[data-place="ring"]')).toBeNull();
+    pass(500);
+    expect(ring()).toBeNull();
     pointer('pointerup', 4);
     expect(signals.send).toHaveBeenCalledTimes(1);
     expect(nearest).toHaveBeenCalled();
@@ -544,7 +556,8 @@ describe('a flare', () => {
     expect(tags()).toHaveLength(2);
     const flag = button(screen, /^Bartholomew: /).element();
     expect(flag.className).toMatch(/calls/);
-    await expect.poll(tags, { timeout: 4_000 }).toEqual([]);
+    pass(2_700);
+    expect(tags()).toEqual([]);
     expect(flag.className).not.toMatch(/calls/);
   });
 
@@ -552,7 +565,8 @@ describe('a flare', () => {
     const { signals, lit } = await ready();
     signals.send.mockReturnValue(false);
     pointer('pointerdown', 4);
-    await expect.poll(() => signals.send.mock.calls.length).toBe(1);
+    pass(500);
+    expect(signals.send).toHaveBeenCalledTimes(1);
     pointer('pointerup', 4);
     expect(lit).not.toHaveBeenCalled();
     expect(tags()).toEqual([]);

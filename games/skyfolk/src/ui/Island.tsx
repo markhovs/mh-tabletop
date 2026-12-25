@@ -195,6 +195,8 @@ function useWorld(
   useEffect(() => {
     if (world === null) return;
     world.start();
+    const { homes, bridges } = latest.current.now;
+    if (Object.keys(homes).length + Object.keys(bridges).length === 0) world.open();
     shown.current = world;
     latest.current.onReady();
   }, [world]);

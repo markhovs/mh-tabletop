@@ -38,6 +38,7 @@ import { type Mark, Markers } from './markers';
 import { makeMaterials } from './materials';
 import { Workshop } from './pieces';
 import { bridgeAt, gardenAt, harbourAt, homeAt, type Spot } from './places';
+import { Scenery } from './scenery/scenery';
 import { chanceFrom, step } from './sculpt';
 import { Sharpness } from './sharpness';
 import { makeStorm } from './storm';
@@ -95,6 +96,8 @@ interface Garden {
 interface Tween {
   passed: number;
   lasts: number;
+  /** Waits for slow pictures, so that nothing of it is missed. */
+  waits: boolean;
   go(k: number): void;
 }
 
@@ -123,6 +126,10 @@ const SLOW_FRAME = 500;
 const FRAME = 10.5;
 /** A larger window is drawn less finely, or the memory of a tablet runs out. */
 const MOST_PIXELS = 4_500_000;
+/** More ms than this between two pictures would be a jump. */
+const MISSED = 60;
+/** How many ms the way in takes as a game opens. */
+const OPENING = 7_500;
 /** After this many frames the clouds have come to rest when nothing moves. */
 const SETTLED = 30;
 
@@ -150,6 +157,8 @@ export class World {
   readonly #dice = new Dice();
   readonly #markers = new Markers(this.#tides);
   readonly #storm: Group;
+  /** What is far away; nothing without a graphics card that keeps up. */
+  #scenery: Scenery | null = null;
   readonly #stop = new AbortController();
 
   /** All that belongs to the island as it was laid. */
@@ -176,6 +185,8 @@ export class World {
   #running = 0;
   /** Which way home the camera is on: a new one ends the last. */
   #way = 0;
+  /** The way in, while a game opens. */
+  #opening: ((k: number) => void) | null = null;
   #last = 0;
   readonly #sharpness = new Sharpness();
   #lastEye = '';
@@ -232,6 +243,16 @@ export class World {
     this.#composer.addPass(new OutputPass());
 
     this.#clouds.plain = slow;
+    if (!slow) {
+      this.#scenery = new Scenery({
+        tides: this.#tides,
+        materials: this.#materials,
+        clouds: this.#clouds,
+        eye: this.#eye,
+      });
+      this.#scene.add(this.#scenery.group);
+      this.#always.push(this.#scenery.tick);
+    }
 
     const { signal } = this.#stop;
     canvas.addEventListener(
@@ -243,6 +264,12 @@ export class World {
       },
       { signal },
     );
+    // Whoever takes hold of the island is there at once.
+    for (const touch of ['pointerdown', 'wheel'] as const)
+      canvas.addEventListener(touch, () => this.#opening && this.#goHome(), {
+        signal,
+        passive: true,
+      });
   }
 
   // ---- What lies on the table ----
@@ -298,11 +325,12 @@ export class World {
       ...ISLAND.corners.map((_, i): Seen => ({ ...homeAt(i), room: [10, 8] })),
       ...harbours.map(({ edge }): Seen => ({ ...harbourAt(edge), room: [18, 10] })),
     ];
+    this.#scenery?.lay(harbours);
     this.#stormAt = -1;
     this.#settle();
     this.#tick(0);
     this.#eye.resize(this.#frame, this.#seen);
-    this.#eye.home();
+    this.#arrive();
     this.#shade();
   }
 
@@ -361,7 +389,7 @@ export class World {
     this.choose(null);
     if (choice === null) return;
     const spots = choice.places.map((at) => this.#spot({ what: choice.what, at }));
-    if (!this.#eye.sees(spots)) this.#goHome();
+    if (this.#opening !== null || !this.#eye.sees(spots)) this.#goHome();
   }
 
   /** Shows a piece where it would stand. */
@@ -500,10 +528,9 @@ export class World {
     this.#frame = frame;
     this.#size();
     const turned = frame.width !== before.width || frame.height !== before.height;
-    if (turned || this.#running === 0) {
-      this.#way++;
-      this.#eye.home();
-    }
+    if (turned || this.#running === 0) this.#arrive();
+    // The way in ends where home is now.
+    else if (this.#opening !== null) this.#opening = this.#eye.wayIn();
     // Whoever has moved the camera keeps their view while only the edges change.
     else if (!this.#eye.moved) this.#goHome();
   }
@@ -524,6 +551,19 @@ export class World {
     return () => this.#followers.delete(what);
   }
 
+  /** Flies in from far away, as a game begins. */
+  open() {
+    if (this.#calm) return;
+    this.#opening = this.#eye.wayIn();
+    const mine = ++this.#way;
+    const go = (k: number) => {
+      if (mine !== this.#way) return;
+      this.#opening?.(glide(k));
+      if (k === 1) this.#opening = null;
+    };
+    this.#tween(OPENING, go, true);
+  }
+
   /** Draws from now on. */
   start() {
     this.#last = performance.now();
@@ -534,6 +574,7 @@ export class World {
     this.#stop.abort();
     cancelAnimationFrame(this.#running);
     this.#clear();
+    this.#forsake();
     this.#markers.group.removeFromParent();
     for (const part of [this.#storm, this.#markers.group, this.#dice.group])
       disposeAll(part);
@@ -624,30 +665,42 @@ export class World {
     return beside ? 1 : 0;
   }
 
-  #tween(lasts: number, go: (k: number) => void) {
+  #tween(lasts: number, go: (k: number) => void, waits = false) {
     if (this.#calm || lasts <= 0) {
       go(1);
       return;
     }
     go(0);
-    this.#tweens.push({ passed: 0, lasts, go });
+    this.#tweens.push({ passed: 0, lasts, waits, go });
   }
 
   #later(wait: number, what: () => void) {
     this.#tweens.push({
       passed: 0,
       lasts: wait,
+      waits: false,
       go: (k) => {
         if (k === 1) what();
       },
     });
   }
 
+  /** Home at once. */
+  #arrive() {
+    this.#way++;
+    this.#opening = null;
+    this.#eye.home();
+  }
+
   #goHome() {
+    this.#opening = null;
     const way = this.#eye.wayHome();
     const mine = ++this.#way;
     this.#tween(650, (k) => {
-      if (mine === this.#way) way(step(0, 1, k));
+      if (mine !== this.#way) return;
+      way(step(0, 1, k));
+      // What the clouds kept from so quick a turn is no use here.
+      if (k === 1) this.#clouds.fresh = true;
     });
   }
 
@@ -661,6 +714,7 @@ export class World {
     this.#composer.setSize(width, height);
     this.#clouds.size(width * pixels, height * pixels);
     this.#eye.resize(this.#frame, this.#seen);
+    this.#scenery?.fit(width, height, this.#renderer.getDrawingBufferSize(new Vector2()));
     this.#turnHomes();
     this.#settle();
   }
@@ -714,7 +768,7 @@ export class World {
     if (document.hidden) return;
     this.#watch(spent);
     this.#play(spent);
-    const passed = Math.min(60, spent) / 1000;
+    const passed = Math.min(MISSED, spent) / 1000;
     this.#eye.update(passed, this.#party && !this.#calm);
     if (!this.#calm) this.#tick(passed);
     const changed = this.#evening(passed);
@@ -739,7 +793,7 @@ export class World {
     const all = this.#tweens;
     this.#tweens = [];
     for (const tween of all) {
-      tween.passed += spent;
+      tween.passed += tween.waits ? Math.min(MISSED, spent) : spent;
       const k = Math.min(1, tween.passed / tween.lasts);
       tween.go(k);
       if (k < 1) this.#tweens.push(tween);
@@ -806,11 +860,21 @@ export class World {
   #watch(ms: number) {
     if (!this.#sharpness.frame(ms)) return;
     this.#clouds.plain = this.#sharpness.plain;
+    if (this.#sharpness.plain) this.#forsake();
     if (this.#sharpness.rests) {
       this.#lights.sun.castShadow = false;
       this.#eye.controls.enableDamping = false;
     }
     this.#size();
+  }
+
+  /** What is far away takes time that the island needs. */
+  #forsake() {
+    const scenery = this.#scenery;
+    if (scenery === null) return;
+    this.#scenery = null;
+    this.#always.splice(this.#always.indexOf(scenery.tick), 1);
+    scenery.dispose();
   }
 
   #clear() {
@@ -824,6 +888,9 @@ export class World {
     this.#party = false;
   }
 }
+
+/** From 0 to 1, slowly at both ends. */
+const glide = (k: number) => k * k * k * (k * (k * 6 - 15) + 10);
 
 /** Lets go of everything drawn only here; the shared materials stay. */
 function disposeAll(root: Object3D) {

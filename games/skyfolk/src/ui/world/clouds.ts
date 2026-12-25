@@ -170,6 +170,8 @@ export class Clouds {
     uFrame: { value: 0 },
     uSize: { value: new Vector2() },
   };
+  /** What was drawn last; its alpha is how far away the clouds are. */
+  readonly picture = { value: null as Texture | null };
   /** Nothing drawn before can be used again. */
   fresh = true;
   #plain = false;
@@ -226,7 +228,7 @@ export class Clouds {
     this.#quad.material = this.#march;
     this.#show = new ShaderMaterial({
       ...FLAT,
-      uniforms: { uC: { value: null }, uSize: this.uniforms.uSize },
+      uniforms: { uC: this.picture, uSize: this.uniforms.uSize },
       fragmentShader: SHOW,
     });
     this.mesh = new Mesh(this.#plane, this.#show);
@@ -279,8 +281,7 @@ export class Clouds {
     this.#renderer.render(this.#scene, this.#eye);
     this.#renderer.setRenderTarget(before);
     u.uWas.value.copy(sees);
-    const { uC } = this.#show.uniforms;
-    if (uC !== undefined) uC.value = this.#now.texture;
+    this.picture.value = this.#now.texture;
     [this.#now, this.#past] = [this.#past, this.#now];
     this.fresh = false;
   }

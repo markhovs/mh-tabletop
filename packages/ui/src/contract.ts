@@ -62,7 +62,7 @@ export type SeatAnchors = Readonly<Record<string, SeatPlace>>;
  */
 export type Seating = 'around' | 'rail';
 
-/** The server's answer when it refused this seat's last message. */
+/** The server's answer when it refused what this seat did last. */
 export interface Refusal {
   /** `no_answer` comes from the page itself: the server stayed silent. */
   code: ErrorCode | 'no_answer';

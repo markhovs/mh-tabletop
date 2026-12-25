@@ -287,7 +287,8 @@ function Table({
           room: view,
           you: player,
           ...moves,
-          refusal,
+          // The game has no part in the chat.
+          refusal: refusal?.of === 'chat' ? null : refusal,
           layout,
           stage,
           insets,

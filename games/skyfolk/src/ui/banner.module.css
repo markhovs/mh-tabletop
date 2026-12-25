@@ -51,6 +51,34 @@
   filter: drop-shadow(0 5px 5px #1a103066) drop-shadow(0 0 9px #ffd27a);
 }
 
+/* Whose flare it is that burns. */
+.calls {
+  transform-origin: 50% 0;
+  animation: swing 1.3s ease-out;
+}
+
+.calls .cloth {
+  filter: drop-shadow(0 0 9px #fff2c8) brightness(1.12);
+}
+
+@keyframes swing {
+  15% {
+    rotate: -7deg;
+  }
+
+  40% {
+    rotate: 5deg;
+  }
+
+  65% {
+    rotate: -3deg;
+  }
+
+  85% {
+    rotate: 1deg;
+  }
+}
+
 .away {
   visibility: hidden;
   opacity: 0;
@@ -240,6 +268,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .calls {
+    animation: none;
+  }
+
   .cloth {
     transition: none;
   }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { SUPPLY } from './content';
 import { game } from './content/game';
+import { ISLAND } from './land';
 import { activePlayers, autoMove, legalIntents, optionalPlayers } from './legal';
 import { apply } from './moves';
 import { options } from './options';
@@ -55,6 +56,14 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
     z.strictObject({ type: z.literal('decline'), with: player }),
     z.strictObject({ type: z.literal('deal'), with: player, trade }),
   ]),
+
+  /** A flare over a garden, by its hex. */
+  signalSchema: z.strictObject({
+    flare: z
+      .int()
+      .min(0)
+      .max(ISLAND.hexes.length - 1),
+  }),
 
   create: (players, seed, given, _carried, host) => create(players, seed, given, host),
   apply,

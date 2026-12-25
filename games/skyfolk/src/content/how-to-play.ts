@@ -43,6 +43,12 @@ export const sections = [
     ],
   },
   {
+    title: 'Flares',
+    lines: [
+      'Hold your finger on a garden for a moment, or click it with the right mouse button: a flare goes up there for everyone to see. You can do this at any time.',
+    ],
+  },
+  {
     title: 'Prizes',
     lines: [
       'The longest route is worth 2 points: at least 5 bridges in a row. Someone with a longer one takes it, and another player’s home breaks a route.',

@@ -5,7 +5,9 @@ import { browserDeps, browsers, patience, unhurried } from '../../vitest.browser
 
 export default defineProject({
   plugins: [tailwindcss()],
-  optimizeDeps: { include: browserDeps },
+  optimizeDeps: {
+    include: [...browserDeps, 'three', 'three/addons/controls/MapControls.js'],
+  },
   test: {
     name: 'skyfolk-ui',
     include: ['src/ui/**/*.test.tsx'],

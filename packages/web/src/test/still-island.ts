@@ -17,6 +17,14 @@ export class World implements Island {
   screen({ at }: Parameters<Island['screen']>[0]): [x: number, y: number] {
     return [60 + (at % 9) * 32, 220 + Math.floor(at / 9) * 32];
   }
+  /** The gardens lie on the same grid. */
+  garden(x: number, y: number): number | null {
+    const at = Math.round((x - 60) / 32) + 9 * Math.round((y - 220) / 32);
+    return at >= 0 && at < 19 ? at : null;
+  }
+  flareAt(): ReturnType<Island['flareAt']> {
+    return { garden: [200, 300], light: [200, 260] };
+  }
   nearest() {
     return null;
   }
@@ -29,6 +37,7 @@ export class World implements Island {
   offer() {}
   choose() {}
   give() {}
+  flare(..._: Parameters<Island['flare']>) {}
   point() {}
   roll() {}
   strike() {}

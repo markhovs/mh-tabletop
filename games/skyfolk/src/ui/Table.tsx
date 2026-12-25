@@ -10,6 +10,7 @@ import { Banner } from './Banner';
 import { Knob } from './Button';
 import { CardsPanel, PickPanel } from './Cards';
 import { Ending } from './Ending';
+import { Flares, useFlares } from './Flares';
 import { twilightAt } from './finale';
 import { Island } from './Island';
 import {
@@ -57,6 +58,7 @@ export function Table(props: Props) {
   useFreshPlans(view, playing);
   useRouteLook(view);
   useRefusal(props, playing);
+  const flares = useFlares(props);
 
   // Nothing is left to look up or to plan.
   useEffect(() => {
@@ -90,9 +92,11 @@ export function Table(props: Props) {
         onConfirm={(at) => {
           if (!busy && choice !== null) confirm(view, choice.what, at, send, change);
         }}
+        flares={flares}
       />
       {stage.width === 0 ? null : (
         <>
+          {winner === null ? <Flares {...props} /> : null}
           {you === null || own === undefined ? null : (
             <div
               className={s.own}

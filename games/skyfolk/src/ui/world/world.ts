@@ -23,6 +23,7 @@ import type { Board, Good, Piece } from '../../types';
 import { Clouds } from './clouds';
 import { Dice } from './dice';
 import { Eye, type Flight, type Frame, type Seen } from './eye';
+import { Flares } from './flares';
 import { newGroup, type Plot, type Tick } from './garden';
 import { cliffs } from './gardens/cliffs';
 import { hollow } from './gardens/hollow';
@@ -37,7 +38,7 @@ import { Lights } from './light';
 import { type Mark, Markers } from './markers';
 import { makeMaterials } from './materials';
 import { Workshop } from './pieces';
-import { bridgeAt, gardenAt, harbourAt, homeAt, type Spot } from './places';
+import { bridgeAt, gardenAt, gardenNear, harbourAt, homeAt, type Spot } from './places';
 import { Scenery } from './scenery/scenery';
 import { honour } from './scenery/whale';
 import { chanceFrom, step } from './sculpt';
@@ -85,6 +86,8 @@ const GROWS: Record<Good, (plot: Plot) => void> = {
 const STORM = { y: 0.02, back: 0.22 };
 /** How far in front of the middle a number lies. */
 const NUMBER = { y: 0.24, front: 0.44 };
+/** How high the gardens lie. */
+const GROUND = 0.1;
 
 interface Garden {
   hex: number;
@@ -168,6 +171,7 @@ export class World {
   readonly #eye: Eye;
   readonly #dice = new Dice();
   readonly #markers = new Markers(this.#tides);
+  readonly #flares = new Flares();
   readonly #storm: Group;
   /** What is far away; nothing without a graphics card that keeps up. */
   #scenery: Scenery | null = null;
@@ -241,6 +245,7 @@ export class World {
       this.#eye.camera,
       this.#storm,
       this.#markers.group,
+      this.#flares.group,
     );
 
     this.#composer = new EffectComposer(
@@ -450,7 +455,31 @@ export class World {
     return found;
   }
 
+  /** The garden at a point on the screen, or `null` beside the island. */
+  garden(x: number, y: number): number | null {
+    const spot = this.#eye.ground(x, y, GROUND);
+    return spot === null ? null : gardenNear(spot);
+  }
+
   // ---- What happens ----
+
+  /** Someone's flare goes up over a garden. */
+  flare(side: SideId, hex: number) {
+    this.#stale = true;
+    this.#flares.light(side, gardenAt(hex), this.#frame.height * this.pixels);
+  }
+
+  /** Where a side's flare and its garden are on the screen, or `null` when none burns. */
+  flareAt(
+    side: SideId,
+  ): Record<'garden' | 'light', readonly [x: number, y: number]> | null {
+    const at = this.#flares.at(side);
+    if (at === null) return null;
+    return {
+      garden: this.#eye.project(at.x, GROUND, at.z),
+      light: this.#eye.project(at.x, at.high, at.z),
+    };
+  }
 
   /** Gardens give: they light up, their numbers hop, and petals or sparks fly. */
   give(hexes: readonly number[]) {
@@ -640,6 +669,7 @@ export class World {
     this.#markers.group.removeFromParent();
     for (const part of [this.#storm, this.#markers.group, this.#dice.group])
       disposeAll(part);
+    this.#flares.dispose();
     this.#workshop.dispose();
     for (const material of Object.values(this.#materials)) material.dispose();
     this.#eye.dispose();
@@ -883,7 +913,8 @@ export class World {
     const eye = this.#eye.camera.matrixWorld.elements.join();
     const moved = eye !== this.#lastEye;
     this.#lastEye = eye;
-    const waits = this.#tweens.length > 0 || this.#shining !== null;
+    const burns = this.#flares.tick(spent / 1000, this.#calm);
+    const waits = this.#tweens.length > 0 || this.#shining !== null || burns;
     this.#still = this.#stale || changed || moved || waits ? 0 : this.#still + 1;
     // Without movement the same picture would be drawn again and again.
     if (this.#calm && this.#still > (this.#sharpness.rests ? 0 : SETTLED)) return;

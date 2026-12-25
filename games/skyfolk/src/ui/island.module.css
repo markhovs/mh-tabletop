@@ -1,7 +1,52 @@
+/* A garden out of sight may have the focus: nothing scrolls there. */
+.island {
+  overflow: clip;
+}
+
 .island,
 .view {
   position: absolute;
   inset: 0;
+}
+
+.view {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Around the finger, wide enough to be seen beside it. */
+.ring {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  pointer-events: none;
+  fill: none;
+  filter: drop-shadow(0 1px 4px #1a103099);
+  rotate: -90deg;
+  translate: -50% -50%;
+}
+
+.ring circle {
+  stroke: #fff6de66;
+  stroke-width: 5;
+}
+
+.ring circle:last-child {
+  stroke: var(--side);
+  stroke-dasharray: 1 1;
+  stroke-linecap: round;
+  stroke-width: 9;
+  animation: fill var(--lasts) linear both;
+}
+
+@keyframes fill {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .view canvas {

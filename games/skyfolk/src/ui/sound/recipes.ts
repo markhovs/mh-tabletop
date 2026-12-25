@@ -1,5 +1,6 @@
 /** How everything in the garden sounds: a little different every time. */
 import { type Echo, type Mixer, Take } from '@mh-tabletop/ui';
+import { FLARE } from '../flare';
 import type { FileName } from './files';
 
 type Sound = Take<FileName>;
@@ -389,4 +390,33 @@ export function performPoint(points: number, mixer: SoundMixer, at: number) {
   const take: Sound = new Take(mixer, at, GARDEN);
   bell(take, note(points), 0, 0.2, 1.8);
   bell(take, note(points + 2), 0.09, 0.14, 1.8);
+}
+
+/** A flare: it rushes up, opens with a knock, and rings two bells of its side's own. */
+export function performFlare(side: 0 | 1 | 2 | 3, mixer: SoundMixer, at: number) {
+  const take: Sound = new Take(mixer, at, GARDEN);
+  const { climbs } = FLARE;
+  take.hiss(0, {
+    from: 700,
+    to: 3600,
+    q: 1.4,
+    up: 0.3,
+    down: 0.14,
+    level: 0.11,
+    wet: 0.3,
+  });
+  take.tone(130, climbs, { to: 60, down: 0.22, level: 0.2, wet: 0.5 });
+  bell(take, note(3 + side * 2), climbs, 0.17, 1.7);
+  bell(take, note(5 + side * 2), climbs + 0.11, 0.12, 1.9);
+  times(5, (i) => {
+    take.hiss(climbs + 0.15 + i * 0.13, {
+      from: 6500,
+      to: 6500,
+      q: 3,
+      up: 0.002,
+      down: 0.04,
+      level: 0.025,
+      wet: 0.3,
+    });
+  });
 }

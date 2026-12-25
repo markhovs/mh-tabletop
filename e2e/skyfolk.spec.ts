@@ -1,4 +1,4 @@
-import { expect as expectSoon, type Page } from '@playwright/test';
+import { errors, expect as expectSoon, type Page } from '@playwright/test';
 
 import {
   expectNoProblems,
@@ -13,6 +13,9 @@ import {
 /** Without a graphics card, a page may stand still for 20 seconds as the island is drawn. */
 const expect = expectSoon.configure({ timeout: 45_000 });
 
+/** After so long, whatever was there to press is gone, and one looks again. */
+const AGAIN = { timeout: 30_000 };
+
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: typeof name === 'string', disabled: false });
 const places = (page: Page) =>
@@ -22,9 +25,15 @@ const places = (page: Page) =>
 async function act(page: Page): Promise<string | null> {
   if ((await places(page).count()) > 0) {
     // The keys do what a tap on the island does.
-    await places(page).first().press('Enter');
     const go = button(page, /^(Place|Build|Send)$/);
-    await go.click();
+    try {
+      await places(page).first().press('Enter', AGAIN);
+      await go.click(AGAIN);
+    } catch (error) {
+      if (!(error instanceof errors.TimeoutError)) throw error;
+      // The place belonged to the question before, whose answer was still on its way.
+      return null;
+    }
     await expect(go).toHaveCount(0);
     return 'place';
   }

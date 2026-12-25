@@ -378,6 +378,15 @@ const RECIPES = {
 export type SoundName = keyof typeof RECIPES;
 export const SOUNDS = Object.keys(RECIPES) as SoundName[];
 
+export type SoundMixer = Mixer<FileName>;
+
 /** Plays a sound `at` a time on the mixer's clock, in seconds. */
-export const perform = (name: SoundName, mixer: Mixer<FileName>, at: number) =>
+export const perform = (name: SoundName, mixer: SoundMixer, at: number) =>
   RECIPES[name](new Take(mixer, at, GARDEN));
+
+/** Two bells, one step of the scale higher with every point. */
+export function performPoint(points: number, mixer: SoundMixer, at: number) {
+  const take: Sound = new Take(mixer, at, GARDEN);
+  bell(take, note(points), 0, 0.2, 1.8);
+  bell(take, note(points + 2), 0.09, 0.14, 1.8);
+}

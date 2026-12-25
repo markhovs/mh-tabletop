@@ -9,14 +9,25 @@ import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { Banner } from './Banner';
 import { Knob } from './Button';
 import { CardsPanel, PickPanel } from './Cards';
+import { Ending } from './Ending';
+import { twilightAt } from './finale';
 import { Island } from './Island';
-import { ASIDE, bannersAt, islandFrame, knobAt, shapeOf } from './layout';
+import {
+  ASIDE,
+  bannersAt,
+  islandFrame,
+  knobAt,
+  noticeAt,
+  resultFrame,
+  shapeOf,
+} from './layout';
+import { Near } from './Near';
 import { PersonPanel, useRouteLook } from './Person';
 import { usePlaying, useReceived } from './Playing';
 import { confirm, namesAt, Prompt } from './Prompt';
 import { Scene } from './Scene';
 import { hear, useSoundFiles, useWind } from './sound/play';
-import { questionOf } from './staging';
+import { pointsSeen, questionOf } from './staging';
 import { OfferPanel, TradePanel } from './Trade';
 import s from './table.module.css';
 import { choiceOf, isAsked, tipFor } from './turns';
@@ -26,8 +37,9 @@ type Props = TableProps<SkyfolkView, SkyfolkIntent>;
 /** The island in the clouds, with everyone's banners and whatever you opened over it. */
 export function Table(props: Props) {
   const { view, room, you, send, pending, connected, stage, insets } = props;
+  const { resultShown, showResult } = props;
   const playing = usePlaying(view);
-  const { step, now, open, finish, land, plan, change, world } = playing;
+  const { step, now, open, finish, land, plan, change, world, winner } = playing;
   useReceived(view, playing);
   const root = useRef<HTMLDivElement>(null);
   const nameOf = namesAt(props);
@@ -46,15 +58,25 @@ export function Table(props: Props) {
   useRouteLook(view);
   useRefusal(props, playing);
 
-  const over = open && view.step.kind === 'over' ? view.step.winner : null;
+  // Nothing is left to look up or to plan.
   useEffect(() => {
-    if (over === null || world === null) return;
-    const homes = [...homesOf(view, over, false), ...homesOf(view, over, true)];
-    world.celebrate(sideOf(view.players, over), homes);
-  }, [over, world, view]);
+    if (winner !== null) change({ panel: null, above: false });
+  }, [winner, change]);
+  useEffect(() => {
+    if (winner === null || !resultShown || world === null) return;
+    const homes = [...homesOf(view, winner, false), ...homesOf(view, winner, true)];
+    world.route([]);
+    world.celebrate(sideOf(view.players, winner), homes, false);
+    world.release();
+  }, [winner, resultShown, world, view]);
+  const most = Math.max(...Object.values(now.points));
+  useEffect(() => {
+    if (world !== null) world.twilight = twilightAt(most);
+  }, [world, most]);
 
   const shape = shapeOf(stage);
-  const frame = islandFrame(stage, insets);
+  const frame =
+    winner !== null && resultShown ? resultFrame(stage) : islandFrame(stage, insets);
   const [own] = bannersAt(1, stage, insets);
   return (
     <div ref={root} data-table className={s.table}>
@@ -79,19 +101,21 @@ export function Table(props: Props) {
               <Banner seatId={you} name="You" {...{ view, send, pending, connected }} />
             </div>
           )}
-          <Knob
-            aria-label={buttons.above}
-            aria-pressed={plan.above}
-            className={s.above}
-            style={knobAt(stage, insets)}
-            onClick={() => change({ above: !plan.above })}
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M2 12c5-8 15-8 20 0-5 8-15 8-20 0z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          </Knob>
-          {shape === 'short' || you === null ? (
+          {winner !== null ? null : (
+            <Knob
+              aria-label={buttons.above}
+              aria-pressed={plan.above}
+              className={s.above}
+              style={knobAt(stage, insets)}
+              onClick={() => change({ above: !plan.above })}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M2 12c5-8 15-8 20 0-5 8-15 8-20 0z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </Knob>
+          )}
+          {winner === null && (shape === 'short' || you === null) ? (
             <div
               className={s.words}
               style={
@@ -107,6 +131,18 @@ export function Table(props: Props) {
             <Tip {...props} what={choice.what} at={chosen} />
           ) : null}
           <Panels {...props} asked={asked} open={open} />
+          {view.step.kind === 'over' ? null : (
+            <Near
+              points={Object.fromEntries(
+                view.players.map((id) => [id, pointsSeen(now, id, view.you)]),
+              )}
+              {...{ you, nameOf }}
+              place={noticeAt(view.players.length, stage, insets)}
+            />
+          )}
+          {winner !== null && !resultShown ? (
+            <Ending {...{ view, winner, room, you, insets, world }} onEnd={showResult} />
+          ) : null}
         </>
       )}
       {step === null ? null : (

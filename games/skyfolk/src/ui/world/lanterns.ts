@@ -1,59 +1,96 @@
-/** Paper lanterns that rise from the winner's homes. */
+/** Paper lanterns in the winner's colour that rise from their homes and fill the sky. */
+import {
+  Color,
+  type Group,
+  type InstancedMesh,
+  LatheGeometry,
+  MeshBasicMaterial,
+  Vector2,
+} from 'three';
 
-import type { Group } from 'three';
-import { Color, type InstancedMesh, MeshBasicMaterial } from 'three';
-
-import { SIDES } from '../../content/people';
 import { many, put, type Tick } from './garden';
 import type { Spot } from './places';
-import { merge, paint, rod, TAU } from './sculpt';
+import { paint, TAU } from './sculpt';
 
-const COUNT = 110;
-/** How long one rises, in seconds. */
-const RISE = 14;
+const COUNT = 220;
+/** How long one rises, and how long it takes until all of them do, in seconds. */
+const [RISE, ALL] = [15, 7];
+/** How each side's colour looks with a light behind it. */
+const GLOW = ['#ff5a3c', '#4f9bff', '#a796ff', '#d07bff'] as const;
+const WARM = '#ffb65c';
+/** Its outline, from the opening below to the top. */
+const PAPER = [
+  [0.001, -0.1],
+  [0.05, -0.1],
+  [0.075, -0.05],
+  [0.1, 0.03],
+  [0.094, 0.085],
+  [0.055, 0.12],
+  [0.001, 0.13],
+] as const;
+
+/** Brightest at the flame, and darker towards the top. */
+function lantern() {
+  const shape = paint(
+    new LatheGeometry(
+      PAPER.map(([x, y]) => new Vector2(x, y)),
+      12,
+    ),
+    '#fff',
+  );
+  const points = shape.getAttribute('position');
+  const colours = shape.getAttribute('color');
+  for (let i = 0; i < points.count; i++) {
+    const high = Math.max(0, Math.min(1, (points.getY(i) + 0.1) / 0.22));
+    const light = 1.75 - 1.35 * high;
+    colours.setXYZ(i, light, light * (0.55 + light * 0.3), light * (0.4 + light * 0.34));
+  }
+  return shape;
+}
 
 export function riseLanterns(
   group: Group,
   homes: readonly Spot[],
   side: 0 | 1 | 2 | 3,
   started: number,
-): { mesh: InstancedMesh; tick: Tick } {
-  const shape = merge([
-    paint(rod(0.045, 0.032, 0.085, 8), '#ffdf9a'),
-    paint(rod(0.02, 0.046, 0.02, 8).translate(0, 0.052, 0), SIDES[side].colour),
-  ]);
-  const material = new MeshBasicMaterial({
-    vertexColors: true,
-    color: new Color().setScalar(1.9),
-  });
-  const mesh = many(group, shape, material, COUNT);
+): Tick {
+  const mesh: InstancedMesh = many(
+    group,
+    lantern(),
+    new MeshBasicMaterial({ vertexColors: true }),
+    COUNT,
+  );
   mesh.receiveShadow = false;
-  const all = Array.from({ length: COUNT }, (_, i) => ({
-    from: homes[i % homes.length] ?? { x: 0, z: 0 },
-    late: Math.random() * 5,
-    speed: 0.35 + Math.random() * 0.4,
-    turn: Math.random() * TAU,
-    wide: 0.3 + Math.random() * 0.9,
-  }));
-  return {
-    mesh,
-    tick(seconds) {
-      all.forEach(({ from, late, speed, turn, wide }, i) => {
-        const t = (seconds - started - late) % RISE;
-        const out = wide * Math.min(1, Math.max(0, t) * 0.25);
-        put(mesh, i, (one) => {
-          one.position.set(
-            from.x + Math.sin(t * 0.5 + turn) * out,
-            0.4 + t * speed,
-            from.z + Math.cos(t * 0.4 + turn) * out,
-          );
-          one.rotation.set(Math.sin(t + turn) * 0.15, turn, 0);
-          one.scale.setScalar(
-            t < 0 ? 0 : Math.min(1.6, t * 2) * Math.min(1, (RISE - t) / 2),
-          );
-        });
+  const own = new Color(GLOW[side]).multiplyScalar(1.75);
+  const warm = new Color(WARM).multiplyScalar(1.5);
+  const all = Array.from({ length: COUNT }, (_, i) => {
+    mesh.setColorAt(i, i % 3 === 0 ? warm : own);
+    return {
+      from: homes[i % homes.length] ?? { x: 0, z: 0 },
+      late: (i / COUNT) ** 0.7 * ALL,
+      speed: 0.5 + Math.random() * 0.55,
+      turn: Math.random() * TAU,
+      wide: 0.6 + Math.random() * 4.5,
+      size: 0.75 + Math.random() * 0.7,
+    };
+  });
+  return (seconds) => {
+    all.forEach(({ from, late, speed, turn, wide, size }, i) => {
+      const since = seconds - started - late;
+      const t = Math.max(0, since) % RISE;
+      const out = wide * (1 - Math.exp(-t * 0.16));
+      put(mesh, i, (one) => {
+        one.position.set(
+          from.x + Math.sin(turn + t * 0.12) * out,
+          0.4 + t * speed,
+          from.z + Math.cos(turn + t * 0.12) * out,
+        );
+        one.rotation.set(Math.sin(t * 1.3 + turn) * 0.16, turn, 0);
+        one.scale.setScalar(
+          since < 0 ? 0 : size * Math.min(1, t * 1.6, (RISE - t) / 2.5),
+        );
       });
-      mesh.instanceMatrix.needsUpdate = true;
-    },
+    });
+    mesh.instanceMatrix.needsUpdate = true;
   };
 }

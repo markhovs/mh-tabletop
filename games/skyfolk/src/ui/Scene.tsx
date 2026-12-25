@@ -345,7 +345,6 @@ function act(props: SceneProps): Act['play'] {
       };
     case 'won':
       return () => {
-        hear('win');
         land(null);
         return undefined;
       };

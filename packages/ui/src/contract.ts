@@ -86,6 +86,10 @@ export interface TableProps<V, I> {
   /** For the stage. A `Tray` is part of what the bottom inset measures, so it must not size itself from it. */
   insets: StageInsets;
   seats: SeatAnchors;
+  /** Whether the result lies over the stage: the end of the game has played by then. */
+  resultShown: boolean;
+  /** Ends the wait of `endingTime`: whoever has seen enough of the end goes on to the result. */
+  showResult(): void;
 }
 
 /** A game's extra content inside one seat, such as a hand count or chips. */
@@ -196,6 +200,11 @@ export interface GameUi<V, I> {
    * last move has, before the result may cover it. A moment when left out.
    */
   endingTime?(view: V): number;
+  /**
+   * The result lies at the side, or below on an upright phone, for a stage that
+   * is still worth looking at once the game is over. In the middle when left out.
+   */
+  resultAside?: boolean;
   /**
    * The score at the table, under the result, in place of the platform's
    * `Tally` of games won and played: for a game that keeps points, sides or

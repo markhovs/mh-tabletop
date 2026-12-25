@@ -86,6 +86,8 @@ function props(
     stage: { width: 390, height: 700, unit: 16, piece: 1 },
     insets: { top: 0, right: 0, bottom: 0, left: 0 },
     seats: {},
+    resultShown: false,
+    showResult: vi.fn(),
     ...over,
   };
 }

@@ -7,12 +7,13 @@ import type { GameUi, StageSize } from '@mh-tabletop/ui';
 
 import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { Seat } from './Banner';
+import { endingTime } from './finale';
 import { bannersAt, shapeOf } from './layout';
 import { history } from './log';
 import { PlayingProvider } from './Playing';
 import { Result } from './Result';
 import { Rules } from './Rules';
-import { endingTime, playTime } from './staging';
+import { playTime } from './staging';
 import { Table } from './Table';
 import { Tray } from './Tray';
 
@@ -38,6 +39,7 @@ export const skyfolkUi: GameUi<SkyfolkView, SkyfolkIntent> = {
   Rules,
   playTime,
   endingTime,
+  resultAside: true,
   log: history,
 };
 

@@ -10,6 +10,15 @@
   font-family: 'Alegreya Sans', sans-serif;
 }
 
+/* Nothing is left to build. It keeps its room, so that the island stays where it is. */
+.over {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 500ms,
+    visibility 500ms;
+}
+
 .hand {
   display: flex;
   flex: none;

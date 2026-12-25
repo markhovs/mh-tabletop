@@ -1,5 +1,12 @@
 import { type ClientMessage, playerRange, type RoomView } from '@mh-tabletop/platform';
-import { Button, type GameUi, type LogEntry, Sheet, useToasts } from '@mh-tabletop/ui';
+import {
+  Button,
+  cx,
+  type GameUi,
+  type LogEntry,
+  Sheet,
+  useToasts,
+} from '@mh-tabletop/ui';
 import { themeStyle } from '@mh-tabletop/ui/theme';
 import { CatchBoundary } from '@tanstack/react-router';
 import { Fragment, Suspense, use, useEffect, useRef, useState } from 'react';
@@ -118,9 +125,15 @@ const LAST_LOOK = 900;
 
 /**
  * Whether to show the game's result: `after` ms from its end, or at once for a
- * game that was already over when it came on screen.
+ * game that was already over when it came on screen. `show` ends the wait of a
+ * game that is `over`, even before the frame has told so (`finished`).
  */
-function useResultShown(finished: boolean, gameNumber: number, after: number): boolean {
+function useResultShown(
+  over: boolean,
+  finished: boolean,
+  gameNumber: number,
+  after: number,
+): [shown: boolean, show: () => void] {
   const [game, setGame] = useState(gameNumber);
   const [shown, setShown] = useState(finished);
   if (game !== gameNumber) {
@@ -132,7 +145,7 @@ function useResultShown(finished: boolean, gameNumber: number, after: number): b
     const timer = setTimeout(() => setShown(true), after);
     return () => clearTimeout(timer);
   }, [finished, shown, after]);
-  return finished && shown;
+  return [over && shown, () => over && setShown(true)];
 }
 
 /** What a watcher is told, by where they stand with the next game. */
@@ -249,7 +262,8 @@ function Table({
 
   const finished = view.phase === 'finished';
   const played = finished && view.game !== null && view.endedBy === null;
-  const resultShown = useResultShown(
+  const [resultShown, showResult] = useResultShown(
+    finished,
     finished && told.view.phase === 'finished',
     view.gameNumber,
     (played ? ui.endingTime?.(view.game) : undefined) ?? LAST_LOOK,
@@ -293,6 +307,8 @@ function Table({
           stage,
           insets,
           seats,
+          resultShown,
+          showResult,
         };
 
   return (
@@ -338,8 +354,20 @@ function Table({
         {across ? null : seatsHere}
         {resultShown ? (
           // The result sits over the table, above the seats, in reach of every player.
-          <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-4">
-            <div className="pointer-events-auto max-h-full max-w-full overflow-y-auto rounded-3xl border border-ink/10 bg-felt-3/85 shadow-2xl backdrop-blur-md">
+          <div
+            className={cx(
+              'pointer-events-none absolute inset-0 z-20 grid p-4',
+              ui.resultAside
+                ? 'items-end justify-items-center sm:items-center sm:justify-items-end'
+                : 'place-items-center',
+            )}
+          >
+            <div
+              className={cx(
+                'pointer-events-auto max-h-full overflow-y-auto rounded-3xl border border-ink/10 bg-felt-3/85 shadow-2xl backdrop-blur-md',
+                ui.resultAside ? 'max-w-[min(100%,26rem)]' : 'max-w-full',
+              )}
+            >
               <Finished
                 view={view}
                 ui={ui}

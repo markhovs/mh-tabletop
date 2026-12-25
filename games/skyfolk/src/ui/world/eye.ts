@@ -23,6 +23,17 @@ export interface Seen {
 const REACH = 4.6;
 /** Where the way in begins: how far away, how low, how far around, and how high it looks. */
 const OPENING = { far: { wide: 27, upright: 34 }, low: 1.45, turn: -1.15, high: 4.4 };
+/** How a flight around the island ends: how close, how low, how much further around, and how high it looks. */
+export interface Flight {
+  /** As a part of the distance at home. */
+  close: number;
+  down: number;
+  turn: number;
+  high: number;
+}
+/** How much higher the camera stands for how high it looks. */
+const LIFT = 0.4;
+
 const EMPTY: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
 
 export class Eye {
@@ -48,25 +59,25 @@ export class Eye {
     });
   }
 
-  get #upright() {
+  get upright() {
     return this.#frame.width < this.#frame.height;
   }
 
   /** The side of the island that is in front in this window. */
   get side(): number {
-    return this.#upright ? -Math.PI / 2 : 0.2;
+    return this.upright ? -Math.PI / 2 : 0.2;
   }
 
   /** Which way around the island the camera stands at home; homes look there. */
   get around(): number {
-    return this.above && !this.#upright ? 0 : this.side;
+    return this.above && !this.upright ? 0 : this.side;
   }
 
   /** Where the camera stands: how far down from the top, and which way around. */
   get angle(): readonly [down: number, around: number] {
     const { around } = this;
     if (this.above) return [0.002, around];
-    if (!this.#upright) return [0.78, around];
+    if (!this.upright) return [0.78, around];
     // Lower down where there is little height, so that the gardens stay large.
     const [near] = [0.64, 0.78, 0.9]
       .map((down) => ({ down, distance: this.#distance(down, around) }))
@@ -169,6 +180,46 @@ export class Eye {
     };
   }
 
+  /** A flight around the island from wherever the camera is, from 0 to 1. The camera stays there until `release`. */
+  flight({ close, down, turn, high }: Flight): (k: number) => void {
+    const { controls, camera } = this;
+    const target = controls.target.clone();
+    const from = new Spherical().setFromVector3(
+      camera.position
+        .clone()
+        .sub(target)
+        .setY(camera.position.y - target.y * LIFT),
+    );
+    const distance = this.#distance(...this.angle) * close;
+    controls.enabled = false;
+    return (k) => {
+      controls.target.copy(target).multiplyScalar(1 - k);
+      controls.target.y += high * k;
+      const { x, y, z } = controls.target;
+      camera.position.setFromSphericalCoords(
+        from.radius + (distance - from.radius) * k,
+        Math.max(0.002, from.phi + (down - from.phi) * k),
+        from.theta + turn * k,
+      );
+      camera.position.x += x;
+      camera.position.y += y * LIFT;
+      camera.position.z += z;
+      camera.lookAt(controls.target);
+    };
+  }
+
+  /** Which way around the island the camera is now. */
+  get facing(): number {
+    const { x, z } = this.controls.target;
+    return Math.atan2(this.camera.position.x - x, this.camera.position.z - z);
+  }
+
+  /** The camera is yours again, from where it is. */
+  release() {
+    this.controls.enableRotate = true;
+    this.controls.enabled = true;
+  }
+
   /** The way in as a game opens: from far away, low over the clouds, from 0 to 1. */
   wayIn(): (k: number) => void {
     const { controls, camera } = this;
@@ -177,7 +228,7 @@ export class Eye {
     controls.enabled = false;
     controls.maxDistance = distance * 1.25;
     const { far, low, turn, high } = OPENING;
-    const from = this.#upright ? far.upright : far.wide;
+    const from = this.upright ? far.upright : far.wide;
     return (k) => {
       const y = high * (1 - k);
       camera.position.setFromSphericalCoords(
@@ -185,7 +236,7 @@ export class Eye {
         low + (down - low) * k,
         around + turn * (1 - k),
       );
-      camera.position.y += y * 0.4;
+      camera.position.y += y * LIFT;
       controls.target.set(0, y, 0);
       camera.lookAt(controls.target);
       if (k < 1) return;
@@ -208,7 +259,8 @@ export class Eye {
     const { controls, camera } = this;
     if (!controls.enabled) return;
     const { target } = controls;
-    target.y = 0;
+    // After a flight it looks at the island again, little by little.
+    target.y = target.y < 0.01 ? 0 : target.y * Math.max(0, 1 - passed * 1.5);
     const out = Math.hypot(target.x, target.z);
     if (out > REACH) {
       const back = 1 - REACH / out;

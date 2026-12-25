@@ -70,7 +70,7 @@ const MARCH = /* glsl */ `
 precision highp float; precision highp sampler3D;
 varying vec2 v; uniform sampler3D uN; uniform sampler2D uPast;
 uniform mat4 uInv, uWas;
-uniform vec3 uEye, uSun, uHi, uMid, uLo, uUnder, uFar, uSky;
+uniform vec3 uEye, uSun, uHi, uMid, uLo, uUnder, uFar, uSky, uTint;
 uniform float uT, uK, uKeep, uFrame; uniform vec2 uSize;
 const float TOP = -.7, LOW = -5.4;
 float landAt(vec3 p) { vec2 q = p.xz + uT * vec2(.055, .022); return texture(uN, vec3(q * .021, .37).xzy).b; }
@@ -94,7 +94,7 @@ void main() {
   vec4 old = texture(uPast, v); vec2 cell = mod(floor(gl_FragCoord.xy / 4.), 2.); float turn = cell.x + cell.y * 2.;
   if (uKeep > 0. && abs(turn - mod(uFrame, 4.)) > .5) {
     vec4 a = uWas * vec4(uEye + dir * old.a, 1.); vec2 b = a.xy / a.w * .5 + .5;
-    if (all(greaterThan(b, vec2(0.))) && all(lessThan(b, vec2(1.)))) { gl_FragColor = texture(uPast, b); return; }
+    if (all(greaterThan(b, vec2(0.))) && all(lessThan(b, vec2(1.)))) { vec4 past = texture(uPast, b); gl_FragColor = vec4(past.rgb * uTint, past.a); return; }
   }
   vec3 back = mix(uFar, uSky, smoothstep(-.02, .5, dir.y)), col = vec3(0.); float through = 1., seen = 0., mass = 0., floorAt = 60.;
   if (dir.y < -.015) {
@@ -124,7 +124,7 @@ void main() {
   float depth = (seen + floorAt * through) / (mass + through);
   vec4 was = uWas * vec4(uEye + dir * depth, 1.); vec2 w = was.xy / was.w * .5 + .5;
   float keep = all(greaterThan(w, vec2(0.))) && all(lessThan(w, vec2(1.))) ? uKeep : 0.;
-  gl_FragColor = vec4(mix(col, texture(uPast, w).rgb, keep), depth);
+  gl_FragColor = vec4(mix(col, texture(uPast, w).rgb * uTint, keep), depth);
 }`;
 
 /** What is left without the marching: the same air, for whatever can't draw clouds. */
@@ -157,6 +157,8 @@ export class Clouds {
     uInv: { value: new Matrix4() },
     uWas: { value: new Matrix4() },
     uEye: { value: new Vector3() },
+    /** How the light has changed since the last picture, so that what is kept of it still fits. */
+    uTint: { value: new Vector3(1, 1, 1) },
     uSun: { value: new Vector3(0, 1, 0) },
     uHi: colour(),
     uMid: colour(),
@@ -174,6 +176,8 @@ export class Clouds {
   readonly picture = { value: null as Texture | null };
   /** Nothing drawn before can be used again. */
   fresh = true;
+  /** The light of the last picture. */
+  readonly #light = new Color();
   #plain = false;
   #frame = 0;
   readonly #renderer: WebGLRenderer;
@@ -268,7 +272,17 @@ export class Clouds {
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
-    if (this.fresh) u.uWas.value.copy(sees);
+    const { r, g, b } = this.#light;
+    const light = this.#light
+      .copy(u.uHi.value)
+      .add(u.uMid.value)
+      .add(u.uLo.value)
+      .add(u.uUnder.value);
+    u.uTint.value.set(light.r / r, light.g / g, light.b / b);
+    if (this.fresh) {
+      u.uWas.value.copy(sees);
+      u.uTint.value.set(1, 1, 1);
+    }
     u.uInv.value.copy(sees).invert();
     u.uEye.value.setFromMatrixPosition(camera.matrixWorld);
     u.uT.value = seconds;

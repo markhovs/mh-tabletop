@@ -7,7 +7,9 @@ import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { bannerArt } from './art';
 import s from './banner.module.css';
 import { Die } from './Die';
+import { NEAR } from './finale';
 import { Icon } from './Icon';
+import { Lanterns } from './Lanterns';
 import { usePlaying } from './Playing';
 import { hear } from './sound/play';
 import { pointsSeen } from './staging';
@@ -44,11 +46,11 @@ export function Banner({
   connected,
 }: Pick<Props, 'seatId' | 'name' | 'view' | 'send' | 'pending' | 'connected'> &
   Partial<Pick<Props, 'owl'>>) {
-  const { now, plan, change, open } = usePlaying(view);
+  const { now, plan, change, open, winner } = usePlaying(view);
   const side = sideOf(view.players, id);
   const over = view.step.kind === 'over';
   const holds = now.holds[id] ?? { goods: 0, cards: 0 };
-  const points = pointsSeen(now, id, view.you, over);
+  const points = pointsSeen(now, id, view.you);
   const [route, circle] = [now.route === id, now.circle === id];
   const victim =
     open &&
@@ -82,7 +84,14 @@ export function Banner({
       }
       aria-expanded={shown}
       onClick={press}
-      className={cx(s.banner, turns && !over && s.turn, victim && s.victim)}
+      className={cx(
+        s.banner,
+        turns && !over && s.turn,
+        victim && s.victim,
+        points >= NEAR && s.near,
+        // The sky belongs to the winner's flag now, and the result says the rest.
+        winner !== null && s.away,
+      )}
     >
       <span
         className={s.cloth}
@@ -91,6 +100,7 @@ export function Banner({
       >
         {now.throws === null ? (
           <>
+            <Lanterns lit={points} />
             <span className={s.points}>
               <b>{points}</b>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="#fff">

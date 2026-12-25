@@ -218,3 +218,14 @@ export interface SkyfolkView extends Island {
   happened: Happening[];
   total: number;
 }
+
+/** What brings points. */
+export type Source = 'cottage' | 'windmill' | 'route' | 'circle' | 'landmark';
+/** One part of someone's points. */
+export interface Part {
+  source: Source;
+  /** How many of them there are. */
+  count: number;
+  points: number;
+  landmark: Landmark | null;
+}

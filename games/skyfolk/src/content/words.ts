@@ -1,6 +1,7 @@
 /** Everything the table says. */
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { TO_WIN } from '../content';
 import { ALL_GOODS, gains, gives, total } from '../goods';
 import type {
   Action,
@@ -9,7 +10,9 @@ import type {
   Goods,
   Happening,
   Landmark,
+  Part,
   Piece,
+  Source,
   Trade,
 } from '../types';
 import { GOODS } from '../types';
@@ -241,6 +244,9 @@ export const tips = {
 };
 
 export const things = {
+  /** `name` is null for yourself. */
+  near: (name: string | null, points: number) =>
+    `${name === null ? 'You have' : `${name} has`} ${points} of ${TO_WIN} points`,
   island: 'The island',
   places: 'Places to choose from',
   hand: 'Your goods',
@@ -354,6 +360,16 @@ export const person = {
     ].join(', '),
 };
 
+const many = (what: string) => (count: number) =>
+  `${count} ${what}${count === 1 ? '' : 's'}`;
+const counted: Record<Source, (count: number) => string> = {
+  cottage: many('cottage'),
+  windmill: many('windmill'),
+  route: () => 'Longest route',
+  circle: () => 'Storm circle',
+  landmark: many('landmark'),
+};
+
 export const ending = {
   you: 'You win!',
   wins: (name: string) => `${name} wins!`,
@@ -362,5 +378,8 @@ export const ending = {
     `Hidden landmarks revealed: ${names(landmarks.map((kind) => CARDS[kind].name))}.`,
   player: 'Player',
   all: 'All points',
+  skip: 'Show the result',
+  part: ({ source, count, landmark }: Part) =>
+    landmark !== null ? CARDS[landmark].name : counted[source](count),
   columns: ['Cottages', 'Windmills', 'Longest route', 'Storm circle', 'Landmarks'],
 } as const;

@@ -51,7 +51,7 @@ export function PersonPanel(
       title={
         <>
           <Dot players={view.players} id={id} />
-          {words.title(name, pointsSeen(now, id, you, view.step.kind === 'over'))}
+          {words.title(name, pointsSeen(now, id, you))}
         </>
       }
       onClose={() => change({ panel: null })}

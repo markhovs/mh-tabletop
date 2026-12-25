@@ -27,6 +27,8 @@ export type Shown = Pick<
   throws: { among: readonly PlayerId[]; thrown: Throws } | null;
   /** The dice of this turn, once they lie. */
   dice: readonly [number, number] | null;
+  /** The game is won, and hidden points are among everyone's. */
+  over: boolean;
 };
 
 export interface Step {
@@ -52,9 +54,6 @@ export const idle: Staging = { latest: null, shown: null, steps: [], asked: '' }
 
 /** Whoever has more than this still to see sees how things are, not everything they missed. */
 const MOST = 14;
-
-/** How the end of the game takes the stage, in ms, before the result does. */
-export const endingTime = () => 5_000;
 
 /** Tells what is asked now apart from what was asked before. */
 export const questionOf = ({ turns, step, talk: _, ...view }: SkyfolkView): string =>
@@ -92,6 +91,7 @@ export const shownFrom = (view: SkyfolkView): Shown => ({
       ? { among: view.step.among, thrown: view.step.thrown }
       : null,
   dice: diceOf(view.happened),
+  over: view.step.kind === 'over',
 });
 
 /** The table right after something happened, on the way to `view`. */
@@ -277,10 +277,9 @@ export const isOpen = ({ asked }: Staging, view: SkyfolkView) =>
 
 /** The points someone is seen with; you also count what only you know. */
 export const pointsSeen = (
-  { points, cards }: Pick<Shown, 'points' | 'cards'>,
+  { points, cards, over }: Pick<Shown, 'points' | 'cards' | 'over'>,
   id: PlayerId,
   you: PlayerId | null,
-  over: boolean,
 ): number =>
   (points[id] ?? 0) +
   (id === you && !over

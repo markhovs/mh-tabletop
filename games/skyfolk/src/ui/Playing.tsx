@@ -127,11 +127,14 @@ export function PlayingProvider({ children }: { children: ReactNode }) {
 /** The table as it looks now, while `view` may already be further. */
 export function usePlaying(view: SkyfolkView) {
   const { staging, ...playing } = use(PlayingContext);
+  const open = isOpen(staging, view);
   return {
     ...playing,
     now: staging.shown ?? shownFrom(view),
     step: staging.steps[0] ?? null,
-    open: isOpen(staging, view),
+    open,
+    /** Who won, once everyone may know. */
+    winner: open && view.step.kind === 'over' ? view.step.winner : null,
   };
 }
 

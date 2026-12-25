@@ -7,6 +7,7 @@ import {
   MeshStandardMaterial,
 } from 'three';
 
+import type { Tick } from '../garden';
 import { NOISE, type Tides } from '../materials';
 import { paint, turned } from '../sculpt';
 import { type Course, whaleAt } from './courses';
@@ -127,6 +128,50 @@ function body(): BufferGeometry {
     colours.setXYZ(i, colour.r, colour.g, colour.b);
   }
   return painted;
+}
+
+/** How the whale crosses the sky behind the island, from the left to the right, at the end of a game. */
+const HONOUR = {
+  lasts: 8.5,
+  wide: { across: 25, back: 10, nearer: 9, high: 2.3, size: 1.35 },
+  upright: { across: 13.75, back: 9, nearer: 13, high: 5.2, size: 0.95 },
+};
+
+/** The whale comes to honour the winner, as seen from `around` the island. */
+export function honour(
+  parent: Group,
+  tides: Tides,
+  around: number,
+  upright: boolean,
+  started: number,
+): Tick {
+  const { group } = makeWhale(makeSkin(tides));
+  parent.add(group);
+  const { across, back, nearer, high, size } = upright ? HONOUR.upright : HONOUR.wide;
+  group.scale.setScalar(size);
+  const [sin, cos] = [Math.sin(around), Math.cos(around)];
+  const at = (k: number) => {
+    const [right, away] = [across * (k - 0.52), back - nearer * k];
+    return {
+      x: cos * right - sin * away,
+      y: 1.2 + Math.sin(Math.min(1, k) * Math.PI * 0.85) * high,
+      z: -sin * right - cos * away,
+    };
+  };
+  return (seconds) => {
+    const k = 0.1 + (seconds - started) / HONOUR.lasts;
+    group.visible = k < 1.5;
+    if (!group.visible) return;
+    const [now, next] = [at(k), at(k + 0.01)];
+    const [dx, dy, dz] = [next.x - now.x, next.y - now.y, next.z - now.z];
+    group.position.set(now.x, now.y, now.z);
+    group.rotation.set(
+      -Math.atan2(dy, Math.hypot(dx, dz)),
+      Math.atan2(dx, dz),
+      0.22 + Math.sin(seconds * 0.6) * 0.12,
+      'YXZ',
+    );
+  };
 }
 
 export function makeWhale(skin: MeshStandardMaterial) {

@@ -42,19 +42,41 @@ const rich = (given: Partial<State> = {}) =>
     hands: { [ANA]: [3, 3, 3, 3, 3], [BEN]: [0, 2, 0, 0, 0], [CLEO]: [0, 0, 1, 0, 0] },
   });
 
+/** From here on time only passes when told to, however slow the machine is. */
+function stopTime() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+const pass = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
+/** Lets time pass, bit by bit, until something is true that may only be so for a moment. */
+async function until(what: () => boolean) {
+  for (let ms = 0; ms < 30_000; ms += 50) {
+    if (what()) return;
+    pass(50);
+    // What was drawn may start the next thing.
+    await new Promise((done) => requestAnimationFrame(done));
+  }
+  throw new Error('it never came');
+}
+const seen = (text: string | RegExp) => () => page.getByText(text).elements().length > 0;
+
 describe('your turn', () => {
   it('rolls the dice, and then asks what you do', async () => {
     const { screen } = await playTable(
       entry,
       played(begin(3, { step: { kind: 'roll' }, rolled: false })),
     );
+    await expect.element(button(screen, 'Roll')).toBeEnabled();
+    stopTime();
     await button(screen, 'Roll').click();
     // Nothing tells what they show before they lie there.
-    await expect.element(screen.getByText('The dice are rolling…')).toBeVisible();
-    await expect
-      .element(screen.getByRole('img', { name: /^The dice show/ }))
-      .toBeVisible();
-    await expect.poll(() => button(screen, 'Roll').elements()).toEqual([]);
+    await until(seen('The dice are rolling…'));
+    const dice = screen.getByRole('img', { name: /^The dice show/ });
+    expect(dice.elements()).toEqual([]);
+    await until(() => dice.elements().length > 0);
+    await until(() => button(screen, 'Roll').elements().length === 0);
   });
 
   it('starts with a throw of yours for the first turn', async () => {
@@ -231,14 +253,16 @@ describe('the storm', () => {
       .getByRole('button', { name: 'Bartholomew, 2 goods' });
     await expect.element(from).toBeEnabled();
     await expect.poll(stormy).toBe(true);
+    stopTime();
     await from.click();
     // A gust carries it over, and only then is it in your hand.
-    await expect.poll(() => document.querySelector('[data-place="gust"]')).not.toBeNull();
+    const gust = () => document.querySelector('[data-place="gust"]') !== null;
+    await until(gust);
     expect(stormy()).toBe(true);
     expect(held(screen, 4, 'amber').elements()).toEqual([]);
-    await expect.element(held(screen, 4, 'amber')).toBeVisible();
-    await expect.poll(stormy).toBe(false);
-    expect(document.querySelector('[data-place="gust"]')).toBeNull();
+    await until(() => held(screen, 4, 'amber').elements().length > 0);
+    await until(() => stormy() === false);
+    expect(gust()).toBe(false);
   });
 
   it('is not there on any other turn', async () => {
@@ -262,20 +286,21 @@ describe('the storm', () => {
     await expect.element(button(screen, 'Roll')).toBeEnabled();
     const hint = () =>
       [...document.querySelectorAll('[class*="heavy"], [class*="giving"]')].length;
-    /** What gave the 7 away in each picture, for as long as the dice rolled. */
-    const early: boolean[] = [];
-    const watch = new MutationObserver(() => {
-      if (document.body.textContent.includes('The dice are rolling…'))
-        early.push(hint() > 0 || stormy() === true || strike.mock.calls.length > 0);
-    });
-    watch.observe(document.body, { attributes: true, childList: true, subtree: true });
-    onTestFinished(() => watch.disconnect());
+    stopTime();
     await button(screen, 'Roll').click();
-    await expect.poll(() => strike.mock.calls.length, { timeout: 4000 }).toBe(1);
+    await until(seen('The dice are rolling…'));
+    await until(() => {
+      const rolling = seen('The dice are rolling…')();
+      if (rolling) {
+        expect(hint()).toBe(0);
+        expect(stormy()).toBe(false);
+        expect(strike).not.toHaveBeenCalled();
+      }
+      return !rolling;
+    });
+    await until(() => strike.mock.calls.length > 0);
     expect(stormy()).toBe(true);
-    await expect.poll(hint, { timeout: 4000 }).toBe(2);
-    expect(early.length).toBeGreaterThan(0);
-    expect(early).not.toContain(true);
+    await until(() => hint() === 2);
   });
 
   it('shows who has too many goods', async () => {
@@ -335,19 +360,15 @@ describe('your cards', () => {
 it('shows each card you draw, however fast you buy', async () => {
   const start = rich({ deck: ['windfall', 'stormcaller'] });
   const { screen, others } = await playTable(entry, played(start));
-  // Each is only there for a moment: a slow machine may look too late.
-  const drawn: string[] = [];
-  const watch = new MutationObserver(() => {
-    const text = document.querySelector('[class*="big"]')?.textContent ?? '';
-    const name = /Stormcaller|Windfall/.exec(text)?.[0];
-    if (name !== undefined && drawn.at(-1) !== name) drawn.push(name);
-  });
-  watch.observe(document.body, { childList: true, subtree: true });
-  onTestFinished(() => watch.disconnect());
+  await expect.element(button(screen, 'Card')).toBeEnabled();
+  stopTime();
   await button(screen, 'Card').click();
   others((state) => act(state, ANA, { type: 'buy' }));
-  await expect.element(screen.getByText('You drew a card')).toBeVisible();
-  await expect.poll(() => drawn).toEqual(['Stormcaller', 'Windfall']);
+  const big = (name: string) => () =>
+    document.querySelector('[class*="big"]')?.textContent.includes(name) === true;
+  await until(big('Stormcaller'));
+  expect(seen('You drew a card')()).toBe(true);
+  await until(big('Windfall'));
 });
 
 it('says who someone is, with their hidden points only for yourself', async () => {
@@ -391,12 +412,15 @@ describe('the end', () => {
       await commands.reducedMotion(calm);
       onTestFinished(() => commands.reducedMotion(false));
       const { screen } = await playTable(entry, played(almost));
+      await expect.element(button(screen, 'Card')).toBeEnabled();
+      stopTime();
       await button(screen, 'Card').click();
       // Part by part, up to a hidden landmark.
       const skip = button(screen, 'Show the result');
-      await expect.element(skip.getByText('2 windmills +4')).toBeVisible();
-      await expect.element(skip.getByText('Moon gate +1')).toBeVisible();
+      await until(() => skip.getByText('2 windmills +4').elements().length > 0);
+      await until(() => skip.getByText('Moon gate +1').elements().length > 0);
       await skip.click();
+      vi.useRealTimers();
       expect(skip.elements()).toEqual([]);
       await expect
         .element(screen.getByRole('heading', { name: 'You win!' }))
@@ -419,30 +443,29 @@ describe('the end', () => {
 
   it('names the winner before the result comes by itself', async () => {
     const { screen } = await playTable(entry, played(almost));
+    await expect.element(button(screen, 'Card')).toBeEnabled();
+    stopTime();
     await button(screen, 'Card').click();
-    await expect
-      .poll(() => button(screen, 'Show the result').element().textContent, {
-        timeout: 12_000,
-      })
-      .toContain('You win!');
-    expect(screen.getByRole('heading', { name: 'You win!' }).elements()).toEqual([]);
-    await expect
-      .poll(() => screen.getByRole('heading', { name: 'You win!' }).elements().length, {
-        timeout: 9_000,
-      })
-      .toBe(1);
-  }, 40_000);
+    const ending = button(screen, 'Show the result');
+    const result = screen.getByRole('heading', { name: 'You win!' });
+    await until(() => ending.getByText('You win!').elements().length > 0);
+    expect(result.elements()).toEqual([]);
+    await until(() => result.elements().length > 0);
+  });
 
   it('is skipped with one key, and closes what was open', async () => {
     const { screen } = await playTable(entry, played(almost));
     await button(screen, /^You: /).click();
     await expect.element(screen.getByText('Pieces left')).toBeVisible();
+    stopTime();
     // The panel lies over it, but the keys still get there.
     (button(screen, 'Card').element() as HTMLElement).focus();
     await userEvent.keyboard('{Enter}');
-    await expect.element(button(screen, 'Show the result')).toHaveFocus();
+    const skip = button(screen, 'Show the result');
+    await until(() => skip.elements().includes(document.activeElement as HTMLElement));
     expect(screen.getByText('Pieces left').elements()).toEqual([]);
     await userEvent.keyboard('{Enter}');
+    vi.useRealTimers();
     await expect.element(screen.getByRole('heading', { name: 'You win!' })).toBeVisible();
   });
 
@@ -485,8 +508,10 @@ it('tells everyone when someone is close to winning', async () => {
   });
   const { screen } = await playTable(entry, played(start));
   await button(screen, 'Cards: 1').click();
+  await expect.element(button(screen, 'Play Stormcaller')).toBeEnabled();
+  stopTime();
   await button(screen, 'Play Stormcaller').click();
-  await expect.element(screen.getByText('You have 8 of 10 points')).toBeVisible();
+  await until(seen('You have 8 of 10 points'));
 });
 
 describe('a flare', () => {
@@ -520,14 +545,9 @@ describe('a flare', () => {
     await expect
       .poll(() => table.screen.getByText('Raising the island…').elements())
       .toEqual([]);
-    // From here on time only passes when told to, however slow the machine is.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
+    stopTime();
     return { ...table, lit };
   };
-  const pass = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
   const ring = () => document.querySelector('[data-place="ring"]');
 
   it('goes up where you hold still, once at a time', async () => {

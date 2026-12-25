@@ -120,6 +120,18 @@ describe('a step', () => {
     expect(finish(staging, id + 1)).toBe(staging);
   });
 
+  it('is not played out for a page that was asleep while many small moves came', () => {
+    const all = views('asleep', 'p1').slice(0, 60);
+    let staging = idle;
+    for (const view of all) {
+      staging = receive(staging, view);
+      expect(staging.steps.length).toBeLessThanOrEqual(14);
+    }
+    const last = all.at(-1);
+    if (last === undefined) throw new Error('a game');
+    expect(played(staging).shown).toEqual(shownFrom(last));
+  });
+
   it('is not shown to whoever missed too much, or came back to another game', () => {
     const all = views('missed', 'p1');
     const [first, last] = [all[0], all.at(-1)];
@@ -159,7 +171,7 @@ it('shows everyone’s dice for the first turn until it is clear who has it', ()
       board: 'first',
     });
     let staging = receive(idle, skyfolk.viewFor(s, 'p1'));
-    expect(staging.shown).toMatchObject({ turn: null, throws: {} });
+    expect(staging.shown).toMatchObject({ turn: null, throws: { thrown: {} } });
     while (s.step.kind === 'first') {
       const [player = ''] = skyfolk.activePlayers(s);
       const next = skyfolk.apply(s, player, { type: 'roll' });
@@ -171,7 +183,7 @@ it('shows everyone’s dice for the first turn until it is clear who has it', ()
         if (what.type === 'tied' || what.type === 'first') {
           seen.add(what.type);
           // The dice that decide lie there while everyone hears what they mean.
-          const thrown = Object.values(staging.shown?.throws ?? {});
+          const thrown = Object.values(staging.shown?.throws?.thrown ?? {});
           const sums = thrown.map(([a, b]) => a + b);
           expect(sums.length).toBeGreaterThan(1);
           if (what.type === 'first') expect(Math.max(...sums)).toBe(what.sum);

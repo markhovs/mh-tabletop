@@ -288,7 +288,7 @@ describe('winning', () => {
 
   it('waits for your own turn, and then for no dice', () => {
     const g = new Game({ ...NINE, cards: { p1: ['bell-tower'] }, turn: 'p3' });
-    g.do('p2', { type: 'retract' });
+    g.do('p3', { type: 'withdraw' });
     expect(skyfolk.result(g.state)).toBeNull();
     g.do('p3', { type: 'end' });
     expect(skyfolk.result(g.state)).toEqual({ winners: ['p1'] });

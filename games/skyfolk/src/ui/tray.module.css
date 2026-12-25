@@ -164,6 +164,12 @@ button.good:enabled img {
   white-space: nowrap;
 }
 
+.thing .who {
+  max-width: calc(100% - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .thing[aria-pressed='true'] em {
   background: #ffd27a;
 }
@@ -254,7 +260,20 @@ button.good:enabled img {
   gap: 8px;
 }
 
-.short .thing em {
+.short .thing em:not(.who) {
+  display: none;
+}
+
+.short .thing .who {
+  bottom: 0;
+}
+
+/* Now the goods are what a finger must hit, and nothing can be built. */
+.short.giving {
+  --good-size: 58px;
+}
+
+.short.giving .make {
   display: none;
 }
 

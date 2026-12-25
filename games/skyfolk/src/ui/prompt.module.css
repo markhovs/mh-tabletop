@@ -153,6 +153,25 @@
   flex-wrap: wrap;
 }
 
+/* The smallest phones, on their side. */
+@media (max-height: 339px) {
+  .aside .sign {
+    padding: 5px 10px;
+    font-size: 14px;
+  }
+
+  .aside .dice svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Your cards and the trade side by side. */
+  .aside .buttons button {
+    padding-inline: 2px;
+    border-inline-width: 12px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .roll:hover:enabled img {
     animation: none;

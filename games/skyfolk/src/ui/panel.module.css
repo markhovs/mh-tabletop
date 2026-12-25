@@ -30,6 +30,7 @@
     Georgia,
     serif;
   color: #6a2b66;
+  overflow-wrap: anywhere;
 }
 
 .panel p {

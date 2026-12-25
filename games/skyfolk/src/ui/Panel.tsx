@@ -1,5 +1,5 @@
 import { cx, type StageInsets, type StageSize } from '@mh-tabletop/ui';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 
 import { SIDES, sideOf } from '../content/people';
 import { buttons } from '../content/words';
@@ -33,6 +33,7 @@ export function Panel({
   children: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
+  const heading = useId();
   useEffect(() => {
     // Whoever opened it goes on from here; on their way out they are back where they were.
     const from = document.activeElement;
@@ -48,7 +49,7 @@ export function Panel({
     <section
       ref={panel}
       tabIndex={-1}
-      aria-label={typeof title === 'string' ? title : undefined}
+      aria-labelledby={heading}
       data-place="panel"
       className={cx(s.panel, s[shape], bare && s.bare)}
       style={{
@@ -61,7 +62,7 @@ export function Panel({
         onClose();
       }}
     >
-      <h2>{title}</h2>
+      <h2 id={heading}>{title}</h2>
       {onClose === undefined ? null : (
         <Knob aria-label={buttons.close} className={s.close} onClick={onClose}>
           ×

@@ -23,8 +23,8 @@ export type Shown = Pick<
 > & {
   /** Nobody's yet, while everyone throws for the first. */
   turn: PlayerId | null;
-  /** What everyone threw for the first turn, once it lies. */
-  throws: Throws | null;
+  /** Who throws for the first turn, and what they threw, once it lies. */
+  throws: { among: readonly PlayerId[]; thrown: Throws } | null;
   /** The dice of this turn, once they lie. */
   dice: readonly [number, number] | null;
 };
@@ -50,7 +50,7 @@ export interface Staging {
 
 export const idle: Staging = { latest: null, shown: null, steps: [], asked: '' };
 
-/** Whoever missed more than this sees how things are, not everything they missed. */
+/** Whoever has more than this still to see sees how things are, not everything they missed. */
 const MOST = 14;
 
 /** How the end of the game takes the stage, in ms, before the result does. */
@@ -87,7 +87,10 @@ export const shownFrom = (view: SkyfolkView): Shown => ({
   circle: view.circle,
   points: view.points,
   turn: view.step.kind === 'first' ? null : view.turn,
-  throws: view.step.kind === 'first' ? view.step.thrown : null,
+  throws:
+    view.step.kind === 'first'
+      ? { among: view.step.among, thrown: view.step.thrown }
+      : null,
   dice: diceOf(view.happened),
 });
 
@@ -119,9 +122,15 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
     case 'laid':
       return { ...shown, board: view.board, storm: view.storm };
     case 'threw':
-      return { ...shown, throws: { ...shown.throws, [what.by]: what.dice } };
+      return {
+        ...shown,
+        throws: {
+          among: shown.throws?.among ?? view.players,
+          thrown: { ...shown.throws?.thrown, [what.by]: what.dice },
+        },
+      };
     case 'tied':
-      return { ...shown, throws: {} };
+      return { ...shown, throws: { among: what.who, thrown: {} } };
     case 'first':
       return { ...shown, turn: what.by, throws: null };
     case 'turn':
@@ -211,7 +220,9 @@ export function receive(staging: Staging, view: SkyfolkView): Staging {
   const { latest, shown, steps, asked } = staging;
   if (latest === view) return staging;
   const news = latest === null ? null : between(latest, view);
-  if (latest === null || shown === null || news === null)
+  // Many small moves at once are as much to miss as a big one: a page that was asleep.
+  const tooMuch = news !== null && news.length > 0 && steps.length + news.length > MOST;
+  if (latest === null || shown === null || news === null || tooMuch)
     return { latest: view, shown: shownFrom(view), steps: [], asked: questionOf(view) };
   if (news.length === 0) {
     const last = steps.at(-1);

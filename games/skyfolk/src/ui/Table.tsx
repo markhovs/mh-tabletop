@@ -2,9 +2,9 @@ import type { TableProps } from '@mh-tabletop/ui';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { sideOf } from '../content/people';
 import { buttons } from '../content/words';
-import { none, total } from '../goods';
+import { none } from '../goods';
 import { homesOf } from '../island';
-import { lengthOf } from '../pace';
+import { lengthOf, stepKey } from '../pace';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { Banner } from './Banner';
 import { Knob } from './Button';
@@ -141,7 +141,7 @@ function Panels(props: Props & { asked: boolean; open: boolean }) {
   switch (panel?.kind) {
     case 'trade':
       if (asked && view.step.kind === 'act')
-        return <TradePanel key={total(panel.want)} {...props} want={panel.want} />;
+        return <TradePanel key={panel.want.join()} {...props} want={panel.want} />;
       return others ? <OfferPanel key="idea" {...props} idea /> : null;
     case 'cards':
       return <CardsPanel {...props} />;
@@ -226,7 +226,7 @@ const LAST_SECONDS = 5;
 /** Bells when something is asked of you, and ticks when little time is left. */
 function useCalls(view: SkyfolkView, asked: boolean, seconds: number) {
   const { step, talk, you, turn } = view;
-  const question = questionOf(view);
+  const question = stepKey(view);
   const calls =
     asked && ['board', 'first', 'cottage', 'roll', 'discard'].includes(step.kind);
   useEffect(() => {

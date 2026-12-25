@@ -159,6 +159,8 @@ export interface SkyfolkState extends Island {
   total: number;
   /** How many there were before the latest move. */
   before: number;
+  /** How long this step has shown what happens, in ms: that is not time to think. */
+  shows: number;
   moves: number;
 }
 

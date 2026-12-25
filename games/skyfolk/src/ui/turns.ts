@@ -29,7 +29,10 @@ import type { Goods, Piece, SkyfolkView, Step } from '../types';
 import type { Choice } from './world/world';
 
 /** Who has yet to throw for the first turn. */
-export const toThrow = ({ among, thrown }: Extract<Step, { kind: 'first' }>) =>
+export const toThrow = ({
+  among,
+  thrown,
+}: Pick<Extract<Step, { kind: 'first' }>, 'thrown'> & { among: readonly PlayerId[] }) =>
   among.filter((id) => thrown[id] === undefined);
 
 /** Whether the table waits for you. */
@@ -235,7 +238,11 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
           ([, { kind }]) => kind === 'trade',
         );
         if (idea !== undefined) return says.offered(capital(nameOf(idea[0])));
-        return talk.offer === null ? says.act : says.asked;
+        if (talk.offer === null) return says.act;
+        const refused = players.every(
+          (id) => id === you || talk.answers[id]?.kind === 'no',
+        );
+        return refused ? says.refused : says.asked;
       }
       const answer = you === null ? undefined : talk.answers[you];
       if (answer?.kind === 'yes') return says.yes(name);

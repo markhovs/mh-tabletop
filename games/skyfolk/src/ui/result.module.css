@@ -55,6 +55,12 @@
   text-align: left;
 }
 
+@media (max-width: 359px) {
+  .who {
+    max-width: 6.5rem;
+  }
+}
+
 .who i {
   flex: none;
   width: 0.95rem;

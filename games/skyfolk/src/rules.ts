@@ -6,8 +6,8 @@ import { game } from './content/game';
 import { activePlayers, autoMove, legalIntents, optionalPlayers } from './legal';
 import { apply } from './moves';
 import { options } from './options';
-import { lengthOfAll } from './pace';
-import { create, pointsOf } from './state';
+import { lengthOfAll, stepKey } from './pace';
+import { create, latest, pointsOf } from './state';
 import type { SkyfolkIntent, SkyfolkState, SkyfolkView } from './types';
 import { viewFor } from './view';
 
@@ -21,10 +21,6 @@ const good = z.literal([0, 1, 2, 3, 4]);
 
 /** How long an empty seat takes to make up its mind. */
 const THINKS_MS = 900;
-
-/** How long the table shows what led to this step, in ms. */
-const leadUp = ({ happened, total, before }: SkyfolkState) =>
-  total === before ? 0 : lengthOfAll(happened.slice(before - total));
 
 export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
   id: 'skyfolk',
@@ -65,16 +61,9 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
   viewFor,
   activePlayers,
   optionalPlayers,
-  // The clock is for a whole turn; what interrupts it has a clock of its own.
-  turnKey: ({ turns, step }) =>
-    [
-      turns,
-      step.kind,
-      'placed' in step ? step.placed : '',
-      'round' in step ? step.round : '',
-    ].join('.'),
-  stepSeconds: (s, turnSec) => turnSec + Math.ceil(leadUp(s) / 1000),
-  standInPace: (s) => leadUp(s) + THINKS_MS,
+  turnKey: stepKey,
+  stepSeconds: ({ shows }, turnSec) => turnSec + Math.ceil(shows / 1000),
+  standInPace: (s) => lengthOfAll(latest(s)) + THINKS_MS,
   result: ({ step }) => (step.kind === 'over' ? { winners: [step.winner] } : null),
   summarize: (s) => ({
     points: Object.fromEntries(s.players.map((p) => [p, pointsOf(s, p)])),

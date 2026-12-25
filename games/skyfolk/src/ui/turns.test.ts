@@ -77,7 +77,7 @@ describe('a place', () => {
     const game = new Game({ cottages: { p2: [CORNER] }, step: { kind: 'storm' } });
     const hex = ISLAND.corners[CORNER]?.hexes.find((at) => at !== game.state.storm) ?? 0;
     expect(tipFor(game.view('p1'), 'storm', hex, nameOf).text).toBe(
-      'Stops the goods of Ben',
+      'Stops goods for Ben',
     );
     expect(placeName(game.view('p1'), 'storm', hex, nameOf)).toMatch(
       /^Send the storm to/,

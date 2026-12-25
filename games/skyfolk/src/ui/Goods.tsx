@@ -1,3 +1,4 @@
+import { goodsText } from '../content/words';
 import { asCards } from '../goods';
 import type { Good, Goods, Trade } from '../types';
 import { goodArt } from './art';
@@ -10,10 +11,11 @@ export const GoodPicture = ({ good, className }: { good: Good; className?: strin
 /** So many of each good, as numbers with pictures. */
 export const GoodsRow = ({ goods, giving }: { goods: Goods; giving?: boolean }) => (
   <span className={giving ? s.give : s.get}>
+    <span className="sr-only">{goodsText(goods)}</span>
     {goods.map((n, good) =>
       n === 0 ? null : (
         // biome-ignore lint/suspicious/noArrayIndexKey: a good is its place
-        <span key={good}>
+        <span key={good} aria-hidden="true">
           {n}
           <GoodPicture good={good as Good} />
         </span>

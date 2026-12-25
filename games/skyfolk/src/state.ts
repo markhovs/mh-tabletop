@@ -125,6 +125,10 @@ export function findWinner(s: SkyfolkState): void {
   }
 }
 
+/** What was told since the latest move began. */
+export const latest = ({ happened, total, before }: SkyfolkState): Happening[] =>
+  total === before ? [] : happened.slice(before - total);
+
 /** A copy to change: its parts are replaced, never written into any deeper. */
 export const draft = (s: SkyfolkState): SkyfolkState => ({
   ...s,
@@ -172,6 +176,7 @@ export function create(
     happened: [],
     total: 0,
     before: 0,
+    shows: 0,
     moves: 0,
   };
   if (board !== 'first') {

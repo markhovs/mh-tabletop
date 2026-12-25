@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 
 import { clashes, renderTable, settled } from '../test/crowd';
-import { outside, SCREENS } from '../test/shootout-room';
+import { SCREENS as COMMON, outside } from '../test/shootout-room';
 import {
   ANA,
   act,
@@ -20,6 +20,8 @@ vi.mock(
 );
 
 afterEach(() => page.viewport(414, 896));
+
+const SCREENS = [...COMMON, [320, 568], [667, 375], [568, 320]] as const;
 
 const NOBODYS = { [ANA]: [], [BEN]: [], [CLEO]: [] };
 /** The hardest there is to fit: many goods, and cards of every kind. */
@@ -70,19 +72,28 @@ describe.each(SCREENS)('a table at %i×%i', (width, height) => {
     const banners = boxes('[data-place="banner"]');
     expect(banners).toHaveLength(4);
     const goods = boxes('[aria-label="Your goods"] > *');
+    const back = boxes('[aria-label="Your goods"] > button');
     const things = [
+      ...back,
       ...boxes('[data-place="say"]').filter(([, { width: w }]) => w > 40),
-      ...boxes('[aria-label="What you can build"] > *'),
+      // While goods go back on a small screen, nothing can be built.
+      ...boxes('[aria-label="What you can build"] > *').filter(
+        ([, box]) => box.width > 0,
+      ),
       ...boxes('[data-table] [class*="buttons"] button'),
       ...boxes('[data-place="tray"] [class*="buttons"] button'),
       ...banners,
       ...boxes('button[aria-label^="Chat"], button[aria-label^="Log"]'),
       ...boxes('[data-table] button[aria-label="Look from above"]'),
     ];
-    expect(clashes([...goods, ...things])).toEqual([]);
-    expect(outside([...goods, ...things], width, height)).toEqual([]);
+    if (back.length === 0) things.push(...goods);
+    expect(clashes(things)).toEqual([]);
+    expect(outside(things, width, height)).toEqual([]);
     // What a finger must hit.
-    for (const [name, box] of things.filter(([name]) => !name.startsWith('say')))
+    for (const [name, box] of things.filter(
+      (thing) =>
+        !thing[0].startsWith('say') && (back.length > 0 || !goods.includes(thing)),
+    ))
       expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(40);
   });
 

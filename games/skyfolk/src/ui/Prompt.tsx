@@ -9,6 +9,7 @@ import { Die } from './Die';
 import { shapeOf } from './layout';
 import { NO_PLAN, usePlaying } from './Playing';
 import s from './prompt.module.css';
+import type { Shown } from './staging';
 import { choiceOf, isAsked, lineFor, tipFor } from './turns';
 
 type Props = TableProps<SkyfolkView, SkyfolkIntent>;
@@ -27,6 +28,11 @@ function newsOf(what: Happening, you: string | null, nameOf: NameOf): string {
     .map(({ by, text }) => capital(by === null ? text : `${nameOf(by)} ${text}`))
     .join(' ');
 }
+
+/** Whether the dice of what happens are still on their way: nobody knows yet what they show. */
+const rolls = (what: Happening, now: Shown) =>
+  (what.type === 'rolled' && now.dice === null) ||
+  (what.type === 'threw' && now.throws?.thrown[what.by] === undefined);
 
 /** What is going on and what to do about it: words on a sign, and buttons. */
 export function Prompt(props: Props & { aside?: boolean }) {
@@ -53,7 +59,8 @@ export function Prompt(props: Props & { aside?: boolean }) {
   let line = '';
   if (owed > 0) line = says.give(owed, owed - given);
   else if (choice !== null && chosen !== null) line = says.again(choice.what);
-  else if (step !== null) line = newsOf(step.what, you, nameOf);
+  else if (step !== null)
+    line = rolls(step.what, now) ? says.rolling : newsOf(step.what, you, nameOf);
   else if (choice !== null && plan.tool !== null && view.step.kind === 'act')
     line = says.where(plan.tool);
   else line = plan.note ?? lineFor(view, nameOf);
@@ -137,7 +144,6 @@ function Buttons({
           disabled={busy || given !== owed}
           onClick={() => {
             send({ type: 'return', goods: plan.giving });
-            change({ giving: none() });
           }}
         >
           {buttons.give}

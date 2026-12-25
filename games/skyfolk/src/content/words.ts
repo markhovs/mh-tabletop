@@ -153,6 +153,7 @@ export const says = {
   waitIsland: (name: string) => `${name} is looking for a good island.`,
   throw: 'Roll the dice: the highest goes first.',
   throwAgain: 'You tied for the highest. Roll again!',
+  rolling: 'The dice are rolling…',
   throws: (names: string) => `Waiting for ${names} to roll.`,
   first: 'Place your first cottage.',
   second: 'Place your second cottage. It brings your first goods.',
@@ -188,6 +189,7 @@ export const says = {
   noPieces: (what: Piece) => `You have no ${what}s left.`,
   noCards: 'All 25 cards are gone.',
   asked: 'Waiting for the others’ answers.',
+  refused: 'Nobody wants this trade.',
   offered: (name: string) => `${name} has an idea for a trade.`,
   yes: (name: string) => `You said yes. Now ${name} chooses.`,
   proposed: (name: string) => `${name} sees your idea for a trade.`,
@@ -221,7 +223,7 @@ export const names = (list: readonly string[]) => {
 /** About a place that was chosen, before anything is done there. */
 export const tips = {
   storm: (garden: string) => `Send the storm to ${garden}`,
-  stops: (who: string) => `Stops the goods of ${who}`,
+  stops: (who: string) => `Stops goods for ${who}`,
   nobody: 'Nobody lives here',
   double: 'Doubles what this place gives',
   pays: (rolls: number) => `Pays on ${rolls} of 36 rolls`,
@@ -281,6 +283,9 @@ export const trading = {
   give: '− you give',
   more: (good: Good) => `Get one more ${GOODS[good]}`,
   less: (good: Good) => `Give one more ${GOODS[good]}`,
+  /** For whoever can't see the pictures. */
+  so: (trade: Trade) =>
+    `You give ${goodsText(gives(trade))} and get ${goodsText(gains(trade))}`,
   have: (count: number) => `have ${count}`,
   rate: (rate: number) => `${rate} for 1`,
   quick: 'From the supply:',
@@ -302,7 +307,6 @@ export const trading = {
   instead: 'Offer this instead',
   send: 'Offer it',
   cannot: 'You don’t have what they ask for.',
-  offered: (trade: Trade) => `You give ${tradeText(trade)}`,
 };
 
 export const cardWords = {

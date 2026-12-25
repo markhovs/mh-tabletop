@@ -22,6 +22,7 @@ export function Tray(props: Props) {
   const { view, you, stage } = props;
   if (you === null || view.hand === null || stage.width === 0) return null;
   const shape = shapeOf(stage);
+  const asked = isAsked(view);
   return (
     <div
       data-place="tray"
@@ -29,12 +30,13 @@ export function Tray(props: Props) {
         s.tray,
         s[shape],
         isTight(stage) && s.tight,
+        asked && view.step.kind === 'discard' && s.giving,
         shape === 'large' && inOneRow(stage) && s.row,
       )}
     >
       {shape === 'short' ? null : <Prompt {...props} />}
       <Hand {...props} />
-      {view.step.kind === 'steal' && isAsked(view) ? (
+      {view.step.kind === 'steal' && asked ? (
         <Victims {...props} from={view.step.from} />
       ) : (
         <Make {...props} />
@@ -183,7 +185,7 @@ function Victims(props: Props & { from: readonly string[] }) {
           <span className={s.model} data-ambient>
             <img src={bannerArt(sideOf(view.players, id))} alt="" className={s.piece} />
           </span>
-          <em>{nameOf(id)}</em>
+          <em className={s.who}>{nameOf(id)}</em>
         </button>
       ))}
     </div>

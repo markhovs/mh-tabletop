@@ -68,3 +68,35 @@ it('gives each interruption of a turn a clock of its own', () => {
   g.roll('p2', 7);
   expect(key()).not.toBe(roll);
 });
+
+it('never takes time back that a step was given for what is shown', () => {
+  const seconds = (g: Game) => skyfolk.stepSeconds?.(g.state, 30) ?? 0;
+  const g = new Game({
+    step: { kind: 'roll' },
+    rolled: false,
+    hands: { p1: [2, 0, 0, 0, 0], p2: [0, 1, 0, 0, 0] },
+  });
+  g.roll('p1', 6);
+  const given = seconds(g);
+  expect(given).toBeGreaterThan(30);
+  g.do('p1', { type: 'offer', trade: [-1, 1, 0, 0, 0] });
+  g.do('p2', { type: 'answer', offer: g.state.offers, yes: true });
+  g.do('p2', { type: 'retract' });
+  expect(seconds(g)).toBe(given);
+  expect(g.refusal('p2', { type: 'retract' })).toBe('not_now');
+  // The next turn has only what led to it.
+  g.do('p1', { type: 'end' });
+  expect(seconds(g)).toBeLessThan(given);
+});
+
+it('gives whoever goes first the time in which everyone’s dice are shown', () => {
+  let s = skyfolk.create(['p1', 'p2', 'p3'], 'clock', { board: 'first' });
+  let throws = 0;
+  while (s.step.kind === 'first') {
+    const next = skyfolk.apply(s, skyfolk.activePlayers(s)[0] ?? '', { type: 'roll' });
+    if (!next.ok) throw new Error(next.error.message);
+    s = next.state;
+    throws++;
+  }
+  expect(skyfolk.stepSeconds?.(s, 30)).toBeGreaterThan(30 + throws * 1.7);
+});

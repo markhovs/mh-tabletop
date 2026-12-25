@@ -48,6 +48,9 @@ function Sides({
         <b className={s.get}>{words.get}</b>
         <b className={s.give}>{words.give}</b>
       </p>
+      <p aria-live="polite" className="sr-only">
+        {total(gains(trade)) + total(gives(trade)) === 0 ? '' : words.so(trade)}
+      </p>
       <div className={s.sides}>
         {ALL_GOODS.map((good) => {
           const n = trade[good];
@@ -291,7 +294,7 @@ export function OfferPanel(props: Props & { idea: boolean }) {
     return (
       <Panel
         title={title}
-        {...(offer === null ? { onClose: close } : {})}
+        {...(offer === null || idea ? { onClose: close } : {})}
         stage={stage}
         insets={insets}
       >

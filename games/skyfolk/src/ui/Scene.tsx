@@ -361,7 +361,7 @@ export function Scene(props: SceneProps & { lasts: number }) {
     if (seen !== undefined && !run.calm) setFlights(seen);
     run.at(lasts, finish);
   });
-  const card = cardOf(step.what, view);
+  const card = cardOf(step, view.you);
   return (
     <>
       {flights.map((flight, i) => (
@@ -376,10 +376,10 @@ export function Scene(props: SceneProps & { lasts: number }) {
 }
 
 /** The card that everyone sees played, or that you alone see drawn. */
-function cardOf(what: Happening, view: SkyfolkView): CardKind | null {
+function cardOf({ what, after }: Step, you: string | null): CardKind | null {
   if (what.type === 'played') return what.card;
-  if (what.type !== 'bought' || what.by !== view.you) return null;
-  return view.cards?.at(-1)?.kind ?? null;
+  if (what.type !== 'bought' || what.by !== you) return null;
+  return after.cards?.at(-1)?.kind ?? null;
 }
 
 function ShownCard({

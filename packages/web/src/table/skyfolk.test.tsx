@@ -47,6 +47,8 @@ describe('your turn', () => {
       played(begin(3, { step: { kind: 'roll' }, rolled: false })),
     );
     await button(screen, 'Roll').click();
+    // Nothing tells what they show before they lie there.
+    await expect.element(screen.getByText('The dice are rolling…')).toBeVisible();
     await expect
       .element(screen.getByRole('img', { name: /^The dice show/ }))
       .toBeVisible();
@@ -105,6 +107,27 @@ describe('your turn', () => {
 });
 
 describe('a trade', () => {
+  it('asks for what is missing now, not for what was missing before', async () => {
+    const start = begin(3, { hands: { [ANA]: [0, 1, 1, 1, 0] } });
+    await page.viewport(1180, 820);
+    const { screen } = await playTable(entry, played(start));
+    await button(screen, /^Bridge/).click();
+    await expect
+      .element(screen.getByText('You give nothing and get 1 bloomwood'))
+      .toBeInTheDocument();
+    await button(screen, /^Card, /).click();
+    await expect
+      .element(screen.getByText('You give nothing and get 1 skyglass'))
+      .toBeInTheDocument();
+  });
+
+  it('says so when nobody wants it', async () => {
+    const start = act(rich(), ANA, { type: 'offer', trade: [0, 1, 0, 0, -1] });
+    const no = { type: 'answer', offer: start.talk.offer?.id ?? 0, yes: false };
+    const { screen } = await playTable(entry, played(act(act(start, BEN, no), CLEO, no)));
+    await expect.element(screen.getByText('Nobody wants this trade.')).toBeVisible();
+  });
+
   it('goes from your offer to a deal', async () => {
     const { screen, others } = await playTable(entry, played(rich()));
     await button(screen, 'Trade').click();
@@ -125,7 +148,11 @@ describe('a trade', () => {
     const start = act(rich(), ANA, { type: 'offer', trade: [0, 1, 0, 0, -1] });
     const { screen } = await playTable(entry, played(start, BEN));
     const panel = screen.getByText('Ana offers a trade').element().closest('section');
-    expect(panel?.textContent).toMatch(/You get1.*You give1/);
+    await expect
+      .element(screen.getByRole('region', { name: 'Ana offers a trade' }))
+      .toHaveFocus();
+    // Named for whoever can't see the pictures.
+    expect(panel?.textContent).toMatch(/You get1 skyglass.*You give1 amber/);
     await button(screen, 'Yes').click();
     await expect
       .element(screen.getByText('You said yes. Now Ana chooses.'))
@@ -210,6 +237,19 @@ describe('your cards', () => {
     await expect.poll(() => screen.getByText('Your cards').elements()).toEqual([]);
     await expect.element(button(screen, 'Cards: 3')).toHaveFocus();
   });
+});
+
+it('shows each card you draw, however fast you buy', async () => {
+  const start = rich({ deck: ['windfall', 'stormcaller'] });
+  const { screen, others } = await playTable(entry, played(start));
+  await button(screen, 'Card').click();
+  others((state) => act(state, ANA, { type: 'buy' }));
+  await expect.element(screen.getByText('You drew a card')).toBeVisible();
+  const [big] = document.querySelectorAll('[class*="big"]');
+  expect(big?.textContent).toContain('Stormcaller');
+  await expect
+    .poll(() => document.querySelector('[class*="big"]')?.textContent)
+    .toContain('Windfall');
 });
 
 it('says who someone is, with their hidden points only for yourself', async () => {

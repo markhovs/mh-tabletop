@@ -24,6 +24,7 @@ import {
   ratesOf,
 } from './island';
 import { hexOf, ISLAND } from './land';
+import { lengthOfAll, stepKey } from './pace';
 import {
   askForFirst,
   bringGoods,
@@ -33,6 +34,7 @@ import {
   findRoute,
   findWinner,
   handOf,
+  latest,
   layIsland,
   nextAfter,
   randomGood,
@@ -363,7 +365,8 @@ function speak(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
   );
   need(s.step.kind === 'act', 'not_now', 'There is no trading now.');
   if (intent.type === 'retract') {
-    const { [p]: _, ...rest } = s.talk.answers;
+    const { [p]: said, ...rest } = s.talk.answers;
+    need(said !== undefined, 'not_now', 'You have nothing to take back.');
     s.talk.answers = rest;
     return;
   }
@@ -486,6 +489,9 @@ export function apply(
     throw e;
   }
   findWinner(s);
+  // Everyone throws for the first turn at once, and sees it one after the other.
+  const goesOn = stepKey(s) === stepKey(state) || state.step.kind === 'first';
+  s.shows = (goesOn ? state.shows : 0) + lengthOfAll(latest(s));
   s.moves += 1;
   return { ok: true, state: s };
 }

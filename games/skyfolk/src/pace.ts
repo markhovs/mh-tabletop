@@ -1,4 +1,4 @@
-import type { Happening } from './types';
+import type { Happening, SkyfolkState } from './types';
 
 /**
  * How long the table takes to show what happens, in ms. The rules know it
@@ -70,3 +70,12 @@ export function lengthOf(what: Happening): number {
 
 export const lengthOfAll = (all: readonly Happening[]): number =>
   all.reduce((sum, what) => sum + lengthOf(what), 0);
+
+/** Tells a step apart from the next: the clock is for a whole turn, and for each thing that interrupts it. */
+export const stepKey = ({ turns, step }: Pick<SkyfolkState, 'turns' | 'step'>): string =>
+  [
+    turns,
+    step.kind,
+    'placed' in step ? step.placed : '',
+    'round' in step ? step.round : '',
+  ].join('.');

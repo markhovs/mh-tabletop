@@ -57,11 +57,11 @@ export function Banner({
     view.step.from.includes(id) &&
     pending === null &&
     connected;
-  const threw = now.throws?.[id];
+  const threw = now.throws?.thrown[id];
   const turns =
     now.turn === id ||
     // While everyone throws, the table waits for whoever has not.
-    (now.turn === null && view.step.kind === 'first' && toThrow(view.step).includes(id));
+    (now.throws !== null && now.turn === null && toThrow(now.throws).includes(id));
   const shown = plan.panel?.kind === 'person' && plan.panel.id === id;
   const press = () => {
     hear('tap');

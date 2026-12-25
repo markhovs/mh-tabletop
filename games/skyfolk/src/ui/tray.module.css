@@ -22,6 +22,8 @@
   position: relative;
   display: block;
   width: var(--good-size);
+  /* The room of the picture, also while it is on its way. */
+  aspect-ratio: 132 / 160;
   padding: 0;
   line-height: 0;
 }

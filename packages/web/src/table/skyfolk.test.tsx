@@ -342,3 +342,14 @@ describe('someone who watches', () => {
     await expect.element(screen.getByText('Goods in hand')).toBeVisible();
   });
 });
+
+it('keeps the room for your goods while their pictures are on the way', async () => {
+  const { screen } = await playTable(entry, played(rich()));
+  const goods = screen.getByRole('group', { name: 'Your goods' });
+  await expect.element(goods).toBeVisible();
+  const pictures = [...goods.element().querySelectorAll('img')];
+  await Promise.all(pictures.map((picture) => picture.decode()));
+  const { height } = goods.element().getBoundingClientRect();
+  for (const picture of pictures) picture.removeAttribute('src');
+  expect(goods.element().getBoundingClientRect().height).toBeCloseTo(height, 0);
+});

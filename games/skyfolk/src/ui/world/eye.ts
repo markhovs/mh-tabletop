@@ -21,6 +21,8 @@ export interface Seen {
 
 /** How far the middle of the picture may be from the middle of the island. */
 const REACH = 4.6;
+/** Where the way in begins: how far away, how low, how far around, and how high it looks. */
+const OPENING = { far: { wide: 27, upright: 34 }, low: 1.45, turn: -1.15, high: 4.4 };
 const EMPTY: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
 
 export class Eye {
@@ -38,7 +40,7 @@ export class Eye {
     this.controls = new MapControls(this.camera, canvas);
     this.controls.enableDamping = !calm;
     this.controls.minDistance = 3;
-    this.controls.maxPolarAngle = 1.2;
+    this.controls.maxPolarAngle = 1.36;
     // The keys go through the places instead.
     this.controls.stopListenToKeyEvents();
     this.controls.addEventListener('start', () => {
@@ -50,9 +52,14 @@ export class Eye {
     return this.#frame.width < this.#frame.height;
   }
 
+  /** The side of the island that is in front in this window. */
+  get side(): number {
+    return this.#upright ? -Math.PI / 2 : 0.2;
+  }
+
   /** Which way around the island the camera stands at home; homes look there. */
   get around(): number {
-    return this.#upright ? -Math.PI / 2 : this.above ? 0 : 0.2;
+    return this.above && !this.#upright ? 0 : this.side;
   }
 
   /** Where the camera stands: how far down from the top, and which way around. */
@@ -155,6 +162,31 @@ export class Eye {
           from.theta + turn * k,
         )
         .add(controls.target);
+      camera.lookAt(controls.target);
+      if (k < 1) return;
+      controls.enabled = true;
+      controls.update();
+    };
+  }
+
+  /** The way in as a game opens: from far away, low over the clouds, from 0 to 1. */
+  wayIn(): (k: number) => void {
+    const { controls, camera } = this;
+    const [down, around] = this.angle;
+    const distance = this.#distance(down, around);
+    controls.enabled = false;
+    controls.maxDistance = distance * 1.25;
+    const { far, low, turn, high } = OPENING;
+    const from = this.#upright ? far.upright : far.wide;
+    return (k) => {
+      const y = high * (1 - k);
+      camera.position.setFromSphericalCoords(
+        from + (distance - from) * k,
+        low + (down - low) * k,
+        around + turn * (1 - k),
+      );
+      camera.position.y += y * 0.4;
+      controls.target.set(0, y, 0);
       camera.lookAt(controls.target);
       if (k < 1) return;
       controls.enabled = true;

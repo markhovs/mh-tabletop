@@ -34,6 +34,7 @@ export class World implements Island {
   route() {}
   celebrate() {}
   resize() {}
+  open() {}
   start() {}
   dispose() {}
 }

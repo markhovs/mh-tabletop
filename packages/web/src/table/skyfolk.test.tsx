@@ -13,6 +13,7 @@ import {
   type State,
   seenBy,
 } from '../test/skyfolk-room';
+import { World } from '../test/still-island';
 
 vi.mock(
   '../../../../games/skyfolk/src/ui/world/world',
@@ -352,4 +353,25 @@ it('keeps the room for your goods while their pictures are on the way', async ()
   const { height } = goods.element().getBoundingClientRect();
   for (const picture of pictures) picture.removeAttribute('src');
   expect(goods.element().getBoundingClientRect().height).toBeCloseTo(height, 0);
+});
+
+describe('the way in', () => {
+  const flights = async (state: State) => {
+    const flies = vi.spyOn(World.prototype, 'open');
+    onTestFinished(() => flies.mockRestore());
+    const { screen } = await playTable(entry, played(state));
+    await expect.element(held(screen, 3, 'amber')).toBeVisible();
+    await expect
+      .poll(() => screen.getByText('Raising the island…').elements())
+      .toEqual([]);
+    return flies.mock.calls.length;
+  };
+
+  it('leads to an island where nobody lives yet', async () => {
+    expect(await flights({ ...rich(), homes: {}, bridges: {} })).toBe(1);
+  });
+
+  it('is not shown again in the middle of a game', async () => {
+    expect(await flights(rich())).toBe(0);
+  });
 });

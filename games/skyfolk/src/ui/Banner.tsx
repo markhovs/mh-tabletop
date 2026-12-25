@@ -50,7 +50,7 @@ export function Banner({
   const side = sideOf(view.players, id);
   const over = view.step.kind === 'over';
   const holds = now.holds[id] ?? { goods: 0, cards: 0 };
-  const points = pointsSeen(now, id, view.you, over);
+  const points = pointsSeen(now, id, view.you);
   const [route, circle] = [now.route === id, now.circle === id];
   const victim =
     open &&

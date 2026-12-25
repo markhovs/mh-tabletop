@@ -191,7 +191,8 @@ export class World {
   #shining: { marks: Mark[]; left: number; lasts: number } | null = null;
   #route: readonly number[] = [];
   #party = false;
-  #lanterns = false;
+  /** What rises and passes for the winner. */
+  #honours: Group | null = null;
   #twilight = 0;
   #strike = 0;
 
@@ -525,8 +526,7 @@ export class World {
 
   /** The game is won: evening falls, and the camera comes closer. */
   finale() {
-    this.#stale = true;
-    this.#party = true;
+    this.#begin();
     this.#fly(FINALE.counts);
   }
 
@@ -544,23 +544,24 @@ export class World {
    * round the island. Whoever sees the `whole` of it also sees the whale.
    */
   celebrate(side: SideId, homes: readonly number[], whole: boolean) {
-    this.#stale = true;
-    this.#party = true;
-    if (this.#lanterns) return;
-    this.#lanterns = true;
+    this.#begin();
+    if (this.#honours !== null) return;
+    const honours = new Group();
+    this.#honours = honours;
+    this.#island.add(honours);
     // Nobody needs the signs any more.
     this.#island.traverse((part) => {
       if (part instanceof Sprite) part.visible = false;
     });
     if (this.#calm) return;
     const { time } = this.#tides;
-    this.#ticks.push(riseLanterns(this.#island, homes.map(homeAt), side, time.value));
+    this.#ticks.push(riseLanterns(honours, homes.map(homeAt), side, time.value));
     if (!whole) return;
-    const { upright, controls } = this.#eye;
+    const { upright, facing } = this.#eye;
     const flight = upright ? FINALE.wins.upright : FINALE.wins.wide;
-    const around = controls.getAzimuthalAngle() + flight.turn;
+    const around = facing + flight.turn;
     if (this.#scenery !== null && this.#scenery.passing === null)
-      this.#ticks.push(honour(this.#island, this.#tides, around, upright, time.value));
+      this.#ticks.push(honour(honours, this.#tides, around, upright, time.value));
     this.#fly(flight);
   }
 
@@ -765,6 +766,16 @@ export class World {
     });
   }
 
+  /** The end begins: everything stands as it is seen from the side. */
+  #begin() {
+    this.#stale = true;
+    this.#party = true;
+    if (!this.#eye.above) return;
+    this.#eye.above = false;
+    this.#turnHomes();
+    this.#settle();
+  }
+
   #fly(flight: Flight) {
     if (this.#calm) return;
     this.#opening = null;
@@ -947,7 +958,7 @@ export class World {
   /** Numbers lie in front of their garden, wherever you look from. */
   #face() {
     this.#lights.haze(this.#eye.distance);
-    const around = this.#eye.controls.getAzimuthalAngle();
+    const around = this.#eye.facing;
     const front = this.#eye.above ? 0 : NUMBER.front;
     for (const [hex, sign] of this.#numbers) {
       const { x, z } = gardenAt(hex);
@@ -966,6 +977,12 @@ export class World {
       this.#lights.sun.castShadow = false;
       this.#eye.controls.enableDamping = false;
       if (this.#opening !== null) this.#arrive();
+      // Nothing moves from now on, so nothing may hang in the sky.
+      if (this.#honours !== null) {
+        this.#honours.removeFromParent();
+        disposeAll(this.#honours);
+        this.#ticks = [];
+      }
     }
     this.#size();
   }
@@ -988,7 +1005,7 @@ export class World {
     this.#numbers.clear();
     this.#shining = null;
     this.#party = false;
-    this.#lanterns = false;
+    this.#honours = null;
   }
 }
 

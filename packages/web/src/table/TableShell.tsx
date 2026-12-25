@@ -125,9 +125,11 @@ const LAST_LOOK = 900;
 
 /**
  * Whether to show the game's result: `after` ms from its end, or at once for a
- * game that was already over when it came on screen.
+ * game that was already over when it came on screen. `show` ends the wait of a
+ * game that is `over`, even before the frame has told so (`finished`).
  */
 function useResultShown(
+  over: boolean,
   finished: boolean,
   gameNumber: number,
   after: number,
@@ -143,7 +145,7 @@ function useResultShown(
     const timer = setTimeout(() => setShown(true), after);
     return () => clearTimeout(timer);
   }, [finished, shown, after]);
-  return [finished && shown, () => finished && setShown(true)];
+  return [over && shown, () => over && setShown(true)];
 }
 
 /** What a watcher is told, by where they stand with the next game. */
@@ -261,6 +263,7 @@ function Table({
   const finished = view.phase === 'finished';
   const played = finished && view.game !== null && view.endedBy === null;
   const [resultShown, showResult] = useResultShown(
+    finished,
     finished && told.view.phase === 'finished',
     view.gameNumber,
     (played ? ui.endingTime?.(view.game) : undefined) ?? LAST_LOOK,
@@ -304,6 +307,7 @@ function Table({
           stage,
           insets,
           seats,
+          resultShown,
           showResult,
         };
 

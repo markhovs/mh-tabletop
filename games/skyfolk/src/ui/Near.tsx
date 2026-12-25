@@ -1,4 +1,3 @@
-import type { StageInsets } from '@mh-tabletop/ui';
 import { useEffect, useRef, useState } from 'react';
 import { TO_WIN } from '../content';
 import { type NameOf, things } from '../content/words';
@@ -14,13 +13,13 @@ export function Near({
   points,
   you,
   nameOf,
-  insets,
+  place,
 }: {
   /** Everyone's, as you see them: only your own hidden ones are among them. */
   points: Record<string, number>;
   you: string | null;
   nameOf: NameOf;
-  insets: StageInsets;
+  place: { top: number; left: number; right: number };
 }) {
   const before = useRef(points);
   const [said, setSaid] = useState<{ id: string; points: number } | null>(null);
@@ -40,7 +39,7 @@ export function Near({
     return () => clearTimeout(timer);
   }, [said]);
   return (
-    <div aria-live="polite" className={s.near} style={{ top: insets.top + 6 }}>
+    <div aria-live="polite" className={s.near} style={place}>
       {said === null ? null : (
         <p key={`${said.id} ${said.points}`}>
           {things.near(said.id === you ? null : nameOf(said.id), said.points)}

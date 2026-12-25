@@ -45,8 +45,6 @@ export interface Plan {
   route: string | null;
   /** You look at the island straight from above. */
   above: boolean;
-  /** The end of the game was shown, or was not for you to see. */
-  told: boolean;
 }
 
 export const NO_PLAN: Plan = {
@@ -57,7 +55,6 @@ export const NO_PLAN: Plan = {
   note: null,
   route: null,
   above: false,
-  told: false,
 };
 
 interface Playing {

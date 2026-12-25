@@ -208,6 +208,12 @@ export class Eye {
     };
   }
 
+  /** Which way around the island the camera is now. */
+  get facing(): number {
+    const { x, z } = this.controls.target;
+    return Math.atan2(this.camera.position.x - x, this.camera.position.z - z);
+  }
+
   /** The camera is yours again, from where it is. */
   release() {
     this.controls.enableRotate = true;

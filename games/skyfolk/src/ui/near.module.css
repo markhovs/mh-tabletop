@@ -1,7 +1,5 @@
 .near {
   position: absolute;
-  right: 0;
-  left: 0;
   z-index: 2;
   display: flex;
   justify-content: center;
@@ -9,7 +7,7 @@
 }
 
 .near p {
-  max-width: 86vw;
+  max-width: 100%;
   padding: 7px 18px 8px;
   font:
     700 18px / 1.25 'Alegreya Sans',
@@ -36,13 +34,6 @@
   88% {
     opacity: 1;
     transform: none;
-  }
-}
-
-/* Under the banners, where they take the whole width. */
-@media (max-width: 639px) {
-  .near {
-    margin-top: 104px;
   }
 }
 

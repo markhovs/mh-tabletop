@@ -52,6 +52,19 @@ export const knobAt = (stage: StageSize, { top }: StageInsets) =>
     ? { left: 14, top: top + bannerSize(stage, 'short').height + 6 }
     : { right: 10, top: top + 6 };
 
+/** Where a word to everyone is: under the banners, or beside them where there is room. */
+export function noticeAt(count: number, stage: StageSize, insets: StageInsets) {
+  const shape = shapeOf(stage);
+  const top = insets.top + 6;
+  if (hangsUnder(stage))
+    return { top: top + bannerSize(stage, shape).height, left: 8, right: 8 };
+  const last = bannersAt(count, stage, insets).at(-1);
+  const beside = last === undefined ? 8 : last.x + last.width + 8;
+  return shape === 'short'
+    ? { top, left: beside, right: ASIDE }
+    : { top, left: beside, right: beside };
+}
+
 /** How much of the window the result takes, at the right or on a phone below. */
 const RESULT = { right: 440, bottom: 0.62 };
 
@@ -68,6 +81,10 @@ export function resultFrame({ width, height }: StageSize): Frame {
   };
 }
 
+/** Whether there is no room for the island, or for words, beside the banners. */
+const hangsUnder = (stage: StageSize) =>
+  shapeOf(stage) === 'slim' || (shapeOf(stage) === 'large' && stage.width < 1000);
+
 /** What of the stage is free for the island. */
 export function islandFrame(stage: StageSize, insets: StageInsets): Frame {
   const { width, height } = stage;
@@ -78,7 +95,7 @@ export function islandFrame(stage: StageSize, insets: StageInsets): Frame {
     width,
     height,
     // Beside the banners where there is room, else under them.
-    top: shape === 'slim' || (shape === 'large' && width < 1000) ? under : 10,
+    top: hangsUnder(stage) ? under : 10,
     right: shape === 'short' ? ASIDE : 0,
     bottom: insets.bottom,
     left: shape === 'short' ? 150 : 0,

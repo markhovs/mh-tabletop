@@ -1,5 +1,5 @@
 import { cx, Owl, type TableProps, useScript } from '@mh-tabletop/ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { sideOf } from '../content/people';
 import { ending as words } from '../content/words';
@@ -28,8 +28,11 @@ export function Ending({
   onEnd(): void;
 }) {
   const [{ parts, won, clear, ends }] = useState(() => finaleOf(view));
-  // Whoever won may leave the table meanwhile.
+  // Whoever won may leave the table meanwhile, or has already.
   const [seat] = useState(() => room.seats.find(({ id }) => id === winner));
+  const [name] = useState(
+    () => (seat ?? room.scores.at(-1)?.players.find(({ id }) => id === winner))?.name,
+  );
   /** How many parts were counted. */
   const [counted, setCounted] = useState(0);
   const [phase, setPhase] = useState<'counts' | 'won' | 'clear'>('counts');
@@ -58,13 +61,28 @@ export function Ending({
     at(clear, () => setPhase('clear'));
     at(ends, onEnd);
   });
+  const skip = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // One key goes on to the result, unless you are reading something else.
+    if (document.querySelector('dialog[open]') === null)
+      skip.current?.focus({ preventScroll: true });
+  }, []);
   const now = parts[counted - 1];
   const sum = now?.sum ?? 0;
   const cards = parts
     .slice(0, counted)
     .flatMap(({ landmark }) => (landmark === null ? [] : [landmark]));
   return (
-    <button type="button" aria-label={words.skip} className={s.ending} onClick={onEnd}>
+    <button
+      ref={skip}
+      type="button"
+      aria-label={words.skip}
+      className={s.ending}
+      onClick={() => {
+        if (phase === 'counts') hear('win');
+        onEnd();
+      }}
+    >
       <span
         className={cx(s.top, phase === 'clear' && s.gone)}
         style={{ top: insets.top }}
@@ -87,7 +105,7 @@ export function Ending({
       </span>
       {phase !== 'counts' ? (
         <span className={s.wins}>
-          {winner === you ? words.you : words.wins(seat?.name ?? '')}
+          {winner === you ? words.you : words.wins(name ?? '')}
         </span>
       ) : cards.length === 0 ? null : (
         <span className={s.cards} aria-hidden="true">

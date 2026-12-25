@@ -618,6 +618,27 @@ describe('the table shell', () => {
     expect(box.top).toBeGreaterThan(window.innerHeight / 2);
   });
 
+  it('shows the result to whoever is ahead of what the frame has told', async () => {
+    const { screen, update } = await live(
+      { view: playingView({ game: { n: 1 } }) },
+      { ...probe, playTime: () => 60_000, endingTime: () => 60_000, Table: Patient },
+    );
+    const enough = screen.getByRole('button', { name: 'Enough' });
+    await expect.element(enough).toBeVisible();
+    update({
+      view: playingView({
+        phase: 'finished',
+        turn: null,
+        game: { n: 2 },
+        result: { winners: [] },
+      }),
+    });
+    await enough.click();
+    await expect
+      .element(screen.getByRole('heading', { name: 'Nobody won' }))
+      .toBeVisible();
+  });
+
   it('says nothing ahead of what the game still plays', async () => {
     const turn = (id: string) => ({ activeSeatIds: [id], deadline: null, seconds: 0 });
     const { screen, update } = await live(

@@ -352,6 +352,33 @@ describe('the end', () => {
       .toBe(1);
   }, 40_000);
 
+  it('is skipped with one key, and closes what was open', async () => {
+    const { screen } = await playTable(entry, played(almost));
+    await button(screen, /^You: /).click();
+    await expect.element(screen.getByText('Pieces left')).toBeVisible();
+    // The panel lies over it, but the keys still get there.
+    (button(screen, 'Card').element() as HTMLElement).focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(button(screen, 'Show the result')).toHaveFocus();
+    expect(screen.getByText('Pieces left').elements()).toEqual([]);
+    await userEvent.keyboard('{Enter}');
+    await expect.element(screen.getByRole('heading', { name: 'You win!' })).toBeVisible();
+  });
+
+  it('still names whoever left before the result came', async () => {
+    const over = seenBy(act(almost, ANA, { type: 'buy' }), BEN);
+    const players = over.seats.map(({ id, name }) => ({ id, name }));
+    const { screen } = await renderTable(entry, {
+      ...over,
+      seats: over.seats.filter(({ id }) => id !== ANA),
+      scores: [{ number: 1, players, winners: [ANA], summary: null }],
+    });
+    await expect
+      .element(screen.getByRole('heading', { name: 'Ana wins!' }))
+      .toBeVisible();
+    await expect.element(screen.getByRole('row', { name: /^Ana/ })).toBeVisible();
+  });
+
   it('is not played again for someone who comes later', async () => {
     const over = act(almost, ANA, { type: 'buy' });
     const { screen } = await renderTable(entry, seenBy(over, BEN));

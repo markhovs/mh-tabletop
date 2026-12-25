@@ -86,6 +86,8 @@ export interface TableProps<V, I> {
   /** For the stage. A `Tray` is part of what the bottom inset measures, so it must not size itself from it. */
   insets: StageInsets;
   seats: SeatAnchors;
+  /** Whether the result lies over the stage: the end of the game has played by then. */
+  resultShown: boolean;
   /** Ends the wait of `endingTime`: whoever has seen enough of the end goes on to the result. */
   showResult(): void;
 }

@@ -17,7 +17,13 @@ const COLUMNS: readonly Source[] = ['cottage', 'windmill', 'route', 'circle', 'l
 export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
   // Whoever played may leave the table while the others still look at this.
   const [names] = useState(
-    () => new Map(room.seats.map((seat) => [seat.id, seat.name] as const)),
+    () =>
+      new Map(
+        // Some may have left before the result came.
+        [...(room.scores.at(-1)?.players ?? []), ...room.seats].map(
+          ({ id, name }) => [id, name] as const,
+        ),
+      ),
   );
   if (view.step.kind !== 'over')
     return (

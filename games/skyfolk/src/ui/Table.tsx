@@ -1,5 +1,5 @@
 import type { TableProps } from '@mh-tabletop/ui';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { sideOf } from '../content/people';
 import { buttons } from '../content/words';
 import { none } from '../goods';
@@ -12,7 +12,15 @@ import { CardsPanel, PickPanel } from './Cards';
 import { Ending } from './Ending';
 import { twilightAt } from './finale';
 import { Island } from './Island';
-import { ASIDE, bannersAt, islandFrame, knobAt, resultFrame, shapeOf } from './layout';
+import {
+  ASIDE,
+  bannersAt,
+  islandFrame,
+  knobAt,
+  noticeAt,
+  resultFrame,
+  shapeOf,
+} from './layout';
 import { Near } from './Near';
 import { PersonPanel, useRouteLook } from './Person';
 import { usePlaying, useReceived } from './Playing';
@@ -28,7 +36,8 @@ type Props = TableProps<SkyfolkView, SkyfolkIntent>;
 
 /** The island in the clouds, with everyone's banners and whatever you opened over it. */
 export function Table(props: Props) {
-  const { view, room, you, send, pending, connected, stage, insets, showResult } = props;
+  const { view, room, you, send, pending, connected, stage, insets } = props;
+  const { resultShown, showResult } = props;
   const playing = usePlaying(view);
   const { step, now, open, finish, land, plan, change, world, winner } = playing;
   useReceived(view, playing);
@@ -49,19 +58,17 @@ export function Table(props: Props) {
   useRouteLook(view);
   useRefusal(props, playing);
 
-  // Whoever comes to a game that is over finds the result there.
-  const [late] = useState(view.step.kind === 'over');
-  useLayoutEffect(() => {
-    if (late) change({ told: true });
-  }, [late, change]);
-  const ends = winner !== null && !late && !plan.told;
+  // Nothing is left to look up or to plan.
   useEffect(() => {
-    if (winner === null || !plan.told || world === null) return;
+    if (winner !== null) change({ panel: null, above: false });
+  }, [winner, change]);
+  useEffect(() => {
+    if (winner === null || !resultShown || world === null) return;
     const homes = [...homesOf(view, winner, false), ...homesOf(view, winner, true)];
     world.route([]);
     world.celebrate(sideOf(view.players, winner), homes, false);
     world.release();
-  }, [winner, plan.told, world, view]);
+  }, [winner, resultShown, world, view]);
   const most = Math.max(...Object.values(now.points));
   useEffect(() => {
     if (world !== null) world.twilight = twilightAt(most);
@@ -69,7 +76,7 @@ export function Table(props: Props) {
 
   const shape = shapeOf(stage);
   const frame =
-    winner !== null && plan.told ? resultFrame(stage) : islandFrame(stage, insets);
+    winner !== null && resultShown ? resultFrame(stage) : islandFrame(stage, insets);
   const [own] = bannersAt(1, stage, insets);
   return (
     <div ref={root} data-table className={s.table}>
@@ -127,19 +134,14 @@ export function Table(props: Props) {
           {view.step.kind === 'over' ? null : (
             <Near
               points={Object.fromEntries(
-                view.players.map((id) => [id, pointsSeen(now, id, view.you, false)]),
+                view.players.map((id) => [id, pointsSeen(now, id, view.you)]),
               )}
-              {...{ you, nameOf, insets }}
+              {...{ you, nameOf }}
+              place={noticeAt(view.players.length, stage, insets)}
             />
           )}
-          {ends ? (
-            <Ending
-              {...{ view, winner, room, you, insets, world }}
-              onEnd={() => {
-                change({ told: true });
-                showResult();
-              }}
-            />
+          {winner !== null && !resultShown ? (
+            <Ending {...{ view, winner, room, you, insets, world }} onEnd={showResult} />
           ) : null}
         </>
       )}

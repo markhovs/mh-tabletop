@@ -158,9 +158,29 @@ it('counts your hidden landmarks for you alone, and never twice', () => {
     cards: { p1: ['moon-gate', 'windfall'] },
   }).view('p1');
   const shown = shownFrom(view);
-  expect(pointsSeen(shown, 'p1', 'p1', false)).toBe(2);
-  expect(pointsSeen(shown, 'p1', null, false)).toBe(1);
-  expect(pointsSeen(shown, 'p1', 'p1', true)).toBe(1);
+  expect(pointsSeen(shown, 'p1', 'p1')).toBe(2);
+  expect(pointsSeen(shown, 'p1', null)).toBe(1);
+});
+
+it('counts them once all through the last move', () => {
+  const game = new Game({
+    windmills: { p1: [CORNER, 44, 4, 31] },
+    cards: { p1: ['moon-gate'] },
+    hands: { p1: [0, 0, 1, 1, 1] },
+    deck: ['wind-harp'],
+  });
+  const before = receive(idle, game.view('p1'));
+  game.do('p1', { type: 'buy' });
+  let staging = receive(before, game.view('p1'));
+  const seen = [];
+  while (staging.steps[0] !== undefined && staging.shown !== null) {
+    seen.push(pointsSeen(staging.shown, 'p1', 'p1'));
+    staging = finish(staging, staging.steps[0].id);
+  }
+  if (staging.shown !== null) seen.push(pointsSeen(staging.shown, 'p1', 'p1'));
+  expect(seen[0]).toBe(9);
+  expect(seen.at(-1)).toBe(10);
+  expect(seen.every((points) => points === 9 || points === 10)).toBe(true);
 });
 
 it('shows everyone’s dice for the first turn until it is clear who has it', () => {

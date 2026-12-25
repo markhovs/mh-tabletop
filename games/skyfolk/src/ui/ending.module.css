@@ -98,7 +98,7 @@
 }
 
 .card {
-  --card: clamp(104px, 22vmin, 180px);
+  --card: clamp(76px, 24vmin, 180px);
   display: block;
   animation: turn 700ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
 }

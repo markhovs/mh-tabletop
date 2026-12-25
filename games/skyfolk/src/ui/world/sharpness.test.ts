@@ -45,12 +45,26 @@ it('stays low where full turns out to be too much after all', () => {
 
 it('gives up clouds and glow where a frame takes far too long', () => {
   const sharpness = new Sharpness();
-  draw(sharpness, 200, () => 300);
+  draw(sharpness, 105, () => 300);
   expect(sharpness).toMatchObject({ plain: true, value: 0.5 });
-  expect(draw(sharpness, 200, () => 300)).toEqual([]);
 });
 
 it('learns nothing from a tab that was away', () => {
   const sharpness = new Sharpness();
-  expect(draw(sharpness, 2_000, () => 5_000)).toEqual([]);
+  let frame = 0;
+  expect(draw(sharpness, 2_000, () => (++frame % 20 < 2 ? 5_000 : 16.7))).toEqual([]);
+});
+
+it('gives up at once where every frame takes seconds', () => {
+  const sharpness = new Sharpness();
+  expect(draw(sharpness, 3, () => 5_000)).toEqual([0.5]);
+  expect(sharpness).toMatchObject({ plain: true, rests: true });
+});
+
+it('draws only what changes where even the plain picture takes far too long', () => {
+  const sharpness = new Sharpness();
+  draw(sharpness, 200, (sharp) => (sharp < 1 ? 60 : 300));
+  expect(sharpness).toMatchObject({ plain: true, rests: false });
+  draw(sharpness, 200, () => 300);
+  expect(sharpness.rests).toBe(true);
 });

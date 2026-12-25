@@ -136,8 +136,7 @@ export interface WorldOptions {
 }
 
 export class World {
-  readonly #calm: boolean;
-  readonly #slowly: boolean;
+  readonly #calmly: boolean;
   readonly #renderer: WebGLRenderer;
   readonly #composer: EffectComposer;
   readonly #bloom: UnrealBloomPass;
@@ -189,9 +188,8 @@ export class World {
   readonly #followers = new Set<() => void>();
 
   constructor(canvas: HTMLCanvasElement, { calm, slow, onLost }: WorldOptions) {
-    // By itself nothing moves then: every picture takes the page's own time.
-    this.#calm = calm || slow;
-    this.#slowly = slow;
+    this.#calmly = calm;
+    if (slow) this.#sharpness.rest(0.6);
     const renderer = new WebGLRenderer({
       canvas,
       // The composer has smooth edges of its own.
@@ -233,10 +231,7 @@ export class World {
     this.#composer.addPass(this.#bloom);
     this.#composer.addPass(new OutputPass());
 
-    if (slow) {
-      this.#sharpness.simplify(0.6);
-      this.#clouds.plain = true;
-    }
+    this.#clouds.plain = slow;
 
     const { signal } = this.#stop;
     canvas.addEventListener(
@@ -670,10 +665,18 @@ export class World {
     this.#settle();
   }
 
+  /** By itself nothing moves: as someone asked for, or because every picture takes the page's own time. */
+  get #calm() {
+    return this.#calmly || this.#sharpness.rests;
+  }
+
   private get pixels() {
     const { width, height } = this.#frame;
     const most = Math.sqrt(MOST_PIXELS / (width * height));
-    return Math.min(devicePixelRatio, this.#slowly ? 1 : 2, most) * this.#sharpness.value;
+    return (
+      Math.min(devicePixelRatio, this.#sharpness.rests ? 1 : 2, most) *
+      this.#sharpness.value
+    );
   }
 
   /** Light and plants as they are for the time of day. */
@@ -706,7 +709,7 @@ export class World {
   readonly #loop = (now: number) => {
     this.#running = requestAnimationFrame(this.#loop);
     const spent = now - this.#last;
-    if (spent < (this.#slowly ? SLOW_FRAME : FRAME)) return;
+    if (spent < (this.#sharpness.rests ? SLOW_FRAME : FRAME)) return;
     this.#last = now;
     if (document.hidden) return;
     this.#watch(spent);
@@ -723,7 +726,7 @@ export class World {
     const waits = this.#tweens.length > 0 || this.#shining !== null;
     this.#still = this.#stale || changed || moved || waits ? 0 : this.#still + 1;
     // Without movement the same picture would be drawn again and again.
-    if (this.#calm && this.#still > (this.#slowly ? 0 : SETTLED)) return;
+    if (this.#calm && this.#still > (this.#sharpness.rests ? 0 : SETTLED)) return;
     this.#stale = false;
     this.#clouds.draw(this.#eye.camera, this.#tides.time.value, changed || moved);
     if (this.#sharpness.plain) this.#renderer.render(this.#scene, this.#eye.camera);
@@ -803,6 +806,10 @@ export class World {
   #watch(ms: number) {
     if (!this.#sharpness.frame(ms)) return;
     this.#clouds.plain = this.#sharpness.plain;
+    if (this.#sharpness.rests) {
+      this.#lights.sun.castShadow = false;
+      this.#eye.controls.enableDamping = false;
+    }
     this.#size();
   }
 

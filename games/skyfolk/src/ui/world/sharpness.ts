@@ -6,11 +6,15 @@ const LEAST = 0.55;
 const ON_TIME = 21;
 /** From here on, only a much plainer picture helps. */
 const HOPELESS = 120;
+/** So many frames in a row that take this many ms are no tab that was away. */
+const STUCK = { frames: 3, ms: 1_000 };
 
 export class Sharpness {
   value = 1;
   /** No clouds and no glow. */
   plain = false;
+  /** Even that takes far too long: draw only what changes. */
+  rests = false;
   /** The first frames say nothing. */
   #frames = -90;
   #ms = 0;
@@ -18,9 +22,17 @@ export class Sharpness {
   #first = 0;
   /** Less did not help: something else holds the frames back, such as a phone that saves power. */
   #held = false;
+  /** Frames in a row that took seconds. */
+  #stuck = 0;
 
   /** A frame took this long. True when the picture has to change. */
   frame(ms: number): boolean {
+    if (this.rests) return false;
+    this.#stuck = ms > STUCK.ms ? this.#stuck + 1 : 0;
+    if (this.#stuck === STUCK.frames) {
+      this.rest(0.5);
+      return true;
+    }
     this.#frames++;
     // A tab that was away says nothing either.
     if (this.#frames < 0 || ms > 2_000) return false;
@@ -29,22 +41,26 @@ export class Sharpness {
     const mean = this.#ms / (this.#frames + 1);
     this.#frames = -1;
     this.#ms = 0;
-    if (mean <= ON_TIME || this.plain || !this.#change(mean)) return false;
+    if (mean <= ON_TIME || !this.#change(mean)) return false;
     this.#frames = -30;
     return true;
   }
 
-  /** Only the air, at this sharpness. */
-  simplify(value: number) {
+  /** Only the air, at this sharpness, and only when something changes. */
+  rest(value: number) {
     this.value = value;
     this.plain = true;
+    this.rests = true;
   }
 
   #change(mean: number): boolean {
     if (mean > HOPELESS) {
-      this.simplify(0.5);
+      if (this.plain) this.rests = true;
+      this.plain = true;
+      this.value = 0.5;
       return true;
     }
+    if (this.plain) return false;
     if (this.#held) {
       if (this.value < 1 || mean < this.#first * 1.2) return false;
       this.value = LEAST;

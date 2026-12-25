@@ -1,7 +1,8 @@
 /**
  * Fails when the built app's JavaScript outgrows its budget, gzipped:
  *   the home page:  what it loads before anything shows, at most 150 kB;
- *   a game's table: all it may load on the way there and at it, at most 300 kB.
+ *   a game's table: all it may load on the way there and at it, at most 300 kB,
+ *   or 500 kB for a table in 3D, which brings its own engine.
  * Run after `npm run build`.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -10,7 +11,8 @@ import { gzipSync } from 'node:zlib';
 
 import { tableScripts } from '../packages/web/src/build/table-scripts.ts';
 
-const BUDGET_KB = { home: 150, table: 300 };
+const BUDGET_KB = { home: 150, table: 300, table3d: 500 };
+const IN_3D = new Set(['skyfolk']);
 const APP = 'packages/web/.cloudflare/output/v1/workers/default/assets';
 
 const html = readFileSync(join(APP, 'index.html'), 'utf8');
@@ -35,7 +37,7 @@ const measured = [
   ...Object.entries(tableScripts(built, page)).map(([game, files]) => ({
     what: `${game} table`,
     kb: size(files),
-    budget: BUDGET_KB.table,
+    budget: IN_3D.has(game) ? BUDGET_KB.table3d : BUDGET_KB.table,
   })),
 ];
 for (const { what, kb, budget } of measured)

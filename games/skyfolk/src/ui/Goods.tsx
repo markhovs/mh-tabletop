@@ -1,3 +1,5 @@
+import { cx } from '@mh-tabletop/ui';
+
 import { goodsText } from '../content/words';
 import { asCards } from '../goods';
 import type { Good, Goods, Trade } from '../types';
@@ -24,12 +26,12 @@ export const GoodsRow = ({ goods, giving }: { goods: Goods; giving?: boolean }) 
   </span>
 );
 
-/** A price, a picture for each; grey where `lacks` says you don't have it. */
+/** A price, a picture for each, the same ones in a stack; pale where `lacks` says you don't have it. */
 export function Price({ cost, lacks }: { cost: Goods; lacks: Trade }) {
   const left = cost.map((n, good) => n - (lacks[good] ?? 0));
   return (
     <span className={s.price}>
-      {asCards(cost).map((good, i) => {
+      {asCards(cost).map((good, i, all) => {
         left[good] = (left[good] ?? 0) - 1;
         return (
           <img
@@ -37,7 +39,10 @@ export function Price({ cost, lacks }: { cost: Goods; lacks: Trade }) {
             key={i}
             src={goodArt(good)}
             alt=""
-            className={(left[good] ?? 0) < 0 ? s.lacking : s.good}
+            className={cx(
+              (left[good] ?? 0) < 0 ? s.lacking : s.good,
+              all[i - 1] === good && s.same,
+            )}
           />
         );
       })}

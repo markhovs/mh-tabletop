@@ -120,6 +120,19 @@ describe.each(SCREENS)('a table at %i×%i', (width, height) => {
     }
   });
 
+  it('shows what each thing costs, large and apart', async () => {
+    await page.viewport(width, height);
+    await renderTable(entry, seenBy(rich()));
+    await expect.poll(() => boxes('[data-place="price"]').length).toBe(4);
+    await settled();
+    const prices = boxes('[data-place="price"]');
+    expect(clashes(prices)).toEqual([]);
+    expect(outside(prices, width, height)).toEqual([]);
+    const [thing] = boxes('[aria-label="What you can build"] > *');
+    for (const [name, box] of boxes('[data-place="price"] img'))
+      expect(box.width, name).toBeGreaterThan((thing?.[1].width ?? 0) / 4);
+  });
+
   it('shows an offer whole', async () => {
     await page.viewport(width, height);
     const start = act(rich(), ANA, { type: 'offer', trade: [2, -1, -1, -1, -1] });

@@ -155,7 +155,7 @@ function Make({ view, send, pending, connected }: Props) {
               ) : null}
             </span>
             <em>{PIECE_NAMES[what]}</em>
-            <span className={s.price}>
+            <span className={s.price} data-place="price">
               <Price cost={COST[what]} lacks={lacks} />
             </span>
           </button>

@@ -8,9 +8,9 @@
   filter: drop-shadow(0 1px 1px #1a103066);
 }
 
+/* Solid, so that those of a stack don't show through each other. */
 .lacking {
-  filter: grayscale(1) brightness(0.55);
-  transform: scale(0.86);
+  filter: grayscale(1) contrast(0.45) brightness(1.3) var(--edge);
 }
 
 .get,
@@ -37,10 +37,21 @@
 }
 
 .price {
+  /* Tells the pictures of a stack apart. */
+  --edge: drop-shadow(1px 0 0 #fbeed4) drop-shadow(-1px 0 0 #fbeed4);
   display: flex;
   align-items: center;
 }
 
 .price > img + img {
-  margin-left: calc(var(--overlap, 0px) * -1);
+  margin-left: calc(var(--good) * -0.2);
+}
+
+.price > .good {
+  z-index: 1;
+  filter: var(--edge) drop-shadow(0 1px 1px #1a103066);
+}
+
+.price > img.same {
+  margin-left: calc(var(--good) * -0.52);
 }

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FILES, type FileName, soundFiles } from './files';
 import {
   perform,
+  performFlare,
   performPoint,
   SOUNDS,
   type SoundMixer,
@@ -72,5 +73,9 @@ describe.runIf(audible)('every sound', () => {
 
   it.each([1, 10, 12])('so are the bells for %s points', (points) =>
     listen(4.5, (mixer) => performPoint(points, mixer, 0.02)),
+  );
+
+  it.each([0, 1, 2, 3] as const)('so is the flare of side %s', (side) =>
+    listen(4.5, (mixer) => performFlare(side, mixer, 0.02)),
   );
 });

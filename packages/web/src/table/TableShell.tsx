@@ -5,6 +5,7 @@ import {
   type GameUi,
   type LogEntry,
   Sheet,
+  type TableSignals,
   useToasts,
 } from '@mh-tabletop/ui';
 import { themeStyle } from '@mh-tabletop/ui/theme';
@@ -34,8 +35,12 @@ import { useTold } from './use-told';
 export interface TableActions {
   act(intent: unknown): boolean;
   send(
-    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' }>,
+    msg: Exclude<
+      ClientMessage,
+      { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' | 'signal' }
+    >,
   ): boolean;
+  readonly signals: TableSignals;
   readChat(): void;
   /** Sits down, for someone who watches. */
   connect(as: Entrant): void;
@@ -301,12 +306,13 @@ function Table({
           room: view,
           you: player,
           ...moves,
-          // The game has no part in the chat.
-          refusal: refusal?.of === 'chat' ? null : refusal,
+          // Only moves are the game's: it has no part in the chat, and a signal is no loss.
+          refusal: refusal?.of === 'chat' || refusal?.of === 'signal' ? null : refusal,
           layout,
           stage,
           insets,
           seats,
+          signals: client.signals,
           resultShown,
           showResult,
         };

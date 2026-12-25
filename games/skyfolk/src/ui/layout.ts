@@ -101,3 +101,57 @@ export function islandFrame(stage: StageSize, insets: StageInsets): Frame {
     left: shape === 'short' ? 150 : 0,
   };
 }
+
+type Point = readonly [x: number, y: number];
+
+/** How much room the name at a flare takes to each side of its middle, and an arrow beside it. */
+const TAG = { across: 60, up: 18, arrow: 30 };
+
+/**
+ * Where the name of whoever sent a flare is: over its light, but beside the
+ * banners and buttons, and the names that are there already. When the garden is
+ * out of sight, `towards` it, in radians.
+ */
+export function tagAt(
+  { garden, light }: Record<'garden' | 'light', Point>,
+  count: number,
+  stage: StageSize,
+  insets: StageInsets,
+  others: readonly { x: number; y: number }[] = [],
+): { x: number; y: number; towards: number | null } {
+  const free = islandFrame(stage, insets);
+  const { width, height } = stage;
+  const [x, y] = garden;
+  const seen = x > 0 && x < width && y > insets.top && y < height - insets.bottom;
+  const [wantX, wantY] = seen ? [light[0], light[1] - 46] : garden;
+  const across = TAG.across + (seen ? 0 : TAG.arrow);
+  /** Room for the arrow, which a name may use that has to make way for another. */
+  const spare = seen ? 0 : TAG.arrow;
+  const up = TAG.up + spare;
+
+  const short = shapeOf(stage) === 'short';
+  const last = bannersAt(count, stage, insets).at(-1);
+  const beside = last === undefined ? 0 : last.x + last.width;
+  // Where there is little height, only beside the banners, never under them.
+  const least = (short ? beside + GAP : 0) + across;
+  const at = Math.max(least, Math.min(width - free.right - across, wantX));
+  const top =
+    last !== undefined && at - across <= beside
+      ? last.y + last.height + up
+      : // Under the title, and under the button at the right.
+        Math.max(free.top, insets.top + (short ? 6 : 60)) + up;
+  const low = height - insets.bottom - up;
+  const own = Math.min(low, Math.max(top, wantY));
+
+  const line = 2 * TAG.up;
+  const isFree = (down: number) =>
+    others.every(
+      (one) => Math.abs(one.x - at) >= 2 * TAG.across || Math.abs(one.y - down) >= line,
+    );
+  // Nobody is more than three names away from a free line.
+  const down =
+    [0, 1, -1, 2, -2, 3, -3]
+      .map((lines) => own + lines * line)
+      .find((to) => to >= top - spare && to <= low + spare && isFree(to)) ?? own;
+  return { x: at, y: down, towards: seen ? null : Math.atan2(y - down, x - at) };
+}

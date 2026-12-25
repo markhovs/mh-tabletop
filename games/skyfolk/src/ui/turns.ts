@@ -103,7 +103,7 @@ export function choiceOf(view: SkyfolkView, tool: Piece | null): Choice | null {
   }
 }
 
-const gardenName = ({ board }: SkyfolkView, hex: number): string => {
+export const gardenName = ({ board }: SkyfolkView, hex: number): string => {
   const garden = board.gardens[hex];
   if (garden === undefined || garden.good === null) return HOLLOW;
   return `${GARDEN_NAMES[garden.good]} ${garden.number}`;

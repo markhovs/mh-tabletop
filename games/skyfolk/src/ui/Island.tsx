@@ -1,26 +1,32 @@
 import { useReducedMotionSafe } from '@mh-tabletop/ui';
 import {
+  type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   useEffect,
   useRef,
   useState,
 } from 'react';
 
-import { sideOf } from '../content/people';
+import { SIDES, sideOf } from '../content/people';
 import { type NameOf, things } from '../content/words';
 import { longestRoute } from '../island';
+import { ISLAND } from '../land';
 import { PACE } from '../pace';
 import type { SkyfolkView } from '../types';
+import type { Sender } from './Flares';
+import { HOLD } from './flare';
 import s from './island.module.css';
 import { usePlaying } from './Playing';
 import { hear } from './sound/play';
-import { placeName } from './turns';
+import { gardenName, placeName } from './turns';
 import type { Frame } from './world/eye';
-import type { Choice, Standing, World } from './world/world';
+import type { Choice, Place, Standing, World } from './world/world';
 
 /** How far from a place a tap still means it, in px, and how far a finger may slip. */
 const REACH = { tap: 38, mouse: 30, slip: 9 };
+const GARDENS = [...ISLAND.hexes.keys()];
 
 type State = 'loading' | 'ready' | 'missing' | 'lost';
 
@@ -33,6 +39,7 @@ export function Island({
   chosen,
   onChoose,
   onConfirm,
+  flares,
 }: {
   view: SkyfolkView;
   nameOf: NameOf;
@@ -41,6 +48,8 @@ export function Island({
   chosen: number | null;
   onChoose(at: number | null): void;
   onConfirm(at: number): void;
+  /** Sends flares over the gardens, for whoever may. */
+  flares: Sender | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const calm = useReducedMotionSafe();
@@ -89,19 +98,51 @@ export function Island({
 
   useWorld(world, view, frame, choice, chosen, () => setState('ready'));
 
-  const press = usePress(world, choice, chosen, onChoose, onConfirm);
+  const { press, ring } = usePress(world, choice, chosen, onChoose, onConfirm, flares);
+  const { you, players } = view;
   return (
     <div className={s.island}>
       <div ref={host} {...press} className={s.view} />
+      {ring === null || you === null ? null : (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 92 92"
+          data-place="ring"
+          className={s.ring}
+          style={
+            {
+              left: ring[0],
+              top: ring[1],
+              '--side': SIDES[sideOf(players, you)].colour,
+              '--lasts': `${HOLD.sends - HOLD.shows}ms`,
+            } as CSSProperties
+          }
+        >
+          <circle cx="46" cy="46" r="40" />
+          <circle cx="46" cy="46" r="40" pathLength="1" />
+        </svg>
+      )}
       {choice === null || world === null ? null : (
         <Places
           key={choice.what}
           world={world}
-          choice={choice}
+          what={choice.what}
+          places={choice.places}
+          label={things.places}
           chosen={chosen}
           nameAt={(at) => placeName(view, choice.what, at, nameOf)}
-          onChoose={onChoose}
-          onConfirm={onConfirm}
+          onFocus={onChoose}
+          onPress={(at) => (at === chosen ? onConfirm(at) : onChoose(at))}
+        />
+      )}
+      {flares === null || world === null ? null : (
+        <Places
+          world={world}
+          what="storm"
+          places={GARDENS}
+          label={things.gardens}
+          nameAt={(at) => things.flare(gardenName(view, at))}
+          onPress={flares.send}
         />
       )}
       {state === 'ready' ? null : (
@@ -202,47 +243,87 @@ function useWorld(
   }, [world]);
 }
 
-/** Taps on the island: the first shows what a place is good for, the second takes it. */
+/**
+ * Taps on the island: the first shows what a place is good for, the second takes
+ * it. Whoever holds still on a garden, or clicks it with the right button, sends a flare.
+ */
 function usePress(
   world: World | null,
   choice: Choice | null,
   chosen: number | null,
   onChoose: (at: number | null) => void,
   onConfirm: (at: number) => void,
+  flares: Sender | null,
 ) {
-  const down = useRef<{ x: number; y: number } | null>(null);
+  const down = useRef<{ x: number; y: number; garden: number | null } | null>(null);
   const fingers = useRef(0);
   /** Whether the place was tapped, so a mouse that passes by doesn't change it. */
   const fixed = useRef(false);
-  const find = (event: PointerEvent<HTMLElement>, reach: number) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return (
-      world?.nearest(event.clientX - box.left, event.clientY - box.top, reach) ?? null
-    );
+  /** Where someone holds still, once a flare is on its way. */
+  const [ring, setRing] = useState<readonly [x: number, y: number] | null>(null);
+  const holding = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const sender = useRef(flares);
+  sender.current = flares;
+  const letGo = () => {
+    for (const timer of holding.current) clearTimeout(timer);
+    holding.current = [];
+    setRing(null);
   };
-  return {
+  useEffect(
+    () => () => {
+      for (const timer of holding.current) clearTimeout(timer);
+    },
+    [],
+  );
+  const pointOf = (event: PointerEvent<HTMLElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top] as const;
+  };
+  const find = (event: PointerEvent<HTMLElement>, reach: number) =>
+    world?.nearest(...pointOf(event), reach) ?? null;
+  const slipped = (event: PointerEvent<HTMLElement>) =>
+    down.current === null ||
+    Math.hypot(event.clientX - down.current.x, event.clientY - down.current.y) >
+      REACH.slip;
+  const press = {
+    // The right button is for flares, and turns the island.
+    onContextMenu: (event: MouseEvent) => event.preventDefault(),
     onPointerDown(event: PointerEvent<HTMLElement>) {
+      letGo();
       // A first finger or a mouse starts anew, even if the last one never came up here.
       fingers.current = event.isPrimary ? 1 : fingers.current + 1;
-      down.current =
-        fingers.current === 1 && event.button === 0
-          ? { x: event.clientX, y: event.clientY }
-          : null;
+      down.current = null;
+      if (fingers.current !== 1 || (event.button !== 0 && event.button !== 2)) return;
+      const point = pointOf(event);
+      const garden = flares?.ready() ? (world?.garden(...point) ?? null) : null;
+      down.current = { x: event.clientX, y: event.clientY, garden };
+      if (garden === null || event.button !== 0) return;
+      holding.current = [
+        setTimeout(() => setRing(point), HOLD.shows),
+        setTimeout(() => {
+          letGo();
+          // It was no tap then.
+          if (sender.current?.send(garden)) down.current = null;
+        }, HOLD.sends),
+      ];
     },
     onPointerCancel() {
+      letGo();
       fingers.current = Math.max(0, fingers.current - 1);
       down.current = null;
     },
     onPointerUp(event: PointerEvent<HTMLElement>) {
+      letGo();
       fingers.current = Math.max(0, fingers.current - 1);
       const from = down.current;
+      const moved = slipped(event);
       down.current = null;
-      if (
-        choice === null ||
-        from === null ||
-        Math.hypot(event.clientX - from.x, event.clientY - from.y) > REACH.slip
-      )
+      if (from === null || moved) return;
+      if (event.button === 2) {
+        if (from.garden !== null) flares?.send(from.garden);
         return;
+      }
+      if (choice === null) return;
       const at = find(event, REACH.tap);
       if (
         at !== null &&
@@ -258,40 +339,51 @@ function usePress(
       onChoose(at);
     },
     onPointerMove(event: PointerEvent<HTMLElement>) {
+      if (holding.current.length > 0 && slipped(event)) letGo();
       if (choice === null || event.pointerType !== 'mouse' || event.buttons !== 0) return;
       if (fixed.current && chosen !== null) return;
       const at = find(event, REACH.mouse);
       if (at !== chosen) onChoose(at);
     },
   };
+  return { press, ring };
 }
 
 /** A button for each place, for the keyboard and for screen readers. */
 function Places({
   world,
-  choice: { what, places },
+  what,
+  places,
+  label,
   chosen,
   nameAt,
-  onChoose,
-  onConfirm,
+  onFocus,
+  onPress,
 }: {
   world: World;
-  choice: Choice;
-  chosen: number | null;
+  what: Place['what'];
+  places: readonly number[];
+  label: string;
+  /** Left out where a press does something at once. */
+  chosen?: number | null;
   nameAt(at: number): string;
-  onChoose(at: number): void;
-  onConfirm(at: number): void;
+  onFocus?(at: number): void;
+  onPress(at: number): void;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  /** Puts each button where its place is on the screen now. */
+  const put = () => {
+    for (const button of list.current?.querySelectorAll('button') ?? []) {
+      const [x, y] = world.screen({ what, at: Number(button.dataset.at) });
+      button.style.transform = `translate(${x}px, ${y}px)`;
+    }
+  };
   useEffect(() => {
-    const follow = () => {
-      for (const button of list.current?.querySelectorAll('button') ?? []) {
-        const [x, y] = world.screen({ what, at: Number(button.dataset.at) });
-        button.style.transform = `translate(${x}px, ${y}px)`;
-      }
-    };
-    follow();
-    return world.follow(follow);
+    put();
+    return world.follow(() => {
+      // Nobody sees them but whoever goes through them with the keys.
+      if (list.current?.matches(':focus-within')) put();
+    });
   });
   const walk = (event: KeyboardEvent) => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -306,7 +398,8 @@ function Places({
     <div
       ref={list}
       role="group"
-      aria-label={things.places}
+      aria-label={label}
+      onFocus={put}
       onKeyDown={walk}
       className={s.places}
     >
@@ -316,13 +409,13 @@ function Places({
           type="button"
           data-at={at}
           aria-label={nameAt(at)}
-          aria-pressed={at === chosen}
+          aria-pressed={chosen === undefined ? undefined : at === chosen}
           // One stop for the Tab key; the arrows go on from there.
-          tabIndex={at === chosen || (chosen === null && i === 0) ? 0 : -1}
+          tabIndex={at === chosen || (chosen == null && i === 0) ? 0 : -1}
           onFocus={(event) => {
-            if (event.currentTarget.matches(':focus-visible')) onChoose(at);
+            if (event.currentTarget.matches(':focus-visible')) onFocus?.(at);
           }}
-          onClick={() => (at === chosen ? onConfirm(at) : onChoose(at))}
+          onClick={() => onPress(at)}
         />
       ))}
     </div>

@@ -123,8 +123,8 @@ export const take = async (client: Client, n: number) => {
 };
 
 /** A room with a seated, connected host and `guests` joined players. */
-export async function table(guests: number, settings?: object) {
-  const response = await createRoom({ gameId: 'sandbox', hostName: 'Host', settings });
+export async function table(guests: number, settings?: object, gameId = 'sandbox') {
+  const response = await createRoom({ gameId, hostName: 'Host', settings });
   const { code, seatSecret } = (await response.json()) as Record<string, string>;
   const host = await connect(code ?? '');
   host.send({

@@ -16,6 +16,7 @@ import { game, gameEntry } from '../games';
 import type { RoomSnapshot } from '../room/client';
 import { chatMessage, playingView } from '../test/fixtures';
 import { renderWithRouter } from '../test/router';
+import { fakeSignals } from '../test/signals';
 import { browserPans } from '../test/touch';
 import { TableShell } from './TableShell';
 
@@ -152,6 +153,7 @@ function setup(
   const client = {
     act: vi.fn(() => true),
     send: vi.fn(() => true),
+    signals: fakeSignals(),
     readChat: () => {},
     connect: vi.fn(),
     claim: vi.fn(),
@@ -198,6 +200,7 @@ function Live({
         client={{
           act: () => true,
           send: () => true,
+          signals: fakeSignals(),
           timeLeft: () => 0,
           readChat: () => {},
           connect: () => {},
@@ -356,9 +359,9 @@ describe('the table shell', () => {
     await expect.element(screen.getByText('connected: false')).toBeVisible();
   });
 
-  it('keeps a refused chat message from the game', async () => {
+  it.each(['chat', 'signal'] as const)('keeps a refused %s from the game', async (of) => {
     const { screen } = await setup({
-      refusal: { code: 'rate_limited', message: 'Too fast.', of: 'chat' },
+      refusal: { code: 'rate_limited', message: 'Too fast.', of },
     }).rendered;
     await expect.element(screen.getByText('refusal: none')).toBeVisible();
   });

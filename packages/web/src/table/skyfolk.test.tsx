@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 
@@ -406,6 +407,187 @@ it('tells everyone when someone is close to winning', async () => {
   await button(screen, 'Cards: 1').click();
   await button(screen, 'Play Stormcaller').click();
   await expect.element(screen.getByText('You have 8 of 10 points')).toBeVisible();
+});
+
+describe('a flare', () => {
+  const view = () => document.querySelector('[class*="view"]') as HTMLElement;
+  const tags = () => [...document.querySelectorAll<HTMLElement>('[data-place="flare"]')];
+  /** On the grid of the still island. */
+  const at = (hex: number) => ({
+    clientX: 60 + (hex % 9) * 32,
+    clientY: 220 + Math.floor(hex / 9) * 32,
+  });
+  const pointer = (type: string, hex: number, given: PointerEventInit = {}) =>
+    flushSync(() =>
+      view().dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          ...at(hex),
+          ...given,
+        }),
+      ),
+    );
+  const ready = async (state = rich(), you = ANA) => {
+    const lit = vi.spyOn(World.prototype, 'flare');
+    onTestFinished(() => lit.mockRestore());
+    const table = await playTable(entry, played(state, you));
+    await expect
+      .element(table.screen.getByRole('group', { name: 'Your goods' }))
+      .toBeVisible();
+    await expect
+      .poll(() => table.screen.getByText('Raising the island…').elements())
+      .toEqual([]);
+    // From here on time only passes when told to, however slow the machine is.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    return { ...table, lit };
+  };
+  const pass = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
+  const ring = () => document.querySelector('[data-place="ring"]');
+
+  it('goes up where you hold still, once at a time', async () => {
+    const { signals, lit } = await ready();
+    pointer('pointerdown', 4);
+    pass(100);
+    expect(ring()).toBeNull();
+    pass(300);
+    expect(ring()).not.toBeNull();
+    expect(signals.send).not.toHaveBeenCalled();
+    pass(50);
+    expect(signals.send.mock.calls).toEqual([[{ flare: 4 }]]);
+    expect(ring()).toBeNull();
+    pointer('pointerup', 4);
+    expect(lit.mock.calls).toEqual([[0, 4]]);
+    expect(tags().map((tag) => tag.querySelector('b')?.textContent)).toEqual(['You']);
+    // The next has to wait until this one is out.
+    pointer('pointerdown', 5, { button: 2 });
+    pointer('pointerup', 5, { button: 2 });
+    expect(signals.send).toHaveBeenCalledTimes(1);
+    pass(2_700);
+    expect(tags()).toEqual([]);
+    pointer('pointerdown', 5, { button: 2 });
+    pointer('pointerup', 5, { button: 2 });
+    expect(signals.send).toHaveBeenLastCalledWith({ flare: 5 });
+  });
+
+  it('does not go up for a tap, a drag, or two fingers', async () => {
+    const { signals } = await ready();
+    pointer('pointerdown', 4);
+    pointer('pointerup', 4);
+    pointer('pointerdown', 4);
+    pointer('pointermove', 5);
+    pass(500);
+    pointer('pointerup', 5);
+    pointer('pointerdown', 4);
+    pointer('pointerdown', 6, { isPrimary: false, pointerId: 2 });
+    pass(500);
+    pointer('pointerup', 4);
+    pointer('pointerdown', 4, { button: 2 });
+    pointer('pointerup', 6, { button: 2 });
+    expect(signals.send).not.toHaveBeenCalled();
+  });
+
+  it('never chooses a place to build', async () => {
+    const { screen, signals } = await ready();
+    const nearest = vi.spyOn(World.prototype, 'nearest').mockReturnValue(3 as never);
+    onTestFinished(() => nearest.mockRestore());
+    await button(screen, 'Bridge').click();
+    await expect.poll(() => places(screen).elements().length).toBeGreaterThan(3);
+    nearest.mockClear();
+    pointer('pointerdown', 4);
+    pass(500);
+    expect(signals.send.mock.calls).toEqual([[{ flare: 4 }]]);
+    pointer('pointerup', 4);
+    expect(nearest).not.toHaveBeenCalled();
+  });
+
+  it('that can’t go up leaves a slow tap a tap', async () => {
+    const { screen, signals } = await ready();
+    const nearest = vi.spyOn(World.prototype, 'nearest').mockReturnValue(3 as never);
+    onTestFinished(() => nearest.mockRestore());
+    await button(screen, 'Bridge').click();
+    await expect.poll(() => places(screen).elements().length).toBeGreaterThan(3);
+    pointer('pointerdown', 5, { button: 2 });
+    pointer('pointerup', 5, { button: 2 });
+    nearest.mockClear();
+    pointer('pointerdown', 4);
+    pass(500);
+    expect(ring()).toBeNull();
+    pointer('pointerup', 4);
+    expect(signals.send).toHaveBeenCalledTimes(1);
+    expect(nearest).toHaveBeenCalled();
+  });
+
+  it('is sent to a garden out of sight without moving the table', async () => {
+    const { screen } = await ready();
+    const far = vi.spyOn(World.prototype, 'screen').mockReturnValue([3000, 3000]);
+    onTestFinished(() => far.mockRestore());
+    const gardens = screen
+      .getByRole('group', { name: 'Send a flare' })
+      .getByRole('button');
+    (gardens.elements()[0] as HTMLElement).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    const main = document.querySelector('main');
+    expect([main?.scrollLeft, main?.scrollTop]).toEqual([0, 0]);
+  });
+
+  it('of someone else says whose it is, for everyone', async () => {
+    const { screen, signals, lit } = await ready();
+    signals.come(BEN, { flare: 7 });
+    signals.come(BEN, { flare: 8 });
+    signals.come(CLEO, { flare: 8 });
+    // Not what the server would pass on, and what comes back of your own.
+    signals.come(CLEO, 'flare');
+    signals.come(ANA, { flare: 1 });
+    expect(lit.mock.calls).toEqual([
+      [1, 7],
+      // Their next takes the place of the first.
+      [1, 8],
+      [2, 8],
+    ]);
+    await expect
+      .element(screen.getByText(/^Bartholomew sends a flare over /))
+      .toBeInTheDocument();
+    expect(tags()).toHaveLength(2);
+    const flag = button(screen, /^Bartholomew: /).element();
+    expect(flag.className).toMatch(/calls/);
+    pass(2_700);
+    expect(tags()).toEqual([]);
+    expect(flag.className).not.toMatch(/calls/);
+  });
+
+  it('that could not be sent does not burn here either', async () => {
+    const { signals, lit } = await ready();
+    signals.send.mockReturnValue(false);
+    pointer('pointerdown', 4);
+    pass(500);
+    expect(signals.send).toHaveBeenCalledTimes(1);
+    pointer('pointerup', 4);
+    expect(lit).not.toHaveBeenCalled();
+    expect(tags()).toEqual([]);
+  });
+
+  it('is sent by keyboard too', async () => {
+    const { screen, signals } = await ready();
+    const gardens = screen
+      .getByRole('group', { name: 'Send a flare' })
+      .getByRole('button');
+    expect(gardens.elements()).toHaveLength(19);
+    (gardens.elements()[0] as HTMLElement).focus();
+    await userEvent.keyboard('{ArrowRight}{Enter}');
+    expect(signals.send.mock.calls).toEqual([[{ flare: 1 }]]);
+  });
+
+  it('is not for those who watch', async () => {
+    const { screen } = await renderTable(entry, seenBy(rich(), null));
+    await expect.element(button(screen, /^Ana: 2 points/)).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Send a flare' }).elements()).toEqual([]);
+  });
 });
 
 describe('someone who watches', () => {

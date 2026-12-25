@@ -14,6 +14,7 @@ export type {
   StageInsets,
   StageSize,
   TableProps,
+  TableSignals,
 } from './contract';
 export { contrastRatio, type Hex } from './contrast';
 export { Avatar, type AvatarProps } from './primitives/Avatar';

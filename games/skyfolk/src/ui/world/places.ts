@@ -1,5 +1,5 @@
 /** Where the places of the island lie in the world. */
-import { cornerOf, edgeOf, hexOf } from '../../land';
+import { cornerOf, edgeOf, hexOf, ISLAND } from '../../land';
 
 /** A hex reaches 1 from its middle to its corners. */
 const [HALF_WIDTH, QUARTER_HEIGHT] = [Math.sqrt(3) / 2, 0.5];
@@ -18,6 +18,21 @@ const toWorld = ({ x, y }: { x: number; y: number }): Spot => ({
 
 export const gardenAt = (hex: number): Spot => toWorld(hexOf(hex));
 export const homeAt = (corner: number): Spot => toWorld(cornerOf(corner));
+
+/** The garden that a spot lies in, or `null` off the coast. */
+export function gardenNear({ x, z }: Spot): number | null {
+  let found: number | null = null;
+  // No corner is further from the middle.
+  let closest = 1;
+  ISLAND.hexes.forEach((_, hex) => {
+    const middle = gardenAt(hex);
+    const distance = Math.hypot(middle.x - x, middle.z - z);
+    if (distance >= closest) return;
+    closest = distance;
+    found = hex;
+  });
+  return found;
+}
 
 /** The middle of an edge, and how a bridge across it is turned. */
 export function bridgeAt(edge: number): Spot & { turn: number } {

@@ -10,6 +10,7 @@ import {
 
 import { none } from '../goods';
 import type { Goods, Piece, SkyfolkView } from '../types';
+import type { Flare } from './flare';
 import {
   finish,
   idle,
@@ -67,6 +68,9 @@ interface Playing {
   land(id: number, parts: readonly (keyof Shown)[] | null): void;
   plan: Plan;
   change(plan: Partial<Plan>): void;
+  /** The flares that burn now. */
+  flares: readonly Flare[];
+  setFlares(how: (now: readonly Flare[]) => readonly Flare[]): void;
   /** The island, once it is drawn. */
   world: World | null;
   setWorld(world: World | null): void;
@@ -81,6 +85,8 @@ const PlayingContext = createContext<Playing>({
   land: nothing,
   plan: NO_PLAN,
   change: nothing,
+  flares: [],
+  setFlares: nothing,
   world: null,
   setWorld: nothing,
 });
@@ -90,6 +96,7 @@ export function PlayingProvider({ children }: { children: ReactNode }) {
   const [staging, setStaging] = useState(idle);
   const [plan, setPlan] = useState(NO_PLAN);
   const [world, setWorld] = useState<World | null>(null);
+  const [flares, setFlares] = useState<readonly Flare[]>([]);
   const begin = useCallback(() => {
     setStaging(idle);
     setPlan(NO_PLAN);
@@ -116,10 +123,12 @@ export function PlayingProvider({ children }: { children: ReactNode }) {
       land: put,
       plan,
       change,
+      flares,
+      setFlares,
       world,
       setWorld,
     }),
-    [staging, take, begin, end, put, plan, change, world],
+    [staging, take, begin, end, put, plan, change, flares, world],
   );
   return <PlayingContext value={playing}>{children}</PlayingContext>;
 }

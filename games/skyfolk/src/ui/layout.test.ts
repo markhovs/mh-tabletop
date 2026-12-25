@@ -1,7 +1,7 @@
 import type { StageInsets, StageSize } from '@mh-tabletop/ui';
 import { describe, expect, it } from 'vitest';
 
-import { bannersAt, islandFrame, noticeAt, shapeOf } from './layout';
+import { bannersAt, islandFrame, knobAt, noticeAt, shapeOf, tagAt } from './layout';
 
 const stageOf = (width: number, height: number): StageSize => ({
   width,
@@ -49,6 +49,50 @@ describe.each([
       expect(banner.x + banner.width).toBeLessThanOrEqual(width - 52);
       expect(banner.y).toBeGreaterThanOrEqual(insets.top);
     });
+  });
+
+  it('keeps the name at a flare clear of banners and buttons, wherever it burns', () => {
+    const banners = bannersAt(4, stage, insets);
+    const knob = knobAt(stage, insets);
+    const left = 'left' in knob ? (knob.left ?? 0) : width - (knob.right ?? 0) - 48;
+    const things = [...banners, { x: left, y: knob.top, width: 48, height: 48 }];
+    for (let x = -200; x <= width + 200; x += 25)
+      for (let y = -200; y <= height + 200; y += 25) {
+        const tag = tagAt({ garden: [x, y], light: [x, y - 60] }, 4, stage, insets);
+        expect(tag.x).toBeGreaterThanOrEqual(60);
+        expect(tag.x).toBeLessThanOrEqual(width - 60);
+        expect(tag.y + 16).toBeLessThanOrEqual(height - insets.bottom);
+        for (const box of things)
+          expect(
+            tag.x + 58 <= box.x ||
+              tag.x - 58 >= box.x + box.width ||
+              tag.y - 16 >= box.y + box.height,
+          ).toBe(true);
+      }
+  });
+
+  it('gives every name at one garden a line of its own', () => {
+    // A small phone on its side only has room for two.
+    const names = height < 400 ? 2 : 3;
+    for (const x of [width / 2, width + 500, -500]) {
+      const put: { x: number; y: number }[] = [];
+      for (let i = 0; i < names; i++) {
+        const spot = [x, height / 2 - 20 + i * 4] as const;
+        put.push(tagAt({ garden: spot, light: spot }, 4, stage, insets, put));
+      }
+      put.forEach((one, i) => {
+        for (const other of put.slice(0, i))
+          expect(Math.abs(one.y - other.y)).toBeGreaterThanOrEqual(34);
+      });
+    }
+  });
+
+  it('points to a flare that is out of sight, and only then', () => {
+    const middle = [width / 2, height / 2 - 20] as const;
+    expect(tagAt({ garden: middle, light: middle }, 4, stage, insets).towards).toBeNull();
+    const right = [width + 300, height / 2 - 20] as const;
+    const { towards } = tagAt({ garden: right, light: right }, 4, stage, insets);
+    expect(Math.abs(towards ?? 9)).toBeLessThan(0.5);
   });
 
   it('leaves the island a window of some size', () => {

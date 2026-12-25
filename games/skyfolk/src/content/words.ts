@@ -249,6 +249,11 @@ export const things = {
     `${name === null ? 'You have' : `${name} has`} ${points} of ${TO_WIN} points`,
   island: 'The island',
   places: 'Places to choose from',
+  gardens: 'Send a flare',
+  flare: (garden: string) => `Send a flare over ${garden}`,
+  /** `name` is null for yourself. */
+  flared: (name: string | null, garden: string) =>
+    `${name === null ? 'You send' : `${name} sends`} a flare over ${garden}`,
   hand: 'Your goods',
   held: (count: number, good: Good) => `${count} ${GOODS[good]}`,
   giveOne: (good: Good, left: number) => `Give back 1 ${GOODS[good]}, ${left} left`,

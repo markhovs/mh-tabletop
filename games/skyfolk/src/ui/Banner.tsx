@@ -46,7 +46,7 @@ export function Banner({
   connected,
 }: Pick<Props, 'seatId' | 'name' | 'view' | 'send' | 'pending' | 'connected'> &
   Partial<Pick<Props, 'owl'>>) {
-  const { now, plan, change, open, winner } = usePlaying(view);
+  const { now, plan, change, open, winner, flares } = usePlaying(view);
   const side = sideOf(view.players, id);
   const over = view.step.kind === 'over';
   const holds = now.holds[id] ?? { goods: 0, cards: 0 };
@@ -89,6 +89,7 @@ export function Banner({
         turns && !over && s.turn,
         victim && s.victim,
         points >= NEAR && s.near,
+        flares.some(({ by }) => by === id) && s.calls,
         // The sky belongs to the winner's flag now, and the result says the rest.
         winner !== null && s.away,
       )}

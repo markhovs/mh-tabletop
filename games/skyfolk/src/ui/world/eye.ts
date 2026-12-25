@@ -34,6 +34,9 @@ export interface Flight {
 /** How much higher the camera stands for how high it looks. */
 const LIFT = 0.4;
 
+/** How far out something behind the camera is, in halves of the screen. */
+const AWAY = 9;
+
 const EMPTY: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
 
 export class Eye {
@@ -85,13 +88,30 @@ export class Eye {
     return [near?.down ?? 0.64, around];
   }
 
-  /** Where something is on the screen, in CSS pixels. */
+  /** Where something is on the screen, in CSS pixels, or which way out of it. */
   project(x: number, y: number, z: number): [x: number, y: number] {
-    this.#point.set(x, y, z).project(this.camera);
+    const point = this.#point.set(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
+    const behind = point.z >= 0;
+    point.applyMatrix4(this.camera.projectionMatrix);
+    // What is behind the camera comes out mirrored: it is far out on the other side.
+    const by = behind ? -AWAY / Math.max(1e-6, Math.hypot(point.x, point.y)) : 1;
     return [
-      ((this.#point.x + 1) / 2) * this.#frame.width,
-      ((1 - this.#point.y) / 2) * this.#frame.height,
+      ((point.x * by + 1) / 2) * this.#frame.width,
+      ((1 - point.y * by) / 2) * this.#frame.height,
     ];
+  }
+
+  /** Where a point on the screen meets the island, `y` high, or `null` in the sky. */
+  ground(left: number, top: number, y: number): { x: number; z: number } | null {
+    const { position } = this.camera;
+    const { width, height } = this.#frame;
+    const way = this.#point
+      .set((left / width) * 2 - 1, 1 - (top / height) * 2, 0.5)
+      .unproject(this.camera)
+      .sub(position);
+    if (way.y >= 0) return null;
+    const far = (y - position.y) / way.y;
+    return { x: position.x + way.x * far, z: position.z + way.z * far };
   }
 
   resize(frame: Frame, seen: readonly Seen[]) {

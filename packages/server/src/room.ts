@@ -67,6 +67,9 @@ type Entry = Extract<ClientMessage, { t: 'join' | 'watch' | 'claim' }>;
 /** Each connection may send this many messages per window; the rest are dropped. */
 const RATE = { messages: 20, windowMs: 10_000 };
 
+/** How long after a player's signal the next one is passed on. */
+const SIGNAL_GAP_MS = 2_000;
+
 /**
  * One game room. It keeps the room's state in storage and runs every input
  * through `reduceRoom`; it only binds sockets to seats and delivers what the
@@ -78,6 +81,9 @@ export class Room extends DurableObject<Env> {
    * after a quiet spell longer than the window, so nothing is lost with it.
    */
   private readonly rates = new Map<string, { start: number; count: number }>();
+
+  /** When each seat last signalled something, in memory for the same reason. */
+  private readonly signalled = new Map<string, number>();
 
   /** The end of the line of work that waits for passwords. */
   private turns: Promise<void> = Promise.resolve();
@@ -229,6 +235,7 @@ export class Room extends DurableObject<Env> {
         this.step({ kind: 'msg', conn, seatId: attachment(ws).seatId, msg }, ws, msg);
       });
     }
+    if (msg.t === 'signal' && this.tooSoon(seatId)) return;
     if (msg.t === 'admit') this.checkAsker(msg.claim);
     this.step({ kind: 'msg', conn, seatId, msg }, ws, msg);
   }
@@ -363,6 +370,15 @@ export class Room extends DurableObject<Env> {
     const of = parsed === null ? null : parsed.ok ? parsed.msg.t : parsed.of;
     if (rate.count === RATE.messages + 1 || of === 'chat') reply(ws, 'rate_limited', of);
     return true;
+  }
+
+  /** Whether a seat has only just signalled something, on whichever connection. */
+  private tooSoon(seatId: string | null): boolean {
+    if (seatId === null) return false;
+    const now = Date.now();
+    if (now - (this.signalled.get(seatId) ?? 0) < SIGNAL_GAP_MS) return true;
+    this.signalled.set(seatId, now);
+    return false;
   }
 
   /**

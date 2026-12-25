@@ -114,6 +114,8 @@ export const zClientMessage = z.discriminatedUnion('t', [
   // Checked against the game's own schema by the room.
   z.strictObject({ t: z.literal('intent'), intent: z.unknown() }),
   z.strictObject({ t: z.literal('chat'), text: zChat }),
+  /** Something fleeting for the whole table; checked against the game's own schema. */
+  z.strictObject({ t: z.literal('signal'), signal: z.unknown() }),
   z.strictObject({ t: z.literal('rematch') }),
   z.strictObject({ t: z.literal('leave') }),
 ]);
@@ -257,6 +259,8 @@ export type ServerMessage =
   | ChatMessage
   /** What was said before, for someone who just came in or came back. */
   | { t: 'chat_log'; lines: ChatLine[] }
+  /** What a player signals to everyone, themselves included. Nobody gets it later. */
+  | { t: 'signal'; from: string; signal: unknown }
   /** `of` is the type of the message refused, or `null` when it could not be read. */
   | { t: 'error'; code: ErrorCode; message: string; of: ClientMessage['t'] | null };
 

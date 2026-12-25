@@ -531,6 +531,8 @@ function onMessage(
       return play(state, seat.id, msg.intent, ctx, refuse);
     case 'chat':
       return say(state, { ...seat, watching: false }, msg.text, ctx);
+    case 'signal':
+      return passOn(state, seat.id, msg.signal, ctx);
     case 'remove':
       if (!isHost) return refuse('not_host');
       if (msg.id === seat.id) return refuse('illegal', 'You can leave instead.');
@@ -832,6 +834,26 @@ function say(
   const { id: from, name, watching } = by;
   const line = { id: newId('chat'), from, name, watching, text, at: ctx.now };
   return { state, out: [{ to: 'all', msg: { t: 'chat', ...line } }] };
+}
+
+/**
+ * Shows everyone what a player signals. One that can't be passed on, as when the
+ * game has just ended, is not worth a word.
+ */
+function passOn(
+  state: RoomState,
+  from: string,
+  given: unknown,
+  ctx: RoomCtx,
+): RoomResult {
+  const plays = state.phase === 'playing' && state.players.includes(from);
+  const signal = plays ? ctx.game.signalSchema?.safeParse(given) : undefined;
+  return {
+    state,
+    out: signal?.success
+      ? [{ to: 'all', msg: { t: 'signal', from, signal: signal.data } }]
+      : [],
+  };
 }
 
 /** The table's answer to a claim. One that has ended in the meantime needs none. */

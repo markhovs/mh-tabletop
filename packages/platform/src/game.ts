@@ -39,6 +39,12 @@ export interface GameModule<S, I, V, C = unknown> {
    */
   readonly version?: number;
   readonly intentSchema: ZodType<I>;
+  /**
+   * What players may signal to the whole table at any time while they play, such
+   * as pointing at something; nothing when left out. A signal is no move: it is
+   * never part of the state, and only those who are there see it.
+   */
+  readonly signalSchema?: ZodType<unknown>;
   /** What the host may choose before a game; nothing when left out. */
   readonly options?: readonly GameOption[];
   /** What a new table begins with, where that isn't the platform's own default. */

@@ -1243,6 +1243,31 @@ describe('chat', () => {
   });
 });
 
+describe('signals', () => {
+  it('go out only while connected, and hold nothing up', () => {
+    const { client } = setup();
+    expect(client.signals.send({ wave: 1 })).toBe(false);
+    seated(client);
+    expect(client.signals.send({ wave: 1 })).toBe(true);
+    expect(FakeSocket.last.messages.at(-1)).toEqual({ t: 'signal', signal: { wave: 1 } });
+    expect(client.getSnapshot().pending).toBeNull();
+  });
+
+  it('reach whoever follows them, for as long as they do', () => {
+    const { client } = setup();
+    seated(client);
+    const before = client.getSnapshot();
+    const heard = vi.fn();
+    const leave = client.signals.follow(heard);
+    const wave = { t: 'signal', from: 'seat_ben', signal: { wave: 2 } } as const;
+    FakeSocket.last.receive(wave);
+    leave();
+    FakeSocket.last.receive(wave);
+    expect(heard.mock.calls).toEqual([['seat_ben', { wave: 2 }]]);
+    expect(client.getSnapshot()).toBe(before);
+  });
+});
+
 describe('leaving', () => {
   it('forgets the seat when leaving the lobby', () => {
     const { client, seats } = setup();

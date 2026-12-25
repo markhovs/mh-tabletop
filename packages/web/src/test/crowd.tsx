@@ -1,4 +1,5 @@
 import { owlFor, type RoomView } from '@mh-tabletop/platform';
+import type { TableSignals } from '@mh-tabletop/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { expect } from 'vitest';
@@ -6,6 +7,7 @@ import { expect } from 'vitest';
 import type { GameEntry } from '../games';
 import { TableShell } from '../table/TableShell';
 import { renderWithRouter } from './router';
+import { fakeSignals } from './signals';
 
 const NAMES = [
   'Ana',
@@ -40,9 +42,11 @@ function QuietTable({
   act = () => {},
   pending = null,
   synced = true,
+  signals,
 }: {
   entry: GameEntry;
   view: RoomView<unknown>;
+  signals: TableSignals;
   act?(intent: unknown): void;
   pending?: unknown;
   synced?: boolean;
@@ -72,6 +76,7 @@ function QuietTable({
           return true;
         },
         send: () => true,
+        signals,
         timeLeft: (deadline) => Math.max(0, deadline - Date.now()),
         readChat: () => {},
         connect: () => {},
@@ -82,7 +87,7 @@ function QuietTable({
 }
 
 export const renderTable = (entry: GameEntry, view: RoomView<unknown>) =>
-  renderWithRouter(<QuietTable entry={entry} view={view} />);
+  renderWithRouter(<QuietTable entry={entry} view={view} signals={fakeSignals()} />);
 
 /** A game as one player sees it, who makes moves. */
 export interface Played<S> {
@@ -101,11 +106,13 @@ function PlayedTable<S>({
   entry,
   game,
   answersIn,
+  signals,
   onReady,
 }: {
   entry: GameEntry;
   game: Played<S>;
   answersIn: number;
+  signals: TableSignals;
   onReady(outside: Outside<S>): void;
 }) {
   const [state, setState] = useState(game.start);
@@ -133,6 +140,7 @@ function PlayedTable<S>({
       view={game.view(state)}
       pending={pending}
       synced={synced}
+      signals={signals}
       act={(intent) => {
         const answer = () => change((now) => game.move(now, intent));
         if (answersIn === 0) return answer();
@@ -146,7 +154,7 @@ function PlayedTable<S>({
 /**
  * Moves are carried out on the spot, or after `answersIn` ms. With `others`,
  * someone else at the table makes a move; `connect` loses the connection, or
- * brings it back.
+ * brings it back. `signals` has what was signalled, and brings in what others do.
  */
 export async function playTable<S>(
   entry: GameEntry,
@@ -157,11 +165,17 @@ export async function playTable<S>(
   const onReady = (given: Outside<S>) => {
     outside = given;
   };
+  const signals = fakeSignals();
   const { screen } = await renderWithRouter(
-    <PlayedTable entry={entry} game={game} answersIn={answersIn} onReady={onReady} />,
+    <PlayedTable {...{ entry, game, answersIn, signals, onReady }} />,
   );
   return {
     screen,
+    signals: {
+      send: signals.send,
+      come: (from: string, signal: unknown) =>
+        flushSync(() => signals.come(from, signal)),
+    },
     others: (how: (state: S) => S) => flushSync(() => outside.change(how)),
     connect: (synced: boolean) => flushSync(() => outside.connect(synced)),
   };

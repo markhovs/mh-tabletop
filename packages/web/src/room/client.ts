@@ -6,7 +6,7 @@ import {
   type RoomView,
   type ServerMessage,
 } from '@mh-tabletop/platform';
-import type { Refusal } from '@mh-tabletop/ui';
+import type { Refusal, TableSignals } from '@mh-tabletop/ui';
 
 import type { AwaySeat, EndRefusal, RoomInfo } from './api';
 import type { ChatSeen } from './chat-seen';
@@ -139,6 +139,16 @@ export class RoomClient {
     watching: false,
   };
   private readonly listeners = new Set<() => void>();
+  private readonly followers = new Set<Parameters<TableSignals['follow']>[0]>();
+
+  /** What players point out to each other in passing: it is told, and kept nowhere. */
+  readonly signals: TableSignals = {
+    send: (signal) => this.snapshot.synced && this.transmit({ t: 'signal', signal }),
+    follow: (what) => {
+      this.followers.add(what);
+      return () => this.followers.delete(what);
+    },
+  };
   private socket: WebSocket | null = null;
   private opened = false;
   private attempt = 0;
@@ -224,7 +234,10 @@ export class RoomClient {
 
   /** Sends a room message such as ready, chat, start or leave. False if not connected. */
   send(
-    msg: Exclude<ClientMessage, { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' }>,
+    msg: Exclude<
+      ClientMessage,
+      { t: 'join' | 'rejoin' | 'claim' | 'watch' | 'intent' | 'signal' }
+    >,
   ): boolean {
     if (!this.snapshot.synced) return false;
     if (msg.t === 'start' || msg.t === 'rematch') {
@@ -305,6 +318,7 @@ export class RoomClient {
     this.clearTimers();
     this.detach()?.close(1000);
     this.listeners.clear();
+    this.followers.clear();
   }
 
   // Connection.
@@ -486,6 +500,9 @@ export class RoomClient {
         this.update({ chat: msg.lines });
         // New here: what was said before isn't news.
         if (this.deps.chatSeen.get() === null) this.readChat();
+        return;
+      case 'signal':
+        for (const follower of this.followers) follower(msg.from, msg.signal);
         return;
       case 'error':
         if (msg.code === 'bad_secret') {

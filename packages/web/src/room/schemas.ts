@@ -87,6 +87,7 @@ export const zServerMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('room'), view: zRoomView, now: z.number() }),
   z.extend(zChatLine, { t: z.literal('chat') }),
   z.object({ t: z.literal('chat_log'), lines: z.array(zChatLine) }),
+  z.object({ t: z.literal('signal'), from: z.string(), signal: z.unknown() }),
   z.object({
     t: z.literal('error'),
     code: z.enum([
@@ -127,6 +128,7 @@ export const zServerMessage = z.discriminatedUnion('t', [
         'start',
         'intent',
         'chat',
+        'signal',
         'rematch',
         'leave',
       ]),

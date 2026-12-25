@@ -69,6 +69,17 @@ export interface Refusal {
   message: string;
 }
 
+/** What players point out to each other in passing, as the game's `signalSchema` has it. */
+export interface TableSignals {
+  /**
+   * Shows something to everyone at the table. False while not connected. The
+   * room passes on one every two seconds from each player, and drops the rest.
+   */
+  send(signal: unknown): boolean;
+  /** Calls `what` with every signal as it comes, your own too; returns what ends it. */
+  follow(what: (from: string, signal: unknown) => void): () => void;
+}
+
 /** What a game's table view receives. It owns everything inside the stage. */
 export interface TableProps<V, I> {
   view: V;
@@ -86,6 +97,7 @@ export interface TableProps<V, I> {
   /** For the stage. A `Tray` is part of what the bottom inset measures, so it must not size itself from it. */
   insets: StageInsets;
   seats: SeatAnchors;
+  signals: TableSignals;
   /** Whether the result lies over the stage: the end of the game has played by then. */
   resultShown: boolean;
   /** Ends the wait of `endingTime`: whoever has seen enough of the end goes on to the result. */

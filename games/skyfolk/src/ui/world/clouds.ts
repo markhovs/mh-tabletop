@@ -96,10 +96,10 @@ void main() {
     vec4 a = uWas * vec4(uEye + dir * old.a, 1.); vec2 b = a.xy / a.w * .5 + .5;
     if (all(greaterThan(b, vec2(0.))) && all(lessThan(b, vec2(1.)))) { gl_FragColor = texture(uPast, b); return; }
   }
-  vec3 back = mix(uFar, uSky, smoothstep(-.02, .5, dir.y)), col = vec3(0.); float through = 1., seen = 0., mass = 0.;
+  vec3 back = mix(uFar, uSky, smoothstep(-.02, .5, dir.y)), col = vec3(0.); float through = 1., seen = 0., mass = 0., floorAt = 60.;
   if (dir.y < -.015) {
     float t0 = max(0., (TOP - uEye.y) / dir.y), t1 = (LOW - uEye.y) / dir.y, len = min(t1 - t0, 26.);
-    back = mix(uUnder, uFar, smoothstep(26., 78., t1));
+    back = mix(uUnder, uFar, smoothstep(26., 78., t1)); floorAt = min(t0 + len, 60.);
     float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uFrame, vec2(.06711056, .00583715))));
     float dt = len / float(STEPS), t = t0 + dt * jit;
     for (int i = 0; i < STEPS && through > .02; i++, t += dt) {
@@ -120,7 +120,8 @@ void main() {
     }
   }
   col += back * through;
-  float depth = mass > .05 ? seen / mass : 60.;
+  // Where there is no cloud, the depth goes on to the lowest ones, or the edges of a gap tear as the eye moves.
+  float depth = (seen + floorAt * through) / (mass + through);
   vec4 was = uWas * vec4(uEye + dir * depth, 1.); vec2 w = was.xy / was.w * .5 + .5;
   float keep = all(greaterThan(w, vec2(0.))) && all(lessThan(w, vec2(1.))) ? uKeep : 0.;
   gl_FragColor = vec4(mix(col, texture(uPast, w).rgb, keep), depth);

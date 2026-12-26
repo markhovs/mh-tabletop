@@ -5,7 +5,7 @@ import { isLandmark } from '../content';
 import { SIDES, sideOf } from '../content/people';
 import { ending as words } from '../content/words';
 import type { SkyfolkView, Source } from '../types';
-import { bannerArt } from './art';
+import { clothOf } from './art';
 import { partsOf } from './finale';
 import { Icon } from './Icon';
 import { Lanterns } from './Lanterns';
@@ -49,7 +49,7 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
       <div className={s.head}>
         <span
           className={s.flag}
-          style={{ backgroundImage: `url(${bannerArt(sideOf(view.players, winner))})` }}
+          style={clothOf(sideOf(view.players, winner))}
           aria-hidden="true"
         >
           <Lanterns lit={view.points[winner] ?? 0} />

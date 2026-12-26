@@ -16,14 +16,13 @@ import {
   type Texture,
 } from 'three';
 
+import type { SideId } from '../../content/people';
 import { FLARE } from '../flare';
 import type { Spot } from './places';
 import { step } from './sculpt';
 
-type SideId = 0 | 1 | 2 | 3;
-
 /** How each side's colour burns: the third is dark, so its flare is pale instead. */
-const GLOW = ['#ff4a34', '#3d8dff', '#d3cff2', '#d765ff'] as const;
+const GLOW = ['#ff4a34', '#3d8dff', '#d3cff2', '#d765ff', '#2ff0dc', '#fff3c8'] as const;
 /** How high it opens, and how high its light is where nothing moves. */
 const HIGH = { opens: 1.75, calm: 0.55 };
 const SPARKS = 34;

@@ -18,8 +18,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-
-import { cornerOf, edgeOf, ISLAND } from '../../land';
+import type { SideId } from '../../content/people';
+import { cornerOf, edgeOf, type Land } from '../../land';
 import type { Board, Good, Piece } from '../../types';
 import { HITS } from '../storm';
 import { Bolts } from './bolts';
@@ -47,8 +47,6 @@ import { honour } from './scenery/whale';
 import { chanceFrom, step, TAU, vec } from './sculpt';
 import { Sharpness } from './sharpness';
 import { makeStorm } from './storm';
-
-type SideId = 0 | 1 | 2 | 3;
 
 /** One place on the island: a home by its corner, a bridge by its edge, a garden by its hex. */
 export interface Place {
@@ -156,6 +154,8 @@ const FINALE = {
 const SETTLED = 30;
 
 export interface WorldOptions {
+  /** The shape of the island. */
+  land: Land;
   /** Whether to do without movement. */
   calm: boolean;
   /** There is no graphics card: a plain picture, drawn only when something changed. */
@@ -201,6 +201,7 @@ export class World {
   readonly #always: Tick[] = [];
   readonly #pieces = new Map<string, { group: Group; sails: Mesh | null; key: string }>();
   #stormAt = -1;
+  readonly #land: Land;
 
   #tweens: Tween[] = [];
   #choice: Choice | null = null;
@@ -236,7 +237,8 @@ export class World {
   #still = 0;
   readonly #followers = new Set<() => void>();
 
-  constructor(canvas: HTMLCanvasElement, { calm, slow, onLost }: WorldOptions) {
+  constructor(canvas: HTMLCanvasElement, { land, calm, slow, onLost }: WorldOptions) {
+    this.#land = land;
     this.#calmly = calm;
     if (slow) this.#sharpness.rest(0.6);
     const renderer = new WebGLRenderer({
@@ -321,7 +323,7 @@ export class World {
     this.#island = new Group();
     this.#ground.add(this.#island);
     gardens.forEach(({ good, number }, hex) => {
-      const { x, z } = gardenAt(hex);
+      const { x, z } = gardenAt(this.#land, hex);
       const group = newGroup(x, z);
       this.#island.add(group);
       const gives: (() => void)[] = [];
@@ -357,15 +359,19 @@ export class World {
     });
     const chance = chanceFrom(777);
     for (const harbour of harbours) {
-      const { group, tick } = makeHarbour(harbour, this.#materials, chance);
+      const { group, tick } = makeHarbour(this.#land, harbour, this.#materials, chance);
       this.#island.add(group);
       this.#ticks.push(tick);
     }
     this.#seen = [
-      ...ISLAND.corners.map((_, i): Seen => ({ ...homeAt(i), room: [10, 8] })),
-      ...harbours.map(({ edge }): Seen => ({ ...harbourAt(edge), room: [18, 10] })),
+      ...this.#land.corners.map(
+        (_, i): Seen => ({ ...homeAt(this.#land, i), room: [10, 8] }),
+      ),
+      ...harbours.map(
+        ({ edge }): Seen => ({ ...harbourAt(this.#land, edge), room: [18, 10] }),
+      ),
     ];
-    this.#scenery?.lay(harbours);
+    this.#scenery?.lay(this.#land, harbours);
     this.#stormAt = -1;
     this.#settle();
     this.#tick(0);
@@ -403,7 +409,7 @@ export class World {
   storm(to: number, lasts: number) {
     this.#stale = true;
     if (to === this.#stormAt) return;
-    const { x, z } = gardenAt(to);
+    const { x, z } = gardenAt(this.#land, to);
     const from = this.#storm.position.clone();
     this.#stormAt = to;
     const still = this.#calm || lasts <= 0;
@@ -489,7 +495,7 @@ export class World {
   /** The garden at a point on the screen, or `null` beside the island. */
   garden(x: number, y: number): number | null {
     const spot = this.#eye.ground(x, y, GROUND);
-    return spot === null ? null : gardenNear(spot);
+    return spot === null ? null : gardenNear(this.#land, spot);
   }
 
   // ---- What happens ----
@@ -497,7 +503,7 @@ export class World {
   /** Someone's flare goes up over a garden. */
   flare(side: SideId, hex: number) {
     this.#stale = true;
-    this.#flares.light(side, gardenAt(hex), this.#frame.height * this.pixels);
+    this.#flares.light(side, gardenAt(this.#land, hex), this.#frame.height * this.pixels);
   }
 
   /** Where a side's flare and its garden are on the screen, or `null` when none burns. */
@@ -516,7 +522,7 @@ export class World {
   give(hexes: readonly number[]) {
     this.#stale = true;
     this.#shine(
-      hexes.map((hex) => ({ ...gardenAt(hex), wide: 3.4 })),
+      hexes.map((hex) => ({ ...gardenAt(this.#land, hex), wide: 3.4 })),
       2.4,
     );
     if (this.#calm) return;
@@ -570,7 +576,7 @@ export class World {
     this.#stale = true;
     if (this.#calm || this.#stormAt < 0) return;
     this.#strike = 1;
-    const { x, z } = gardenAt(this.#stormAt);
+    const { x, z } = gardenAt(this.#land, this.#stormAt);
     const { upright, wide } = HEIGHT;
     const sky = this.#cloud.add(vec(0.7, this.#eye.upright ? upright : wide, -0.9));
     this.#bolts.strike(sky, vec(x, 0.14, z), 1);
@@ -593,7 +599,7 @@ export class World {
   route(edges: readonly number[]) {
     this.#stale = true;
     this.#route = edges;
-    this.#markers.route(edges.map(bridgeAt));
+    this.#markers.route(edges.map((edge) => bridgeAt(this.#land, edge)));
   }
 
   /** How much of the evening has come while the game is played, from 0 to 1. */
@@ -612,7 +618,7 @@ export class World {
   light(homes: readonly number[]) {
     this.#stale = true;
     this.#shine(
-      homes.map((at) => ({ ...homeAt(at), wide: 1.7 })),
+      homes.map((at) => ({ ...homeAt(this.#land, at), wide: 1.7 })),
       2.2,
     );
   }
@@ -633,7 +639,14 @@ export class World {
     });
     if (this.#calm) return;
     const { time } = this.#tides;
-    this.#ticks.push(riseLanterns(honours, homes.map(homeAt), side, time.value));
+    this.#ticks.push(
+      riseLanterns(
+        honours,
+        homes.map((home) => homeAt(this.#land, home)),
+        side,
+        time.value,
+      ),
+    );
     if (!whole) return;
     const { upright, facing } = this.#eye;
     const flight = upright ? FINALE.wins.upright : FINALE.wins.wide;
@@ -735,8 +748,8 @@ export class World {
   // ---- Inside ----
 
   #spot({ what, at }: Place): Spot & { turn?: number } {
-    if (what === 'storm') return gardenAt(at);
-    return what === 'bridge' ? bridgeAt(at) : homeAt(at);
+    if (what === 'storm') return gardenAt(this.#land, at);
+    return what === 'bridge' ? bridgeAt(this.#land, at) : homeAt(this.#land, at);
   }
 
   /** Homes look at the camera, bridges lie along their edge. */
@@ -800,8 +813,10 @@ export class World {
     if (choice.first) return 0.25;
     const beside = choice.places.some((at) =>
       (choice.what === 'bridge'
-        ? edgeOf(at).ends.flatMap((corner) => cornerOf(corner).hexes)
-        : cornerOf(at).hexes
+        ? edgeOf(this.#land, at).ends.flatMap(
+            (corner) => cornerOf(this.#land, corner).hexes,
+          )
+        : cornerOf(this.#land, at).hexes
       ).includes(hex),
     );
     return beside ? 1 : 0;
@@ -1075,7 +1090,7 @@ export class World {
     const around = this.#eye.facing;
     const front = this.#eye.above ? 0 : NUMBER.front;
     for (const [hex, sign] of this.#numbers) {
-      const { x, z } = gardenAt(hex);
+      const { x, z } = gardenAt(this.#land, hex);
       sign.position.x = x + Math.sin(around) * front;
       sign.position.z = z + Math.cos(around) * front;
     }

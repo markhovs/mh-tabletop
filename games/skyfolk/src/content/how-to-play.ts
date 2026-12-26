@@ -7,7 +7,7 @@ export const worth = {
   bridge: 'Leads to new places. It must touch a home or bridge of yours.',
   cottage: '1 point. Its gardens each give 1 good. No home may be one bridge away.',
   windmill: '2 points. Takes the place of a cottage, and its gardens each give 2.',
-  card: 'One of 25: Stormcallers, other cards to play, and landmarks worth 1 point.',
+  card: 'Stormcallers, other cards to play, and landmarks worth 1 point.',
 } as const;
 
 export const sections = [
@@ -40,6 +40,15 @@ export const sections = [
     lines: [
       'No garden gives anything. Whoever holds more than 7 goods gives back half, rounded down.',
       'You move the storm to another garden and take a good at random from someone who lives there. That garden gives nothing until the storm moves on.',
+    ],
+  },
+  {
+    title: 'Five or six players',
+    lines: [
+      'The island is larger, with two Hollow Isles, and turns go in pairs.',
+      'After every turn, whoever sits three places on acts too: they build, play a card and trade with the supply, but they roll no dice and trade with nobody else. Then the dice go to the next player.',
+      'You can win in either of the two.',
+      'With five on the First flight island, the pearl cottages belong to nobody. They stay where they are.',
     ],
   },
   {

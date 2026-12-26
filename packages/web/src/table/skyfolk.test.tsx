@@ -9,6 +9,7 @@ import {
   BEN,
   begin,
   CLEO,
+  DEV,
   entry,
   played,
   type State,
@@ -732,5 +733,64 @@ describe('the way in', () => {
 
   it('is not shown again in the middle of a game', async () => {
     expect(await flights(rich())).toBe(0);
+  });
+});
+
+describe('a table of six', () => {
+  const six = (given: Partial<State> = {}) =>
+    begin(6, {
+      ...given,
+      hands: { [ANA]: [3, 3, 3, 3, 3], [DEV]: [4, 3, 3, 3, 3] },
+    });
+
+  const says = (text: string) =>
+    expect.element(page.getByRole('status').filter({ hasText: text })).toBeVisible();
+
+  it('marks whoever builds after this turn, until they do', async () => {
+    const { screen } = await playTable(entry, played(six()));
+    const next = screen.getByText('next', { exact: true });
+    await expect.element(next).toBeVisible();
+    expect(next.element().closest('button')?.getAttribute('aria-label')).toMatch(
+      /^Dev: .*, builds after this turn$/,
+    );
+    await says('Dev builds after you.');
+    await button(screen, 'End turn').click();
+    await says('Dev builds.');
+    await says('No dice, and only the supply trades.');
+    expect(next.elements()).toEqual([]);
+    expect(button(screen, 'Offer a trade').elements()).toEqual([]);
+  });
+
+  it('has only the supply to trade with in the second of a pair', async () => {
+    const { screen } = await playTable(
+      entry,
+      played(six({ turn: DEV, second: true }), DEV),
+    );
+    await says('Your turn to build.');
+    expect(button(screen, 'Roll').elements()).toEqual([]);
+    await button(screen, 'Trade').click();
+    await button(screen, 'Get one more silk').click();
+    expect(button(screen, 'Ask everyone').elements()).toEqual([]);
+    await button(screen, 'Give the supply 4 bloomwood').click();
+    await button(screen, 'Trade with the supply').click();
+    await expect.element(held(screen, 4, 'silk')).toBeVisible();
+    await expect.element(button(screen, 'End turn')).toBeEnabled();
+  });
+
+  it('has a pale banner whose goods can be read, also when they are too many', async () => {
+    const start = six({
+      step: { kind: 'discard', owes: { seat_finn: 4 } },
+      happened: [{ type: 'rolled', by: ANA, dice: [3, 4] }],
+    });
+    start.hands.seat_finn = [8, 0, 0, 0, 0];
+    const { screen } = await playTable(entry, played(start));
+    const banner = button(screen, /^Finn: /);
+    await expect.element(banner).toBeVisible();
+    const held = banner.element().querySelector('[data-place="holds"] > *');
+    if (held === null) throw new Error('the goods are there');
+    await expect
+      .poll(() => getComputedStyle(held).backgroundColor)
+      .toBe('rgb(91, 63, 208)');
+    expect(getComputedStyle(held).color).toBe('rgb(255, 255, 255)');
   });
 });

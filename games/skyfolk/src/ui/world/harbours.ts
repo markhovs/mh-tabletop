@@ -2,7 +2,7 @@
 import { type BufferGeometry, Color, Group, SphereGeometry } from 'three';
 
 import { GOOD_COLOURS } from '../../content/goods';
-import { edgeOf } from '../../land';
+import { edgeOf, type Land } from '../../land';
 import type { Harbour } from '../../types';
 import { add, type Tick } from './garden';
 import { harbourSign } from './labels';
@@ -53,15 +53,16 @@ function balloon(light: string, dark: string): BufferGeometry {
 }
 
 export function makeHarbour(
+  land: Land,
   { edge, good }: Harbour,
   { piece }: Materials,
   chance: Chance,
 ): { group: Group; tick: Tick } {
   const group = new Group();
-  const { x, z } = harbourAt(edge);
+  const { x, z } = harbourAt(land, edge);
   const wood = [at(paint(rod(0.2, 0.15, 0.06, 9), '#8a6242', 0.1), x, -0.63, z)];
-  for (const corner of edgeOf(edge).ends) {
-    const home = homeAt(corner);
+  for (const corner of edgeOf(land, edge).ends) {
+    const home = homeAt(land, corner);
     const [dx, dz] = [home.x - x, home.z - z];
     const plank = (Math.hypot(dx, dz) / PLANKS) * 0.84;
     for (let i = 0; i < PLANKS; i++) {

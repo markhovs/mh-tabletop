@@ -1,27 +1,44 @@
 import type { Rng } from '@mh-tabletop/platform';
 
-import { COAST_LENGTH, COASTS, dots, GARDENS, NUMBERS } from './content';
-import { ISLAND, inwards } from './land';
+import { type Box, boxFor, COASTS, dots } from './content';
+import { landOf } from './land';
 import type { Board, Garden, Good, Harbour } from './types';
 
+/** The order of the pieces of coast, long and short. */
+export type Order = Record<'long' | 'short', readonly number[]>;
+
 /** The harbours of an island whose coast is put together in this order. */
-export function harboursOf(order: readonly number[]): Harbour[] {
-  return order.flatMap((piece, place) =>
-    (COASTS[piece] ?? []).map(({ edge, good }) => ({
-      edge: ISLAND.coast[place * COAST_LENGTH + edge] ?? 0,
+export function harboursOf(
+  gardens: readonly unknown[],
+  { coast }: Pick<Box, 'coast'>,
+  order: Order,
+): Harbour[] {
+  const land = landOf({ gardens });
+  const next = { long: 0, short: 0 };
+  let from = 0;
+  return coast.flatMap((kind) => {
+    const { length, pieces } = COASTS[kind];
+    const start = from;
+    from += length;
+    return (pieces[order[kind][next[kind]++] ?? -1] ?? []).map(({ edge, good }) => ({
+      edge: land.coast[start + edge] ?? 0,
       good,
-    })),
-  );
+    }));
+  });
 }
 
-/** Puts the numbers on the gardens in their order, from a corner inwards, past the Hollow Isle. */
-export function numbered(goods: readonly (Good | null)[], corner: number): Garden[] {
+/** Puts the numbers on the gardens in their order, from a corner inwards, past the Hollow Isles. */
+export function numbered(
+  goods: readonly (Good | null)[],
+  { numbers }: Pick<Box, 'numbers'>,
+  corner: number,
+): Garden[] {
   const gardens: Garden[] = goods.map((good) => ({ good, number: null }));
   let next = 0;
-  for (const hex of inwards(corner)) {
+  for (const hex of landOf({ gardens }).inwards[corner] ?? []) {
     const garden = gardens[hex];
     if (garden !== undefined && garden.good !== null)
-      garden.number = NUMBERS[next++] ?? null;
+      garden.number = numbers[next++] ?? null;
   }
   return gardens;
 }
@@ -36,7 +53,7 @@ const FAIR = { from: 2.5, to: 4 };
 
 /** No three matching gardens meet, and every good has fair numbers. */
 export const isBalanced = (gardens: readonly Garden[]): boolean =>
-  ISLAND.corners.every(
+  landOf({ gardens }).corners.every(
     ({ hexes }) =>
       hexes.length < 3 || new Set(hexes.map((h) => gardens[h]?.good)).size > 1,
   ) &&
@@ -46,10 +63,13 @@ export const isBalanced = (gardens: readonly Garden[]): boolean =>
   });
 
 /** Lays an island by the book: gardens and coast shuffled, numbers in order from any corner. */
-export function layBoard(rng: Rng, balanced: boolean): Board {
+export function layBoard(rng: Rng, balanced: boolean, players: number): Board {
+  const box = boxFor(players);
+  const mixed = (kind: 'long' | 'short') => rng.shuffle([...COASTS[kind].pieces.keys()]);
   for (;;) {
-    const gardens = numbered(rng.shuffle(GARDENS), rng.int(6));
+    const gardens = numbered(rng.shuffle(box.gardens), box, rng.int(6));
     if (balanced && !isBalanced(gardens)) continue;
-    return { gardens, harbours: harboursOf(rng.shuffle([...COASTS.keys()])) };
+    const order = { long: mixed('long'), short: mixed('short') };
+    return { gardens, harbours: harboursOf(gardens, box, order) };
   }
 }

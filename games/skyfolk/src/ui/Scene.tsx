@@ -1,12 +1,12 @@
 import { type Run, useScript } from '@mh-tabletop/ui';
-import { type RefObject, useRef, useState } from 'react';
+import { type CSSProperties, type RefObject, useRef, useState } from 'react';
 
 import { isLandmark } from '../content';
 import { SIDES, sideOf } from '../content/people';
 import { CARDS, capital, cardWords, type NameOf } from '../content/words';
 import { ALL_GOODS, minus, none } from '../goods';
 import { longestRoute } from '../island';
-import { cornerOf, hexOf } from '../land';
+import { cornerOf, hexOf, landOf } from '../land';
 import { lengthOf, PACE } from '../pace';
 import type { CardKind, Good, Goods, Happening, SkyfolkView } from '../types';
 import { backArt, goodArt } from './art';
@@ -159,7 +159,7 @@ function harvest(props: SceneProps, got: Record<string, Goods>, places: Places) 
   return hexes.flatMap((hex) => {
     const good = now.board.gardens[hex]?.good ?? null;
     if (good === null) return [];
-    return hexOf(hex).corners.flatMap((corner) => {
+    return hexOf(landOf(now.board), hex).corners.flatMap((corner) => {
       const home = now.homes[corner];
       const due = home === undefined ? undefined : left[home.by];
       if (home === undefined || due === undefined) return [];
@@ -232,7 +232,7 @@ function act(props: SceneProps): Act['play'] {
         const hexes =
           corner === null
             ? []
-            : cornerOf(corner).hexes.filter(
+            : cornerOf(landOf(props.now.board), corner).hexes.filter(
                 (hex) => (props.now.board.gardens[hex]?.good ?? null) !== null,
               );
         world?.give(hexes);
@@ -448,6 +448,7 @@ function ShownCard({
 }) {
   const by = 'by' in what && what.by !== null ? what.by : '';
   const drawn = what.type === 'bought';
+  const { colour, ink } = SIDES[sideOf(view.players, by)];
   return (
     <div className={cards.big}>
       <div className={cards.come}>
@@ -457,10 +458,7 @@ function ShownCard({
           text={drawn ? cardWords.drawn(card, isLandmark(card)) : CARDS[card].text}
         />
       </div>
-      <p
-        className={cards.by}
-        style={{ background: SIDES[sideOf(view.players, by)].colour }}
-      >
+      <p className={cards.by} style={{ '--side': colour, '--ink': ink } as CSSProperties}>
         {drawn || isLandmark(card)
           ? cardWords.drew
           : cardWords.plays(capital(nameOf(by)), card)}

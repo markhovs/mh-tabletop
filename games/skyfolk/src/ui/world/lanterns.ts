@@ -8,6 +8,7 @@ import {
   Vector2,
 } from 'three';
 
+import type { SideId } from '../../content/people';
 import { many, put, type Tick } from './garden';
 import type { Spot } from './places';
 import { paint, TAU } from './sculpt';
@@ -16,7 +17,7 @@ const COUNT = 220;
 /** How long one rises, and how long it takes until all of them do, in seconds. */
 const [RISE, ALL] = [15, 7];
 /** How each side's colour looks with a light behind it. */
-const GLOW = ['#ff5a3c', '#4f9bff', '#a796ff', '#d07bff'] as const;
+const GLOW = ['#ff5a3c', '#4f9bff', '#a796ff', '#d07bff', '#2fe0cc', '#eef3ff'] as const;
 const WARM = '#ffb65c';
 /** Its outline, from the opening below to the top. */
 const PAPER = [
@@ -51,7 +52,7 @@ function lantern() {
 export function riseLanterns(
   group: Group,
   homes: readonly Spot[],
-  side: 0 | 1 | 2 | 3,
+  side: SideId,
   started: number,
 ): Tick {
   const mesh: InstancedMesh = many(

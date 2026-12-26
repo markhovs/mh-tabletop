@@ -22,43 +22,59 @@ it.each([
   expect(shapeOf(stageOf(width, height))).toBe(shape);
 });
 
-describe.each([
+const SCREENS = [
   [320, 640],
   [390, 844],
   [740, 340],
   [820, 1180],
   [1600, 900],
-])('at %i×%i', (width, height) => {
+] as const;
+const TABLES = SCREENS.flatMap(([width, height]) =>
+  [4, 5, 6].map((count) => [width, height, count] as const),
+);
+
+describe.each(TABLES)('at %i×%i with %i players', (width, height, count) => {
   const stage = stageOf(width, height);
 
   it('says something to everyone beside the banners or under them', () => {
-    const { top, left, right } = noticeAt(4, stage, insets);
-    const [first] = bannersAt(4, stage, insets);
-    const last = bannersAt(4, stage, insets).at(-1);
-    if (first === undefined || last === undefined) throw new Error('four banners');
+    const { top, left, right } = noticeAt(count, stage, insets);
+    const [first] = bannersAt(count, stage, insets);
+    const last = bannersAt(count, stage, insets).at(-1);
+    if (first === undefined || last === undefined) throw new Error('no banners');
     expect(left >= last.x + last.width || top >= first.y + first.height).toBe(true);
     expect(width - left - right).toBeGreaterThan(200);
   });
 
-  it('hangs four banners side by side, and leaves the button at the right free', () => {
-    const banners = bannersAt(4, stage, insets);
-    banners.forEach((banner, i) => {
-      const before = banners[i - 1];
-      if (before !== undefined)
-        expect(banner.x).toBeGreaterThanOrEqual(before.x + before.width);
-      expect(banner.x + banner.width).toBeLessThanOrEqual(width - 52);
-      expect(banner.y).toBeGreaterThanOrEqual(insets.top);
+  it('hangs the banners clear of each other, the edges and the button', () => {
+    const banners = bannersAt(count, stage, insets);
+    const knob = knobAt(count, stage, insets);
+    const x = 'left' in knob ? (knob.left ?? 0) : width - (knob.right ?? 0) - 48;
+    const things = [...banners, { x, y: knob.top, width: 48, height: 48 }];
+    things.forEach((one, i) => {
+      expect(one.x).toBeGreaterThanOrEqual(0);
+      expect(one.x + one.width).toBeLessThanOrEqual(width);
+      expect(one.y).toBeGreaterThanOrEqual(insets.top);
+      expect(one.y + one.height).toBeLessThanOrEqual(height);
+      for (const other of things.slice(0, i))
+        expect(
+          one.x >= other.x + other.width ||
+            other.x >= one.x + one.width ||
+            one.y >= other.y + other.height ||
+            other.y >= one.y + one.height,
+        ).toBe(true);
     });
+    // What a finger must hit.
+    for (const banner of banners) expect(banner.width).toBeGreaterThanOrEqual(44);
   });
 
   it('keeps the name at a flare clear of banners and buttons, wherever it burns', () => {
-    const banners = bannersAt(4, stage, insets);
-    const knob = knobAt(stage, insets);
+    const banners = bannersAt(count, stage, insets);
+    const knob = knobAt(count, stage, insets);
     const left = 'left' in knob ? (knob.left ?? 0) : width - (knob.right ?? 0) - 48;
     const things = [...banners, { x: left, y: knob.top, width: 48, height: 48 }];
     for (let x = -200; x <= width + 200; x += 25)
       for (let y = -200; y <= height + 200; y += 25) {
-        const tag = tagAt({ garden: [x, y], light: [x, y - 60] }, 4, stage, insets);
+        const tag = tagAt({ garden: [x, y], light: [x, y - 60] }, count, stage, insets);
         expect(tag.x).toBeGreaterThanOrEqual(60);
         expect(tag.x).toBeLessThanOrEqual(width - 60);
         expect(tag.y + 16).toBeLessThanOrEqual(height - insets.bottom);
@@ -78,7 +94,7 @@ describe.each([
       const put: { x: number; y: number }[] = [];
       for (let i = 0; i < names; i++) {
         const spot = [x, height / 2 - 20 + i * 4] as const;
-        put.push(tagAt({ garden: spot, light: spot }, 4, stage, insets, put));
+        put.push(tagAt({ garden: spot, light: spot }, count, stage, insets, put));
       }
       put.forEach((one, i) => {
         for (const other of put.slice(0, i))
@@ -89,14 +105,16 @@ describe.each([
 
   it('points to a flare that is out of sight, and only then', () => {
     const middle = [width / 2, height / 2 - 20] as const;
-    expect(tagAt({ garden: middle, light: middle }, 4, stage, insets).towards).toBeNull();
+    expect(
+      tagAt({ garden: middle, light: middle }, count, stage, insets).towards,
+    ).toBeNull();
     const right = [width + 300, height / 2 - 20] as const;
-    const { towards } = tagAt({ garden: right, light: right }, 4, stage, insets);
+    const { towards } = tagAt({ garden: right, light: right }, count, stage, insets);
     expect(Math.abs(towards ?? 9)).toBeLessThan(0.5);
   });
 
   it('leaves the island a window of some size', () => {
-    const { top, right, bottom, left } = islandFrame(stage, insets);
+    const { top, right, bottom, left } = islandFrame(count, stage, insets);
     expect(height - top - bottom).toBeGreaterThan(130);
     expect(width - left - right).toBeGreaterThan(300);
   });

@@ -100,7 +100,7 @@ export type Happening =
   | { type: 'first'; by: PlayerId; sum: number }
   | { type: 'placed'; by: PlayerId; what: 'bridge' | 'cottage'; at: number }
   | { type: 'goods'; to: PlayerId; goods: Goods }
-  | { type: 'turn'; by: PlayerId }
+  | { type: 'turn'; by: PlayerId; second?: boolean }
   | { type: 'rolled'; by: PlayerId; dice: [number, number] }
   /** `short` are the goods there were too few of, so not everything came. */
   | { type: 'harvest'; got: Record<PlayerId, Goods>; short: Good[] }
@@ -147,6 +147,11 @@ export interface SkyfolkState extends Island {
   turn: PlayerId;
   /** Counts the turns from 1; 0 while the first cottages are placed. */
   turns: number;
+  /**
+   * In a game of five or six, whether this turn is the second of a pair: no
+   * dice, and trades only with the supply. Tables from before have none.
+   */
+  second?: boolean;
   rolled: boolean;
   /** A card was played this turn. */
   carded: boolean;
@@ -208,6 +213,8 @@ export interface SkyfolkView extends Island {
   landmarks: Record<PlayerId, Landmark[]> | null;
   turn: PlayerId;
   turns: number;
+  /** The second turn of a pair: no dice, and trades only with the supply. */
+  second: boolean;
   rolled: boolean;
   carded: boolean;
   step: Step;

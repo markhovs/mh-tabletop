@@ -62,8 +62,8 @@
     700 46cqw / 1 'Alegreya',
     Georgia,
     serif;
-  color: #fff;
-  text-shadow: 0 1px 4px #1a1030b0;
+  color: var(--ink, #fff);
+  text-shadow: var(--shade, 0 1px 4px #1a1030b0);
 }
 
 .part {

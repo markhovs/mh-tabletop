@@ -46,6 +46,7 @@ export function viewFor(s: SkyfolkState, viewer: PlayerId | null): SkyfolkView {
     landmarks: over ? each((p) => landmarksOf(s, p)) : null,
     turn: s.turn,
     turns: s.turns,
+    second: s.second ?? false,
     rolled: s.rolled,
     carded: s.carded,
     step: s.step,

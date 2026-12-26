@@ -13,7 +13,7 @@ type Given = Partial<
   /** Cards from an earlier turn. */
   cards?: Record<string, Held['kind'][]>;
   callers?: Record<string, number>;
-  count?: 3 | 4;
+  count?: 3 | 4 | 5 | 6;
 };
 
 /**

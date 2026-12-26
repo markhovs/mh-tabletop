@@ -1,5 +1,5 @@
 /** Where the places of the island lie in the world. */
-import { cornerOf, edgeOf, hexOf, ISLAND } from '../../land';
+import { cornerOf, edgeOf, hexOf, type Land } from '../../land';
 
 /** A hex reaches 1 from its middle to its corners. */
 const [HALF_WIDTH, QUARTER_HEIGHT] = [Math.sqrt(3) / 2, 0.5];
@@ -16,16 +16,17 @@ const toWorld = ({ x, y }: { x: number; y: number }): Spot => ({
   z: y * QUARTER_HEIGHT,
 });
 
-export const gardenAt = (hex: number): Spot => toWorld(hexOf(hex));
-export const homeAt = (corner: number): Spot => toWorld(cornerOf(corner));
+export const gardenAt = (land: Land, hex: number): Spot => toWorld(hexOf(land, hex));
+export const homeAt = (land: Land, corner: number): Spot =>
+  toWorld(cornerOf(land, corner));
 
 /** The garden that a spot lies in, or `null` off the coast. */
-export function gardenNear({ x, z }: Spot): number | null {
+export function gardenNear(land: Land, { x, z }: Spot): number | null {
   let found: number | null = null;
   // No corner is further from the middle.
   let closest = 1;
-  ISLAND.hexes.forEach((_, hex) => {
-    const middle = gardenAt(hex);
+  land.hexes.forEach((_, hex) => {
+    const middle = gardenAt(land, hex);
     const distance = Math.hypot(middle.x - x, middle.z - z);
     if (distance >= closest) return;
     closest = distance;
@@ -35,8 +36,11 @@ export function gardenNear({ x, z }: Spot): number | null {
 }
 
 /** The middle of an edge, and how a bridge across it is turned. */
-export function bridgeAt(edge: number): Spot & { turn: number } {
-  const [a, b] = edgeOf(edge).ends.map(homeAt) as [Spot, Spot];
+export function bridgeAt(land: Land, edge: number): Spot & { turn: number } {
+  const [a, b] = edgeOf(land, edge).ends.map((corner) => homeAt(land, corner)) as [
+    Spot,
+    Spot,
+  ];
   return {
     x: (a.x + b.x) / 2,
     z: (a.z + b.z) / 2,
@@ -45,9 +49,9 @@ export function bridgeAt(edge: number): Spot & { turn: number } {
 }
 
 /** Off the coast, in front of the edge it belongs to. */
-export function harbourAt(edge: number): Spot {
-  const middle = bridgeAt(edge);
-  const garden = gardenAt(edgeOf(edge).hexes[0] ?? 0);
+export function harbourAt(land: Land, edge: number): Spot {
+  const middle = bridgeAt(land, edge);
+  const garden = gardenAt(land, edgeOf(land, edge).hexes[0] ?? 0);
   return {
     x: middle.x + (middle.x - garden.x) * HARBOUR,
     z: middle.z + (middle.z - garden.z) * HARBOUR,

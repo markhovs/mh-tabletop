@@ -1,4 +1,4 @@
-import { expect as expectSoon, type Page } from '@playwright/test';
+import { errors, expect as expectSoon, type Page } from '@playwright/test';
 
 import {
   expectNoProblems,
@@ -13,6 +13,9 @@ import {
 /** Without a graphics card, a page may stand still for 20 seconds as the island is drawn. */
 const expect = expectSoon.configure({ timeout: 45_000 });
 
+/** After so long, whatever was there to press is gone, and one looks again. */
+const AGAIN = { timeout: 30_000 };
+
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: typeof name === 'string', disabled: false });
 const places = (page: Page) =>
@@ -22,9 +25,15 @@ const places = (page: Page) =>
 async function act(page: Page): Promise<string | null> {
   if ((await places(page).count()) > 0) {
     // The keys do what a tap on the island does.
-    await places(page).first().press('Enter');
     const go = button(page, /^(Place|Build|Send)$/);
-    await go.click();
+    try {
+      await places(page).first().press('Enter', AGAIN);
+      await go.click(AGAIN);
+    } catch (error) {
+      if (!(error instanceof errors.TimeoutError)) throw error;
+      // The place belonged to the question before, whose answer was still on its way.
+      return null;
+    }
     await expect(go).toHaveCount(0);
     return 'place';
   }
@@ -113,6 +122,43 @@ test('three friends settle on the island and take their turns', async ({
   for (const { page } of players) {
     // Everyone placed two cottages, and sees the same of the others.
     await expect(button(page, /^(Ana|Ben|Cy|You): 2 points/)).toHaveCount(3);
+  }
+  expectNoProblems(players);
+});
+
+test('five friends play on the large island, two in each turn', async ({
+  device,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit',
+    'five islands without a graphics card take it too long',
+  );
+  test.setTimeout(420_000);
+  const players: Player[] = [];
+  for (const name of ['Ana', 'Ben', 'Cy', 'Dee', 'Eli'])
+    players.push(await device(name, PHONE));
+  const [ana, ...friends] = players;
+  if (ana === undefined) throw new Error('five players');
+  const link = await hostTable(ana, {
+    game: 'skyfolk',
+    choices: { Island: 'First flight' },
+  });
+  for (const friend of friends) await join(friend, link);
+  await start(players, (page) => page.getByRole('group', { name: 'Your goods' }));
+  for (const { page } of players)
+    await expect(
+      page.getByRole('group', { name: 'Send a flare' }).getByRole('button'),
+    ).toHaveCount(30, { timeout: 90_000 });
+
+  // The first of a pair, and then the second, who has no dice.
+  await play(players, 1);
+  for (const { page } of players)
+    await expect(page.getByRole('status').filter({ hasText: 'No dice' })).toBeVisible();
+  await play(players, 1);
+  for (const { page } of players) {
+    await expect(page.getByText('next', { exact: true })).toBeVisible();
+    await expect(button(page, /^(Ana|Ben|Cy|Dee|Eli|You): 2 points/)).toHaveCount(5);
   }
   expectNoProblems(players);
 });

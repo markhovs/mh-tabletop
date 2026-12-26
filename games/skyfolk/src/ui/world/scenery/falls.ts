@@ -1,7 +1,7 @@
 /** One great waterfall off the coast of the island, and a thin one beside it. */
 import { type BufferGeometry, Group } from 'three';
 
-import { ISLAND } from '../../../land';
+import type { Land } from '../../../land';
 import type { Harbour } from '../../../types';
 import type { Materials } from '../materials';
 import { bridgeAt, gardenAt } from '../places';
@@ -20,12 +20,12 @@ const between = (a: number, b: number) =>
   Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /** The edges of the coast without a harbour: where they are, and which way they look. */
-function coast(harbours: readonly Harbour[]) {
+function coast(land: Land, harbours: readonly Harbour[]) {
   const taken = new Set(harbours.map(({ edge }) => edge));
-  return ISLAND.edges.flatMap(({ hexes }, edge) => {
+  return land.edges.flatMap(({ hexes }, edge) => {
     const [hex] = hexes;
     if (hexes.length !== 1 || hex === undefined || taken.has(edge)) return [];
-    const [{ x, z }, garden] = [bridgeAt(edge), gardenAt(hex)];
+    const [{ x, z }, garden] = [bridgeAt(land, edge), gardenAt(land, hex)];
     return [
       { x, z, out: Math.atan2(x - garden.x, z - garden.z), around: Math.atan2(x, z) },
     ];
@@ -33,6 +33,7 @@ function coast(harbours: readonly Harbour[]) {
 }
 
 export function makeFalls(
+  island: Land,
   harbours: readonly Harbour[],
   around: number,
   puffs: number,
@@ -41,7 +42,7 @@ export function makeFalls(
 ): Group {
   const all = new Group();
   const chance = chanceFrom(4242);
-  let free = coast(harbours);
+  let free = coast(island, harbours);
   for (const { turn, wide, deep, out, misty } of FALLS) {
     const wish = around + turn;
     const off = (edge: (typeof free)[number]) =>

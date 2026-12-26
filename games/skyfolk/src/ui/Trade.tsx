@@ -1,6 +1,7 @@
 import { cx, type TableProps } from '@mh-tabletop/ui';
 import { useState } from 'react';
 
+import { boxFor } from '../content';
 import { capital, trading as words } from '../content/words';
 import {
   ALL_GOODS,
@@ -27,19 +28,20 @@ import { namesAt } from './Prompt';
 import s from './trade.module.css';
 
 type Props = TableProps<SkyfolkView, SkyfolkIntent>;
-/** More than this of a good can't be asked for: there is no more in the game. */
-const MOST = 19;
 
 /** A trade as you see it: what you get is above zero, what you give is below. */
 function Sides({
   trade,
   hand,
   rates,
+  most,
   onChange,
 }: {
   trade: Trade;
   hand: Goods;
   rates?: Goods;
+  /** There is no more of a good in the game than this. */
+  most: number;
   onChange(trade: Trade): void;
 }) {
   return (
@@ -58,7 +60,7 @@ function Sides({
             <div key={good}>
               <Knob
                 aria-label={words.more(good)}
-                disabled={n >= MOST}
+                disabled={n >= most}
                 onClick={() => onChange(plus(trade, only(good)))}
               >
                 +
@@ -111,6 +113,7 @@ export function TradePanel(props: Props & { want: Goods }) {
   const { offer, answers } = view.talk;
   const [draft, setDraft] = useState<Trade>(() => offer?.trade ?? want);
   const hand = view.hand ?? none();
+  const most = boxFor(view.players.length).supply;
   const rates = you === null ? none() : ratesOf(view, you);
   const busy = pending !== null || !connected;
   const isMine = you !== null && has(hand, gives(draft));
@@ -134,7 +137,7 @@ export function TradePanel(props: Props & { want: Goods }) {
   return (
     <Panel title={words.title} onClose={close} stage={stage} insets={insets}>
       {offer === null ? (
-        <Sides trade={draft} hand={hand} rates={rates} onChange={setDraft} />
+        <Sides trade={draft} hand={hand} rates={rates} most={most} onChange={setDraft} />
       ) : (
         <Deal trade={offer.trade} />
       )}
@@ -173,7 +176,7 @@ export function TradePanel(props: Props & { want: Goods }) {
         </ul>
       )}
       <Row>
-        {offer === null ? (
+        {view.second ? null : offer === null ? (
           <Button
             gold={!withSupply}
             disabled={busy || !isMine || !isTrade(draft)}
@@ -275,6 +278,7 @@ export function OfferPanel(props: Props & { idea: boolean }) {
     idea ? (theirs ?? none()) : null,
   );
   const hand = view.hand ?? none();
+  const most = boxFor(view.players.length).supply;
   const busy = pending !== null || !connected;
   const close = () => change({ panel: null });
   const propose = (trade: Trade) => {
@@ -298,7 +302,7 @@ export function OfferPanel(props: Props & { idea: boolean }) {
         stage={stage}
         insets={insets}
       >
-        <Sides trade={trade} hand={hand} onChange={setDraft} />
+        <Sides trade={trade} hand={hand} most={most} onChange={setDraft} />
         <Row>
           {offer === null ? null : (
             <Button onClick={() => setDraft(null)}>{words.back}</Button>

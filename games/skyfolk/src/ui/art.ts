@@ -1,4 +1,7 @@
 /** The table's pictures: every one of them is a view of something from the island's own world. */
+import type { CSSProperties } from 'react';
+
+import { SIDES, type SideId } from '../content/people';
 import type { CardKind, Good, Piece } from '../types';
 
 const files = import.meta.glob<string>('./art/*.webp', {
@@ -15,7 +18,17 @@ function picture(name: string): string {
 export const goodArt = (good: Good) => picture(`good-${good}`);
 /** A good on an islet of its own, as you hold it. */
 export const isletArt = (good: Good) => picture(`islet-${good}`);
-export const bannerArt = (side: 0 | 1 | 2 | 3) => picture(`banner-${side}`);
+export const bannerArt = (side: SideId) => picture(`banner-${side}`);
+/** Someone's cloth, and what is written on it: dark on a pale one. */
+export const clothOf = (side: SideId) => {
+  const { ink } = SIDES[side];
+  return {
+    backgroundImage: `url(${bannerArt(side)})`,
+    ...(ink === undefined
+      ? {}
+      : { '--ink': ink, '--prize': '#8a5410', '--shade': 'none' }),
+  } as CSSProperties;
+};
 export const makeArt = (what: Piece | 'card') => picture(`make-${what}`);
 /** A card's sky, and the scene that stands in front of it. */
 export const cardArt = (kind: CardKind) => ({

@@ -43,6 +43,12 @@
   color: #7a2f6a;
 }
 
+/* Who acts next, or what may not be done now. */
+.sign small {
+  display: block;
+  font-size: 15px;
+}
+
 .empty {
   visibility: hidden;
 }
@@ -138,6 +144,10 @@
 
 .aside .sign {
   font-size: 15.5px;
+}
+
+.aside .sign small {
+  font-size: 14px;
 }
 
 .aside .sign b {

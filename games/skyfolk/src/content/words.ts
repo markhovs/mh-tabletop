@@ -165,6 +165,14 @@ export const says = {
   roll: 'Your turn. What will the gardens give?',
   act: 'Build, trade or end your turn.',
   turn: (name: string) => `It’s ${name}’s turn.`,
+  /** The second of a pair of turns, in a game of five or six. */
+  build: 'Your turn to build.',
+  builds: (name: string) => `${name} builds.`,
+  rollNow: 'Your turn: roll the dice.',
+  onlySupply: 'No dice, and only the supply trades.',
+  afterYou: (name: string) => `${name} builds after you.`,
+  youAfter: 'You build right after.',
+  after: (name: string) => `${name} builds right after.`,
   give: (owed: number, left: number) =>
     left === 0
       ? `Give these ${owed} back?`
@@ -190,7 +198,7 @@ export const says = {
         ? 'A windmill takes the place of a cottage, and you have none.'
         : 'No place for another bridge.',
   noPieces: (what: Piece) => `You have no ${what}s left.`,
-  noCards: 'All 25 cards are gone.',
+  noCards: (count: number) => `All ${count} cards are gone.`,
   asked: 'Waiting for the others’ answers.',
   refused: 'Nobody wants this trade.',
   offered: (name: string) => `${name} has an idea for a trade.`,
@@ -269,6 +277,7 @@ export const things = {
     cards: number,
     route: boolean,
     circle: boolean,
+    next: boolean,
   ) =>
     [
       `${name}: ${several(points, 'point')}`,
@@ -276,7 +285,9 @@ export const things = {
       several(cards, 'hidden card'),
       ...(route ? ['longest route'] : []),
       ...(circle ? ['storm circle'] : []),
+      ...(next ? ['builds after this turn'] : []),
     ].join(', '),
+  next: 'next',
   takeFrom: (name: string, goods: number) => `${name}, ${several(goods, 'good')}`,
   threw: (name: string, a: number, b: number) => `${name}: rolled ${a + b}`,
   dice: (a: number, b: number) => `The dice show ${a} and ${b}`,

@@ -10,7 +10,7 @@ import { shapeOf } from './layout';
 import { NO_PLAN, usePlaying } from './Playing';
 import s from './prompt.module.css';
 import type { Shown } from './staging';
-import { choiceOf, isAsked, lineFor, tipFor } from './turns';
+import { afterFor, choiceOf, isAsked, lineFor, tipFor } from './turns';
 
 type Props = TableProps<SkyfolkView, SkyfolkIntent>;
 
@@ -57,13 +57,17 @@ export function Prompt(props: Props & { aside?: boolean }) {
       : null;
 
   let line = '';
+  let after: string | null = null;
   if (owed > 0) line = says.give(owed, owed - given);
   else if (choice !== null && chosen !== null) line = says.again(choice.what);
   else if (step !== null)
     line = rolls(step.what, now) ? says.rolling : newsOf(step.what, you, nameOf);
   else if (choice !== null && plan.tool !== null && view.step.kind === 'act')
     line = says.where(plan.tool);
-  else line = plan.note ?? lineFor(view, nameOf);
+  else {
+    line = plan.note ?? lineFor(view, nameOf);
+    after = plan.note === null ? afterFor(view, nameOf) : null;
+  }
 
   return (
     <div className={cx(s.prompt, aside && s.aside)}>
@@ -76,7 +80,10 @@ export function Prompt(props: Props & { aside?: boolean }) {
         )}
         <p role="status" data-place="say" className={cx(s.sign, line === '' && s.empty)}>
           {tip === null ? (
-            line
+            <>
+              {line}
+              {after === null ? null : <small> {after}</small>}
+            </>
           ) : (
             <>
               <b>{tip.title}</b>
@@ -251,7 +258,7 @@ function Buttons({
         </Button>
       </>
     );
-  if (open && step.kind === 'act' && view.turn !== you) {
+  if (open && step.kind === 'act' && view.turn !== you && !view.second) {
     const answer = talk.answers[you];
     return (
       <>

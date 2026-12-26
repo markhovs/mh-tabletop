@@ -1,6 +1,7 @@
 import { type SoundEngine, soundEngine } from '@mh-tabletop/ui';
 import { useEffect } from 'react';
 
+import type { SideId } from '../../content/people';
 import { soundFiles } from './files';
 import {
   perform,
@@ -34,7 +35,7 @@ export const hearPoint = (points: number) =>
   play((mixer, at) => performPoint(points, mixer, at), 0);
 
 /** Someone's flare: each side has bells of its own. */
-export const hearFlare = (side: 0 | 1 | 2 | 3) =>
+export const hearFlare = (side: SideId) =>
   play((mixer, at) => performFlare(side, mixer, at), 0);
 
 /** Fetches the recordings once the table is there, so they are ready by the first tap. */

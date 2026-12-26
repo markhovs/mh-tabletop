@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 import { buttons, capital, person as words } from '../content/words';
 import { longestRoute, piecesLeft } from '../island';
-import { edgeOf } from '../land';
+import { edgeOf, landOf } from '../land';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { Button } from './Button';
 import { Dot, Panel, Row } from './Panel';
@@ -25,7 +25,7 @@ export function PersonPanel(
   const holds = now.holds[id] ?? { goods: 0, cards: 0 };
   const route = longestRoute(now, id).length;
   const harbours = now.board.harbours.filter(({ edge }) =>
-    edgeOf(edge).ends.some((corner) => now.homes[corner]?.by === id),
+    edgeOf(landOf(now.board), edge).ends.some((corner) => now.homes[corner]?.by === id),
   );
   const rows = [
     [words.goods, holds.goods],

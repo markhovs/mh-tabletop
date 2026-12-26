@@ -26,8 +26,8 @@
     700 25px / 1 'Alegreya',
     Georgia,
     serif;
-  color: #fff;
-  text-shadow: 0 1px 3px #1a1030b0;
+  color: var(--ink, #fff);
+  text-shadow: var(--shade, 0 1px 3px #1a1030b0);
 }
 
 .result h2 {

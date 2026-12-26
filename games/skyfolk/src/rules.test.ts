@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ISLAND } from './land';
+import { SMALL } from './land';
 import { skyfolk } from './rules';
 import { nextAfter } from './state';
 import { Game } from './testing';
@@ -254,7 +254,7 @@ describe('a 7', () => {
       hands: { p2: [0, 0, 1, 0, 0] },
     });
     const hollow = g.state.board.gardens.findIndex((garden) => garden.good === null);
-    expect(ISLAND.hexes[hollow]?.corners).toContain(20);
+    expect(SMALL.hexes[hollow]?.corners).toContain(20);
     g.do('p1', { type: 'storm', to: hollow });
     expect(g.hand('p1')).toEqual([0, 0, 1, 0, 0]);
   });
@@ -401,7 +401,7 @@ describe('trading with the supply', () => {
   const at = (good: number | null) => {
     const { harbours } = new Game().state.board;
     const edge = harbours.find((h) => h.good === good)?.edge ?? 0;
-    return ISLAND.edges[edge]?.ends[0] ?? 0;
+    return SMALL.edges[edge]?.ends[0] ?? 0;
   };
   const swap = (g: Game, trade: Goods) => g.refusal('p1', { type: 'supply', trade });
 
@@ -433,7 +433,7 @@ describe('trading with the supply', () => {
   });
 
   it('knows no harbour of someone else, but one you have just reached', () => {
-    const [edge = 0] = ISLAND.corners[at(null)]?.edges ?? [];
+    const [edge = 0] = SMALL.corners[at(null)]?.edges ?? [];
     const g = new Game({ hands: { p1: RICH }, bridges: { p1: [edge] } });
     expect(swap(g, [-3, 0, 0, 0, 1])).toBe('wrong_rate');
     g.do('p1', { type: 'build', what: 'cottage', at: at(null) });

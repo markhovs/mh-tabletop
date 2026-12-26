@@ -35,7 +35,8 @@
   width: var(--cloth);
   height: calc(100% - 26px);
   padding-top: 26px;
-  text-shadow: 0 1px 3px #1a1030b0;
+  color: var(--ink, #fff);
+  text-shadow: var(--shade, 0 1px 3px #1a1030b0);
   background: center top / 100% 100% no-repeat;
   filter: drop-shadow(0 5px 5px #1a103066) brightness(0.88);
   transition: translate 350ms;
@@ -45,6 +46,29 @@
 .turn .cloth {
   filter: drop-shadow(0 5px 5px #1a103066) drop-shadow(0 0 9px #ffd27a);
   translate: 0 0;
+}
+
+.next .cloth {
+  translate: 0 -6px;
+}
+
+/* Whoever acts right after this turn: their cloth is half way down. */
+.tag {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 50%;
+  z-index: 1;
+  padding: 0 9px 2px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #38213f;
+  background: #ffd98a;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1.5px #b9791f,
+    0 2px 4px #1a103066;
+  translate: -50% 0;
 }
 
 .near .cloth {
@@ -161,7 +185,7 @@
 .prizes {
   display: flex;
   gap: 2px;
-  color: #ffe08a;
+  color: var(--prize, #ffe08a);
 }
 
 .prizes svg {
@@ -287,6 +311,78 @@
   }
 }
 
+/* Six across on a phone: goods and cards one under the other. */
+@container (max-width: 80px) {
+  .many .cloth {
+    gap: 1px;
+    padding-top: 18px;
+  }
+
+  .many .holds,
+  .many .holds:has(> :nth-child(2)) {
+    flex-direction: column;
+    gap: 2px;
+    align-items: center;
+    font-size: 13px;
+  }
+
+  .many .holds svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .many .prizes {
+    gap: 0;
+  }
+
+  .many .prizes svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .many .name {
+    padding-inline: 2px 5px;
+  }
+
+  .many .tag {
+    font-size: 12px;
+  }
+}
+
+/* Two rows of them on a phone on its side: side by side again, and all of it lower. */
+@container (max-height: 95px) {
+  .many .cloth {
+    height: calc(100% - 16px);
+    padding-top: 13px;
+  }
+
+  .many .sum,
+  .many .points b {
+    font-size: 18px;
+  }
+
+  .many .points svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .many .holds,
+  .many .holds:has(> :nth-child(2)) {
+    flex-direction: row;
+    font-size: 12px;
+  }
+
+  .many .holds svg {
+    width: 9px;
+    height: 9px;
+  }
+
+  .many .dice svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .heavy,
   .calls {
@@ -305,6 +401,7 @@
 
 .heavy .holds > span:first-child {
   padding: 1px 5px;
+  color: #fff;
   background: #5b3fd0;
   border-radius: 10px;
   box-shadow: 0 0 0 1.5px #cfd2ff;

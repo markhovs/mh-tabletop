@@ -23,10 +23,15 @@ import {
 const seen = ({ cards: _, ...shown }: Shown) => shown;
 
 /** A whole game by chance, as `you` sees it after every move. */
-function views(seed: string, you: string | null, count = 3): SkyfolkView[] {
+function views(
+  seed: string,
+  you: string | null,
+  count = 3,
+  settings: Parameters<typeof skyfolk.create>[2] = { board: 'first' },
+): SkyfolkView[] {
   const rng = createRng(seed);
   const players = Array.from({ length: count }, (_, i) => `p${i + 1}`);
-  let s: SkyfolkState = skyfolk.create(players, seed, { board: 'first' });
+  let s: SkyfolkState = skyfolk.create(players, seed, settings);
   const all = [skyfolk.viewFor(s, you)];
   while (skyfolk.result(s) === null) {
     const player = skyfolk.activePlayers(s)[0] ?? '';
@@ -60,11 +65,15 @@ it('knows who acts after whoever’s turn it is, in a large game', () => {
 
 describe('what the table shows on the way to a view', () => {
   it.each([
-    ['p1', 3],
-    [null, 3],
-    ['p1', 6],
-  ] as const)('is what each move led to, for %s of %i', (you, count) => {
-    const all = views('staging', you, count);
+    ['p1', 3, 'none'],
+    [null, 3, 'none'],
+    ['p1', 6, 'none'],
+    ['p1', 4, 'shores'],
+    [null, 3, 'fog'],
+    ['p2', 5, 'world'],
+  ] as const)('is what each move led to, for %s of %i, map: %s', (you, count, map) => {
+    const board = map === 'none' ? 'first' : 'free';
+    const all = views('staging', you, count, { board, map });
     let compared = 0;
     for (let i = 0; i + 3 < all.length; i++) {
       const [from, a, b, to] = all.slice(i, i + 4);
@@ -74,7 +83,12 @@ describe('what the table shows on the way to a view', () => {
       for (const between of [a, b]) {
         const step = steps.find(({ id }) => id === between.total - 1);
         if (step === undefined) continue;
-        expect(seen(step.after)).toEqual(seen(shownFrom(between)));
+        // Nothing tells that the turn goes on while the first cottages are placed.
+        const turn = between.turns === 0 ? { turn: null } : {};
+        expect({ ...seen(step.after), ...turn }).toEqual({
+          ...seen(shownFrom(between)),
+          ...turn,
+        });
         compared++;
       }
     }

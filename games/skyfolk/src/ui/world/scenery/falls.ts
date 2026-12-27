@@ -1,10 +1,10 @@
 /** One great waterfall off the coast of the island, and a thin one beside it. */
 import { type BufferGeometry, Group } from 'three';
 
-import type { Land } from '../../../land';
-import type { Harbour } from '../../../types';
+import { landOf } from '../../../maps';
+import type { Board } from '../../../types';
 import type { Materials } from '../materials';
-import { bridgeAt, gardenAt } from '../places';
+import { bridgeAt, gardenAt, groundAt } from '../places';
 import { at, ball, carve, chanceFrom, lump, paint } from '../sculpt';
 import { add } from './shapes';
 import { fall, type Waters } from './water';
@@ -20,11 +20,16 @@ const between = (a: number, b: number) =>
   Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /** The edges of the coast without a harbour: where they are, and which way they look. */
-function coast(land: Land, harbours: readonly Harbour[]) {
-  const taken = new Set(harbours.map(({ edge }) => edge));
-  return land.edges.flatMap(({ hexes }, edge) => {
-    const [hex] = hexes;
-    if (hexes.length !== 1 || hex === undefined || taken.has(edge)) return [];
+function coast(board: Board) {
+  const land = landOf(board);
+  const taken = new Set(board.harbours.map(({ edge }) => edge));
+  return land.edges.flatMap((_, edge) => {
+    const [hex, other] = groundAt(board, edge);
+    // Where clouds open, there may be land instead of the coast.
+    const clouded = land.edges[edge]?.hexes.some(
+      (beside) => board.gardens[beside]?.kind === 'clouds',
+    );
+    if (clouded || other !== undefined || hex === undefined || taken.has(edge)) return [];
     const [{ x, z }, garden] = [bridgeAt(land, edge), gardenAt(land, hex)];
     return [
       { x, z, out: Math.atan2(x - garden.x, z - garden.z), around: Math.atan2(x, z) },
@@ -33,8 +38,7 @@ function coast(land: Land, harbours: readonly Harbour[]) {
 }
 
 export function makeFalls(
-  island: Land,
-  harbours: readonly Harbour[],
+  board: Board,
   around: number,
   puffs: number,
   { land }: Materials,
@@ -42,7 +46,7 @@ export function makeFalls(
 ): Group {
   const all = new Group();
   const chance = chanceFrom(4242);
-  let free = coast(island, harbours);
+  let free = coast(board);
   for (const { turn, wide, deep, out, misty } of FALLS) {
     const wish = around + turn;
     const off = (edge: (typeof free)[number]) =>

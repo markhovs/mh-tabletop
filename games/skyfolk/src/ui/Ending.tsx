@@ -50,6 +50,8 @@ export function Ending({
         world?.route(source === 'route' ? longestRoute(view, winner) : []);
         if (source === 'cottage') world?.light(cottages);
         if (source === 'windmill') world?.light(windmills);
+        if (source === 'shore')
+          world?.light([...cottages, ...windmills].filter((home) => view.prizes?.[home]));
       });
     });
     at(won, () => {
@@ -89,7 +91,7 @@ export function Ending({
         aria-hidden="true"
       >
         <span className={s.cloth} style={clothOf(side)}>
-          <Lanterns lit={sum} />
+          <Lanterns lit={sum} goal={view.goal} />
           {seat === undefined ? null : (
             <span className={s.owl}>
               <Owl owl={seat.owl} />

@@ -1,8 +1,9 @@
-/** Bridges, cottages and windmills: small painted models with lanterns. */
+/** Bridges, airships, cottages and windmills: small painted models with lanterns. */
 import {
   type BufferGeometry,
   Color,
   CustomBlending,
+  ExtrudeGeometry,
   GreaterDepth,
   Group,
   Mesh,
@@ -11,6 +12,8 @@ import {
   NotEqualStencilFunc,
   OctahedronGeometry,
   ReplaceStencilOp,
+  Shape,
+  SphereGeometry,
   TorusGeometry,
 } from 'three';
 
@@ -63,6 +66,21 @@ const finial = (sign: Side['sign']): BufferGeometry => {
       return at(new TorusGeometry(0.032, 0.013, 7, 14, 4.3), 0, 0.014, 0, 0, 0, 1);
   }
 };
+
+/** A flat piece of cloth between these points. */
+export function sail(
+  points: readonly (readonly [x: number, y: number])[],
+  colour: string,
+  thick = 0.012,
+): BufferGeometry {
+  const shape = new Shape();
+  points.forEach(([x, y], i) => {
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  });
+  const cloth = new ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
+  return paint(cloth.translate(0, 0, -thick / 2), colour);
+}
 
 const grown = (shapes: BufferGeometry[], by: number) =>
   shapes.map((shape) => at(shape, 0, 0, 0, 0, 0, 0, by));
@@ -272,8 +290,134 @@ function sails(side: Side): BufferGeometry {
   );
 }
 
+/** Calls back for each point of a shape, and moves it where that says. */
+function bend(
+  shape: BufferGeometry,
+  to: (x: number, y: number, z: number) => readonly [number, number, number],
+) {
+  const points = shape.getAttribute('position');
+  for (let i = 0; i < points.count; i++)
+    points.setXYZ(i, ...to(points.getX(i), points.getY(i), points.getZ(i)));
+  return shape;
+}
+
+/** A small boat under a balloon, its nose along x: it fills most of an edge. */
+function airship(side: Side): BufferGeometry {
+  const { colour, sign } = side;
+  const trim = trimOf(side);
+  const balloon = bend(new SphereGeometry(1, 26, 16).rotateZ(Math.PI / 2), (x, y, z) => {
+    // Narrower behind.
+    const k = x < 0 ? 1 - 0.26 * x * x : 1;
+    return [x * 0.37, y * 0.165 * k, z * 0.165 * k];
+  });
+  const hull = bend(
+    new SphereGeometry(1, 20, 10, 0, TAU, Math.PI / 2, Math.PI / 2),
+    // Both ends curl up.
+    (x, y, z) => [
+      x * 0.27,
+      y * 0.13 + Math.max(0, Math.abs(x) - 0.5) ** 2 * 0.3,
+      z * 0.105,
+    ],
+  );
+  const parts = [
+    at(paint(balloon, colour), 0, 0.47),
+    ...[-0.13, 0.13].map((x) =>
+      at(
+        paint(new TorusGeometry(0.158, 0.011, 6, 26).rotateY(Math.PI / 2), trim),
+        x,
+        0.47,
+      ),
+    ),
+    at(paint(finial(sign), IVORY), 0, 0.65, 0, 0, 0, 0, 1.2),
+    // Four fins.
+    ...[0, 1, 2, 3].map((i) =>
+      at(
+        sail(
+          [
+            [-0.28, 0.06],
+            [-0.46, 0.2],
+            [-0.47, 0.08],
+            [-0.36, 0],
+          ],
+          trim,
+          0.014,
+        ),
+        0,
+        0.47,
+        0,
+        (i * Math.PI) / 2 + Math.PI / 4,
+      ),
+    ),
+    at(paint(hull, '#a8713f', 0.1), 0, 0.2),
+    at(paint(rod(0.1, 0.1, 0.014, 20).scale(2.55, 1, 1), '#d9a866'), 0, 0.2),
+    at(
+      paint(rod(0, 0.022, 0.13, 6).rotateZ(-Math.PI / 2), DOOR),
+      0.31,
+      0.245,
+      0,
+      0,
+      0,
+      0.3,
+    ),
+    ...[-0.14, 0.14].flatMap((x) =>
+      [-1, 1].map((z) =>
+        limb(
+          [vec(x, 0.2, z * 0.08), vec(x * 0.92, 0.34, z * 0.1)],
+          0.006,
+          0.006,
+          DOOR,
+          5,
+          2,
+        ),
+      ),
+    ),
+    // Wings, which nothing far away has.
+    ...[-1, 1].map((z) =>
+      at(
+        sail(
+          [
+            [0.1, 0],
+            [-0.02, 0.22],
+            [-0.14, 0.2],
+            [-0.12, 0],
+          ],
+          colour,
+        ),
+        -0.02,
+        0.19,
+        z * 0.1,
+        z * 1.05,
+      ),
+    ),
+    ...[0.24, -0.22].map((x) => at(paint(ball(0.027, 1), LAMP), x, 0.29)),
+  ];
+  // It flies low, so that the homes behind it can be seen.
+  return carve(parts, 0.8).scale(0.86, 0.8, 0.86).translate(0, -0.23, 0);
+}
+
+/** Lights beside a home that was the first on another island, one for each point. */
+export const makePrize = (points: number): BufferGeometry =>
+  carve(
+    [1, -1].slice(0, points).flatMap((side) => {
+      const x = side * 0.2;
+      const glass = [
+        [0.05, 0],
+        [0.062, 0.05],
+        [0.05, 0.1],
+        [0, 0.12],
+      ] as const;
+      return [
+        at(paint(rod(0.012, 0.016, 0.3, 6), '#8a5a34'), x, 0.15, 0.2),
+        at(paint(turned(glass, 8), LAMP), x, 0.29, 0.2),
+        at(paint(rod(0, 0.075, 0.05, 8), '#e8a92e'), x, 0.43, 0.2),
+      ];
+    }),
+    0.6,
+  );
+
 const MAKERS: Record<Piece | 'sails', (side: Side) => BufferGeometry> = {
   bridge,
+  airship,
   cottage,
   windmill,
   sails,

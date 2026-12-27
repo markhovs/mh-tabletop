@@ -10,7 +10,7 @@ export const Rules = () => (
     <p>{intro}</p>
     <h3>{costs}</h3>
     <ul className={s.things}>
-      {(['bridge', 'cottage', 'windmill', 'card'] as const).map((what) => (
+      {(['bridge', 'airship', 'cottage', 'windmill', 'card'] as const).map((what) => (
         <li key={what}>
           <img src={makeArt(what)} alt="" />
           <div>

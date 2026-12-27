@@ -14,13 +14,19 @@ import {
 /** What each costs, in the order of `GOODS`. */
 export const COST: Record<Piece | 'card', Goods> = {
   bridge: [1, 1, 0, 0, 0],
+  airship: [1, 0, 1, 0, 0],
   cottage: [1, 1, 1, 1, 0],
   windmill: [0, 0, 0, 2, 3],
   card: [0, 0, 1, 1, 1],
 };
 
 /** How many of each piece a player has. */
-export const PIECES: Record<Piece, number> = { bridge: 15, cottage: 5, windmill: 4 };
+export const PIECES: Record<Piece, number> = {
+  bridge: 15,
+  airship: 15,
+  cottage: 5,
+  windmill: 4,
+};
 
 export const POINTS = { cottage: 1, windmill: 2, route: 2, circle: 2, landmark: 1 };
 export const TO_WIN = 10;

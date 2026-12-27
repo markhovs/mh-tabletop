@@ -19,8 +19,8 @@ export interface Seen {
   room: readonly [across: number, up: number];
 }
 
-/** How far the middle of the picture may be from the middle of the island. */
-const REACH = 4.6;
+/** How far the middle of the picture may be from the middle of the island, and of a map. */
+const REACH = { island: 4.6, map: 7 };
 /** Where the way in begins: how far away, how low, how far around, and how high it looks. */
 const OPENING = { far: { wide: 27, upright: 34 }, low: 1.45, turn: -1.15, high: 4.4 };
 /** How a flight around the island ends: how close, how low, how much further around, and how high it looks. */
@@ -48,6 +48,9 @@ export class Eye {
   moved = false;
   #frame = EMPTY;
   #seen: readonly Seen[] = [];
+  /** What the camera looks at from home. */
+  readonly #middle = new Vector3();
+  #reach = REACH.island;
   readonly #point = new Vector3();
 
   constructor(canvas: HTMLCanvasElement, calm: boolean) {
@@ -114,6 +117,12 @@ export class Eye {
     return { x: position.x + way.x * far, z: position.z + way.z * far };
   }
 
+  /** A map has its islands anywhere: all of it is seen when the camera looks at their middle. */
+  look({ x, z }: { x: number; z: number }, isMap: boolean) {
+    this.#middle.set(x, 0, z);
+    this.#reach = isMap ? REACH.map : REACH.island;
+  }
+
   resize(frame: Frame, seen: readonly Seen[]) {
     this.#frame = frame;
     this.#seen = seen;
@@ -136,8 +145,10 @@ export class Eye {
     const { position, quaternion } = this.camera.clone();
     let distance = 8;
     for (let i = 0; i < 60; i++) {
-      this.camera.position.setFromSphericalCoords(distance, down, around);
-      this.camera.lookAt(0, 0, 0);
+      this.camera.position
+        .setFromSphericalCoords(distance, down, around)
+        .add(this.#middle);
+      this.camera.lookAt(this.#middle);
       this.camera.updateMatrixWorld();
       const fits = this.#seen.every(({ x, z, room: [across, up] }) => {
         const [px, py] = this.project(x, 0.25, z);
@@ -164,8 +175,8 @@ export class Eye {
     const distance = this.#distance(down, around);
     this.moved = false;
     this.controls.enabled = true;
-    this.controls.target.set(0, 0, 0);
-    this.camera.position.setFromSphericalCoords(distance, down, around);
+    this.controls.target.copy(this.#middle);
+    this.camera.position.setFromSphericalCoords(distance, down, around).add(this.#middle);
     this.controls.maxDistance = distance * 1.25;
     this.controls.update();
   }
@@ -185,7 +196,7 @@ export class Eye {
     controls.enableRotate = !this.above;
     controls.maxDistance = distance * 1.25;
     return (k) => {
-      controls.target.copy(target).multiplyScalar(1 - k);
+      controls.target.lerpVectors(target, this.#middle, k);
       camera.position
         .setFromSphericalCoords(
           from.radius + (distance - from.radius) * k,
@@ -213,7 +224,7 @@ export class Eye {
     const distance = this.#distance(...this.angle) * close;
     controls.enabled = false;
     return (k) => {
-      controls.target.copy(target).multiplyScalar(1 - k);
+      controls.target.lerpVectors(target, this.#middle, k);
       controls.target.y += high * k;
       const { x, y, z } = controls.target;
       camera.position.setFromSphericalCoords(
@@ -257,13 +268,21 @@ export class Eye {
         low + (down - low) * k,
         around + turn * (1 - k),
       );
+      const { x, z } = this.#middle;
+      camera.position.x += x;
       camera.position.y += y * LIFT;
-      controls.target.set(0, y, 0);
+      camera.position.z += z;
+      controls.target.set(x, y, z);
       camera.lookAt(controls.target);
       if (k < 1) return;
       controls.enabled = true;
       controls.update();
     };
+  }
+
+  /** Whether the camera is as far away as it is at home. */
+  get isHome(): boolean {
+    return Math.abs(this.#distance(...this.angle) / this.distance - 1) < 0.02;
   }
 
   /** Whether all of these can be seen now. */
@@ -282,12 +301,14 @@ export class Eye {
     const { target } = controls;
     // After a flight it looks at the island again, little by little.
     target.y = target.y < 0.01 ? 0 : target.y * Math.max(0, 1 - passed * 1.5);
-    const out = Math.hypot(target.x, target.z);
-    if (out > REACH) {
-      const back = 1 - REACH / out;
-      camera.position.x -= target.x * back;
-      camera.position.z -= target.z * back;
-      target.multiplyScalar(1 - back);
+    const [x, z] = [target.x - this.#middle.x, target.z - this.#middle.z];
+    const out = Math.hypot(x, z);
+    if (out > this.#reach) {
+      const back = 1 - this.#reach / out;
+      camera.position.x -= x * back;
+      camera.position.z -= z * back;
+      target.x -= x * back;
+      target.z -= z * back;
     }
     if (turning)
       camera.position

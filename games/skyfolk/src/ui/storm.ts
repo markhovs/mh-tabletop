@@ -20,7 +20,7 @@ export function isStormy(step: Step | null, view: SkyfolkView): boolean {
   // The card may win the storm circle first.
   const card = what.type === 'circle' ? step.prior : what;
   if (card?.type === 'played') return card.card === 'stormcaller';
-  return ['returned', 'storm', 'stolen'].includes(what.type);
+  return ['returned', 'storm', 'raider', 'stolen'].includes(what.type);
 }
 
 /** Whether someone has too many goods now, once the table sees the 7. */

@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { capital, says } from '../content/words';
+import { capital, says, told } from '../content/words';
 import { SMALL } from '../land';
+import { skyfolk } from '../rules';
 import { Game } from '../testing';
 import {
   afterFor,
+  canSail,
   choiceOf,
   isAsked,
   lineFor,
   missing,
+  otherLink,
   placeName,
   tipFor,
   whyNot,
@@ -16,6 +19,29 @@ import {
 
 const NAMES: Record<string, string> = { p1: 'you', p2: 'Ben', p3: 'Cy' };
 const nameOf = (id: string) => NAMES[id] ?? id;
+/** The New shores, where everyone placed their first cottages by the coast, and airships. */
+function begun() {
+  let s = skyfolk.create(['p1', 'p2', 'p3', 'p4'], 'begun', {
+    map: 'shores',
+    board: 'first',
+  });
+  while (s.turns === 0) {
+    const [player = ''] = skyfolk.activePlayers(s);
+    const after = skyfolk.legalIntents(s, player).flatMap((intent) => {
+      const next = skyfolk.apply(s, player, intent);
+      return next.ok ? [next.state] : [];
+    });
+    const flies = (next: typeof s) =>
+      Object.keys(next.airships ?? {}).length > Object.keys(s.airships ?? {}).length ||
+      skyfolk
+        .legalIntents(next, player)
+        .some((intent) => intent.type === 'place' && intent.airship === true);
+    const next = after.find(flies) ?? after[0];
+    if (next === undefined) throw new Error('nothing can be done');
+    s = next;
+  }
+  return s;
+}
 const CORNER = 20;
 const [EDGE = 0] = SMALL.corners[CORNER]?.edges ?? [];
 
@@ -72,7 +98,7 @@ describe('a place', () => {
   it('says how often it pays, and each garden by its number', () => {
     const view = new Game({ step: { kind: 'cottage', placed: 0 }, turns: 0 }).view('p1');
     for (const at of choiceOf(view, null)?.places ?? []) {
-      const { title, text } = tipFor(view, 'cottage', at, nameOf);
+      const { title, text } = tipFor(view, { what: 'cottage' }, at, nameOf);
       const gardens = (SMALL.corners[at]?.hexes ?? []).flatMap((hex) => {
         const { good, number } = view.board.gardens[hex] ?? { good: null, number: null };
         return good === null || number === null ? [] : [{ hex, number }];
@@ -89,10 +115,10 @@ describe('a place', () => {
   it('says whose goods the storm would stop', () => {
     const game = new Game({ cottages: { p2: [CORNER] }, step: { kind: 'storm' } });
     const hex = SMALL.corners[CORNER]?.hexes.find((at) => at !== game.state.storm) ?? 0;
-    expect(tipFor(game.view('p1'), 'storm', hex, nameOf).text).toBe(
+    expect(tipFor(game.view('p1'), { what: 'storm' }, hex, nameOf).text).toBe(
       'Stops goods for Ben',
     );
-    expect(placeName(game.view('p1'), 'storm', hex, nameOf)).toMatch(
+    expect(placeName(game.view('p1'), { what: 'storm' }, hex, nameOf)).toMatch(
       /^Send the storm to/,
     );
   });
@@ -102,7 +128,97 @@ describe('a place', () => {
       cottages: { p1: [CORNER] },
       hands: { p1: [5, 5, 5, 5, 5] },
     }).view('p1');
-    expect(tipFor(view, 'bridge', EDGE, nameOf).text).toBe('Your longest route: 0 → 1');
+    expect(tipFor(view, { what: 'bridge' }, EDGE, nameOf).text).toBe(
+      'Your longest route: 0 → 1',
+    );
+  });
+});
+
+describe('on the open sky', () => {
+  const RICH = { p1: [5, 5, 5, 5, 5] as [number, number, number, number, number] };
+  const start = begun();
+  /** The first cottages of a game stand, and p1 has all there is to build with. */
+  const game = (given: ConstructorParameters<typeof Game>[0] = {}) => {
+    const made = new Game({ count: 4, hands: RICH, ...given });
+    const { step, hands } = made.state;
+    made.state = { ...start, turn: 'p1', turns: 9, rolled: true, step, hands };
+    return made;
+  };
+  const at = (view: ReturnType<Game['view']>, tool: 'sail' | 'airship') =>
+    choiceOf(view, tool)?.places ?? [];
+
+  it('asks for the storm or the raider first, and then where to', () => {
+    const view = game({ step: { kind: 'storm' } }).view('p1');
+    expect(lineFor(view, nameOf)).toBe(says.either);
+    expect(choiceOf(view, null)).toBeNull();
+    const kinds = (tool: 'storm' | 'raider') =>
+      new Set(choiceOf(view, tool)?.places.map((hex) => view.board.gardens[hex]?.kind));
+    expect(kinds('storm').has('sky')).toBe(false);
+    expect(kinds('raider')).toEqual(new Set(['sky']));
+    expect(choiceOf(view, 'raider')?.places).not.toContain(view.raider);
+  });
+
+  it('picks an airship first, and then where it flies', () => {
+    const made = game();
+    const [from = -1] = at(made.view('p1'), 'airship');
+    made.do('p1', { type: 'build', what: 'airship', at: from });
+    // Not in the turn it was built.
+    expect(at(made.view('p1'), 'sail')).not.toContain(from);
+    made.state = { ...made.state, fleet: { built: [], moved: false } };
+    const view = made.view('p1');
+    expect(canSail(view)).toBe(true);
+    expect(choiceOf(view, 'sail')).toMatchObject({ what: 'airship', picks: true });
+    expect(at(view, 'sail')).toContain(from);
+    const flight = choiceOf(view, 'sail', from);
+    expect(flight?.from).toBe(from);
+    const [to = -1] = flight?.places ?? [];
+    expect(tipFor(view, { what: 'airship', from }, to, nameOf).text).toMatch(
+      /^Your longest route/,
+    );
+    made.do('p1', { type: 'sail', from, to });
+    expect(canSail(made.view('p1'))).toBe(false);
+  });
+
+  it('offers the other of the two for a free bridge, where there is one', () => {
+    const view = game({ step: { kind: 'bridges', left: 2 } }).view('p1');
+    expect(otherLink(view, 'bridge')).toBe('airship');
+    expect(choiceOf(view, 'airship')?.what).toBe('airship');
+    expect(otherLink(view, 'airship')).toBe('bridge');
+    const plain = new Game({
+      cottages: { p1: [CORNER] },
+      step: { kind: 'bridges', left: 2 },
+    });
+    expect(otherLink(plain.view('p1'), 'bridge')).toBeNull();
+  });
+
+  it('asks everyone at a golden garden who has not chosen yet', () => {
+    const made = game({
+      step: { kind: 'golden', owes: { p1: 1, p2: 2 }, number: 4, next: { kind: 'act' } },
+    });
+    expect(isAsked(made.view('p1'))).toBe(true);
+    expect(isAsked(made.view('p3'))).toBe(false);
+    made.do('p1', { type: 'pick', goods: [1, 0, 0, 0, 0] });
+    expect(isAsked(made.view('p1'))).toBe(false);
+    expect(isAsked(made.view('p2'))).toBe(true);
+    // Whoever has chosen is not waited for, themselves least of all.
+    expect(lineFor(made.view('p1'), nameOf)).toBe(says.choose('Ben'));
+    expect(lineFor(made.view('p3'), nameOf)).toBe(says.choose('Ben'));
+  });
+
+  it('speaks of moving the airship that is picked, not of building', () => {
+    const made = game();
+    const [from = -1] = at(made.view('p1'), 'airship');
+    made.do('p1', { type: 'build', what: 'airship', at: from });
+    made.state = { ...made.state, fleet: { built: [], moved: false } };
+    const view = made.view('p1');
+    const choice = choiceOf(view, 'sail');
+    if (choice === null) throw new Error('one can move');
+    expect(tipFor(view, choice, from, nameOf).title).toBe('Move this airship');
+  });
+
+  it('counts a single point as one', () => {
+    const [line] = told({ type: 'shore', by: 'p1', at: 3, points: 1 }, nameOf);
+    expect(line?.text).toBe('reached a new shore: 1 point.');
   });
 });
 

@@ -19,8 +19,8 @@ import type { Tides } from './materials';
 import type { Spot } from './places';
 import { merge, paint } from './sculpt';
 
-/** As many as there are bridges on an island, and some. */
-const MOST = 90;
+/** More than there are places to choose from on any map. */
+const MOST = 240;
 
 const framed = (outside: BufferGeometry, inside: BufferGeometry) =>
   merge(

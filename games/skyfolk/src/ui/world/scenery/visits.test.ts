@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { firstFlight } from '../../../first-flight';
-import { LARGE, SMALL } from '../../../land';
+import { landOf } from '../../../maps';
+import type { Board } from '../../../types';
 import { gardenAt, harbourAt } from '../places';
 import {
   birdAt,
@@ -39,11 +40,17 @@ describe('who passes by', () => {
   });
 });
 
-const postsOf = (land: typeof SMALL, players: number) => [
-  ...land.hexes.map((_, hex) => gardenAt(land, hex)),
-  ...firstFlight(players).board.harbours.map(({ edge }) => harbourAt(land, edge)),
-];
-const ISLANDS = { small: postsOf(SMALL, 4), large: postsOf(LARGE, 6) };
+const postsOf = (board: Board) => {
+  const land = landOf(board);
+  return [
+    ...land.hexes.map((_, hex) => gardenAt(land, hex)),
+    ...board.harbours.map(({ edge }) => harbourAt(board, edge)),
+  ];
+};
+const ISLANDS = {
+  small: postsOf(firstFlight(4).board),
+  large: postsOf(firstFlight(6).board),
+};
 const SIDES = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
 const ROOMS: Room[] = ['wide', 'narrow', 'upright'];
 const lookFrom = (around: number, down: number, distance = 17): Look => ({

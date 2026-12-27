@@ -204,6 +204,21 @@ const RECIPES = {
     take.tone(note(first, 523), 0, { up: 0.4, down: 1.6, level: 0.03, wet: 0.8 });
   },
 
+  /** Golden gardens: a shimmer that rises, and four bells. */
+  golden(take: Sound) {
+    times(9, (i) => {
+      take.tone(note(10 + (i % 5), 392), i * near(0.06, 0.3), {
+        up: 0.01,
+        down: 0.35,
+        level: 0.03,
+        wet: 0.7,
+      });
+    });
+    [5, 7, 9, 12].forEach((step, i) => {
+      bell(take, note(step, 392), 0.12 + i * 0.12, 0.1, 2);
+    });
+  },
+
   dice(take: Sound) {
     take.file(any('dice-1', 'dice-2', 'dice-3'), 0, { level: 0.95, wet: 0.12 });
   },
@@ -211,6 +226,101 @@ const RECIPES = {
     take.file('creak', 0, { level: 0.22, rate: 1.2, wet: 0.12 });
     (['plank-1', 'plank-2', 'plank-3'] as const).forEach((plank, i) => {
       take.file(plank, 0.02 + i * 0.1, { level: 0.5, rate: 1 + i * 0.09, wet: 0.15 });
+    });
+  },
+  /** An airship is built: cloth fills with air, and it lifts off. */
+  airship(take: Sound) {
+    take.file('cloth-1', 0, { level: 0.6, rate: 0.85, wet: 0.15 });
+    take.file('creak', 0.12, { level: 0.25, rate: 0.9, wet: 0.15 });
+    take.hiss(0.05, {
+      from: 320,
+      to: 900,
+      q: 0.8,
+      up: 0.25,
+      down: 0.4,
+      level: 0.14,
+      wet: 0.3,
+    });
+    [4, 7].forEach((step, i) => {
+      take.tone(note(step, 262), 0.2 + i * 0.13, {
+        type: 'triangle',
+        up: 0.03,
+        down: 0.7,
+        level: 0.1,
+        wet: 0.5,
+      });
+    });
+  },
+  /** An airship flies to another place. */
+  sail(take: Sound) {
+    take.file('cloth-2', 0, { level: 0.5, rate: 0.8, wet: 0.15 });
+    take.hiss(0, {
+      from: 400,
+      to: 1300,
+      q: 0.9,
+      up: 0.5,
+      down: 0.7,
+      level: 0.2,
+      wet: 0.35,
+    });
+    take.file('creak', 0.95, { level: 0.22, rate: 1.1, wet: 0.15 });
+    [5, 7, 8].forEach((step, i) => {
+      take.tone(note(step, 262), 0.15 + i * 0.3, {
+        type: 'triangle',
+        up: 0.05,
+        down: 0.6,
+        level: 0.08,
+        wet: 0.6,
+      });
+    });
+  },
+  /** Clouds blow away from a garden, and it rises. */
+  clouds(take: Sound) {
+    take.hiss(0, {
+      from: 1500,
+      to: 350,
+      q: 0.6,
+      up: 0.3,
+      down: 1.2,
+      level: 0.22,
+      wet: 0.5,
+    });
+    take.tone(98, 0.1, { to: 147, up: 0.5, down: 0.9, level: 0.2, wet: 0.4 });
+    [3, 5, 7, 9, 10].forEach((step, i) => {
+      bell(take, note(step), 0.5 + i * 0.14, 0.07, 1.6);
+    });
+  },
+  /** The raider flies on: a low horn, torn cloth and chains. */
+  raider(take: Sound) {
+    for (const [hz, level] of [
+      [73, 0.2],
+      [110, 0.12],
+      [116, 0.07],
+    ] as const)
+      take.tone(hz, 0, {
+        type: 'sawtooth',
+        to: hz * 0.94,
+        up: 0.12,
+        down: 1.3,
+        level,
+        wet: 0.5,
+      });
+    take.hiss(0, {
+      from: 260,
+      to: 800,
+      q: 0.9,
+      up: 0.5,
+      down: 0.8,
+      level: 0.22,
+      wet: 0.4,
+    });
+    take.file('cloth-2', 0.35, { level: 0.6, rate: 0.6, wet: 0.2 });
+    times(4, (i) => {
+      take.file(any('pick-1', 'pick-2'), 0.6 + i * near(0.13, 0.3), {
+        level: 0.16,
+        rate: 1.7,
+        wet: 0.3,
+      });
     });
   },
   cottage(take: Sound) {

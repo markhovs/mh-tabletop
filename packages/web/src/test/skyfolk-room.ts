@@ -17,10 +17,41 @@ export const CLEO = 'seat_cleo';
 /** Acts after Ana in a game of five or six. */
 export const DEV = 'seat_dev';
 
+/** A map of the open sky where everyone has placed their first cottages, and Ana an airship. */
+export function setSail(
+  players: 3 | 4 | 5 | 6,
+  map: 'shores' | 'fog' | 'world',
+  given: Partial<State> = {},
+): State {
+  const ids = crowd(players).map(({ id }) => id);
+  let state = skyfolk.create(ids, 'skyfolk', { map, board: 'free' });
+  while (state.turns === 0) {
+    const [player = ''] = skyfolk.activePlayers(state);
+    const after = skyfolk.legalIntents(state, player).flatMap((intent) => {
+      const next = skyfolk.apply(state, player, intent);
+      return next.ok ? [next.state] : [];
+    });
+    const fleet = ({ airships = {} }: State) => Object.keys(airships).length;
+    // A cottage where an airship can begin, and then the airship.
+    const flies = (next: State) =>
+      fleet(next) > fleet(state) ||
+      skyfolk
+        .legalIntents(next, player)
+        .some((intent) => intent.type === 'place' && intent.airship === true);
+    const next = after.find(flies) ?? after[0];
+    if (next === undefined) throw new Error('nothing can be done');
+    state = next;
+  }
+  return acting(state, given);
+}
+
 /** The first flight, where everyone has their homes: Ana acts in the third turn. */
 export function begin(players: 3 | 4 | 5 | 6, given: Partial<State> = {}): State {
   const ids = crowd(players).map(({ id }) => id);
-  const state = skyfolk.create(ids, 'skyfolk', { board: 'first' });
+  return acting(skyfolk.create(ids, 'skyfolk', { board: 'first' }), given);
+}
+
+function acting(state: State, given: Partial<State>): State {
   return {
     ...state,
     turn: ANA,

@@ -13,6 +13,7 @@ import {
   entry,
   type State,
   seenBy,
+  setSail,
 } from '../test/skyfolk-room';
 
 vi.mock(
@@ -25,8 +26,12 @@ afterEach(() => page.viewport(414, 896));
 const SCREENS = [...COMMON, [320, 568], [667, 375], [568, 320]] as const;
 
 /** The hardest there is to fit: many goods, and cards of every kind. */
-const rich = (given: Partial<State> = {}, players: 4 | 6 = 4): State =>
-  begin(players, {
+const rich = (
+  given: Partial<State> = {},
+  players: 4 | 6 = 4,
+  start: typeof begin = begin,
+): State =>
+  start(players, {
     route: BEN,
     circle: ANA,
     ...given,
@@ -43,6 +48,7 @@ const rich = (given: Partial<State> = {}, players: 4 | 6 = 4): State =>
       [BEN]: Array.from({ length: 12 }, () => ({ kind: 'builders', turn: 1 }) as const),
     },
   });
+const onShores: typeof begin = (players, given) => setSail(players, 'shores', given);
 const ROLL = { step: { kind: 'roll' }, rolled: false } as const;
 const MOMENTS: Readonly<Record<string, () => State>> = {
   'your turn': rich,
@@ -73,6 +79,17 @@ const MOMENTS: Readonly<Record<string, () => State>> = {
   'six, and goods to give back': () =>
     rich({ step: { kind: 'discard', owes: { [ANA]: 30 } } }, 6),
   'the second of a pair': () => rich({ second: true }, 6),
+  'the open sky': () => rich({}, 4, onShores),
+  'the storm or the raider': () => rich({ step: { kind: 'storm' } }, 4, onShores),
+  'the open sky for six': () => rich({}, 6, onShores),
+  'a golden garden, for six': () =>
+    rich(
+      {
+        step: { kind: 'golden', owes: { [ANA]: 2 }, number: 4, next: { kind: 'act' } },
+      },
+      6,
+      onShores,
+    ),
 };
 const boxes = (what: string) =>
   [...document.querySelectorAll(what)].map((el, i): [string, DOMRect] => [

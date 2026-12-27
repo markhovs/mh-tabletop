@@ -20,7 +20,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { SideId } from '../../content/people';
 import { cornerOf, edgeOf, type Land } from '../../land';
-import type { Board, Good, Piece } from '../../types';
+import { PACE } from '../../pace';
+import type { Board, Good, Harbour, Piece } from '../../types';
 import { HITS } from '../storm';
 import { Bolts } from './bolts';
 import { Clouds } from './clouds';
@@ -29,6 +30,7 @@ import { Eye, type Flight, type Frame, type Seen } from './eye';
 import { Flares } from './flares';
 import { newGroup, type Plot, type Tick } from './garden';
 import { cliffs } from './gardens/cliffs';
+import { golden } from './gardens/golden';
 import { hollow } from './gardens/hollow';
 import { meadow } from './gardens/meadow';
 import { orchard } from './gardens/orchard';
@@ -40,17 +42,31 @@ import { riseLanterns } from './lanterns';
 import { Lights } from './light';
 import { type Mark, Markers } from './markers';
 import { makeMaterials } from './materials';
-import { Workshop } from './pieces';
-import { bridgeAt, gardenAt, gardenNear, harbourAt, homeAt, type Spot } from './places';
+import { Mist } from './mist';
+import { makePrize, Workshop } from './pieces';
+import {
+  bridgeAt,
+  gardenAt,
+  gardenNear,
+  goesOn,
+  groundAt,
+  harbourAt,
+  homeAt,
+  type Spot,
+} from './places';
+import { makeRaider } from './raider';
 import { Scenery } from './scenery/scenery';
 import { honour } from './scenery/whale';
 import { chanceFrom, step, TAU, vec } from './sculpt';
 import { Sharpness } from './sharpness';
 import { makeStorm } from './storm';
 
+/** What stands on an edge, on a corner, or over a hex. */
+type Kind = Piece | 'harbour' | 'storm' | 'raider';
+
 /** One place on the island: a home by its corner, a bridge by its edge, a garden by its hex. */
 export interface Place {
-  what: Piece | 'storm';
+  what: Kind;
   at: number;
 }
 /** A piece that stands somewhere. */
@@ -61,27 +77,43 @@ export interface Standing {
 }
 /** What you may choose from now. */
 export interface Choice {
-  what: Piece | 'storm';
+  what: Kind;
   places: readonly number[];
+  /** What the harbour trades that is to be placed. */
+  good?: Good | null;
+  /** The airship of yours at one of these places flies on: a tap is enough. */
+  picks?: true;
+  /** Where the airship flies away from that was picked. */
+  from?: number;
   /** The first cottages and bridges: the whole island is open, so the marks are smaller. */
   first: boolean;
   side: SideId;
 }
 
+/** Whether it lies along an edge. */
+const isLong = (what: Kind) =>
+  what === 'bridge' || what === 'airship' || what === 'harbour';
+const isOverHex = (what: Kind): what is 'storm' | 'raider' =>
+  what === 'storm' || what === 'raider';
+
+/** What a garden grows: one good, or any of them. */
+type Growth = Good | 'golden';
 /** How a garden fills its tile: full, but a little lower than life, so pieces rise above it. */
-const FIT: Record<Good, { wide: number; high: number }> = {
+const FIT: Record<Growth, { wide: number; high: number }> = {
   0: { wide: 0.76, high: 0.66 },
   1: { wide: 0.8, high: 0.66 },
   2: { wide: 0.9, high: 0.82 },
   3: { wide: 0.8, high: 0.66 },
   4: { wide: 0.76, high: 0.78 },
+  golden: { wide: 0.8, high: 0.7 },
 };
-const GROWS: Record<Good, (plot: Plot) => void> = {
+const GROWS: Record<Growth, (plot: Plot) => void> = {
   0: orchard,
   1: cliffs,
   2: meadow,
   3: terraces,
   4: peaks,
+  golden,
 };
 /** The storm hangs a little behind the middle, so the number can be read. */
 const STORM = { y: 0.02, back: 0.22 };
@@ -93,6 +125,12 @@ const HEIGHT = { wide: 4.6, upright: 9 };
 const NUMBER = { y: 0.24, front: 0.44 };
 /** How high the gardens lie. */
 const GROUND = 0.1;
+/** An airship by the coast keeps this far off it, and sways this much; one that flies on rises this high. */
+const SHIP = { off: 0.11, sways: 0.022, high: 0.7 };
+/** How high the raider flies on its way, and how far beyond the map it goes when it is sent away. */
+const RAIDER = { high: 0.9, away: { x: 4, y: 5, z: -4 } };
+/** The clouds open: how deep the garden behind them rises from, and when its number shows. */
+const RISES = { deep: 1.5, number: 0.75 };
 
 interface Garden {
   hex: number;
@@ -101,6 +139,13 @@ interface Garden {
   fit: { wide: number; high: number };
   /** From 0, upright, to 1, out of the way. */
   bow: number;
+}
+/** A piece as it stands: its key tells what it is and whose. */
+interface Stood {
+  group: Group;
+  sails: Mesh | null;
+  key: string;
+  at: number;
 }
 interface Tween {
   passed: number;
@@ -193,20 +238,28 @@ export class World {
 
   /** All that belongs to the island as it was laid. */
   #island = new Group();
+  #board: Board | null = null;
   #gardens: Garden[] = [];
+  readonly #mists = new Map<number, Mist>();
   #numbers = new Map<number, Sprite>();
+  /** What of the map is always seen; pieces far out are added to it. */
   #seen: Seen[] = [];
+  /** What else is seen from home now, further out: pieces, the raider, places to choose. */
+  #far: Seen[] = [];
   #ticks: Tick[] = [];
   #gives = new Map<number, () => void>();
   readonly #always: Tick[] = [];
-  readonly #pieces = new Map<string, { group: Group; sails: Mesh | null; key: string }>();
+  readonly #pieces = new Map<string, Stood>();
+  readonly #prizes = new Map<number, Mesh>();
   #stormAt = -1;
+  #raider: { group: Group; at: number | null } | null = null;
   readonly #land: Land;
 
   #tweens: Tween[] = [];
   #choice: Choice | null = null;
   #chosen: number | null = null;
   #ghost: Group | null = null;
+  readonly #slow: boolean;
   #shining: { marks: Mark[]; left: number; lasts: number } | null = null;
   #route: readonly number[] = [];
   #party = false;
@@ -240,6 +293,7 @@ export class World {
   constructor(canvas: HTMLCanvasElement, { land, calm, slow, onLost }: WorldOptions) {
     this.#land = land;
     this.#calmly = calm;
+    this.#slow = slow;
     if (slow) this.#sharpness.rest(0.6);
     const renderer = new WebGLRenderer({
       canvas,
@@ -316,93 +370,240 @@ export class World {
 
   // ---- What lies on the table ----
 
-  /** Raises the gardens of an island, in place of the one before. */
-  lay({ gardens, harbours }: Board) {
+  /** Raises the gardens of an island, in place of the one before, or what is new on it. */
+  lay(board: Board) {
     this.#stale = true;
+    const before = this.#board;
+    this.#board = board;
+    if (before !== null && goesOn(before, board)) {
+      this.#goOn(before, board);
+      return;
+    }
     this.#clear();
     this.#island = new Group();
     this.#ground.add(this.#island);
-    gardens.forEach(({ good, number }, hex) => {
-      const { x, z } = gardenAt(this.#land, hex);
-      const group = newGroup(x, z);
-      this.#island.add(group);
-      const gives: (() => void)[] = [];
-      const plot: Plot = {
-        group,
-        x,
-        z,
-        chance: chanceFrom(777 + Math.round((x + 9) * 91 + (z + 9) * 57)),
-        materials: this.#materials,
-        tick: (what) => this.#ticks.push(what),
-        give: (what) => gives.push(what),
-      };
-      if (good === null) {
-        hollow(plot);
-        return;
-      }
-      GROWS[good](plot);
-      this.#gives.set(hex, () => {
-        for (const give of gives) give();
-      });
-      // All that grows stands in a group of its own, to bow when you choose a place.
-      const [land, , ...grown] = [...group.children];
-      const plants = new Group();
-      plants.add(...grown);
-      group.add(plants);
-      if (land !== undefined)
-        this.#gardens.push({ hex, land, plants, fit: FIT[good], bow: 0 });
-      if (number === null) return;
-      const sign = numberSign(number);
-      sign.position.set(x, NUMBER.y, z);
-      this.#island.add(sign);
-      this.#numbers.set(hex, sign);
+    board.gardens.forEach((_, hex) => {
+      this.#raise(board, hex);
     });
-    const chance = chanceFrom(777);
-    for (const harbour of harbours) {
-      const { group, tick } = makeHarbour(this.#land, harbour, this.#materials, chance);
-      this.#island.add(group);
-      this.#ticks.push(tick);
-    }
+    for (const harbour of board.harbours) this.#moor(board, harbour);
+    // Open sky needs no room of its own, nor does what lies beyond the edge.
+    const isSeen = (hex: number) => {
+      const kind = board.gardens[hex]?.kind;
+      return kind !== 'sky' && kind !== 'edge';
+    };
     this.#seen = [
-      ...this.#land.corners.map(
-        (_, i): Seen => ({ ...homeAt(this.#land, i), room: [10, 8] }),
+      ...this.#land.corners.flatMap(({ hexes }, i): Seen[] =>
+        hexes.some(isSeen) ? [{ ...homeAt(this.#land, i), room: [10, 8] }] : [],
       ),
-      ...harbours.map(
-        ({ edge }): Seen => ({ ...harbourAt(this.#land, edge), room: [18, 10] }),
+      ...board.harbours.map(
+        ({ edge }): Seen => ({ ...harbourAt(board, edge), room: [18, 10] }),
       ),
     ];
-    this.#scenery?.lay(this.#land, harbours);
+    this.#far = [];
+    if (board.map !== undefined) this.#centre();
+    this.#scenery?.lay(board);
     this.#stormAt = -1;
     this.#settle();
     this.#tick(0);
-    this.#eye.resize(this.#frame, this.#seen);
+    this.#eye.resize(this.#frame, [...this.#seen, ...this.#far]);
     this.#arrive();
     this.#shade();
   }
 
-  /** Puts these pieces on the island, and takes any others off. New ones may drop from above. */
+  /** The camera looks at the middle of all that a map has. */
+  #centre() {
+    const middle = (all: number[]) => (Math.min(...all) + Math.max(...all)) / 2;
+    const [x, z] = [this.#seen.map((one) => one.x), this.#seen.map((one) => one.z)];
+    this.#eye.look({ x: middle(x), z: middle(z) }, true);
+    this.#lights.reach = Math.max(...x.map(Math.abs), ...z.map(Math.abs)) + 0.5;
+  }
+
+  /** One garden, or the clouds over it. */
+  #raise(board: Board, hex: number): Group | null {
+    const { good = null, number = null, kind } = board.gardens[hex] ?? {};
+    const { x, z } = gardenAt(this.#land, hex);
+    if (kind === 'clouds') {
+      const mist = new Mist({ x, z }, this.#clouds, this.#tides, this.#slow);
+      this.#island.add(mist.mesh);
+      this.#mists.set(hex, mist);
+      return null;
+    }
+    if (kind === 'sky' || kind === 'edge') return null;
+    const group = newGroup(x, z);
+    this.#island.add(group);
+    const gives: (() => void)[] = [];
+    const plot: Plot = {
+      group,
+      x,
+      z,
+      chance: chanceFrom(777 + Math.round((x + 9) * 91 + (z + 9) * 57)),
+      materials: this.#materials,
+      tick: (what) => this.#ticks.push(what),
+      give: (what) => gives.push(what),
+    };
+    const growth = kind ?? good;
+    if (growth === null) {
+      hollow(plot);
+      return group;
+    }
+    GROWS[growth](plot);
+    this.#gives.set(hex, () => {
+      for (const give of gives) give();
+    });
+    // All that grows stands in a group of its own, to bow when you choose a place.
+    const [land, , ...grown] = [...group.children];
+    const plants = new Group();
+    plants.add(...grown);
+    group.add(plants);
+    if (land !== undefined)
+      this.#gardens.push({ hex, land, plants, fit: FIT[growth], bow: 0 });
+    if (number === null) return group;
+    const sign = numberSign(number);
+    sign.position.set(x, NUMBER.y, z);
+    this.#island.add(sign);
+    this.#numbers.set(hex, sign);
+    return group;
+  }
+
+  #moor(board: Board, harbour: Harbour) {
+    const { edge } = harbour;
+    const { group, tick } = makeHarbour(
+      board,
+      harbour,
+      this.#materials,
+      chanceFrom(777 + edge),
+    );
+    this.#island.add(group);
+    this.#ticks.push(tick);
+  }
+
+  /** Clouds open, and harbours are placed, while all the rest stays as it is. */
+  #goOn(before: Board, board: Board) {
+    for (const harbour of board.harbours.slice(before.harbours.length)) {
+      this.#moor(board, harbour);
+      this.#seen.push({ ...harbourAt(board, harbour.edge), room: [18, 10] });
+    }
+    // No water falls where a harbour is now.
+    if (board.harbours.length > before.harbours.length) this.#scenery?.lay(board);
+    board.gardens.forEach(({ kind }, hex) => {
+      const mist = this.#mists.get(hex);
+      if (mist === undefined || kind === 'clouds') return;
+      this.#mists.delete(hex);
+      this.#tween(PACE.found * 0.9, (k) => {
+        mist.gone = k;
+        if (k === 1) mist.dispose();
+      });
+      const group = this.#raise(board, hex);
+      const sign = this.#numbers.get(hex);
+      if (group === null) return;
+      this.#tween(PACE.found, (k) => {
+        group.position.y = -RISES.deep * (1 - k) ** 3;
+        if (sign !== undefined) sign.visible = k > RISES.number;
+        if (k === 1) this.#shade();
+      });
+    });
+    this.#settle();
+    this.#shade();
+  }
+
+  /**
+   * Puts these pieces on the island, and takes any others off. New ones may drop
+   * from above; an airship that is somewhere else now flies there.
+   */
   stand(pieces: readonly Standing[], drop: boolean) {
     this.#stale = true;
-    const kept = new Set<string>();
-    for (const { what, at, side } of pieces) {
-      const spot = `${what === 'bridge' ? 'edge' : 'corner'} ${at}`;
+    const spotOf = ({ what, at }: Standing) =>
+      `${isLong(what) ? 'edge' : 'corner'} ${at}`;
+    const kept = new Set(pieces.map(spotOf));
+    const gone = new Map<string, Stood>();
+    for (const [spot, stood] of this.#pieces) {
+      if (kept.has(spot)) continue;
+      stood.group.removeFromParent();
+      this.#pieces.delete(spot);
+      gone.set(stood.key, stood);
+    }
+    for (const piece of pieces) {
+      const { what, at, side } = piece;
+      const spot = spotOf(piece);
       const key = `${what} ${side}`;
-      kept.add(spot);
       const before = this.#pieces.get(spot);
       if (before?.key === key) continue;
       before?.group.removeFromParent();
       const { group, sails } = this.#workshop.make(what, side);
       this.#put(group, { what, at });
+      if (what === 'airship') this.#aim(group, piece, pieces);
       this.#ground.add(group);
-      this.#pieces.set(spot, { group, sails, key });
-      if (drop) this.#drop(group);
-    }
-    for (const [spot, { group }] of this.#pieces) {
-      if (kept.has(spot)) continue;
-      group.removeFromParent();
-      this.#pieces.delete(spot);
+      this.#pieces.set(spot, { group, sails, key, at });
+      if (!drop) continue;
+      const from = what === 'airship' ? gone.get(key) : undefined;
+      if (from === undefined) this.#drop(group);
+      else this.#sail(from.group, group);
     }
     this.#shade();
+    this.#reach();
+  }
+
+  /** Lights beside the homes that were first on another island, one for each point. */
+  honour(prizes: Readonly<Record<number, number>>) {
+    this.#stale = true;
+    for (const [at, prize] of this.#prizes) {
+      if (prizes[at] !== undefined) continue;
+      prize.removeFromParent();
+      prize.geometry.dispose();
+      this.#prizes.delete(at);
+    }
+    for (const [corner, points] of Object.entries(prizes)) {
+      const at = Number(corner);
+      if (this.#prizes.has(at)) continue;
+      const prize = new Mesh(makePrize(points), this.#materials.piece);
+      const { x, z } = homeAt(this.#land, at);
+      prize.position.set(x, 0, z);
+      prize.rotation.y = this.#eye.around;
+      this.#ground.add(prize);
+      this.#prizes.set(at, prize);
+    }
+    this.#shade();
+  }
+
+  /** Sends the raider to a place in the open sky, or away from it all, within `lasts` ms. */
+  raider(to: number | null, lasts: number) {
+    this.#stale = true;
+    let raider = this.#raider;
+    if (raider === null) {
+      if (to === null) return;
+      const { group, tick } = makeRaider(this.#materials);
+      this.#ground.add(group);
+      this.#always.push(tick);
+      raider = { group, at: null };
+      this.#raider = raider;
+      group.position.copy(this.#beyond(to));
+    } else if (raider.at === to) return;
+    const { group } = raider;
+    const from = group.position.clone();
+    const goal = to === null ? this.#beyond(raider.at ?? 0) : vec();
+    if (to !== null) {
+      const { x, z } = gardenAt(this.#land, to);
+      goal.set(x, 0, z);
+    }
+    raider.at = to;
+    group.visible = true;
+    this.#tween(lasts, (k) => {
+      // It may have been sent on.
+      if (raider.at !== to) return;
+      group.position.lerpVectors(from, goal, step(0, 1, k));
+      group.position.y += Math.sin(k * Math.PI) * RAIDER.high;
+      if (k < 1) return;
+      group.visible = to !== null;
+      this.#shade();
+    });
+    this.#reach();
+  }
+
+  /** Where the raider comes from and goes to. */
+  #beyond(hex: number): Vector3 {
+    const { x, z } = gardenAt(this.#land, hex);
+    const { away } = RAIDER;
+    return vec(x + away.x, away.y, z + away.z);
   }
 
   /** Sends the storm over a garden, within `lasts` ms: lightning strikes where it arrives. */
@@ -412,6 +613,7 @@ export class World {
     const { x, z } = gardenAt(this.#land, to);
     const from = this.#storm.position.clone();
     this.#stormAt = to;
+    this.#reach();
     const still = this.#calm || lasts <= 0;
     this.#dim(still ? to : null);
     this.#tween(lasts * HITS, (k) => {
@@ -446,6 +648,7 @@ export class World {
     this.#stale = true;
     this.#choice = choice;
     this.choose(null);
+    this.#reach();
     if (choice === null) return;
     const spots = choice.places.map((at) => this.#spot({ what: choice.what, at }));
     if (this.#opening !== null || !this.#eye.sees(spots)) this.#goHome();
@@ -455,18 +658,45 @@ export class World {
   choose(at: number | null) {
     this.#stale = true;
     this.#ghost?.removeFromParent();
+    // The shapes of pieces are kept, but every harbour is made anew.
+    if (this.#ghost?.userData.once === true) disposeAll(this.#ghost);
     this.#ghost = null;
     this.#chosen = at;
     const choice = this.#choice;
-    if (choice !== null && at !== null && choice.what !== 'storm') {
-      this.#ghost = this.#workshop.make(choice.what, choice.side, true).group;
-      this.#put(this.#ghost, { what: choice.what, at });
-      this.#ghost.position.y = 0.03;
-      this.#ground.add(this.#ghost);
+    if (choice !== null && at !== null && !choice.picks) {
+      this.#ghost = this.#ghostOf(choice, at);
+      if (this.#ghost !== null) this.#ground.add(this.#ghost);
     }
-    const replaced = choice?.what === 'windmill' ? `corner ${at}` : null;
+    const replaced =
+      choice?.what === 'windmill'
+        ? `corner ${at}`
+        : choice?.from !== undefined && at !== null
+          ? `edge ${choice.from}`
+          : null;
     for (const [spot, { group }] of this.#pieces) group.visible = spot !== replaced;
     this.#mark();
+  }
+
+  /** What would stand there; nothing for what flies there. */
+  #ghostOf({ what, side, good = null }: Choice, at: number): Group | null {
+    if (isOverHex(what)) return null;
+    if (what === 'harbour') {
+      if (this.#board === null) return null;
+      const harbour = { edge: at, good };
+      const { group, tick } = makeHarbour(
+        this.#board,
+        harbour,
+        this.#materials,
+        chanceFrom(777 + at),
+      );
+      tick(0, 0);
+      group.userData.once = true;
+      return group;
+    }
+    const { group } = this.#workshop.make(what, side, true);
+    this.#put(group, { what, at });
+    group.position.y = 0.03;
+    return group;
   }
 
   /** Where a place is on the screen, in CSS pixels; `high` above it, for words about it. */
@@ -495,7 +725,9 @@ export class World {
   /** The garden at a point on the screen, or `null` beside the island. */
   garden(x: number, y: number): number | null {
     const spot = this.#eye.ground(x, y, GROUND);
-    return spot === null ? null : gardenNear(this.#land, spot);
+    const hex = spot === null ? null : gardenNear(this.#land, spot);
+    // Nothing is beyond the edge of a map.
+    return hex === null || this.#board?.gardens[hex]?.kind === 'edge' ? null : hex;
   }
 
   // ---- What happens ----
@@ -539,7 +771,7 @@ export class World {
   /** Points out what was built, for a moment. */
   point(place: Place) {
     this.#stale = true;
-    this.#shine([{ ...this.#spot(place), wide: place.what === 'bridge' ? 1 : 1.4 }], 1.6);
+    this.#shine([{ ...this.#spot(place), wide: isLong(place.what) ? 1 : 1.4 }], 1.6);
   }
 
   /** Two dice from a point on the screen; they lie after `rolls` ms and go after `lies` more. */
@@ -728,6 +960,8 @@ export class World {
     cancelAnimationFrame(this.#running);
     this.#clear();
     this.#forsake();
+    this.honour({});
+    if (this.#raider !== null) disposeAll(this.#raider.group);
     this.#markers.group.removeFromParent();
     for (const part of [this.#storm, this.#markers.group, this.#dice.group])
       disposeAll(part);
@@ -748,8 +982,66 @@ export class World {
   // ---- Inside ----
 
   #spot({ what, at }: Place): Spot & { turn?: number } {
-    if (what === 'storm') return gardenAt(this.#land, at);
-    return what === 'bridge' ? bridgeAt(this.#land, at) : homeAt(this.#land, at);
+    if (isOverHex(what)) return gardenAt(this.#land, at);
+    if (!isLong(what)) return homeAt(this.#land, at);
+    const spot = bridgeAt(this.#land, at);
+    if (what !== 'airship' || this.#board === null) return spot;
+    // By the coast it keeps off the land.
+    const [hex, other] = groundAt(this.#board, at);
+    if (hex === undefined || other !== undefined) return spot;
+    const garden = gardenAt(this.#land, hex);
+    const [x, z] = [spot.x - garden.x, spot.z - garden.z];
+    const off = SHIP.off / Math.hypot(x, z);
+    return { ...spot, x: spot.x + x * off, z: spot.z + z * off };
+  }
+
+  /** An airship's nose points away from where its owner's line begins. */
+  #aim(group: Group, { at, side }: Standing, pieces: readonly Standing[]) {
+    const own = pieces.filter((piece) => piece.side === side);
+    const ships = new Set(own.flatMap((p) => (p.what === 'airship' ? [p.at] : [])));
+    const homes = own.flatMap((p) => (isLong(p.what) ? [] : [p.at]));
+    const [a, b] = edgeOf(this.#land, at).ends;
+    // The end that a line from a home comes to first.
+    const seen = new Set(homes);
+    for (const corner of seen) {
+      if (corner === a) return;
+      if (corner === b) break;
+      for (const edge of cornerOf(this.#land, corner).edges)
+        if (ships.has(edge))
+          for (const end of edgeOf(this.#land, edge).ends) seen.add(end);
+    }
+    if (seen.has(b)) group.rotation.y += Math.PI;
+  }
+
+  /** An airship flies from where it was to where it is now. */
+  #sail(from: Group, group: Group) {
+    const [start, goal] = [from.position.clone(), group.position.clone()];
+    const [turned, turn] = [from.rotation.y, group.rotation.y];
+    const by = Math.atan2(Math.sin(turn - turned), Math.cos(turn - turned));
+    this.#tween(PACE.sail, (k) => {
+      const e = step(0, 1, k);
+      group.position.lerpVectors(start, goal, e);
+      group.position.y = Math.sin(e * Math.PI) * SHIP.high;
+      group.rotation.y = turned + by * e;
+      if (k === 1) this.#shade();
+    });
+  }
+
+  /** Whatever is far out on a map is seen from home too, also where you may choose. */
+  #reach() {
+    if (this.#board?.map === undefined) return;
+    const flying = [this.#stormAt, this.#raider?.at ?? -1].filter((hex) => hex >= 0);
+    const choice = this.#choice;
+    const spots: Spot[] = [
+      ...[...this.#pieces.values()].map(({ group }) => group.position),
+      ...flying.map((hex) => gardenAt(this.#land, hex)),
+      ...(choice?.places.map((at) => this.#spot({ what: choice.what, at })) ?? []),
+    ];
+    this.#far = spots.map(({ x, z }): Seen => ({ x, z, room: [16, 14] }));
+    this.#eye.resize(this.#frame, [...this.#seen, ...this.#far]);
+    if (this.#running === 0) this.#arrive();
+    else if (this.#eye.moved || this.#opening !== null || this.#party) return;
+    else if (!this.#eye.isHome) this.#goHome();
   }
 
   /** Homes look at the camera, bridges lie along their edge. */
@@ -763,8 +1055,9 @@ export class World {
   #turnHomes() {
     const { around } = this.#eye;
     for (const { group, key } of this.#pieces.values())
-      if (!key.startsWith('bridge')) group.rotation.y = around;
-    if (this.#choice?.what !== 'bridge' && this.#ghost !== null)
+      if (!/^(bridge|airship)/.test(key)) group.rotation.y = around;
+    for (const prize of this.#prizes.values()) prize.rotation.y = around;
+    if (this.#ghost !== null && this.#choice !== null && !isLong(this.#choice.what))
       this.#ghost.rotation.y = around;
     this.#shade();
   }
@@ -789,19 +1082,21 @@ export class World {
       this.#markers.places([], 'ring');
       return;
     }
-    const { what, first } = choice;
-    const [small, bridge, storm] = [first, what === 'bridge', what === 'storm'];
+    const { what, first, picks } = choice;
+    const [small, long, storm] = [first, isLong(what), isOverHex(what)];
+    // Over what stands there, not in it.
+    const y = what === 'windmill' ? 0.62 : picks ? 0.36 : 0.14;
     this.#markers.places(
       choice.places
         .filter((at) => at !== this.#chosen)
         .map((at) => ({
           ...this.#spot({ what, at }),
-          y: what === 'windmill' ? 0.62 : 0.14,
-          size: storm ? 1.7 : small && !bridge ? 0.8 : 1,
-          wide: storm ? 1.6 : bridge ? 0.75 : small ? 0.55 : 1,
-          high: bridge || small ? 0.6 : 1,
+          y,
+          size: storm ? 1.7 : small && !long ? 0.8 : 1,
+          wide: storm ? 1.6 : long ? 0.75 : small ? 0.55 : 1,
+          high: long || small ? 0.6 : 1,
         })),
-      bridge ? 'bar' : 'ring',
+      long ? 'bar' : 'ring',
     );
   }
 
@@ -809,10 +1104,10 @@ export class World {
   #bowOf(hex: number): number {
     if (this.#eye.above) return 0.7;
     const choice = this.#choice;
-    if (choice === null || choice.what === 'storm') return 0;
+    if (choice === null || isOverHex(choice.what)) return 0;
     if (choice.first) return 0.25;
     const beside = choice.places.some((at) =>
-      (choice.what === 'bridge'
+      (isLong(choice.what)
         ? edgeOf(this.#land, at).ends.flatMap(
             (corner) => cornerOf(this.#land, corner).hexes,
           )
@@ -898,7 +1193,7 @@ export class World {
         bottom: between('bottom', by),
         left: between('left', by),
       };
-      this.#eye.resize(this.#frame, this.#seen);
+      this.#eye.resize(this.#frame, [...this.#seen, ...this.#far]);
     });
   }
 
@@ -914,7 +1209,7 @@ export class World {
     this.#composer.setPixelRatio(pixels);
     this.#composer.setSize(width, height);
     this.#clouds.size(width * pixels, height * pixels);
-    this.#eye.resize(this.#frame, this.#seen);
+    this.#eye.resize(this.#frame, [...this.#seen, ...this.#far]);
     this.#scenery?.fit(width, height, this.#renderer.getDrawingBufferSize(new Vector2()));
     this.#turnHomes();
     this.#settle();
@@ -986,8 +1281,12 @@ export class World {
     if (passed > 0 && (!this.#party || this.#scenery?.passing !== null))
       this.#scenery?.visit(time.value, passed);
     for (const tick of this.#ticks) tick(time.value, passed);
-    for (const { sails } of this.#pieces.values())
+    for (const { sails, key, group, at } of this.#pieces.values()) {
       if (sails !== null) sails.rotation.z = -time.value * 0.6;
+      if (!key.startsWith('airship')) continue;
+      const high = Math.sin(time.value * 1.3 + at) * SHIP.sways;
+      for (const part of group.children) part.position.y = high;
+    }
   }
 
   readonly #loop = (now: number) => {
@@ -1127,6 +1426,8 @@ export class World {
 
   #clear() {
     this.#island.removeFromParent();
+    for (const mist of this.#mists.values()) mist.dispose();
+    this.#mists.clear();
     disposeAll(this.#island);
     this.#ticks = [];
     this.#gives.clear();

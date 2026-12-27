@@ -19,6 +19,7 @@ it('say what everything costs, and fit the narrowest phone', async () => {
   await document.fonts.ready;
   for (const cost of [
     '1 bloomwood and 1 amber',
+    '1 bloomwood and 1 silk',
     '1 bloomwood, 1 amber, 1 silk and 1 sunseed',
     '2 sunseed and 3 skyglass',
     '1 silk, 1 sunseed and 1 skyglass',

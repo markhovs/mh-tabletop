@@ -33,6 +33,7 @@ import { isStormy } from './storm';
 import { OfferPanel, TradePanel } from './Trade';
 import s from './table.module.css';
 import { choiceOf, isAsked, tipFor } from './turns';
+import type { Choice } from './world/world';
 
 type Props = TableProps<SkyfolkView, SkyfolkIntent>;
 
@@ -47,7 +48,7 @@ export function Table(props: Props) {
   const nameOf = namesAt(props);
   const asked = open && isAsked(view);
   const busy = pending !== null || !connected;
-  const choice = asked ? choiceOf(view, plan.tool) : null;
+  const choice = asked ? choiceOf(view, plan.tool, plan.from) : null;
   const chosen =
     choice !== null && plan.chosen !== null && choice.places.includes(plan.chosen)
       ? plan.chosen
@@ -72,10 +73,11 @@ export function Table(props: Props) {
     world.celebrate(sideOf(view.players, winner), homes, false);
     world.release();
   }, [winner, resultShown, world, view]);
+  const { goal } = view;
   const most = Math.max(...Object.values(now.points));
   useEffect(() => {
-    if (world !== null) world.twilight = twilightAt(most);
-  }, [world, most]);
+    if (world !== null) world.twilight = twilightAt(most, goal);
+  }, [world, most, goal]);
 
   const stormy = isStormy(step, view);
   const playingNow = step?.id;
@@ -100,7 +102,8 @@ export function Table(props: Props) {
         chosen={chosen}
         onChoose={(at) => change({ chosen: at })}
         onConfirm={(at) => {
-          if (!busy && choice !== null) confirm(view, choice.what, at, send, change);
+          if (choice !== null && (choice.picks || !busy))
+            confirm(view, choice, at, send, change);
         }}
         flares={flares}
       />
@@ -142,7 +145,7 @@ export function Table(props: Props) {
             </div>
           ) : null}
           {choice !== null && chosen !== null && shape === 'large' ? (
-            <Tip {...props} what={choice.what} at={chosen} />
+            <Tip {...props} choice={choice} at={chosen} />
           ) : null}
           <Panels {...props} asked={asked} open={open} />
           {view.step.kind === 'over' ? null : (
@@ -150,7 +153,7 @@ export function Table(props: Props) {
               points={Object.fromEntries(
                 view.players.map((id) => [id, pointsSeen(now, id, view.you)]),
               )}
-              {...{ you, nameOf }}
+              {...{ you, nameOf, goal }}
               place={noticeAt(view.players.length, stage, insets)}
             />
           )}
@@ -203,11 +206,8 @@ function Panels(props: Props & { asked: boolean; open: boolean }) {
 }
 
 /** Above a place you chose: what it is good for. */
-function Tip({
-  what,
-  at,
-  ...props
-}: Props & { what: NonNullable<ReturnType<typeof choiceOf>>['what']; at: number }) {
+function Tip({ choice, at, ...props }: Props & { choice: Choice; at: number }) {
+  const { what } = choice;
   const { view, stage, insets } = props;
   const { world } = usePlaying(view);
   const box = useRef<HTMLDivElement>(null);
@@ -228,7 +228,7 @@ function Tip({
     follow();
     return world.follow(follow);
   });
-  const { title, text } = tipFor(view, what, at, namesAt(props));
+  const { title, text } = tipFor(view, choice, at, namesAt(props));
   return (
     <div ref={box} data-place="tip" className={s.tip}>
       <b>{title}</b>
@@ -250,6 +250,7 @@ function useFreshPlans(
     const stays = kind.current === 'person' || kind.current === 'cards';
     change({
       tool: null,
+      from: null,
       chosen: null,
       giving: none(),
       note: null,
@@ -266,7 +267,7 @@ function useRefusal(
   useEffect(() => {
     if (refusal === null) return;
     hear('no');
-    change({ tool: null, chosen: null, giving: none() });
+    change({ tool: null, from: null, chosen: null, giving: none() });
   }, [refusal, change]);
 }
 
@@ -278,7 +279,10 @@ function useCalls(view: SkyfolkView, asked: boolean, seconds: number) {
   const { step, talk, you, turn } = view;
   const question = stepKey(view);
   const calls =
-    asked && ['board', 'first', 'cottage', 'roll', 'discard'].includes(step.kind);
+    asked &&
+    ['board', 'first', 'harbour', 'cottage', 'roll', 'discard', 'golden'].includes(
+      step.kind,
+    );
   useEffect(() => {
     if (calls) hear('turn');
   }, [calls]);

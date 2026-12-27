@@ -61,11 +61,11 @@ const at = <T>(list: readonly T[], i: number): T => {
   return found;
 };
 
-/** Works out the corners, edges and coast of any island of hexes, its middle moved by `shift` half widths. */
+/** Works out the corners and edges of any hexes, moved by `shift` half widths. */
 function layOut(
   places: readonly (readonly [q: number, r: number])[],
   shift: number,
-): Omit<Land, 'inwards'> {
+): Pick<Land, 'hexes' | 'corners' | 'edges'> {
   const corners: Corner[] = [];
   const edges: Edge[] = [];
   const cornerAt = new Map<string, number>();
@@ -102,7 +102,11 @@ function layOut(
     });
     return { q, r, x, y, corners: own, edges: sides };
   });
+  return { hexes, corners, edges };
+}
 
+/** The edges around one island, counterclockwise from the left of its first hex. */
+function coastOf({ hexes, edges }: ReturnType<typeof layOut>): number[] {
   // Along the coast counterclockwise, every edge starts at a corner of its own.
   const from = new Map<number, { edge: number; to: number }>();
   for (const hex of hexes) {
@@ -119,8 +123,15 @@ function layOut(
     coast.push(side.edge);
     corner = side.to;
   }
-  return { hexes, corners, edges, coast };
+  return coast;
 }
+
+/** Any hexes at all: islands with the open sky between them have no one coast. */
+export const hexagons = (places: readonly (readonly [q: number, r: number])[]): Land => ({
+  ...layOut(places, 0),
+  coast: [],
+  inwards: [],
+});
 
 /**
  * An island with six corners: `top` gardens along the top and the bottom, and
@@ -159,17 +170,13 @@ function islandOf(top: number, side: number): Land {
     }
     return path;
   });
-  return { ...land, inwards };
+  return { ...land, coast: coastOf(land), inwards };
 }
 
 /** The island of nineteen gardens. */
 export const SMALL: Land = islandOf(3, 3);
 /** The island of thirty gardens, for five or six. */
 export const LARGE: Land = islandOf(3, 4);
-
-/** The land that gardens lie on. */
-export const landOf = ({ gardens }: { gardens: readonly unknown[] }): Land =>
-  gardens.length > SMALL.hexes.length ? LARGE : SMALL;
 
 export const cornerOf = (land: Land, id: number): Corner => at(land.corners, id);
 export const edgeOf = (land: Land, id: number): Edge => at(land.edges, id);

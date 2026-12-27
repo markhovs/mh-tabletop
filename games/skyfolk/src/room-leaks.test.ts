@@ -28,18 +28,25 @@ function check({ to, msg }: Outgoing, state: RoomState): void {
     ...(s === null ? [] : [s.seed]),
   ]);
   if (msg.t !== 'room' || s === null || msg.view.game === null) return;
+  for (const secret of ['hidden', 'picks'])
+    expect(msg.view.game).not.toHaveProperty(secret);
   expect(msg.view.game).toEqual(skyfolk.viewFor(s, own));
 }
 
 it.each([
-  ['three or four', [3, 4, 3, 4]],
-  ['five or six', [5, 6]],
+  ['three or four', [3, 4], 0, 'none'],
+  ['three or four again', [3, 4], 2, 'none'],
+  ['five or six', [5, 6], 0, 'none'],
+  // What the clouds hide, and what others chose at a golden garden.
+  ['the cloud islands', [4], 4, 'fog'],
+  ['the unknown sky', [4], 5, 'world'],
 ])(
   'tells nobody a hand, a card or a seat secret, from the lobby to a rematch: %s',
-  (_, tables) => {
+  (_, tables, first, map) => {
     const seen = { rejoin: 0, timer: 0, refused: 0, taken: 0, meanwhile: 0 };
     let checked = 0;
-    for (const [g, players] of tables.entries()) {
+    for (const [i, players] of tables.entries()) {
+      const g = first + i;
       const rng = createRng(`skyfolk-leak:${g}`);
       const ctx = (now: number) => ({ now, game, rng });
       let now = 0;
@@ -51,7 +58,7 @@ it.each([
           ...DEFAULT_SETTINGS,
           seatOrder: 'random',
           turnTimerSec: 60,
-          options: { board: g % 2 === 0 ? 'balanced' : 'first' },
+          options: { board: g % 2 === 0 ? 'balanced' : 'first', map },
         },
         now,
       });

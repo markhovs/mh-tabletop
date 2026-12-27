@@ -14,4 +14,19 @@ export const options = [
     ],
     default: 'free',
   },
+  {
+    kind: 'choice',
+    key: 'map',
+    label: 'Open sky',
+    hint: 'More islands, and airships to reach them. Cloud islands hides gardens behind the clouds; Unknown sky is different every time. First flight lays the others as they were first drawn.',
+    choices: [
+      { value: 'none', label: 'Off' },
+      { value: 'shores', label: 'New shores' },
+      { value: 'islands', label: 'Scattered isles' },
+      { value: 'fog', label: 'Cloud islands' },
+      { value: 'desert', label: 'Past the Hollows' },
+      { value: 'world', label: 'Unknown sky' },
+    ],
+    default: 'none',
+  },
 ] as const satisfies readonly GameOption[];

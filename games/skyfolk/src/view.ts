@@ -1,7 +1,7 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
 import { ALL_GOODS, none, total } from './goods';
-import { handOf, landmarksOf, openPoints, pointsOf, supplyOf } from './state';
+import { goalOf, handOf, landmarksOf, openPoints, pointsOf, supplyOf } from './state';
 import type { Goods, Happening, SkyfolkState, SkyfolkView } from './types';
 
 /** Only the two it is about know what was stolen. */
@@ -16,6 +16,8 @@ const seenBy =
 function stockOf(s: SkyfolkState): Goods {
   const supply = supplyOf(s);
   const stock = none();
+  // Whoever chooses at the golden gardens may count it.
+  if (s.step.kind === 'golden') return supply;
   for (const good of ALL_GOODS) stock[good] = Math.min(2, supply[good]);
   return stock;
 }
@@ -33,6 +35,9 @@ export function viewFor(s: SkyfolkState, viewer: PlayerId | null): SkyfolkView {
     bridges: s.bridges,
     homes: s.homes,
     storm: s.storm,
+    ...(s.board.map === undefined
+      ? {}
+      : { airships: s.airships ?? {}, raider: s.raider ?? null, prizes: s.prizes ?? {} }),
     hand: viewer === null ? null : (s.hands[viewer] ?? null),
     cards: cards?.map(({ kind, turn }) => ({ kind, fresh: turn === s.turns })) ?? null,
     holds: each((p) => ({
@@ -49,7 +54,19 @@ export function viewFor(s: SkyfolkState, viewer: PlayerId | null): SkyfolkView {
     second: s.second ?? false,
     rolled: s.rolled,
     carded: s.carded,
-    step: s.step,
+    // Who has chosen is no secret, only what.
+    step:
+      s.step.kind === 'golden'
+        ? {
+            ...s.step,
+            owes: Object.fromEntries(
+              Object.entries(s.step.owes).filter(([p]) => s.picks?.[p] === undefined),
+            ),
+          }
+        : s.step,
+    pick: viewer === null ? null : (s.picks?.[viewer] ?? null),
+    fleet: s.fleet ?? { built: [], moved: false },
+    goal: goalOf(s),
     talk: s.talk,
     stock: stockOf(s),
     deck: s.deck.length,

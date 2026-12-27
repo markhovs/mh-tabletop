@@ -25,7 +25,7 @@ const places = (page: Page) =>
 async function act(page: Page): Promise<string | null> {
   if ((await places(page).count()) > 0) {
     // The keys do what a tap on the island does.
-    const go = button(page, /^(Place|Build|Send)$/);
+    const go = button(page, /^(Place|Build|Send|Fly there)$/);
     try {
       await places(page).first().press('Enter', AGAIN);
       await go.click(AGAIN);
@@ -43,12 +43,20 @@ async function act(page: Page): Promise<string | null> {
     await button(page, 'Give back').click();
     return 'give';
   }
+  const take = button(page, /^Take 1 /);
+  if ((await take.count()) > 0) {
+    while ((await take.count()) > 0) await take.first().click();
+    await button(page, 'Take').click();
+    return 'take';
+  }
   const from = page
     .getByRole('group', { name: 'What you can build' })
     .getByRole('button', { name: /, \d+ goods?$/, disabled: false });
   for (const [what, answer] of [
     ['begin', button(page, 'Begin here')],
     ['roll', button(page, 'Roll')],
+    // The storm, and then where to: the raider stays where it is.
+    ['storm', button(page, 'The storm')],
     ['steal', from],
     ['end', button(page, 'End turn')],
   ] as const) {
@@ -69,7 +77,8 @@ async function play(players: readonly Player[], turns: number): Promise<void> {
     for (const { page } of players) {
       const done = await act(page);
       if (done !== null) moved = Date.now();
-      if (done === 'end') ended++;
+      // Whoever is next waits, so that this moment can be looked at.
+      if (done === 'end' && ++ended === turns) return;
     }
     await players[0]?.page.waitForTimeout(100);
   }
@@ -159,6 +168,34 @@ test('five friends play on the large island, two in each turn', async ({
   for (const { page } of players) {
     await expect(page.getByText('next', { exact: true })).toBeVisible();
     await expect(button(page, /^(Ana|Ben|Cy|Dee|Eli|You): 2 points/)).toHaveCount(5);
+  }
+  expectNoProblems(players);
+});
+
+test('three friends begin on a map with more islands', async ({
+  device,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit',
+    'so many islands without a graphics card take it too long',
+  );
+  test.setTimeout(420_000);
+  const ana = await device('Ana', PHONE);
+  const friends = [await device('Ben', PHONE), await device('Cy', PHONE)];
+  const players = [ana, ...friends];
+  const link = await hostTable(ana, {
+    game: 'skyfolk',
+    choices: { 'Open sky': 'New shores' },
+  });
+  for (const friend of friends) await join(friend, link);
+  await start(players, (page) => page.getByRole('group', { name: 'Your goods' }));
+  await play(players, 1);
+  for (const { page } of players) {
+    await expect(button(page, /^(Ana|Ben|Cy|You): 2 points/)).toHaveCount(3);
+    await expect(
+      page.getByRole('group', { name: 'What you can build' }).getByText('Airship'),
+    ).toBeVisible();
   }
   expectNoProblems(players);
 });

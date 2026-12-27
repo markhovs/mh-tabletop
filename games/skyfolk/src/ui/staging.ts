@@ -12,6 +12,9 @@ export type Shown = Pick<
   | 'board'
   | 'bridges'
   | 'homes'
+  | 'airships'
+  | 'raider'
+  | 'prizes'
   | 'storm'
   | 'hand'
   | 'cards'
@@ -66,6 +69,7 @@ export const questionOf = ({ turns, step, talk: _, ...view }: SkyfolkView): stri
     'left' in step ? step.left : '',
     'round' in step ? step.round : '',
     step.kind === 'board' ? view.total : '',
+    step.kind === 'golden' ? Object.keys(step.owes).join() : '',
   ].join('.');
 
 /** The dice of the turn that is being played. */
@@ -80,6 +84,13 @@ export const shownFrom = (view: SkyfolkView): Shown => ({
   bridges: view.bridges,
   homes: view.homes,
   storm: view.storm,
+  ...(view.board.map === undefined
+    ? {}
+    : {
+        airships: view.airships ?? {},
+        raider: view.raider ?? null,
+        prizes: view.prizes ?? {},
+      }),
   hand: view.hand,
   cards: view.cards,
   holds: view.holds,
@@ -127,13 +138,14 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
     case 'threw':
       return {
         ...shown,
+        turn: null,
         throws: {
           among: shown.throws?.among ?? view.players,
           thrown: { ...shown.throws?.thrown, [what.by]: what.dice },
         },
       };
     case 'tied':
-      return { ...shown, throws: { among: what.who, thrown: {} } };
+      return { ...shown, turn: null, throws: { among: what.who, thrown: {} } };
     case 'first':
       return { ...shown, turn: what.by, throws: null };
     case 'turn':
@@ -154,6 +166,8 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
           : shown;
       if (what.what === 'bridge')
         return { ...paid, bridges: { ...paid.bridges, [at]: by } };
+      if (what.what === 'airship')
+        return { ...paid, airships: { ...paid.airships, [at]: by } };
       const windmill = what.what === 'windmill';
       return score(
         { ...paid, homes: { ...paid.homes, [at]: { by, windmill } } },
@@ -161,6 +175,28 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
         windmill ? POINTS.windmill - POINTS.cottage : POINTS.cottage,
       );
     }
+    case 'harbour': {
+      const { board } = shown;
+      const harbour = { edge: what.at, good: what.good };
+      return { ...shown, board: { ...board, harbours: [...board.harbours, harbour] } };
+    }
+    case 'sailed': {
+      const { [what.from]: _, ...airships } = shown.airships ?? {};
+      return { ...shown, airships: { ...airships, [what.to]: what.by } };
+    }
+    case 'found': {
+      const { board } = shown;
+      const gardens = board.gardens.with(what.at, what.garden);
+      return { ...shown, board: { ...board, gardens } };
+    }
+    case 'shore':
+      return score(
+        { ...shown, prizes: { ...shown.prizes, [what.at]: what.points } },
+        what.by,
+        what.points,
+      );
+    case 'raider':
+      return { ...shown, raider: what.to };
     case 'goods':
       return goods(shown, what.to, what.goods);
     case 'harvest':

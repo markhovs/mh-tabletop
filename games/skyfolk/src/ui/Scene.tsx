@@ -6,7 +6,8 @@ import { SIDES, sideOf } from '../content/people';
 import { CARDS, capital, cardWords, type NameOf } from '../content/words';
 import { ALL_GOODS, minus, none } from '../goods';
 import { longestRoute } from '../island';
-import { cornerOf, hexOf, landOf } from '../land';
+import { cornerOf, hexOf } from '../land';
+import { landOf } from '../maps';
 import { lengthOf, PACE } from '../pace';
 import type { CardKind, Good, Goods, Happening, SkyfolkView } from '../types';
 import { backArt, goodArt } from './art';
@@ -16,6 +17,7 @@ import { Gust } from './Gust';
 import type { Plan } from './Playing';
 import s from './scene.module.css';
 import { hear } from './sound/play';
+import type { SoundName } from './sound/recipes';
 import type { Shown, Step } from './staging';
 import { GUST, HITS, type Point, wakes } from './storm';
 import type { World } from './world/world';
@@ -79,6 +81,11 @@ class Places {
   get cloud(): Point {
     return this.#world?.cloud() ?? this.supply;
   }
+  /** Where a good is torn away to: the storm's cloud, or the raider. */
+  thief(raider: number | null): Point {
+    if (raider === null) return this.cloud;
+    return this.#world?.screen({ what: 'raider', at: raider }, true) ?? this.supply;
+  }
   get supply(): Point {
     return this.#middle('supply');
   }
@@ -127,6 +134,48 @@ interface Act {
   play(run: Run, places: Places): Flight[] | undefined;
 }
 
+/** All that happened before this step, as far as it is known. */
+const before = ({ step, view: { happened, total } }: Pick<SceneProps, 'step' | 'view'>) =>
+  happened.slice(0, Math.max(0, happened.length - (total - step.id)));
+
+/** What happened last before this step, of these kinds; `null` when it is not known any more. */
+function lastOf<T extends Happening['type']>(
+  { step, view }: SceneProps,
+  ...types: readonly T[]
+): Extract<Happening, { type: T }> | null {
+  return (
+    before({ step, view }).findLast((what): what is Extract<Happening, { type: T }> =>
+      (types as readonly string[]).includes(what.type),
+    ) ?? null
+  );
+}
+
+/** Where the goods come from that someone starts with or found: gardens around a home, or one behind the clouds. */
+function sourcesOf(props: SceneProps, found: boolean): number[] {
+  const from = lastOf(props, 'placed', 'found');
+  const { board } = props.now;
+  if (from?.type === 'found') {
+    if (!found) return [];
+    // One piece may open more than one: what is chosen comes from the golden ones.
+    const news = before(props);
+    if (news.at(-1) === from && from.garden.kind !== 'golden') return [from.at];
+    const since = news.findLastIndex(({ type }) =>
+      ['placed', 'built', 'sailed'].includes(type),
+    );
+    return news
+      .slice(since + 1)
+      .flatMap((what) =>
+        what.type === 'found' && what.garden.kind === 'golden' ? [what.at] : [],
+      );
+  }
+  if (from === null || from.what !== 'cottage') return [];
+  return cornerOf(landOf(board), from.at).hexes.filter((hex) =>
+    found
+      ? board.gardens[hex]?.kind === 'golden'
+      : (board.gardens[hex]?.good ?? null) !== null,
+  );
+}
+
 /** The gardens that give on the dice of this turn. */
 function giving({ now, step }: SceneProps): number[] {
   const dice = now.dice ?? (step.prior?.type === 'rolled' ? step.prior.dice : null);
@@ -138,11 +187,16 @@ function giving({ now, step }: SceneProps): number[] {
 
 /** The sounds of these gardens, one kind after the other. */
 function sing({ now }: SceneProps, hexes: readonly number[]) {
-  const goods = new Set(hexes.map((hex) => now.board.gardens[hex]?.good ?? null));
+  const sounds = new Set(
+    hexes.flatMap((hex): SoundName[] => {
+      const { good = null, kind } = now.board.gardens[hex] ?? {};
+      if (kind === 'golden') return ['golden'];
+      return good === null ? [] : [`garden${good}`];
+    }),
+  );
   let wait = 40;
-  for (const good of goods) {
-    if (good === null) continue;
-    hear(`garden${good}`, wait);
+  for (const sound of sounds) {
+    hear(sound, wait);
     wait += 450;
   }
 }
@@ -156,25 +210,39 @@ function harvest(props: SceneProps, got: Record<string, Goods>, places: Places) 
   const left = Object.fromEntries(
     Object.entries(got).map(([id, goods]) => [id, [...goods]]),
   );
-  return hexes.flatMap((hex) => {
-    const good = now.board.gardens[hex]?.good ?? null;
-    if (good === null) return [];
-    return hexOf(landOf(now.board), hex).corners.flatMap((corner) => {
-      const home = now.homes[corner];
-      const due = home === undefined ? undefined : left[home.by];
-      if (home === undefined || due === undefined) return [];
-      const count = Math.min(home.windmill ? 2 : 1, due[good] ?? 0);
-      due[good] = (due[good] ?? 0) - count;
-      return swarm(
-        places.garden(hex),
-        places.of(home.by, good),
-        goodArt(good),
-        count,
-        home.by === view.you,
-        250,
+  const isGolden = (hex: number) => now.board.gardens[hex]?.kind === 'golden';
+  const fly = (hex: number, count: number, good: Good, by: string) => {
+    const due = left[by];
+    if (due === undefined) return [];
+    const n = Math.min(count, due[good] ?? 0);
+    due[good] = (due[good] ?? 0) - n;
+    return swarm(
+      places.garden(hex),
+      places.of(by, good),
+      goodArt(good),
+      n,
+      by === view.you,
+      250,
+    );
+  };
+  // What is left when the others have given came from the golden gardens.
+  return hexes
+    .toSorted((a, b) => Number(isGolden(a)) - Number(isGolden(b)))
+    .flatMap((hex) => {
+      const homes = hexOf(landOf(now.board), hex).corners.flatMap(
+        (corner) => now.homes[corner] ?? [],
       );
+      return homes.flatMap(({ by, windmill }) => {
+        const count = windmill ? 2 : 1;
+        const good = now.board.gardens[hex]?.good ?? null;
+        if (good !== null) return fly(hex, count, good, by);
+        if (!isGolden(hex)) return [];
+        return Array.from({ length: count }).flatMap(() => {
+          const any = ALL_GOODS.find((one) => (left[by]?.[one] ?? 0) > 0);
+          return any === undefined ? [] : fly(hex, 1, any, by);
+        });
+      });
     });
-  });
 }
 
 /** Goods from one place to another, each good from its own place in a hand. */
@@ -191,7 +259,7 @@ const send = (
 /** What is seen and heard of one happening. */
 function act(props: SceneProps): Act['play'] {
   const { step, view, world, land, change } = props;
-  const { what, prior, after } = step;
+  const { what, after } = step;
   const { you } = view;
   const arrive = PACE.flight - 50;
   switch (what.type) {
@@ -226,27 +294,58 @@ function act(props: SceneProps): Act['play'] {
         if (what.by !== you) world?.point({ what: what.what, at: what.at });
         return undefined;
       };
+    case 'harbour':
+      return () => {
+        hear('bridge');
+        land(null);
+        if (what.by !== you) world?.point({ what: 'harbour', at: what.at });
+        return undefined;
+      };
+    case 'sailed':
+      return ({ at }) => {
+        hear('sail');
+        land(null);
+        if (what.by !== you)
+          at(PACE.sail, () => world?.point({ what: 'airship', at: what.to }));
+        return undefined;
+      };
+    case 'found':
+      return () => {
+        hear('clouds');
+        land(null);
+        return undefined;
+      };
+    case 'shore':
+      return () => {
+        hear('prize');
+        land(null);
+        world?.point({ what: 'cottage', at: what.at });
+        return undefined;
+      };
+    case 'raider':
+      return ({ at, calm }) => {
+        hear('raider');
+        land(null);
+        if (!calm && what.to !== null)
+          at(PACE.storm * HITS, () => navigator.vibrate?.([18, 40, 30]));
+        return undefined;
+      };
     case 'goods':
       return ({ at }, places) => {
-        const corner = prior?.type === 'placed' ? prior.at : null;
-        const hexes =
-          corner === null
-            ? []
-            : cornerOf(landOf(props.now.board), corner).hexes.filter(
-                (hex) => (props.now.board.gardens[hex]?.good ?? null) !== null,
-              );
+        const hexes = sourcesOf(props, what.found === true);
         world?.give(hexes);
         sing(props, hexes);
         at(arrive, () => land(null));
+        const to = (good: Good) => places.of(what.to, good);
+        const heard = what.to === you;
+        const [first] = hexes;
+        if (what.found)
+          return first === undefined
+            ? undefined
+            : send(what.goods, () => places.garden(first), to, heard);
         return hexes.flatMap((hex) => {
           const good = props.now.board.gardens[hex]?.good ?? 0;
-          return swarm(
-            places.garden(hex),
-            places.of(what.to, good),
-            goodArt(good),
-            1,
-            what.to === you,
-          );
+          return swarm(places.garden(hex), to(good), goodArt(good), 1, heard);
         });
       };
     case 'threw':
@@ -317,7 +416,11 @@ function act(props: SceneProps): Act['play'] {
             art: what.good === null ? backArt : goodArt(what.good),
             delay: 0,
             heard: false,
-            gust: places.cloud,
+            gust: places.thief(
+              lastOf(props, 'storm', 'raider')?.type === 'raider'
+                ? (props.now.raider ?? null)
+                : null,
+            ),
           },
         ];
       };

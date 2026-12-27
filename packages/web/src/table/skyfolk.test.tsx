@@ -14,6 +14,7 @@ import {
   played,
   type State,
   seenBy,
+  setSail,
 } from '../test/skyfolk-room';
 import { World } from '../test/still-island';
 
@@ -128,6 +129,69 @@ describe('your turn', () => {
     await button(screen, 'Trade with the supply').click();
     await expect.element(held(screen, 1, 'bloomwood')).toBeVisible();
     await expect.element(held(screen, 0, 'amber')).toBeVisible();
+  });
+});
+
+describe('on the open sky', () => {
+  const sky = (given: Partial<State> = {}) =>
+    setSail(4, 'shores', { ...given, hands: { [ANA]: [3, 3, 3, 3, 3] } });
+
+  const take = async (screen: Screen) => {
+    await expect.element(places(screen).first()).toBeVisible();
+    (places(screen).first().element() as HTMLElement).click();
+  };
+
+  it('builds an airship, and moves another one', async () => {
+    const { screen } = await playTable(entry, played(sky()));
+    await button(screen, 'Airship').click();
+    await take(screen);
+    await button(screen, 'Build').click();
+    await expect.element(held(screen, 2, 'bloomwood')).toBeVisible();
+    await expect.element(held(screen, 2, 'silk')).toBeVisible();
+    await button(screen, 'Airship').click();
+    await button(screen, 'Move one').click();
+    // A tap on one of yours is enough to pick it.
+    await expect.element(places(screen).first()).toHaveAccessibleName(/^Airship at/);
+    await take(screen);
+    await expect.element(screen.getByText('Where should it fly?')).toBeVisible();
+    await take(screen);
+    await button(screen, 'Fly there').click();
+    await expect.element(button(screen, 'End turn')).toBeVisible();
+    await expect.element(held(screen, 2, 'silk')).toBeVisible();
+    // Only one a turn.
+    await button(screen, 'Airship').click();
+    await expect.element(button(screen, 'Back')).toBeVisible();
+    expect(button(screen, 'Move one').elements()).toEqual([]);
+  });
+
+  it('sends the raider, or sends it away', async () => {
+    const start = sky({ step: { kind: 'storm' } });
+    const { screen } = await playTable(entry, played(start));
+    await button(screen, 'The raider').click();
+    await expect.element(button(screen, 'Send it away')).toBeVisible();
+    await button(screen, 'Back').click();
+    await button(screen, 'The storm').click();
+    await expect.element(places(screen).first()).toBeVisible();
+    expect(button(screen, 'Send it away').elements()).toEqual([]);
+    await button(screen, 'Back').click();
+    await button(screen, 'The raider').click();
+    await button(screen, 'Send it away').click();
+    await expect.element(button(screen, 'End turn')).toBeVisible();
+  });
+
+  it('gives any goods at a golden garden', async () => {
+    const start = sky({
+      step: { kind: 'golden', owes: { [ANA]: 2 }, number: 4, next: { kind: 'act' } },
+    });
+    const { screen } = await playTable(entry, played(start));
+    await expect.element(button(screen, 'Take')).toBeDisabled();
+    const goods = screen.getByRole('group', { name: 'Your goods' }).getByRole('button');
+    await goods.nth(1).click();
+    await goods.nth(4).click();
+    await button(screen, 'Take').click();
+    await expect.element(button(screen, 'End turn')).toBeVisible();
+    await expect.element(held(screen, 4, 'amber')).toBeVisible();
+    await expect.element(held(screen, 4, 'skyglass')).toBeVisible();
   });
 });
 

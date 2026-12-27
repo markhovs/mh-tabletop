@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import { none } from '../goods';
-import type { Goods, Piece, SkyfolkView } from '../types';
+import type { Goods, SkyfolkView } from '../types';
 import type { Flare } from './flare';
 import {
   finish,
@@ -21,6 +21,7 @@ import {
   type Staging,
   shownFrom,
 } from './staging';
+import type { Tool } from './turns';
 import type { World } from './world/world';
 
 /** A panel that you opened. */
@@ -33,11 +34,13 @@ export type Panel =
 
 /** What you are about to do, which nobody else knows yet. */
 export interface Plan {
-  /** What you want to build. */
-  tool: Piece | null;
+  /** What you want to build or do. */
+  tool: Tool | null;
+  /** The airship that you want to move, by where it is. */
+  from: number | null;
   /** The place you chose for it, or for what the game asks. */
   chosen: number | null;
-  /** What you would give back to the supply. */
+  /** What you would give back to the supply, or take from it. */
   giving: Goods;
   panel: Panel | null;
   /** Why something can't be done now. */
@@ -50,6 +53,7 @@ export interface Plan {
 
 export const NO_PLAN: Plan = {
   tool: null,
+  from: null,
   chosen: null,
   giving: none(),
   panel: null,

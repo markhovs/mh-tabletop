@@ -12,6 +12,14 @@ import { Lanterns } from './Lanterns';
 import s from './result.module.css';
 
 const COLUMNS: readonly Source[] = ['cottage', 'windmill', 'route', 'circle', 'landmark'];
+const MAP_COLUMNS: readonly Source[] = [
+  'cottage',
+  'windmill',
+  'shore',
+  'route',
+  'circle',
+  'landmark',
+];
 
 /** Who won, and what everyone's points were for. */
 export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
@@ -38,9 +46,10 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
       Number(b === winner) - Number(a === winner) ||
       (view.points[b] ?? 0) - (view.points[a] ?? 0),
   );
+  const columns = view.board.map === undefined ? COLUMNS : MAP_COLUMNS;
   const parts = (id: string) => {
     const all = partsOf(view, id);
-    return COLUMNS.map((column) =>
+    return columns.map((column) =>
       all.reduce((sum, { source, points }) => sum + (source === column ? points : 0), 0),
     );
   };
@@ -52,7 +61,7 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
           style={clothOf(sideOf(view.players, winner))}
           aria-hidden="true"
         >
-          <Lanterns lit={view.points[winner] ?? 0} />
+          <Lanterns lit={view.points[winner] ?? 0} goal={view.goal} />
           <b>{view.points[winner]}</b>
         </span>
         <h2>{winner === you ? words.you : words.wins(names.get(winner) ?? '')}</h2>
@@ -64,10 +73,10 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
             <th scope="col">
               <span className="sr-only">{words.player}</span>
             </th>
-            {COLUMNS.map((name, i) => (
-              <th key={name} scope="col" title={words.columns[i]}>
+            {columns.map((name) => (
+              <th key={name} scope="col" title={words.columns[name]}>
                 <Icon name={name} />
-                <span className="sr-only">{words.columns[i]}</span>
+                <span className="sr-only">{words.columns[name]}</span>
               </th>
             ))}
             <th scope="col">
@@ -85,7 +94,7 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
                 </span>
               </th>
               {parts(id).map((points, i) => (
-                <td key={COLUMNS[i]}>{points}</td>
+                <td key={columns[i]}>{points}</td>
               ))}
               <td>
                 <b>{view.points[id]}</b>

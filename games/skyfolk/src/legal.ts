@@ -15,14 +15,19 @@ import {
   total,
 } from './goods';
 import {
-  freeCorners,
+  firstCorners,
   freeEdgesAt,
   growsAt,
+  harbourPlaces,
+  isSky,
+  movable,
   neighbours,
   placesFor,
+  placesToSail,
   ratesOf,
 } from './island';
-import { cornerOf, landOf } from './land';
+import { cornerOf } from './land';
+import { isGround, landOf } from './maps';
 import { whyNot } from './moves';
 import { chance, handOf, supplyOf } from './state';
 import { ACTIONS, type Goods, type SkyfolkIntent, type SkyfolkState } from './types';
@@ -42,6 +47,8 @@ export function activePlayers(s: SkyfolkState): readonly PlayerId[] {
       const { owes } = s.step;
       return s.players.filter((p) => owes[p] !== undefined);
     }
+    case 'golden':
+      return Object.keys(s.step.owes).filter((p) => s.picks?.[p] === undefined);
     default:
       return [s.turn];
   }
@@ -65,6 +72,21 @@ function twoOf(supply: Goods): Goods[] {
   ).filter((goods) => has(supply, goods));
 }
 
+/** Some ways to choose so many goods from the supply, one starting at each good. */
+function waysToPick(supply: Goods, count: number): Goods[] {
+  const ways = ALL_GOODS.map((from) => {
+    const goods = none();
+    for (let i = 0, left = count; left > 0 && i < ALL_GOODS.length * count; i++) {
+      const good = ALL_GOODS[(from + i) % ALL_GOODS.length] ?? 0;
+      if (goods[good] >= supply[good]) continue;
+      goods[good] += 1;
+      left -= 1;
+    }
+    return goods;
+  });
+  return ways.filter((goods) => total(goods) === count);
+}
+
 /** One way to return goods for each way round the hand. */
 function waysToReturn(hand: Goods, count: number): Goods[] {
   const cards = asCards(hand);
@@ -80,10 +102,14 @@ function onYourTurn(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
   const supply = supplyOf(s);
   const rates = ratesOf(s, p);
   const intents: SkyfolkIntent[] = [{ type: 'end' }];
-  for (const what of ['bridge', 'cottage', 'windmill'] as const) {
+  for (const what of ['bridge', 'airship', 'cottage', 'windmill'] as const) {
     if (!has(hand, COST[what])) continue;
     for (const at of placesFor(s, p, what)) intents.push({ type: 'build', what, at });
   }
+  const { built = [], moved = false } = s.fleet ?? {};
+  if (!moved)
+    for (const from of movable(s, p, built))
+      for (const to of placesToSail(s, p, from)) intents.push({ type: 'sail', from, to });
   if (has(hand, COST.card) && s.deck.length > 0) intents.push({ type: 'buy' });
   for (const { give, take } of PAIRS) {
     const trade = minus(only(take), only(give, rates[give]));
@@ -146,13 +172,22 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
     case 'over':
       return [];
     case 'board':
-      return [{ type: 'begin' }, { type: 'again' }];
+      return s.step.fixed ? [{ type: 'begin' }] : [{ type: 'begin' }, { type: 'again' }];
     case 'first':
       return [{ type: 'roll' }];
+    case 'harbour':
+      return harbourPlaces(s).map((at) => ({ type: 'place', at }));
     case 'cottage':
-      return freeCorners(s).map((at) => ({ type: 'place', at }));
-    case 'bridge':
-      return freeEdgesAt(s, s.step.from).map((at) => ({ type: 'place', at }));
+      return firstCorners(s).map((at) => ({ type: 'place', at }));
+    case 'bridge': {
+      const { from } = s.step;
+      return [
+        ...freeEdgesAt(s, from).map((at): SkyfolkIntent => ({ type: 'place', at })),
+        ...freeEdgesAt(s, from, 'airship').map(
+          (at): SkyfolkIntent => ({ type: 'place', at, airship: true }),
+        ),
+      ];
+    }
     case 'roll':
       return [{ type: 'roll' }, ...cards(s, p)];
     case 'discard':
@@ -161,17 +196,28 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
         goods,
       }));
     case 'storm':
-      return s.board.gardens.flatMap((_, to): SkyfolkIntent[] =>
-        to === s.storm ? [] : [{ type: 'storm', to }],
-      );
+      return [
+        ...s.board.gardens.flatMap((_, to): SkyfolkIntent[] =>
+          to === s.storm || !isGround(s.board, to) ? [] : [{ type: 'storm', to }],
+        ),
+        ...(s.board.map === undefined ? [] : [null, ...s.board.gardens.keys()]).flatMap(
+          (to): SkyfolkIntent[] =>
+            to === (s.raider ?? null) || (to !== null && !isSky(s.board, to))
+              ? []
+              : [{ type: 'raid', to }],
+        ),
+      ];
+    case 'golden':
+      return waysToPick(supplyOf(s), s.step.owes[p] ?? 0).map((goods) => ({
+        type: 'pick',
+        goods,
+      }));
     case 'steal':
       return s.step.from.map((from) => ({ type: 'steal', from }));
     case 'bridges':
-      return placesFor(s, p, 'bridge').map((at) => ({
-        type: 'build',
-        what: 'bridge',
-        at,
-      }));
+      return (['bridge', 'airship'] as const).flatMap((what) =>
+        placesFor(s, p, what).map((at) => ({ type: 'build', what, at })),
+      );
     case 'act':
       return [...onYourTurn(s, p), ...cards(s, p)];
   }
@@ -197,8 +243,13 @@ const best = (places: readonly number[], value: (at: number) => number): number 
 export function autoMove(s: SkyfolkState, p: PlayerId): SkyfolkIntent {
   const legal = legalIntents(s, p);
   switch (s.step.kind) {
+    case 'harbour':
+      return {
+        type: 'place',
+        at: chance(s, `away-${p}`).shuffle(harbourPlaces(s))[0] ?? 0,
+      };
     case 'cottage':
-      return { type: 'place', at: best(freeCorners(s), (at) => worth(s, at)) };
+      return { type: 'place', at: best(firstCorners(s), (at) => worth(s, at)) };
     case 'discard': {
       const cards = chance(s, `away-${p}`).shuffle(asCards(handOf(s, p)));
       const goods = cards
@@ -208,9 +259,19 @@ export function autoMove(s: SkyfolkState, p: PlayerId): SkyfolkIntent {
     }
     case 'storm': {
       const places = chance(s, `away-${p}`).shuffle(
-        [...s.board.gardens.keys()].filter((hex) => hex !== s.storm),
+        [...s.board.gardens.keys()].filter(
+          (hex) => hex !== s.storm && isGround(s.board, hex),
+        ),
       );
       return { type: 'storm', to: best(places, (hex) => -neighbours(s, hex).length) };
+    }
+    // The goods they have the fewest of.
+    case 'golden': {
+      const hand = handOf(s, p);
+      const held = (goods: Goods) =>
+        ALL_GOODS.reduce<number>((sum, good) => sum + goods[good] * hand[good], 0);
+      const ways = legal.flatMap((intent) => (intent.type === 'pick' ? [intent] : []));
+      return ways.toSorted((a, b) => held(a.goods) - held(b.goods))[0] ?? { type: 'end' };
     }
     case 'act':
       return { type: 'end' };

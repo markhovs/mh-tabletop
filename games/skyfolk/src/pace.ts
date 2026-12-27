@@ -22,6 +22,10 @@ export const PACE = {
   harvest: 1_550,
   nothing: 900,
   storm: 1_500,
+  /** An airship flies to another place. */
+  sail: 1_300,
+  /** The clouds open, and the garden behind them rises. */
+  found: 1_900,
   card: 1_700,
   prize: 1_700,
 } as const;
@@ -37,6 +41,7 @@ export function lengthOf(what: Happening): number {
     case 'threw':
       return PACE.dice.rolls + PACE.dice.lies;
     case 'placed':
+    case 'harbour':
     case 'built':
       return PACE.built;
     case 'turn':
@@ -56,7 +61,14 @@ export function lengthOf(what: Happening): number {
     case 'gathered':
       return Object.keys(what.from).length > 0 ? PACE.harvest : PACE.nothing;
     case 'storm':
+    case 'raider':
       return PACE.storm;
+    case 'sailed':
+      return PACE.sail;
+    case 'found':
+      return PACE.found;
+    case 'shore':
+      return PACE.prize;
     case 'bought':
     case 'played':
       return PACE.card;
@@ -78,4 +90,5 @@ export const stepKey = ({ turns, step }: Pick<SkyfolkState, 'turns' | 'step'>): 
     step.kind,
     'placed' in step ? step.placed : '',
     'round' in step ? step.round : '',
+    step.kind === 'harbour' ? step.left : '',
   ].join('.');

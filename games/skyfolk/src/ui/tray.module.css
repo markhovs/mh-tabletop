@@ -262,6 +262,29 @@ button.good:enabled img {
   flex-wrap: nowrap;
 }
 
+/* An airship among the pieces: each a little smaller. */
+.large.five {
+  --thing: 78px;
+}
+
+.slim.five {
+  --thing: min(72px, 18.6vw);
+}
+
+.slim.five .thing em {
+  padding-inline: 5px;
+  font-size: 13px;
+}
+
+.tight.five {
+  --thing: min(64px, 18.6vw);
+}
+
+.row.five {
+  --good-size: clamp(50px, 4vw, 60px);
+  --thing: clamp(70px, 5.4vw, 84px);
+}
+
 .short {
   --below: 16px;
   --good-size: min(42px, 5.6vw);
@@ -276,6 +299,11 @@ button.good:enabled img {
 
 .short .thing .who {
   bottom: 0;
+}
+
+/* Five pieces beside the goods. */
+.short.five {
+  --thing: min(56px, 7.1vw);
 }
 
 /* Now the goods are what a finger must hit, and nothing can be built. */

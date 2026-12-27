@@ -12,7 +12,7 @@ import {
 import { SIDES, sideOf } from '../content/people';
 import { type NameOf, things } from '../content/words';
 import { longestRoute } from '../island';
-import { landOf } from '../land';
+import { landOf } from '../maps';
 import { PACE } from '../pace';
 import type { SkyfolkView } from '../types';
 import type { Sender } from './Flares';
@@ -126,22 +126,22 @@ export function Island({
       )}
       {choice === null || world === null ? null : (
         <Places
-          key={choice.what}
+          key={`${choice.what} ${choice.picks ?? false}`}
           world={world}
           what={choice.what}
           places={choice.places}
           label={things.places}
           chosen={chosen}
-          nameAt={(at) => placeName(view, choice.what, at, nameOf)}
+          nameAt={(at) => placeName(view, choice, at, nameOf)}
           onFocus={onChoose}
-          onPress={(at) => (at === chosen ? onConfirm(at) : onChoose(at))}
+          onPress={(at) => (at === chosen || choice.picks ? onConfirm(at) : onChoose(at))}
         />
       )}
       {flares === null || world === null ? null : (
         <Places
           world={world}
           what="storm"
-          places={[...view.board.gardens.keys()]}
+          places={gardensOf(view)}
           label={things.gardens}
           nameAt={(at) => things.flare(gardenName(view, at))}
           onPress={flares.send}
@@ -165,6 +165,12 @@ export function Island({
   );
 }
 
+/** Where a flare may be sent from the keyboard: the gardens, and the clouds. */
+const gardensOf = ({ board }: SkyfolkView) =>
+  board.gardens.flatMap(({ kind }, hex) =>
+    kind === 'sky' || kind === 'edge' ? [] : [hex],
+  );
+
 /** Keeps the world as the table looks now. */
 function useWorld(
   world: World | null,
@@ -178,7 +184,8 @@ function useWorld(
   // Every view brings the same things in new objects: only what changed is passed on.
   const key = {
     board: JSON.stringify(now.board),
-    pieces: JSON.stringify([now.homes, now.bridges]),
+    pieces: JSON.stringify([now.homes, now.bridges, now.airships]),
+    prizes: JSON.stringify(now.prizes ?? {}),
     choice: JSON.stringify(choice),
     frame: JSON.stringify(frame),
   };
@@ -213,9 +220,23 @@ function useWorld(
         at: Number(at),
         side: sideOf(players, by),
       })),
+      ...Object.entries(now.airships ?? {}).map(([at, by]) => ({
+        what: 'airship' as const,
+        at: Number(at),
+        side: sideOf(players, by),
+      })),
     ];
     world.stand(pieces, shown.current === world);
   }, [world, key.pieces]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: by what is in it
+  useEffect(() => {
+    world?.honour(latest.current.now.prizes ?? {});
+  }, [world, key.prizes]);
+  useEffect(() => {
+    // There is none on the island alone.
+    if (now.raider === undefined) return;
+    world?.raider(now.raider, shown.current === world ? PACE.storm : 0);
+  }, [world, now.raider]);
   useEffect(() => {
     world?.storm(now.storm, shown.current === world ? PACE.storm : 0);
   }, [world, now.storm]);
@@ -329,8 +350,8 @@ function usePress(
       const at = find(event, REACH.tap);
       if (
         at !== null &&
-        at === chosen &&
-        (event.pointerType !== 'mouse' || fixed.current)
+        (choice.picks ||
+          (at === chosen && (event.pointerType !== 'mouse' || fixed.current)))
       ) {
         fixed.current = false;
         onConfirm(at);
@@ -342,7 +363,13 @@ function usePress(
     },
     onPointerMove(event: PointerEvent<HTMLElement>) {
       if (holding.current.length > 0 && slipped(event)) letGo();
-      if (choice === null || event.pointerType !== 'mouse' || event.buttons !== 0) return;
+      if (
+        choice === null ||
+        choice.picks ||
+        event.pointerType !== 'mouse' ||
+        event.buttons !== 0
+      )
+        return;
       if (fixed.current && chosen !== null) return;
       const at = find(event, REACH.mouse);
       if (at !== chosen) onChoose(at);

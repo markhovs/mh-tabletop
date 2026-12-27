@@ -12,8 +12,8 @@ import {
   type Vector3,
 } from 'three';
 
-import { type Land, SMALL } from '../../../land';
-import type { Harbour } from '../../../types';
+import { landOf } from '../../../maps';
+import type { Board } from '../../../types';
 import type { Materials, Tides } from '../materials';
 import { gardenAt, harbourAt, type Spot } from '../places';
 import { makeBirds } from './birds';
@@ -74,8 +74,7 @@ export class Scenery {
   /** Materials made only for this. */
   readonly #own: Material[];
   #falls: Group | null = null;
-  #land: Land = SMALL;
-  #harbours: readonly Harbour[] = [];
+  #board: Board | null = null;
   #posts: Spot[] = [];
   #room: Room = 'wide';
   #around = 0;
@@ -137,12 +136,12 @@ export class Scenery {
   }
 
   /** Another island was raised. */
-  lay(land: Land, harbours: readonly Harbour[]) {
-    this.#land = land;
-    this.#harbours = harbours;
+  lay(board: Board) {
+    const land = landOf(board);
+    this.#board = board;
     this.#posts = [
       ...land.hexes.map((_, hex) => gardenAt(land, hex)),
-      ...harbours.map(({ edge }) => harbourAt(land, edge)),
+      ...board.harbours.map(({ edge }) => harbourAt(board, edge)),
     ];
     this.#pour();
   }
@@ -209,14 +208,13 @@ export class Scenery {
 
   /** Water falls where this island has no harbour, on the side you look from. */
   #pour() {
-    if (this.#harbours.length === 0) return;
+    if (this.#board === null) return;
     if (this.#falls !== null) {
       this.#falls.removeFromParent();
       letGo(this.#falls);
     }
     this.#falls = makeFalls(
-      this.#land,
-      this.#harbours,
+      this.#board,
       this.#around,
       this.#amount.puffs,
       this.#materials,

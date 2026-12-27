@@ -8,7 +8,7 @@ import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { clothOf } from './art';
 import s from './banner.module.css';
 import { Die } from './Die';
-import { NEAR } from './finale';
+import { nearTo } from './finale';
 import { Icon } from './Icon';
 import { Lanterns } from './Lanterns';
 import { usePlaying } from './Playing';
@@ -93,7 +93,7 @@ export function Banner({
         next && s.next,
         isLarge(view.players.length) && s.many,
         victim && s.victim,
-        points >= NEAR && s.near,
+        points >= nearTo(view.goal) && s.near,
         givesBack(now, view, id) && s.heavy,
         flares.some(({ by }) => by === id) && s.calls,
         // The sky belongs to the winner's flag now, and the result says the rest.
@@ -103,7 +103,7 @@ export function Banner({
       <span className={s.cloth} style={clothOf(side)} data-place="cloth" data-ambient>
         {now.throws === null ? (
           <>
-            <Lanterns lit={points} />
+            <Lanterns lit={points} goal={view.goal} />
             <span className={s.points}>
               <b>{points}</b>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">

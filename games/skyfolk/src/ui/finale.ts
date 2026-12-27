@@ -13,9 +13,19 @@ export function partsOf(view: SkyfolkView, id: PlayerId): Part[] {
     each: number,
     landmark: Landmark | null = null,
   ): Part[] => (count === 0 ? [] : [{ source, count, points: count * each, landmark }]);
+  const shores = Object.entries(view.prizes ?? {}).flatMap(([corner, points]) =>
+    view.homes[Number(corner)]?.by === id ? [points] : [],
+  );
+  const shore: Part = {
+    source: 'shore',
+    count: shores.length,
+    points: shores.reduce((sum, points) => sum + points, 0),
+    landmark: null,
+  };
   return [
     ...some('cottage', homesOf(view, id, false).length, POINTS.cottage),
     ...some('windmill', homesOf(view, id, true).length, POINTS.windmill),
+    ...(shore.count > 0 ? [shore] : []),
     ...some('route', Number(view.route === id), POINTS.route),
     ...some('circle', Number(view.circle === id), POINTS.circle),
     ...(view.landmarks?.[id] ?? [])
@@ -57,8 +67,8 @@ export function finaleOf(view: SkyfolkView): Finale {
 /** How the end of the game takes the stage, in ms, before the result does. */
 export const endingTime = (view: SkyfolkView): number => finaleOf(view).ends;
 
-/** From how many points on everyone is told that someone is close. */
-export const NEAR = 8;
+/** From how many points on everyone is told that someone is close to the goal. */
+export const nearTo = (goal: number): number => goal - 2;
 /** How much of the evening has come, by the most points that anyone shows. */
-export const twilightAt = (points: number): number =>
-  points < NEAR ? 0 : points === NEAR ? 0.3 : 0.55;
+export const twilightAt = (points: number, goal: number): number =>
+  points < nearTo(goal) ? 0 : points === nearTo(goal) ? 0.3 : 0.55;

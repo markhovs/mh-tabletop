@@ -25,13 +25,19 @@ export const ACTIONS = ['stormcaller', 'builders', 'windfall', 'gathering'] as c
 export type Action = (typeof ACTIONS)[number];
 export type CardKind = Action | Landmark;
 
-export type Piece = 'bridge' | 'cottage' | 'windmill';
+export type Piece = 'bridge' | 'airship' | 'cottage' | 'windmill';
+
+/** A map with open sky between its islands, and for how many. */
+export type MapId =
+  `${'shores' | 'islands' | 'fog' | 'desert'}-${3 | 4 | 6}` | `world-${4 | 6}`;
 
 export interface Garden {
   /** What grows here; nothing on the Hollow Isle. */
   good: Good | null;
   /** The roll that brings it. */
   number: number | null;
+  /** Open sky, clouds that nobody has looked behind yet, or a golden garden, which gives any good. */
+  kind?: 'sky' | 'clouds' | 'golden' | 'edge';
 }
 
 export interface Harbour {
@@ -44,6 +50,8 @@ export interface Harbour {
 export interface Board {
   gardens: Garden[];
   harbours: Harbour[];
+  /** None on the island alone. */
+  map?: MapId;
 }
 
 export interface Home {
@@ -62,13 +70,15 @@ export type Throws = Record<PlayerId, [number, number]>;
 
 /** What is asked now, and of whom. */
 export type Step =
-  /** The host may have the island laid again. */
-  | { kind: 'board' }
+  /** The host may have the island laid again, unless it is always the same. */
+  | { kind: 'board'; fixed?: true }
   /**
    * Dice for the first turn. Whoever is `among` them throws once a round, in
    * any order; those who tie for the highest go on to the next.
    */
   | { kind: 'first'; round: number; among: PlayerId[]; thrown: Throws }
+  /** Everyone in turn places the harbour drawn for them, before the first cottage. */
+  | { kind: 'harbour'; good: Good | null; left: number; first: PlayerId }
   /** The first cottages, once round and once back. */
   | { kind: 'cottage'; placed: number }
   | { kind: 'bridge'; placed: number; from: number }
@@ -77,10 +87,27 @@ export type Step =
   | { kind: 'discard'; owes: Record<PlayerId, number> }
   | { kind: 'storm' }
   | { kind: 'steal'; from: PlayerId[] }
-  /** Bridges to build for free. */
+  /** Bridges to build for free, or airships. */
   | { kind: 'bridges'; left: number }
+  /**
+   * Everyone at a golden garden takes this many goods of their choice; what each
+   * chose stays secret until all have. It follows a roll of `number`, or whoever
+   * found the garden behind the clouds takes theirs, and then `next` goes on.
+   */
+  | {
+      kind: 'golden';
+      owes: Record<PlayerId, number>;
+      number: number | null;
+      next: AfterGolden;
+    }
   | { kind: 'act' }
   | { kind: 'over'; winner: PlayerId };
+
+/** What goes on once everyone has chosen their goods. */
+export type AfterGolden = Extract<
+  Step,
+  { kind: 'act' | 'bridge' | 'bridges' | 'cottage' | 'roll' }
+> | null;
 
 /** What someone says to the player whose turn it is. */
 export type Answer = { kind: 'yes' } | { kind: 'no' } | { kind: 'trade'; trade: Trade };
@@ -98,12 +125,22 @@ export type Happening =
   | { type: 'threw'; by: PlayerId; dice: [number, number] }
   | { type: 'tied'; who: PlayerId[] }
   | { type: 'first'; by: PlayerId; sum: number }
-  | { type: 'placed'; by: PlayerId; what: 'bridge' | 'cottage'; at: number }
-  | { type: 'goods'; to: PlayerId; goods: Goods }
+  | { type: 'harbour'; by: PlayerId; at: number; good: Good | null }
+  | { type: 'placed'; by: PlayerId; what: 'bridge' | 'airship' | 'cottage'; at: number }
+  /** With the second cottage, or `found` behind the clouds. */
+  | { type: 'goods'; to: PlayerId; goods: Goods; found?: true }
   | { type: 'turn'; by: PlayerId; second?: boolean }
   | { type: 'rolled'; by: PlayerId; dice: [number, number] }
   /** `short` are the goods there were too few of, so not everything came. */
   | { type: 'harvest'; got: Record<PlayerId, Goods>; short: Good[] }
+  /** An airship moved on. */
+  | { type: 'sailed'; by: PlayerId; from: number; to: number }
+  /** The clouds opened. */
+  | { type: 'found'; by: PlayerId; at: number; garden: Garden }
+  /** Someone's first home on another island. */
+  | { type: 'shore'; by: PlayerId; at: number; points: number }
+  /** The raider flew on; `null` is away from everything. */
+  | { type: 'raider'; by: PlayerId; to: number | null }
   | { type: 'returned'; by: PlayerId; goods: Goods }
   | { type: 'storm'; by: PlayerId; to: number }
   | { type: 'stolen'; by: PlayerId; from: PlayerId; good: Good | null }
@@ -125,6 +162,21 @@ export interface Island {
   homes: Record<number, Home>;
   /** The garden the storm is over. */
   storm: number;
+  /** Airships by their edges. Tables without open sky have none, nor what follows. */
+  airships?: Record<number, PlayerId>;
+  /** The open sky where the raider is; `null` when it is away. */
+  raider?: number | null;
+  /** The points that came with a home on another island, by its corner. */
+  prizes?: Record<number, number>;
+}
+
+/** What is still to come, the next at the end each time. */
+export interface Hidden {
+  /** Behind the clouds, and the numbers for it. */
+  places: Garden[];
+  numbers: number[];
+  /** What the harbours trade that are still to be placed. */
+  harbours?: (Good | null)[];
 }
 
 export interface SkyfolkState extends Island {
@@ -134,6 +186,16 @@ export interface SkyfolkState extends Island {
   host: PlayerId;
   /** The host chose a balanced island. */
   balanced: boolean;
+  /** Nobody may know. */
+  hidden?: Hidden;
+  /** The host wants the map as it is drawn. */
+  drawn?: true;
+  /** The islands each has been on, or began on. */
+  known?: Record<PlayerId, string[]>;
+  /** This turn's airships, which stay where they are, and whether another moved. */
+  fleet?: { built: number[]; moved: boolean };
+  /** What everyone chose at the golden gardens so far. Only they know. */
+  picks?: Record<PlayerId, Goods>;
   /** How often the island was laid. */
   laid: number;
   hands: Record<PlayerId, Goods>;
@@ -172,11 +234,14 @@ export interface SkyfolkState extends Island {
 export type SkyfolkIntent =
   | { type: 'begin' }
   | { type: 'again' }
-  | { type: 'place'; at: number }
+  | { type: 'place'; at: number; airship?: boolean | undefined }
   | { type: 'roll' }
   | { type: 'return'; goods: Goods }
   | { type: 'storm'; to: number }
+  | { type: 'raid'; to: number | null }
   | { type: 'steal'; from: PlayerId }
+  | { type: 'pick'; goods: Goods }
+  | { type: 'sail'; from: number; to: number }
   | { type: 'build'; what: Piece; at: number }
   | { type: 'buy' }
   | { type: 'play'; card: 'stormcaller' | 'builders' }
@@ -217,7 +282,13 @@ export interface SkyfolkView extends Island {
   second: boolean;
   rolled: boolean;
   carded: boolean;
+  /** At golden gardens, only whoever has yet to choose owes something. */
   step: Step;
+  /** What you chose at the golden gardens, while others still think. */
+  pick: Goods | null;
+  fleet: { built: number[]; moved: boolean };
+  /** The points it takes to win. */
+  goal: number;
   talk: Talk;
   /** How many of each good the supply has, where 2 means two or more. */
   stock: Goods;
@@ -227,7 +298,7 @@ export interface SkyfolkView extends Island {
 }
 
 /** What brings points. */
-export type Source = 'cottage' | 'windmill' | 'route' | 'circle' | 'landmark';
+export type Source = 'cottage' | 'windmill' | 'shore' | 'route' | 'circle' | 'landmark';
 /** One part of someone's points. */
 export interface Part {
   source: Source;

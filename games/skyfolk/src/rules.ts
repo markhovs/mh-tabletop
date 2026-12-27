@@ -3,8 +3,8 @@ import { z } from 'zod';
 
 import { MOST } from './content';
 import { game } from './content/game';
-import { LARGE } from './land';
 import { activePlayers, autoMove, legalIntents, optionalPlayers } from './legal';
+import { EDGES, HEXES } from './maps';
 import { apply } from './moves';
 import { options } from './options';
 import { lengthOfAll, stepKey } from './pace';
@@ -15,7 +15,7 @@ import { viewFor } from './view';
 const place = z
   .int()
   .min(0)
-  .max(LARGE.edges.length - 1);
+  .max(EDGES - 1);
 const player = z.string().max(64);
 const count = z.int().min(0).max(MOST);
 const goods = z.tuple([count, count, count, count, count]);
@@ -35,13 +35,20 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
   intentSchema: z.union([
     z.strictObject({ type: z.enum(['begin', 'again', 'roll', 'buy', 'end']) }),
     z.strictObject({ type: z.enum(['withdraw', 'retract']) }),
-    z.strictObject({ type: z.literal('place'), at: place }),
+    z.strictObject({
+      type: z.literal('place'),
+      at: place,
+      airship: z.boolean().optional(),
+    }),
     z.strictObject({ type: z.literal('return'), goods }),
     z.strictObject({ type: z.literal('storm'), to: place }),
+    z.strictObject({ type: z.literal('raid'), to: place.nullable() }),
     z.strictObject({ type: z.literal('steal'), from: player }),
+    z.strictObject({ type: z.literal('pick'), goods }),
+    z.strictObject({ type: z.literal('sail'), from: place, to: place }),
     z.strictObject({
       type: z.literal('build'),
-      what: z.enum(['bridge', 'cottage', 'windmill']),
+      what: z.enum(['bridge', 'airship', 'cottage', 'windmill']),
       at: place,
     }),
     z.strictObject({
@@ -65,7 +72,7 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
     flare: z
       .int()
       .min(0)
-      .max(LARGE.hexes.length - 1),
+      .max(HEXES - 1),
   }),
 
   create: (players, seed, given, _carried, host) => create(players, seed, given, host),

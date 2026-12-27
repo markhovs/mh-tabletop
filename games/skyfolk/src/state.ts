@@ -6,7 +6,7 @@ import {
   readOptions,
 } from '@mh-tabletop/platform';
 
-import { layBoard } from './board';
+import { layBoard, layMap } from './board';
 import {
   boxFor,
   CIRCLE_FROM,
@@ -18,9 +18,18 @@ import {
 } from './content';
 import { firstFlight } from './first-flight';
 import { ALL_GOODS, minus, none, only, plus, total } from './goods';
-import { growsAt, homesOf, routeHolder } from './island';
+import { cloudsAt, growsAt, homesOf, islandsAt, routeHolder } from './island';
+import { chartOf, isMixed, mapFor } from './maps';
 import { options } from './options';
-import type { Board, Good, Goods, Happening, Landmark, SkyfolkState } from './types';
+import type {
+  AfterGolden,
+  Board,
+  Good,
+  Goods,
+  Happening,
+  Landmark,
+  SkyfolkState,
+} from './types';
 
 /** How many happenings the table remembers: a good many rounds. */
 const REMEMBERED = 80;
@@ -46,13 +55,27 @@ export function supplyOf(s: Pick<SkyfolkState, 'hands'>): Goods {
 export const landmarksOf = (s: Pick<SkyfolkState, 'cards'>, p: PlayerId): Landmark[] =>
   (s.cards[p] ?? []).map((card) => card.kind).filter(isLandmark);
 
+/** What each of someone's homes on other islands brought. */
+export const shoresOf = (
+  { homes, prizes = {} }: Pick<SkyfolkState, 'homes' | 'prizes'>,
+  p: PlayerId,
+): number[] =>
+  Object.entries(prizes).flatMap(([at, points]) =>
+    homes[Number(at)]?.by === p ? [points] : [],
+  );
+
+/** The points it takes to win. */
+export const goalOf = ({ board: { map } }: Pick<SkyfolkState, 'board'>): number =>
+  map === undefined ? TO_WIN : chartOf(map).plan.goal;
+
 /** The points everyone can count. */
 export const openPoints = (
-  s: Pick<SkyfolkState, 'bridges' | 'homes' | 'route' | 'circle'>,
+  s: Pick<SkyfolkState, 'homes' | 'route' | 'circle' | 'prizes'>,
   p: PlayerId,
 ): number =>
   homesOf(s, p, false).length * POINTS.cottage +
   homesOf(s, p, true).length * POINTS.windmill +
+  shoresOf(s, p).reduce((sum, points) => sum + points, 0) +
   (s.route === p ? POINTS.route : 0) +
   (s.circle === p ? POINTS.circle : 0);
 
@@ -93,20 +116,45 @@ export function startTurn(s: SkyfolkState, p: PlayerId, second = false): void {
   s.second = second;
   s.rolled = second;
   s.carded = false;
+  s.fleet = { built: [], moved: false };
   s.step = { kind: second ? 'act' : 'roll' };
   silence(s);
   tell(s, { type: 'turn', by: p, second });
 }
 
-function lay(s: SkyfolkState, board: Board): void {
+/** Puts an island in place, with the storm where it begins or over a Hollow Isle. */
+function lay(s: SkyfolkState, board: Board, storm: number | null = null): void {
   s.board = board;
-  const hollow = board.gardens.flatMap(({ good }, hex) => (good === null ? [hex] : []));
+  if (storm !== null) {
+    s.storm = storm;
+    return;
+  }
+  const hollow = board.gardens.flatMap(({ good, kind }, hex) =>
+    good === null && kind === undefined ? [hex] : [],
+  );
   s.storm = hollow[createRng(`${s.seed}:hollow-${s.laid}`).int(hollow.length)] ?? 0;
 }
 
 /** Lays an island to look at, by the choice of the host. */
-export function layIsland(s: SkyfolkState, balanced: boolean): void {
-  lay(s, layBoard(createRng(`${s.seed}:island-${s.laid}`), balanced, s.players.length));
+export function layIsland(s: SkyfolkState): void {
+  const { map } = s.board;
+  if (map !== undefined) {
+    const { board, storm, raider, hidden } = layMap(
+      createRng(`${s.seed}:map-${s.laid}`),
+      map,
+      s.drawn ? 'first' : s.balanced ? 'balanced' : 'free',
+    );
+    lay(s, board, storm);
+    s.raider = raider;
+    s.hidden = hidden;
+    s.step = isMixed(map, s.drawn ?? false)
+      ? { kind: 'board' }
+      : { kind: 'board', fixed: true };
+  } else
+    lay(
+      s,
+      layBoard(createRng(`${s.seed}:island-${s.laid}`), s.balanced, s.players.length),
+    );
   s.laid += 1;
   tell(s, { type: 'laid' });
 }
@@ -128,9 +176,81 @@ export function findCircle(s: SkyfolkState): void {
   tell(s, { type: 'circle', to: s.turn });
 }
 
+/** The first home on an island where someone did not begin is worth more. */
+export function reach(
+  s: SkyfolkState,
+  p: PlayerId,
+  corner: number,
+  begins = false,
+): void {
+  const { map } = s.board;
+  if (map === undefined) return;
+  const known = s.known?.[p] ?? [];
+  const news = islandsAt(s, corner).filter((island) => !known.includes(island));
+  if (news.length === 0) return;
+  s.known = { ...s.known, [p]: [...known, ...news] };
+  const points = begins ? 0 : news.length * chartOf(map).plan.prize;
+  if (points === 0) return;
+  s.prizes = { ...s.prizes, [corner]: points };
+  tell(s, { type: 'shore', by: p, at: corner, points });
+}
+
+/** Asks everyone at once what they take from the golden gardens. */
+export function askForGolden(
+  s: SkyfolkState,
+  owes: Record<PlayerId, number>,
+  number: number | null,
+  next: AfterGolden,
+): void {
+  s.picks = {};
+  s.step = { kind: 'golden', owes, number, next };
+}
+
+/**
+ * Opens the clouds that a bridge or an airship looks into. What grows there gives
+ * one good to whoever found it. How many of those they may choose, at golden gardens.
+ */
+export function explore(s: SkyfolkState, p: PlayerId, edge: number): number {
+  let golden = 0;
+  for (const hex of cloudsAt(s, edge)) {
+    const places = [...(s.hidden?.places ?? [])];
+    const numbers = [...(s.hidden?.numbers ?? [])];
+    const under = places.pop();
+    if (under === undefined) throw new Error('nothing is left behind the clouds');
+    // A Hollow Isle and the open sky have no number.
+    const grows = under.good !== null || under.kind === 'golden';
+    const garden = grows ? { ...under, number: numbers.pop() ?? null } : under;
+    s.hidden = { places, numbers };
+    s.board = { ...s.board, gardens: s.board.gardens.with(hex, garden) };
+    tell(s, { type: 'found', by: p, at: hex, garden });
+    if (garden.kind === 'golden') golden++;
+    else if (garden.good !== null && supplyOf(s)[garden.good] > 0) {
+      const goods = only(garden.good);
+      s.hands[p] = plus(handOf(s, p), goods);
+      tell(s, { type: 'goods', to: p, goods, found: true });
+    }
+  }
+  return golden;
+}
+
+/** Someone alone chooses from golden gardens, and then the game goes on. */
+export function askFinder(s: SkyfolkState, p: PlayerId, count: number): void {
+  const { step } = s;
+  const owed = Math.min(count, total(supplyOf(s)));
+  if (owed === 0) return;
+  if (
+    step.kind === 'act' ||
+    step.kind === 'bridges' ||
+    step.kind === 'cottage' ||
+    step.kind === 'bridge' ||
+    step.kind === 'roll'
+  )
+    askForGolden(s, { [p]: owed }, null, step);
+}
+
 /** Ends the game once whoever's turn it is has the points. */
 export function findWinner(s: SkyfolkState): void {
-  if (s.step.kind !== 'over' && pointsOf(s, s.turn) >= TO_WIN) {
+  if (s.step.kind !== 'over' && pointsOf(s, s.turn) >= goalOf(s)) {
     s.step = { kind: 'over', winner: s.turn };
     silence(s);
     tell(s, { type: 'won', by: s.turn });
@@ -150,6 +270,7 @@ export const draft = (s: SkyfolkState): SkyfolkState => ({
   cards: { ...s.cards },
   deck: [...s.deck],
   callers: { ...s.callers },
+  ...(s.airships === undefined ? {} : { airships: { ...s.airships } }),
   talk: { ...s.talk, answers: { ...s.talk.answers } },
 });
 
@@ -159,7 +280,8 @@ export function create(
   given: GameOptions,
   host: PlayerId | undefined,
 ): SkyfolkState {
-  const { board } = readOptions(options, given);
+  const { board, map: chart } = readOptions(options, given);
+  const map = chart === 'none' ? null : mapFor(chart, players.length);
   const first = firstFlight(players.length);
   const each = <T>(what: () => T): Record<PlayerId, T> =>
     Object.fromEntries(players.map((p) => [p, what()]));
@@ -168,7 +290,8 @@ export function create(
     players: [...players],
     host: players.find((p) => p === host) ?? players[0] ?? '',
     balanced: board === 'balanced',
-    board: first.board,
+    ...(board === 'first' && map !== null ? { drawn: true } : {}),
+    board: map === null ? first.board : { gardens: [], harbours: [], map },
     laid: 0,
     bridges: {},
     homes: {},
@@ -193,8 +316,8 @@ export function create(
     shows: 0,
     moves: 0,
   };
-  if (board !== 'first') {
-    layIsland(s, s.balanced);
+  if (board !== 'first' || map !== null) {
+    layIsland(s);
     return s;
   }
   lay(s, first.board);

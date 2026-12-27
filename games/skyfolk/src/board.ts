@@ -1,8 +1,10 @@
 import type { Rng } from '@mh-tabletop/platform';
 
 import { type Box, boxFor, COASTS, dots } from './content';
-import { landOf } from './land';
-import type { Board, Garden, Good, Harbour } from './types';
+import type { Mix } from './content/plans';
+import type { Land } from './land';
+import { chartOf, gardenOf, hexAt, isGround, landOf } from './maps';
+import type { Board, Garden, Good, Harbour, Hidden, MapId } from './types';
 
 /** The order of the pieces of coast, long and short. */
 export type Order = Record<'long' | 'short', readonly number[]>;
@@ -52,10 +54,12 @@ export function averageDots(gardens: readonly Garden[], good: Good): number {
 const FAIR = { from: 2.5, to: 4 };
 
 /** No three matching gardens meet, and every good has fair numbers. */
-export const isBalanced = (gardens: readonly Garden[]): boolean =>
-  landOf({ gardens }).corners.every(
-    ({ hexes }) =>
-      hexes.length < 3 || new Set(hexes.map((h) => gardens[h]?.good)).size > 1,
+export const isBalanced = (gardens: readonly Garden[], map?: MapId): boolean =>
+  landOf(map === undefined ? { gardens } : { gardens, map }).corners.every(
+    ({ hexes }) => {
+      const [good, ...others] = hexes.map((h) => gardens[h]?.good ?? null);
+      return hexes.length < 3 || good === null || others.some((other) => other !== good);
+    },
   ) &&
   ([0, 1, 2, 3, 4] as const).every((good) => {
     const average = averageDots(gardens, good);
@@ -72,4 +76,131 @@ export function layBoard(rng: Rng, balanced: boolean, players: number): Board {
     const order = { long: mixed('long'), short: mixed('short') };
     return { gardens, harbours: harboursOf(gardens, box, order) };
   }
+}
+
+export interface Laid {
+  board: Board;
+  /** Where the storm begins; `null` over a Hollow Isle. */
+  storm: number | null;
+  raider: number;
+  /** What is still to come, the next at the end. */
+  hidden: Hidden;
+}
+
+/** As it is drawn, or laid anew in any way, or a balanced one. */
+export type How = 'first' | 'free' | 'balanced';
+
+const isRed = (number: number | null) => number === 6 || number === 8;
+const isLow = (number: number) => number < 4 || number > 10;
+
+/**
+ * Deals numbers to gardens as the plan wants them: first those that can't lie
+ * everywhere. Nothing when that doesn't work out.
+ */
+function deal(
+  rng: Rng,
+  land: Land,
+  gardens: readonly Garden[],
+  hexes: readonly number[],
+  numbers: readonly number[],
+  { crowded, fair, modest }: Mix,
+): Garden[] | null {
+  const dealt = [...gardens];
+  const free = new Set(
+    hexes.filter((hex) => gardens[hex]?.good !== null || gardens[hex]?.kind === 'golden'),
+  );
+  const fits = (number: number, hex: number): boolean => {
+    const garden = dealt[hex];
+    if (isRed(number)) {
+      if (modest && garden?.kind === 'golden') return false;
+      const around = land.hexes[hex]?.edges.flatMap((e) => land.edges[e]?.hexes ?? []);
+      return crowded || !around?.some((h) => isRed(dealt[h]?.number ?? null));
+    }
+    return !(fair && isLow(number) && (garden?.good === 0 || garden?.good === 2));
+  };
+  const rank = (number: number) => (isRed(number) ? 0 : isLow(number) ? 1 : 2);
+  for (const number of numbers.toSorted((a, b) => rank(a) - rank(b))) {
+    const places = [...free].filter((hex) => fits(number, hex));
+    const hex = places[places.length === 0 ? 0 : rng.int(places.length)];
+    const garden = hex === undefined ? undefined : dealt[hex];
+    if (hex === undefined || garden === undefined) return null;
+    free.delete(hex);
+    dealt[hex] = { ...garden, number };
+  }
+  return dealt;
+}
+
+/** The gardens of a map, laid anew where its plan allows it; nothing when it doesn't work out. */
+function gardensFor(rng: Rng, map: MapId, how: How): Garden[] | null {
+  const { plan, land, places, regions } = chartOf(map);
+  const { mix, loose } = plan;
+  if (loose !== undefined) {
+    const kinds = rng.shuffle(loose.places.flatMap(([p, n]) => Array<string>(n).fill(p)));
+    const gardens = places.map((place, hex) => gardenOf(kinds[hex] ?? place));
+    return deal(rng, land, gardens, [...gardens.keys()], loose.numbers, { modest: true });
+  }
+  const gardens = places.map(gardenOf);
+  if (places.includes('m')) {
+    // The main island is laid like the one that five or six have anyway.
+    const island = layBoard(rng, how === 'balanced', 6).gardens.values();
+    return gardens.map((garden, hex) =>
+      places[hex] === 'm' ? (island.next().value ?? garden) : garden,
+    );
+  }
+  if (mix === undefined || how === 'first') return gardens;
+  const ground = [...gardens.keys()].filter((hex) => isGround({ gardens }, hex));
+  const groups = mix.apart
+    ? [
+        ground.filter((hex) => regions?.[hex] === 'a'),
+        ground.filter((hex) => ![null, undefined, 'a'].includes(regions?.[hex])),
+      ]
+    : [ground];
+  const numbers = groups.map((group) => group.flatMap((h) => gardens[h]?.number ?? []));
+  for (const group of groups) {
+    const kinds = rng.shuffle(group.flatMap((hex) => gardens[hex] ?? [])).values();
+    for (const hex of group)
+      gardens[hex] = { good: null, ...kinds.next().value, number: null };
+  }
+  return groups.reduce<Garden[] | null>(
+    (dealt, group, i) => dealt && deal(rng, land, dealt, group, numbers[i] ?? [], mix),
+    gardens,
+  );
+}
+
+/** Lays a map by the book. */
+export function layMap(rng: Rng, map: MapId, how: How): Laid {
+  const chart = chartOf(map);
+  const { plan, land, starts } = chart;
+  let gardens = gardensFor(rng, map, how);
+  const fair = how === 'balanced' && (plan.mix ?? plan.loose) !== undefined;
+  while (gardens === null || (fair && !isBalanced(gardens, map)))
+    gardens = gardensFor(rng, map, how);
+  const goods = plan.harbours.map(([, , , good]) => good);
+  const trades =
+    plan.shuffled || (plan.mix !== undefined && how !== 'first')
+      ? rng.shuffle(goods)
+      : goods;
+  const { storm, hidden, loose } = plan;
+  return {
+    board: {
+      gardens,
+      harbours: plan.harbours.map(([row, k, side], i) => ({
+        edge: land.hexes[(starts[row] ?? 0) + k]?.edges[side] ?? 0,
+        good: trades[i] ?? null,
+      })),
+      map,
+    },
+    storm:
+      storm === 'hollow'
+        ? null
+        : storm === 'twelve'
+          ? gardens.findIndex(({ number }) => number === 12)
+          : hexAt(chart, storm),
+    raider: hexAt(chart, plan.raider),
+    hidden: {
+      places: rng.shuffle(hidden?.places.split(' ') ?? []).map(gardenOf),
+      numbers: rng.shuffle(hidden?.numbers ?? []),
+      ...(loose === undefined ? {} : { harbours: rng.shuffle(loose.harbours) }),
+    },
+  };
 }

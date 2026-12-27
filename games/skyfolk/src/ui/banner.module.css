@@ -173,7 +173,7 @@
 
 /* Many goods and many cards still fit the cloth. */
 .holds:has(> :nth-child(2)) {
-  gap: 3px;
+  gap: 2px;
   font-size: 14px;
 }
 
@@ -191,6 +191,11 @@
 .prizes svg {
   width: 18px;
   height: 18px;
+}
+
+.holds:has(> :nth-child(2)) svg {
+  width: 11px;
+  height: 11px;
 }
 
 .name {

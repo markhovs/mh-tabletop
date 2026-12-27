@@ -1,11 +1,11 @@
 /** Everything the table says. */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { TO_WIN } from '../content';
 import { ALL_GOODS, gains, gives, total } from '../goods';
 import type {
   Action,
   CardKind,
+  Garden,
   Good,
   Goods,
   Happening,
@@ -44,9 +44,13 @@ export const GARDEN_NAMES: Record<Good, string> = {
   4: 'crystal peak',
 };
 export const HOLLOW = 'the Hollow Isle';
+export const GOLDEN = 'golden garden';
+export const OPEN_SKY = 'open sky';
+export const CLOUDS = 'the clouds';
 
 export const PIECE_NAMES: Record<Piece | 'card', string> = {
   bridge: 'Bridge',
+  airship: 'Airship',
   cottage: 'Cottage',
   windmill: 'Windmill',
   card: 'Card',
@@ -55,9 +59,12 @@ export const PIECE_NAMES: Record<Piece | 'card', string> = {
 export const CARDS: Record<CardKind, { name: string; text: string }> = {
   stormcaller: {
     name: 'Stormcaller',
-    text: 'Move the storm, then take a good from someone who lives there.',
+    text: 'Move the storm, or the raider on the open sky, then take a good from someone there.',
   },
-  builders: { name: 'Bridge builders', text: 'Build 2 bridges for free.' },
+  builders: {
+    name: 'Bridge builders',
+    text: 'Build 2 bridges for free, or airships on the open sky.',
+  },
   windfall: { name: 'Windfall', text: 'Take any 2 goods from the supply.' },
   gathering: {
     name: 'Gathering',
@@ -68,6 +75,14 @@ export const CARDS: Record<CardKind, { name: string; text: string }> = {
   'bell-tower': { name: 'Bell tower', text: 'Worth 1 point.' },
   'cloud-fountain': { name: 'Cloud fountain', text: 'Worth 1 point.' },
   'wind-harp': { name: 'Wind harp', text: 'Worth 1 point.' },
+};
+
+const a = (piece: Piece) => `${piece === 'airship' ? 'an' : 'a'} ${piece}`;
+
+const gardenText = ({ good, kind }: Garden): string => {
+  if (kind === 'sky') return OPEN_SKY;
+  if (kind === 'golden') return `a ${GOLDEN}`;
+  return good === null ? HOLLOW : `${good === 1 ? 'an' : 'a'} ${GARDEN_NAMES[good]}`;
 };
 
 /**
@@ -89,9 +104,12 @@ export function told(
     case 'first':
       return line(what.by, `got the first turn with ${what.sum}.`);
     case 'placed':
-      return line(what.by, `placed a ${what.what}.`);
+      return line(what.by, `placed ${a(what.what)}.`);
     case 'goods':
-      return line(what.to, `started with ${goodsText(what.goods)}.`);
+      return line(
+        what.to,
+        `${what.found ? 'found' : 'started with'} ${goodsText(what.goods)}.`,
+      );
     case 'turn':
       return [];
     case 'rolled': {
@@ -110,6 +128,16 @@ export function told(
         ...short.flat(),
       ];
     }
+    case 'harbour':
+      return line(what.by, 'placed a harbour.');
+    case 'sailed':
+      return line(what.by, 'moved an airship.');
+    case 'found':
+      return line(what.by, `opened the clouds: ${gardenText(what.garden)}.`);
+    case 'shore':
+      return line(what.by, `reached a new shore: ${several(what.points, 'point')}.`);
+    case 'raider':
+      return line(what.by, `sent the raider ${what.to === null ? 'away' : 'on'}.`);
     case 'returned':
       return line(what.by, `gave back ${goodsText(what.goods)}.`);
     case 'storm':
@@ -120,7 +148,7 @@ export function told(
         `took ${what.good === null ? 'a good' : `1 ${GOODS[what.good]}`} from ${nameOf(what.from)}.`,
       );
     case 'built':
-      return line(what.by, `built a ${what.what}${what.free ? ' for free' : ''}.`);
+      return line(what.by, `built ${a(what.what)}${what.free ? ' for free' : ''}.`);
     case 'bought':
       return line(what.by, 'drew a card.');
     case 'played':
@@ -153,6 +181,7 @@ export function told(
 /** What is asked of you, and what you wait for. */
 export const says = {
   island: 'Everyone sees the island. Do you like it?',
+  map: 'Everyone sees the islands. Ready?',
   waitIsland: (name: string) => `${name} is looking for a good island.`,
   throw: 'Roll the dice: the highest goes first.',
   throwAgain: 'You tied for the highest. Roll again!',
@@ -161,6 +190,9 @@ export const says = {
   first: 'Place your first cottage.',
   second: 'Place your second cottage. It brings your first goods.',
   bridge: 'Now a bridge beside it.',
+  link: 'Now a bridge or an airship beside it.',
+  harbour: (good: Good | null) =>
+    `Place a harbour: ${good === null ? 'any 3 of a kind' : `2 ${GOODS[good]}`} for 1.`,
   places: (name: string, what: string) => `${name} is placing a ${what}.`,
   roll: 'Your turn. What will the gardens give?',
   act: 'Build, trade or end your turn.',
@@ -180,23 +212,42 @@ export const says = {
   gives: (names: string) => `Waiting for ${names} to give goods back.`,
   storm: 'Where should the storm go?',
   storms: (name: string) => `${name} is sending the storm.`,
+  raider: 'Where should the raider go?',
+  either: 'Send the storm or the raider?',
+  sends: (name: string) => `${name} is sending the storm or the raider.`,
+  /** From the golden gardens. */
+  take: (owed: number, left: number) =>
+    left === 0
+      ? `Take ${owed === 1 ? 'this' : 'these'}?`
+      : `The golden garden gives any good: choose ${left}.`,
+  choose: (names: string) => `Waiting for ${names} to choose from the golden gardens.`,
+  whichAirship: 'Which airship should fly on? One can move each turn.',
+  sail: 'Where should it fly?',
   steal: 'Who do you take a good from?',
   steals: (name: string) => `${name} is taking a good.`,
   free: (left: number) =>
     left === 2 ? 'Place your first free bridge.' : 'Place your free bridge.',
+  freeLink: (left: number) =>
+    `Place your ${left === 2 ? 'first ' : ''}free bridge or airship.`,
   frees: (name: string) => `${name} is building for free.`,
   where: (what: Piece) => `Where should your ${what} go?`,
-  again: (what: Piece | 'storm') =>
-    what === 'storm' ? 'Tap it again to send the storm.' : 'Tap it again to build here.',
+  again: (what: Piece | 'harbour' | 'storm' | 'raider') =>
+    what === 'storm' || what === 'raider'
+      ? `Tap it again to send the ${what}.`
+      : 'Tap it again to build here.',
+  againFly: 'Tap it again to fly there.',
+  againMove: 'Tap it again to move it.',
   rollFirst: 'Roll the dice first, then build.',
   needs: (what: Piece | 'card', goods: Goods) =>
-    `A ${what} still needs ${goodsText(goods)}.`,
+    `${capital(what === 'card' ? 'a card' : a(what))} still needs ${goodsText(goods)}.`,
   noPlace: (what: Piece) =>
     what === 'cottage'
       ? 'No place for a cottage yet: extend your bridges first.'
       : what === 'windmill'
         ? 'A windmill takes the place of a cottage, and you have none.'
-        : 'No place for another bridge.',
+        : what === 'airship'
+          ? 'No place for an airship: it starts from a home of yours on the coast.'
+          : 'No place for another bridge.',
   noPieces: (what: Piece) => `You have no ${what}s left.`,
   noCards: (count: number) => `All ${count} cards are gone.`,
   asked: 'Waiting for the others’ answers.',
@@ -219,6 +270,14 @@ export const buttons = {
   build: 'Build',
   place: 'Place',
   send: 'Send',
+  storm: 'The storm',
+  raider: 'The raider',
+  away: 'Send it away',
+  take: 'Take',
+  fly: 'Fly there',
+  pick: 'Move it',
+  move: 'Move one',
+  other: { bridge: 'A bridge instead', airship: 'An airship instead' },
   give: 'Give back',
   retract: 'Take it back',
   above: 'Look from above',
@@ -239,22 +298,35 @@ export const tips = {
   double: 'Doubles what this place gives',
   pays: (rolls: number) => `Pays on ${rolls} of 36 rolls`,
   gives: (goods: string) => goods || 'Gives nothing',
-  on: (good: Good, number: number, storm: boolean) =>
-    `${GOODS[good]} on ${number}${storm ? ' (storm)' : ''}`,
+  on: (good: Good | 'golden', number: number, storm: boolean) =>
+    `${good === 'golden' ? 'any good' : GOODS[good]} on ${number}${storm ? ' (storm)' : ''}`,
   start: (goods: Goods) => `You start with ${goodsText(goods)}`,
   harbour: (good: Good | null) =>
     good === null ? 'Harbour: any 3 of a kind for 1' : `Harbour: 2 ${GOODS[good]} for 1`,
   opens: 'Opens a place for a cottage',
+  flies: 'Flies further out',
+  move: 'Move this airship',
+  moves: 'Then choose where it flies',
+  clouds: 'Opens the clouds there',
+  shore: 'Reaches a new shore',
+  prize: (points: number) => `A new shore: ${several(points, 'point')} more`,
+  raider: 'Send the raider here',
+  robs: (who: string) => `Takes a good from ${who}`,
+  noFleet: 'No airship to rob is here',
+  beside: (what: string) => (what === '' ? 'On an empty shore' : `Beside ${what}`),
   extends: 'Extends your bridges',
   leads: (to: string) => `Leads to ${to || 'an empty shore'}`,
   noEnd: 'No free place at the end',
-  route: (before: number, after: number) => `Your longest route: ${before} → ${after}`,
+  route: (before: number, after: number) =>
+    before === after
+      ? `Your longest route stays ${after}`
+      : `Your longest route: ${before} → ${after}`,
 };
 
 export const things = {
   /** `name` is null for yourself. */
-  near: (name: string | null, points: number) =>
-    `${name === null ? 'You have' : `${name} has`} ${points} of ${TO_WIN} points`,
+  near: (name: string | null, points: number, goal: number) =>
+    `${name === null ? 'You have' : `${name} has`} ${points} of ${goal} points`,
   island: 'The island',
   places: 'Places to choose from',
   gardens: 'Send a flare',
@@ -264,6 +336,7 @@ export const things = {
     `${name === null ? 'You send' : `${name} sends`} a flare over ${garden}`,
   hand: 'Your goods',
   held: (count: number, good: Good) => `${count} ${GOODS[good]}`,
+  takeOne: (good: Good, taken: number) => `Take 1 ${GOODS[good]}, ${taken} chosen`,
   giveOne: (good: Good, left: number) => `Give back 1 ${GOODS[good]}, ${left} left`,
   build: 'What you can build',
   make: (what: Piece | 'card', missing: Goods) =>
@@ -368,9 +441,15 @@ export const person = {
   harbour: (good: Good | null) => (good === null ? '3 for 1' : `2 ${GOODS[good]} for 1`),
   none: 'none',
   left: 'Pieces left',
-  pieces: (bridges: number, cottages: number, windmills: number) =>
+  pieces: (
+    bridges: number,
+    airships: number | null,
+    cottages: number,
+    windmills: number,
+  ) =>
     [
       several(bridges, 'bridge'),
+      ...(airships === null ? [] : [several(airships, 'airship')]),
       several(cottages, 'cottage'),
       several(windmills, 'windmill'),
     ].join(', '),
@@ -381,6 +460,7 @@ const many = (what: string) => (count: number) =>
 const counted: Record<Source, (count: number) => string> = {
   cottage: many('cottage'),
   windmill: many('windmill'),
+  shore: () => 'New shores',
   route: () => 'Longest route',
   circle: () => 'Storm circle',
   landmark: many('landmark'),
@@ -397,5 +477,12 @@ export const ending = {
   skip: 'Show the result',
   part: ({ source, count, landmark }: Part) =>
     landmark !== null ? CARDS[landmark].name : counted[source](count),
-  columns: ['Cottages', 'Windmills', 'Longest route', 'Storm circle', 'Landmarks'],
+  columns: {
+    cottage: 'Cottages',
+    windmill: 'Windmills',
+    shore: 'New shores',
+    route: 'Longest route',
+    circle: 'Storm circle',
+    landmark: 'Landmarks',
+  } satisfies Record<Source, string>,
 } as const;

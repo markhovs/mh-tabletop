@@ -3,7 +3,8 @@ import { useEffect } from 'react';
 
 import { buttons, capital, person as words } from '../content/words';
 import { longestRoute, piecesLeft } from '../island';
-import { edgeOf, landOf } from '../land';
+import { edgeOf } from '../land';
+import { landOf } from '../maps';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { Button } from './Button';
 import { Dot, Panel, Row } from './Panel';
@@ -41,6 +42,7 @@ export function PersonPanel(
       words.left,
       words.pieces(
         piecesLeft(now, id, 'bridge'),
+        now.board.map === undefined ? null : piecesLeft(now, id, 'airship'),
         piecesLeft(now, id, 'cottage'),
         piecesLeft(now, id, 'windmill'),
       ),

@@ -4,7 +4,8 @@ import { expect, it } from 'vitest';
 
 import { boxFor, TO_WIN } from './content';
 import { bridgesOf, homesOf } from './island';
-import { cornerOf, landOf } from './land';
+import { cornerOf } from './land';
+import { landOf } from './maps';
 import { skyfolk } from './rules';
 import { pointsOf } from './state';
 

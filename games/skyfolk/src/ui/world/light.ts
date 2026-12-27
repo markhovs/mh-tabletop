@@ -53,6 +53,9 @@ const DUSK: Light = {
   under: '#17184a',
 };
 
+/** Shadows reach at least this far from the middle. */
+const SHADOWS = 7;
+
 export class Lights {
   readonly sun = new DirectionalLight();
   readonly #soft = new HemisphereLight();
@@ -81,15 +84,7 @@ export class Lights {
     sun.shadow.normalBias = 0.018;
     sun.shadow.bias = -0.0003;
     sun.shadow.radius = 3;
-    Object.assign(sun.shadow.camera, {
-      left: -7,
-      right: 7,
-      top: 7,
-      bottom: -7,
-      near: 1,
-      far: 40,
-    });
-    sun.shadow.camera.updateProjectionMatrix();
+    this.reach = SHADOWS;
     clouds.uniforms.uSun.value.set(...SUN).normalize();
     scene.add(this.#soft, sun);
     this.set(0);
@@ -125,6 +120,21 @@ export class Lights {
     const flash = left > 0.86 || (left > 0.6 && left < 0.66) ? 0.55 : 0;
     this.#renderer.toneMappingExposure =
       this.#exposure * (1 - 0.18 * Math.sin(left * Math.PI) + flash);
+  }
+
+  /** How far from the middle something throws a shadow. */
+  set reach(reach: number) {
+    const { camera } = this.sun.shadow;
+    const far = Math.max(SHADOWS, reach);
+    Object.assign(camera, {
+      left: -far,
+      right: far,
+      top: far,
+      bottom: -far,
+      near: 1,
+      far: 40,
+    });
+    camera.updateProjectionMatrix();
   }
 
   /** The haze begins behind the island, however far away you are. */

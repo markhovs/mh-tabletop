@@ -5,7 +5,8 @@ import { averageDots, harboursOf, isBalanced, layBoard } from './board';
 import { boxFor, COASTS, dots } from './content';
 import { firstFlight } from './first-flight';
 import { growsAt } from './island';
-import { cornerOf, edgeOf, LARGE, type Land, landOf, SMALL } from './land';
+import { cornerOf, edgeOf, LARGE, type Land, SMALL } from './land';
+import { landOf } from './maps';
 import type { Board } from './types';
 
 const laid = (balanced: boolean, count = 300, players = 4) =>

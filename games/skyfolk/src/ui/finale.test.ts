@@ -48,5 +48,5 @@ it('tells the same points as the table for everyone', () => {
 });
 
 it('lets evening come only as someone gets close', () => {
-  expect([0, 7, 8, 9].map(twilightAt)).toEqual([0, 0, 0.3, 0.55]);
+  expect([0, 7, 8, 9].map((points) => twilightAt(points, 10))).toEqual([0, 0, 0.3, 0.55]);
 });

@@ -2,7 +2,6 @@ import { Color, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { firstFlight } from '../../../first-flight';
-import { SMALL } from '../../../land';
 import { makeMaterials } from '../materials';
 import { Scenery } from './scenery';
 import { EVERY } from './visits';
@@ -29,7 +28,7 @@ function make(now: number) {
     eye: { camera, controls: { target: new Vector3() }, side: 0.2 },
   });
   scenery.fit(1440, 860, new Vector2(1440, 860));
-  scenery.lay(SMALL, firstFlight(4).board.harbours);
+  scenery.lay(firstFlight(4).board);
   return scenery;
 }
 
@@ -59,7 +58,7 @@ it('has nobody appear in the middle of their way', () => {
 it('has no visitors where nothing moves', () => {
   const scenery = make(WHALE - 1_000);
   vi.setSystemTime(WHALE + 100);
-  scenery.lay(SMALL, firstFlight(4).board.harbours);
+  scenery.lay(firstFlight(4).board);
   scenery.tick(1);
   expect(scenery.passing).toBe(null);
 });

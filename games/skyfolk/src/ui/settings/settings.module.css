@@ -78,7 +78,8 @@
 
 .maps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Three in a row, or two where the names would not fit. */
+  grid-template-columns: repeat(auto-fill, minmax(max(96px, (100% - 16px) / 3), 1fr));
   gap: 8px;
 }
 .map {

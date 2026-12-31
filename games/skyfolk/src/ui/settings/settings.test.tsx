@@ -133,7 +133,8 @@ it('waits while nothing can be changed', async () => {
 it('fits the narrowest phone', async () => {
   await page.viewport(320, 640);
   const screen = await render(
-    <div style={{ width: 248 }}>
+    // Letters as wide as on any phone.
+    <div style={{ width: 248, fontFamily: 'Verdana, DejaVu Sans' }}>
       <Host given={{ map: 'desert' }} players={6} />
     </div>,
   );

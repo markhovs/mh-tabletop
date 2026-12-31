@@ -1,4 +1,5 @@
 export type {
+  GameSettings,
   GameUi,
   Layout,
   LogEntry,
@@ -11,6 +12,7 @@ export type {
   Seating,
   SeatPlace,
   SeatProps,
+  SettingsProps,
   StageInsets,
   StageSize,
   TableProps,

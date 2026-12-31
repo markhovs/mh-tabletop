@@ -8,7 +8,9 @@ import {
 } from '@mh-tabletop/platform';
 import type { ReactNode } from 'react';
 
+import type { GameEntry } from '../games';
 import { Field, Group, hintOf, Select, Toggle } from './form';
+import { OwnFields, OwnSummary } from './OwnSettings';
 
 const GRACE_LABELS: Record<(typeof DISCONNECT_GRACE)[number], string> = {
   0: 'Wait for them',
@@ -27,6 +29,8 @@ export function SettingsFields({
   onChange,
   timers,
   options,
+  own,
+  players = null,
   disabled = false,
   children,
 }: {
@@ -36,13 +40,43 @@ export function SettingsFields({
   timers: boolean;
   /** What this game lets the host choose. */
   options: readonly GameOption[];
+  /** The game's own form for that, if it has one. */
+  own?: GameEntry['settings'] | undefined;
+  /** How many are at the table; `null` while there is no table yet. */
+  players?: number | null;
   disabled?: boolean;
   /** What else there is to set about the table, such as its password. */
   children?: ReactNode;
 }) {
   const set = (patch: Partial<RoomSettings>) => onChange({ ...settings, ...patch });
+  const plain =
+    options.length === 0 ? null : (
+      <Group name="Game">
+        {options.map((option) => (
+          <OptionField
+            key={option.key}
+            option={option}
+            value={optionValue(option, settings.options)}
+            disabled={disabled}
+            onChange={(value) =>
+              set({ options: { ...settings.options, [option.key]: value } })
+            }
+          />
+        ))}
+      </Group>
+    );
   return (
     <>
+      {own === undefined ? null : (
+        <OwnFields
+          load={own}
+          plain={plain}
+          options={settings.options}
+          players={players}
+          disabled={disabled}
+          onChange={(chosen) => set({ options: chosen })}
+        />
+      )}
       <Group name="Table">
         <Field label="Turn timer">
           {(id) => (
@@ -94,21 +128,7 @@ export function SettingsFields({
         />
         {children}
       </Group>
-      {options.length === 0 ? null : (
-        <Group name="Game">
-          {options.map((option) => (
-            <OptionField
-              key={option.key}
-              option={option}
-              value={optionValue(option, settings.options)}
-              disabled={disabled}
-              onChange={(value) =>
-                set({ options: { ...settings.options, [option.key]: value } })
-              }
-            />
-          ))}
-        </Group>
-      )}
+      {own === undefined ? plain : null}
     </>
   );
 }
@@ -161,29 +181,53 @@ const optionLabel = (option: GameOption, value: OptionValue): string =>
       : 'Off'
     : (option.choices.find((c) => c.value === value)?.label ?? String(value));
 
+const LINES = 'flex flex-col gap-1 text-sm text-ink-muted';
+
 /** The room settings as plain lines, for everyone but the host. */
 export function SettingsSummary({
   settings,
   options,
+  own,
+  players = 0,
   password,
 }: {
   settings: RoomSettings;
   options: readonly GameOption[];
+  /** The game's own form for them, if it has one. */
+  own?: GameEntry['settings'] | undefined;
+  /** How many are at the table. */
+  players?: number;
   /** The table has a password. */
   password: boolean;
 }) {
+  const plain =
+    options.length === 0 ? null : (
+      <ul className={LINES}>
+        {options.map((option) => (
+          <li key={option.key}>
+            {option.label}: {optionLabel(option, optionValue(option, settings.options))}
+          </li>
+        ))}
+      </ul>
+    );
   return (
-    <ul className="flex flex-col gap-1 text-sm text-ink-muted">
-      <li>Turn timer: {timerLabel(settings.turnTimerSec)}</li>
-      <li>If someone drops out: {GRACE_LABELS[settings.disconnectGraceSec]}</li>
-      <li>Seat order: {orderLabel(settings.seatOrder)}</li>
-      <li>Watching: {settings.watching ? 'Allowed' : 'Off'}</li>
-      <li>Table password: {password ? 'On' : 'Off'}</li>
-      {options.map((option) => (
-        <li key={option.key}>
-          {option.label}: {optionLabel(option, optionValue(option, settings.options))}
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-1">
+      {own === undefined ? null : (
+        <OwnSummary
+          load={own}
+          plain={plain}
+          options={settings.options}
+          players={players}
+        />
+      )}
+      <ul className={LINES}>
+        <li>Turn timer: {timerLabel(settings.turnTimerSec)}</li>
+        <li>If someone drops out: {GRACE_LABELS[settings.disconnectGraceSec]}</li>
+        <li>Seat order: {orderLabel(settings.seatOrder)}</li>
+        <li>Watching: {settings.watching ? 'Allowed' : 'Off'}</li>
+        <li>Table password: {password ? 'On' : 'Off'}</li>
+      </ul>
+      {own === undefined ? plain : null}
+    </div>
   );
 }

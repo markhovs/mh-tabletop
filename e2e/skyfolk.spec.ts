@@ -98,7 +98,7 @@ test('three friends settle on the island and take their turns', async ({
   const slow = browserName === 'webkit';
   const link = await hostTable(ana, {
     game: 'skyfolk',
-    choices: slow ? { Island: 'First flight' } : {},
+    picks: slow ? ['First flight'] : [],
   });
   for (const friend of [ben, cy]) await join(friend, link);
   await start(players, (page) => page.getByRole('group', { name: 'Your goods' }));
@@ -151,7 +151,7 @@ test('five friends play on the large island, two in each turn', async ({
   if (ana === undefined) throw new Error('five players');
   const link = await hostTable(ana, {
     game: 'skyfolk',
-    choices: { Island: 'First flight' },
+    picks: ['First flight'],
   });
   for (const friend of friends) await join(friend, link);
   await start(players, (page) => page.getByRole('group', { name: 'Your goods' }));
@@ -186,7 +186,8 @@ test('three friends begin on a map with more islands', async ({
   const players = [ana, ...friends];
   const link = await hostTable(ana, {
     game: 'skyfolk',
-    choices: { Skyfarers: 'New shores' },
+    switches: ['Skyfarers'],
+    picks: ['New shores'],
   });
   for (const friend of friends) await join(friend, link);
   await start(players, (page) => page.getByRole('group', { name: 'Your goods' }));

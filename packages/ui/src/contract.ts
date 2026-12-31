@@ -17,6 +17,32 @@ export interface RulesProps {
   players: number;
 }
 
+/** What a game's own settings are told, and how they change what the host chose. */
+export interface SettingsProps {
+  options: GameOptions;
+  /** How many are at the table; `null` while there is no table yet. */
+  players: number | null;
+  /** Nothing can be changed right now. */
+  disabled: boolean;
+  /** Takes every option, changed or not. */
+  onChange(options: GameOptions): void;
+}
+
+/**
+ * A game's settings in its own form, for one whose choices depend on each other
+ * or are better seen than read. They load apart from its table, and stand in
+ * for the plain controls of its options, which show if they can't be loaded.
+ */
+export interface GameSettings {
+  /** The controls, in the platform's look: the page may not have the game's theme. */
+  Fields: ComponentType<SettingsProps>;
+  /** The same choices for everyone else: what each is about, and what was chosen. */
+  says(
+    options: GameOptions,
+    players: number,
+  ): readonly (readonly [what: string, chosen: string])[];
+}
+
 /** The stage's size in CSS pixels, and the frame's unit (the size everything on the table grows from). */
 export interface StageSize {
   width: number;

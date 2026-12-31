@@ -34,7 +34,7 @@ import type {
   PlayerRange,
   RoomSettings,
 } from '@mh-tabletop/platform';
-import type { GameUi } from '@mh-tabletop/ui';
+import type { GameSettings, GameUi } from '@mh-tabletop/ui';
 import type { GameTheme } from '@mh-tabletop/ui/theme';
 
 /**
@@ -60,6 +60,8 @@ export interface GameEntry {
   timers: boolean;
   /** What the host can choose: the rules' own list. */
   options: readonly GameOption[];
+  /** The game's own form for them, in place of the plain controls. */
+  settings?(): Promise<{ default: GameSettings }>;
   /** What a new table begins with, as the rules suggest. */
   defaults?: Partial<RoomSettings>;
   /** Shown on the shelf only in development builds. */
@@ -134,6 +136,7 @@ export const GAMES: readonly GameEntry[] = [
     theme: skyfolkTheme,
     timers: true,
     options: skyfolkOptions,
+    settings: () => import('@mh-tabletop/game-skyfolk/settings'),
     devOnly: false,
     load: () => import('@mh-tabletop/game-skyfolk/ui'),
   }),

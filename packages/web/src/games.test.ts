@@ -132,6 +132,19 @@ describe('the game registry', () => {
     expect(getComputedStyle(back).backgroundImage).toContain('repeating-linear-gradient');
   });
 
+  it('styles games with the theme itself: Tailwind’s names for it are not in the built app', () => {
+    const sheets = import.meta.glob<string>('../../../games/*/src/**/*.css', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    expect(Object.keys(sheets).length).toBeGreaterThan(10);
+    const wrong = Object.keys(sheets).filter((file) =>
+      /var\(--(?:color|font)-/.test(sheets[file] ?? ''),
+    );
+    expect(wrong).toEqual([]);
+  });
+
   it('knows nothing about other ids', () => {
     expect(gameEntry('constructor')).toBeUndefined();
   });

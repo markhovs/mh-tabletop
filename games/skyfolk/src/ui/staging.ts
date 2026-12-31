@@ -1,7 +1,7 @@
 /** What is played on the table, and how the table looks meanwhile. */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { COST, isLandmark, POINTS, partnerOf } from '../content';
+import { COST, isLandmark, KITES, POINTS, partnerOf } from '../content';
 import { minus, none, only, plus } from '../goods';
 import { lengthOfAll } from '../pace';
 import type { Goods, Happening, SkyfolkView, Throws } from '../types';
@@ -15,6 +15,12 @@ export type Shown = Pick<
   | 'airships'
   | 'raider'
   | 'prizes'
+  | 'gifts'
+  | 'lanterns'
+  | 'kept'
+  | 'villages'
+  | 'kites'
+  | 'spare'
   | 'storm'
   | 'hand'
   | 'cards'
@@ -91,6 +97,12 @@ export const shownFrom = (view: SkyfolkView): Shown => ({
         raider: view.raider ?? null,
         prizes: view.prizes ?? {},
       }),
+  ...(view.gifts === undefined
+    ? {}
+    : { gifts: view.gifts, lanterns: view.lanterns ?? {}, kept: view.kept ?? {} }),
+  ...(view.villages === undefined
+    ? {}
+    : { villages: view.villages, kites: view.kites ?? {}, spare: view.spare ?? 0 }),
   hand: view.hand,
   cards: view.cards,
   holds: view.holds,
@@ -132,9 +144,24 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
       holds: { ...now.holds, [id]: { ...held, cards: held.cards + by } },
     };
   };
+  const kites = (now: Shown, id: PlayerId, by: number): Shown => {
+    const held = now.kites?.[id] ?? 0;
+    const points = (count: number) => Math.floor(count / KITES.point);
+    return score(
+      { ...now, kites: { ...now.kites, [id]: held + by } },
+      id,
+      points(held + by) - points(held),
+    );
+  };
   switch (what.type) {
     case 'laid':
-      return { ...shown, board: view.board, storm: view.storm };
+      return {
+        ...shown,
+        board: view.board,
+        storm: view.storm,
+        // Nobody has taken any of it yet.
+        ...(view.gifts === undefined ? {} : { gifts: view.gifts }),
+      };
     case 'threw':
       return {
         ...shown,
@@ -178,7 +205,49 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
     case 'harbour': {
       const { board } = shown;
       const harbour = { edge: what.at, good: what.good };
-      return { ...shown, board: { ...board, harbours: [...board.harbours, harbour] } };
+      const placed = { ...board, harbours: [...board.harbours, harbour] };
+      if (shown.kept === undefined) return { ...shown, board: placed };
+      const kept = [...(shown.kept[what.by] ?? [])];
+      kept.splice(kept.indexOf(what.good), 1);
+      return { ...shown, board: placed, kept: { ...shown.kept, [what.by]: kept } };
+    }
+    case 'took': {
+      const { by, gift } = what;
+      const { [what.at]: _, ...gifts } = shown.gifts ?? {};
+      const now = { ...shown, gifts };
+      if (gift.kind === 'card') return cards(now, by, 1);
+      if (gift.kind === 'harbour') {
+        const kept = [...(now.kept?.[by] ?? []), gift.good];
+        return { ...now, kept: { ...now.kept, [by]: kept } };
+      }
+      const lanterns = { ...now.lanterns, [by]: (now.lanterns?.[by] ?? 0) + 1 };
+      return score({ ...now, lanterns }, by, POINTS.lantern);
+    }
+    case 'village': {
+      const known = shown.villages?.[what.at];
+      if (known === undefined) return shown;
+      const village = {
+        ...known,
+        left: known.left - Number(what.kite),
+        with: [...known.with, what.by],
+      };
+      const now = { ...shown, villages: { ...shown.villages, [what.at]: village } };
+      return what.kite ? kites(now, what.by, 1) : now;
+    }
+    case 'kites': {
+      let now = shown;
+      for (const { at, to, spare } of what.from) {
+        const known = now.villages?.[at];
+        if (known === undefined) continue;
+        const village = { ...known, left: known.left - to.length + spare };
+        now = {
+          ...now,
+          villages: { ...now.villages, [at]: village },
+          spare: (now.spare ?? 0) - spare,
+        };
+        for (const id of to) now = kites(now, id, 1);
+      }
+      return now;
     }
     case 'sailed': {
       const { [what.from]: _, ...airships } = shown.airships ?? {};
@@ -209,6 +278,7 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
     case 'storm':
       return { ...shown, storm: what.to };
     case 'stolen': {
+      if (what.kite) return kites(kites(shown, what.from, -1), what.by, 1);
       // Whoever may not know which still sees that it is one.
       const one = only(what.good ?? 0);
       return goods(goods(shown, what.from, minus(none(), one)), what.by, one);

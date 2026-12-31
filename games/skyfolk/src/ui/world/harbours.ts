@@ -53,36 +53,12 @@ function balloon(light: string, dark: string): BufferGeometry {
   return painted;
 }
 
-export function makeHarbour(
-  board: Board,
-  { edge, good }: Harbour,
+/** The balloon of a harbour with its sign, floating over the middle of its group. */
+export function makeBalloon(
+  good: Harbour['good'],
   { piece }: Materials,
   chance: Chance,
-): { group: Group; tick: Tick } {
-  const group = new Group();
-  const land = landOf(board);
-  const { x, z } = harbourAt(board, edge);
-  const wood = [at(paint(rod(0.2, 0.15, 0.06, 9), '#8a6242', 0.1), x, -0.63, z)];
-  for (const corner of edgeOf(land, edge).ends) {
-    const home = homeAt(land, corner);
-    const [dx, dz] = [home.x - x, home.z - z];
-    const plank = (Math.hypot(dx, dz) / PLANKS) * 0.84;
-    for (let i = 0; i < PLANKS; i++) {
-      const f = (i + 0.5) / PLANKS;
-      wood.push(
-        at(
-          paint(box(plank, 0.02, 0.13), '#b98a5a', 0.1),
-          x + dx * f,
-          -0.6 + 0.59 * f - Math.sin(f * Math.PI) * 0.07,
-          z + dz * f,
-          0,
-          -Math.atan2(dz, dx),
-        ),
-      );
-    }
-  }
-  add(group, carve(wood, 0.6), piece);
-
+): { group: Group; tick: Tick; dispose(): void } {
   const light = good === null ? '#fff0d6' : GOOD_COLOURS[good];
   const dark =
     good === null ? '#c98a6a' : `#${new Color(light).multiplyScalar(0.6).getHexString()}`;
@@ -107,13 +83,13 @@ export function makeHarbour(
     at(paint(ball(0.035, 1), LAMP), 0, 0.42),
   ];
   for (const part of parts) part.computeVertexNormals();
+  const group = new Group();
   const flying = new Group();
-  flying.position.set(x, 0, z);
-  add(flying, merge(parts), piece);
+  group.add(flying);
+  const { geometry } = add(flying, merge(parts), piece);
   const sign = harbourSign(good);
   sign.position.set(0, 0.5, 0);
   flying.add(sign);
-  group.add(flying);
   const start = chance(6);
   return {
     group,
@@ -121,5 +97,45 @@ export function makeHarbour(
       flying.position.y = -0.6 + Math.sin(seconds * 0.8 + start) * 0.045;
       flying.rotation.y = Math.sin(seconds * 0.23 + start) * 0.3;
     },
+    dispose() {
+      geometry.dispose();
+      sign.material.map?.dispose();
+      sign.material.dispose();
+    },
   };
+}
+
+export function makeHarbour(
+  board: Board,
+  { edge, good }: Harbour,
+  materials: Materials,
+  chance: Chance,
+): { group: Group; tick: Tick } {
+  const group = new Group();
+  const land = landOf(board);
+  const { x, z } = harbourAt(board, edge);
+  const wood = [at(paint(rod(0.2, 0.15, 0.06, 9), '#8a6242', 0.1), x, -0.63, z)];
+  for (const corner of edgeOf(land, edge).ends) {
+    const home = homeAt(land, corner);
+    const [dx, dz] = [home.x - x, home.z - z];
+    const plank = (Math.hypot(dx, dz) / PLANKS) * 0.84;
+    for (let i = 0; i < PLANKS; i++) {
+      const f = (i + 0.5) / PLANKS;
+      wood.push(
+        at(
+          paint(box(plank, 0.02, 0.13), '#b98a5a', 0.1),
+          x + dx * f,
+          -0.6 + 0.59 * f - Math.sin(f * Math.PI) * 0.07,
+          z + dz * f,
+          0,
+          -Math.atan2(dz, dx),
+        ),
+      );
+    }
+  }
+  add(group, carve(wood, 0.6), materials.piece);
+  const flying = makeBalloon(good, materials, chance);
+  flying.group.position.set(x, 0, z);
+  group.add(flying.group);
+  return { group, tick: flying.tick };
 }

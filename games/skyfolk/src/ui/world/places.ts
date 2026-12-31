@@ -1,12 +1,14 @@
 /** Where the places of the island lie in the world. */
 import { cornerOf, edgeOf, hexOf, type Land } from '../../land';
 import { isGround, landOf } from '../../maps';
-import type { Board } from '../../types';
+import type { Board, Gift } from '../../types';
 
 /** A hex reaches 1 from its middle to its corners. */
 const [HALF_WIDTH, QUARTER_HEIGHT] = [Math.sqrt(3) / 2, 0.5];
 /** How far out a harbour floats, in steps from the middle of its hex to the edge. */
 const HARBOUR = 0.62;
+/** How much of that way what lies there keeps off the coast, for the airship to have its edge. */
+const GIFT = 0.3;
 
 export interface Spot {
   x: number;
@@ -63,6 +65,14 @@ export function harbourAt(board: Board, edge: number): Spot {
     x: middle.x + (middle.x - garden.x) * HARBOUR,
     z: middle.z + (middle.z - garden.z) * HARBOUR,
   };
+}
+
+/** Beside the edge it lies at; the balloon of a harbour floats where any harbour does. */
+export function giftAt(board: Board, edge: number, gift: Gift): Spot {
+  const out = harbourAt(board, edge);
+  if (gift.kind === 'harbour') return out;
+  const { x, z } = bridgeAt(landOf(board), edge);
+  return { x: x + (out.x - x) * GIFT, z: z + (out.z - z) * GIFT };
 }
 
 /** Whether it is the same island, with clouds that opened or harbours that were placed. */

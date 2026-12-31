@@ -29,7 +29,8 @@ export type Piece = 'bridge' | 'airship' | 'cottage' | 'windmill';
 
 /** A map with open sky between its islands, and for how many. */
 export type MapId =
-  `${'shores' | 'islands' | 'fog' | 'desert'}-${3 | 4 | 6}` | `world-${4 | 6}`;
+  | `${'shores' | 'islands' | 'fog' | 'desert'}-${3 | 4 | 6}`
+  | `${'world' | 'lanterns' | 'kites'}-${4 | 6}`;
 
 export interface Garden {
   /** What grows here; nothing on the Hollow Isle. */
@@ -54,6 +55,19 @@ export interface Board {
   map?: MapId;
 }
 
+/** What lies at a small island for the first airship that gets there. */
+export type Gift =
+  { kind: 'lantern' } | { kind: 'card' } | { kind: 'harbour'; good: Good | null };
+
+/** Where kites are made. */
+export interface Village {
+  number: number;
+  /** The kites it still has. */
+  left: number;
+  /** Who has a line from a home to it. */
+  with: PlayerId[];
+}
+
 export interface Home {
   by: PlayerId;
   windmill: boolean;
@@ -71,7 +85,12 @@ export type Throws = Record<PlayerId, [number, number]>;
 /** What is asked now, and of whom. */
 export type Step =
   /** The host may have the island laid again, unless it is always the same. */
-  | { kind: 'board'; fixed?: true }
+  | {
+      kind: 'board';
+      fixed?: true;
+      /** The gardens where the host may have the storm begin. */
+      storms?: number[];
+    }
   /**
    * Dice for the first turn. Whoever is `among` them throws once a round, in
    * any order; those who tie for the highest go on to the next.
@@ -79,14 +98,17 @@ export type Step =
   | { kind: 'first'; round: number; among: PlayerId[]; thrown: Throws }
   /** Everyone in turn places the harbour drawn for them, before the first cottage. */
   | { kind: 'harbour'; good: Good | null; left: number; first: PlayerId }
-  /** The first cottages, once round and once back. */
+  /** The first cottages, once round and once back; where three are placed, round again. */
   | { kind: 'cottage'; placed: number }
   | { kind: 'bridge'; placed: number; from: number }
   | { kind: 'roll' }
   /** Everyone with too much gives back this many. */
   | { kind: 'discard'; owes: Record<PlayerId, number> }
   | { kind: 'storm' }
-  | { kind: 'steal'; from: PlayerId[] }
+  /** From the ones with `kites`, it can be one of those instead of a good. */
+  | { kind: 'steal'; from: PlayerId[]; kites?: PlayerId[] }
+  /** They place a harbour they found beside a home of theirs, and then `next` goes on. */
+  | { kind: 'moor'; next: Exclude<AfterGolden, null> }
   /** Bridges to build for free, or airships. */
   | { kind: 'bridges'; left: number }
   /**
@@ -101,7 +123,14 @@ export type Step =
       next: AfterGolden;
     }
   | { kind: 'act' }
-  | { kind: 'over'; winner: PlayerId };
+  | {
+      kind: 'over';
+      winner: PlayerId;
+      /** Everyone who won, when it is not one alone. */
+      winners?: PlayerId[];
+      /** The villages ran out of kites, so whoever had the most points won. */
+      last?: true;
+    };
 
 /** What goes on once everyone has chosen their goods. */
 export type AfterGolden = Extract<
@@ -143,7 +172,20 @@ export type Happening =
   | { type: 'raider'; by: PlayerId; to: number | null }
   | { type: 'returned'; by: PlayerId; goods: Goods }
   | { type: 'storm'; by: PlayerId; to: number }
-  | { type: 'stolen'; by: PlayerId; from: PlayerId; good: Good | null }
+  | { type: 'stolen'; by: PlayerId; from: PlayerId; good: Good | null; kite?: true }
+  /** An airship got to what lay there. */
+  | { type: 'took'; by: PlayerId; at: number; gift: Gift }
+  /** Someone's line reached a village, which gave a `kite` if it had any. */
+  | { type: 'village'; by: PlayerId; at: number; kite: boolean }
+  /**
+   * A roll brought kites, some of them from the `spare` ones; the villages in `short`
+   * would have needed more than there are, and gave none.
+   */
+  | {
+      type: 'kites';
+      from: { at: number; to: PlayerId[]; spare: number }[];
+      short: number[];
+    }
   | { type: 'built'; by: PlayerId; what: Piece; at: number; free: boolean }
   | { type: 'bought'; by: PlayerId }
   | { type: 'played'; by: PlayerId; card: Action }
@@ -153,7 +195,7 @@ export type Happening =
   | { type: 'traded'; by: PlayerId; with: PlayerId | null; trade: Trade }
   | { type: 'route'; to: PlayerId | null }
   | { type: 'circle'; to: PlayerId }
-  | { type: 'won'; by: PlayerId };
+  | { type: 'won'; by: PlayerId; winners?: PlayerId[]; last?: true };
 
 /** What lies on the island for all to see. */
 export interface Island {
@@ -168,6 +210,17 @@ export interface Island {
   raider?: number | null;
   /** The points that came with a home on another island, by its corner. */
   prizes?: Record<number, number>;
+  /** What still lies at the small islands, by its edge. */
+  gifts?: Record<number, Gift>;
+  /** How many lanterns each has found. */
+  lanterns?: Record<PlayerId, number>;
+  /** The harbours each found that have no place yet. */
+  kept?: Record<PlayerId, (Good | null)[]>;
+  /** By their corners. */
+  villages?: Record<number, Village>;
+  /** How many kites each has, and how many there are for villages with too few. */
+  kites?: Record<PlayerId, number>;
+  spare?: number;
 }
 
 /** What is still to come, the next at the end each time. */
@@ -177,6 +230,8 @@ export interface Hidden {
   numbers: number[];
   /** What the harbours trade that are still to be placed. */
   harbours?: (Good | null)[];
+  /** The cards that lie at the small islands. */
+  cards?: CardKind[];
 }
 
 export interface SkyfolkState extends Island {
@@ -234,12 +289,18 @@ export interface SkyfolkState extends Island {
 export type SkyfolkIntent =
   | { type: 'begin' }
   | { type: 'again' }
-  | { type: 'place'; at: number; airship?: boolean | undefined }
+  /** With `good`, which of several harbours they found. */
+  | {
+      type: 'place';
+      at: number;
+      airship?: boolean | undefined;
+      good?: Good | null | undefined;
+    }
   | { type: 'roll' }
   | { type: 'return'; goods: Goods }
   | { type: 'storm'; to: number }
   | { type: 'raid'; to: number | null }
-  | { type: 'steal'; from: PlayerId }
+  | { type: 'steal'; from: PlayerId; kite?: boolean | undefined }
   | { type: 'pick'; goods: Goods }
   | { type: 'sail'; from: number; to: number }
   | { type: 'build'; what: Piece; at: number }
@@ -298,7 +359,8 @@ export interface SkyfolkView extends Island {
 }
 
 /** What brings points. */
-export type Source = 'cottage' | 'windmill' | 'shore' | 'route' | 'circle' | 'landmark';
+export type Source =
+  'cottage' | 'windmill' | 'shore' | 'lantern' | 'kite' | 'route' | 'circle' | 'landmark';
 /** One part of someone's points. */
 export interface Part {
   source: Source;

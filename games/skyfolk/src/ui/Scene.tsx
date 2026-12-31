@@ -10,7 +10,7 @@ import { cornerOf, hexOf } from '../land';
 import { landOf } from '../maps';
 import { lengthOf, PACE } from '../pace';
 import type { CardKind, Good, Goods, Happening, SkyfolkView } from '../types';
-import { backArt, goodArt } from './art';
+import { backArt, giftArt, goodArt, kiteArt } from './art';
 import { Card } from './Card';
 import cards from './card.module.css';
 import { Gust } from './Gust';
@@ -72,6 +72,18 @@ class Places {
   of(id: string, good: Good = 2): Point {
     return this.#middle(id === this.#you ? `hand-${good}` : `player-${id}`);
   }
+  /** The lanterns or the kites on someone's cloth, your own too. */
+  flag(id: string): Point {
+    return this.#middle(`flag-${id}`);
+  }
+  /** What lies at a small island. */
+  gift(at: number): Point {
+    return this.#world?.screen({ what: 'gift', at }) ?? this.supply;
+  }
+  /** A kite of a village, or a spare one once it has no more. */
+  kite(at: number, i: number): Point {
+    return this.#world?.kite(at, i) ?? this.#middle('spare');
+  }
   /** What stands for a good of someone's: in your hand, or their banner. */
   holder(id: string, good: Good = 2): Element | null {
     return document.querySelector(
@@ -98,6 +110,9 @@ class Places {
 const APART = { x: 36, ms: 80 };
 /** However many change hands, never more than this in the air for one good. */
 const MOST = 5;
+
+/** The time between two kites that a roll brings, and between the first and the last, in ms. */
+const KITES = { apart: 90, all: 450 };
 
 const swarm = (
   from: Point,
@@ -395,6 +410,57 @@ function act(props: SceneProps): Act['play'] {
         if (!calm) at(PACE.storm * HITS, () => navigator.vibrate?.([18, 40, 30]));
         return undefined;
       };
+    case 'took':
+      return ({ at }, places) => {
+        const { gift, by } = what;
+        hear(
+          gift.kind === 'lantern' ? 'lantern' : gift.kind === 'card' ? 'card' : 'prize',
+        );
+        // A card of your own is shown to you, large.
+        const shows = gift.kind === 'card' && by === you;
+        if (shows) land(null);
+        else {
+          land(['gifts']);
+          at(arrive, () => land(null));
+        }
+        return shows
+          ? undefined
+          : swarm(places.gift(what.at), places.flag(by), giftArt(gift), 1, by === you);
+      };
+    case 'village':
+      return ({ at }, places) => {
+        if (!what.kite) {
+          land(null);
+          return undefined;
+        }
+        hear('kite');
+        const left = props.now.villages?.[what.at]?.left ?? 0;
+        const from = places.kite(what.at, left - 1);
+        land(['villages']);
+        at(arrive, () => land(null));
+        return swarm(from, places.flag(what.by), kiteArt, 1, what.by === you);
+      };
+    case 'kites':
+      return ({ at }, places) => {
+        if (what.from.length === 0) {
+          land(null);
+          return undefined;
+        }
+        hear('kite');
+        const known = props.now.villages ?? {};
+        const flights = what.from.flatMap((village) =>
+          village.to.map((id, i) => ({
+            from: places.kite(village.at, (known[village.at]?.left ?? 0) - 1 - i),
+            id,
+          })),
+        );
+        land(['villages', 'spare']);
+        at(PACE.flight + 200, () => land(null));
+        const apart = Math.min(KITES.apart, KITES.all / flights.length);
+        return flights.flatMap(({ from, id }, i) =>
+          swarm(from, places.flag(id), kiteArt, 1, id === you, i * apart),
+        );
+      };
     case 'stolen':
       return ({ at, calm, move }, places) => {
         hear('gust');
@@ -411,9 +477,9 @@ function act(props: SceneProps): Act['play'] {
         if (to === you) at(lands, () => hear('gain'));
         return [
           {
-            from: places.of(from, good),
-            to: places.of(to, good),
-            art: what.good === null ? backArt : goodArt(what.good),
+            from: what.kite ? places.flag(from) : places.of(from, good),
+            to: what.kite ? places.flag(to) : places.of(to, good),
+            art: what.kite ? kiteArt : what.good === null ? backArt : goodArt(what.good),
             delay: 0,
             heard: false,
             gust: places.thief(
@@ -534,7 +600,9 @@ function Flown({ lasts, gust, sucked, ...flight }: Flight & { lasts: number }) {
 /** The card that everyone sees played, or that you alone see drawn. */
 function cardOf({ what, after }: Step, you: string | null): CardKind | null {
   if (what.type === 'played') return what.card;
-  if (what.type !== 'bought' || what.by !== you) return null;
+  const drawn =
+    what.type === 'bought' || (what.type === 'took' && what.gift.kind === 'card');
+  if (!drawn || what.by !== you) return null;
   return after.cards?.at(-1)?.kind ?? null;
 }
 
@@ -550,7 +618,8 @@ function ShownCard({
   nameOf: NameOf;
 }) {
   const by = 'by' in what && what.by !== null ? what.by : '';
-  const drawn = what.type === 'bought';
+  const found = what.type === 'took';
+  const drawn = found || what.type === 'bought';
   const { colour, ink } = SIDES[sideOf(view.players, by)];
   return (
     <div className={cards.big}>
@@ -562,9 +631,11 @@ function ShownCard({
         />
       </div>
       <p className={cards.by} style={{ '--side': colour, '--ink': ink } as CSSProperties}>
-        {drawn || isLandmark(card)
-          ? cardWords.drew
-          : cardWords.plays(capital(nameOf(by)), card)}
+        {found
+          ? cardWords.found
+          : drawn || isLandmark(card)
+            ? cardWords.drew
+            : cardWords.plays(capital(nameOf(by)), card)}
       </p>
     </div>
   );

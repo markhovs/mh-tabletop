@@ -2,11 +2,13 @@ import { cx, type TableProps } from '@mh-tabletop/ui';
 
 import { buttons, capital, type NameOf, says, things, told } from '../content/words';
 import { none, total } from '../goods';
+import { canRaid } from '../island';
 import type { Happening, SkyfolkIntent, SkyfolkView } from '../types';
 import { backArt, diceArt } from './art';
 import { Button } from './Button';
 import { Die } from './Die';
 import { shapeOf } from './layout';
+import { useLoot } from './loot';
 import { NO_PLAN, usePlaying } from './Playing';
 import s from './prompt.module.css';
 import { hear } from './sound/play';
@@ -14,9 +16,12 @@ import type { Shown } from './staging';
 import {
   afterFor,
   canSail,
+  canStart,
   choiceOf,
   isAsked,
   lineFor,
+  lookAt,
+  otherHarbour,
   otherLink,
   type Tool,
   tipFor,
@@ -34,7 +39,9 @@ export const namesAt =
 /** What just happened, in a line or two: for you first, if it is about you. */
 function newsOf(what: Happening, you: string | null, nameOf: NameOf): string {
   const lines = told(what, nameOf);
-  const yours = what.type === 'harvest' ? lines.filter(({ by }) => by === you) : [];
+  const yours = ['harvest', 'kites'].includes(what.type)
+    ? lines.filter(({ by }) => by === you)
+    : [];
   return (yours.length > 0 ? yours : lines)
     .map(({ by, text }) => capital(by === null ? text : `${nameOf(by)} ${text}`))
     .join(' ');
@@ -51,7 +58,8 @@ export function Prompt(props: Props & { aside?: boolean }) {
   const { now, step, open, plan, change } = usePlaying(view);
   const nameOf = namesAt(props);
   const asked = open && isAsked(view);
-  const choice = asked ? choiceOf(view, plan.tool, plan.from) : null;
+  const choice = asked ? choiceOf(view, plan.tool, plan.from, plan.trades) : null;
+  const { from, victim } = useLoot(props);
   const chosen =
     choice !== null && plan.chosen !== null && choice.places.includes(plan.chosen)
       ? plan.chosen
@@ -60,9 +68,13 @@ export function Prompt(props: Props & { aside?: boolean }) {
   const given = total(plan.giving);
   // Beside the island there is room for the words; a phone has them here.
   const tip =
-    choice !== null && chosen !== null && shapeOf(stage) !== 'large'
-      ? tipFor(view, choice, chosen, nameOf)
-      : null;
+    shapeOf(stage) === 'large'
+      ? null
+      : choice !== null && chosen !== null
+        ? tipFor(view, choice, chosen, nameOf)
+        : plan.sight === null
+          ? null
+          : lookAt({ ...now, you }, plan.sight);
 
   let line = '';
   let after: string | null = null;
@@ -71,8 +83,9 @@ export function Prompt(props: Props & { aside?: boolean }) {
   else if (choice !== null && chosen !== null) line = againFor(choice);
   else if (step !== null)
     line = rolls(step.what, now) ? says.rolling : newsOf(step.what, you, nameOf);
-  else if (choice !== null && ['act', 'storm'].includes(view.step.kind))
+  else if (choice !== null && ['act', 'storm', 'board', 'moor'].includes(view.step.kind))
     line = askFor(choice);
+  else if (victim !== null) line = says.what(nameOf(victim));
   else {
     line = plan.note ?? lineFor(view, nameOf);
     after = plan.note === null ? afterFor(view, nameOf) : null;
@@ -104,6 +117,7 @@ export function Prompt(props: Props & { aside?: boolean }) {
       <div className={s.buttons}>
         <Buttons
           {...{ view, you, plan, change, choice, chosen, owed, given, asked, open }}
+          several={from.length > 1 && victim !== null}
           busy={pending !== null || !connected}
           send={send}
         />
@@ -118,12 +132,12 @@ export const owedBy = ({ step, you }: SkyfolkView): number =>
     ? (step.owes[you] ?? 0)
     : 0;
 
-function askFor({ what, picks, from }: Choice): string {
+function askFor({ what, picks, from, good = null }: Choice): string {
   if (picks) return says.whichAirship;
   if (from !== undefined) return says.sail;
   if (what === 'storm') return says.storm;
   if (what === 'raider') return says.raider;
-  return what === 'harbour' ? '' : says.where(what);
+  return what === 'harbour' ? says.moor(good) : says.where(what);
 }
 
 /** That a second tap does what you chose. */
@@ -151,6 +165,7 @@ function Buttons({
   given,
   asked,
   open,
+  several,
   busy,
   send,
 }: Pick<Props, 'view' | 'you' | 'send'> &
@@ -160,14 +175,21 @@ function Buttons({
     owed: number;
     given: number;
     asked: boolean;
+    /** You chose whom to take something from, and may choose someone else. */
+    several: boolean;
     busy: boolean;
   }) {
   const { step, talk } = view;
   if (you === null || step.kind === 'over') return null;
 
-  if (step.kind === 'board')
+  if (step.kind === 'board' && choice === null)
     return asked ? (
       <>
+        {canStart(view) ? (
+          <Button onClick={() => change({ tool: 'storm', chosen: null })}>
+            {buttons.start}
+          </Button>
+        ) : null}
         {step.fixed ? null : (
           <Button disabled={busy} onClick={() => send({ type: 'again' })}>
             {buttons.again}
@@ -178,6 +200,9 @@ function Buttons({
         </Button>
       </>
     ) : null;
+
+  if (several)
+    return <Button onClick={() => change({ victim: null })}>{buttons.back}</Button>;
 
   if (owed > 0)
     return (
@@ -215,9 +240,12 @@ function Buttons({
   if (choice !== null) {
     const { what, from } = choice;
     const other = chosen === null ? otherLink(view, what) : null;
+    const harbour = chosen === null ? otherHarbour(view, choice.good ?? null) : undefined;
     // What you began yourself, you can also leave.
     const optional =
-      step.kind === 'act' || (step.kind === 'storm' && view.board.map !== undefined);
+      step.kind === 'act' ||
+      step.kind === 'board' ||
+      (step.kind === 'storm' && canRaid(view, you));
     const back = () => {
       // An airship that was picked up lies there again first.
       if (chosen === null && from !== undefined) change({ from: null });
@@ -232,6 +260,11 @@ function Buttons({
         ) : null}
         {other === null ? null : (
           <Button onClick={() => pickUp(other)}>{buttons.other[other]}</Button>
+        )}
+        {harbour === undefined ? null : (
+          <Button onClick={() => change({ trades: harbour })}>
+            {buttons.harbour(harbour)}
+          </Button>
         )}
         {chosen === null && what === 'airship' && plan.tool === what && canSail(view) ? (
           <Button onClick={() => pickUp('sail')}>{buttons.move}</Button>
@@ -343,7 +376,7 @@ function Buttons({
 /** Does what was chosen: places, builds, flies there, or sends what robs. */
 export function confirm(
   { step }: SkyfolkView,
-  { what, picks, from }: Choice,
+  { what, picks, from, good }: Choice,
   at: number,
   send: Props['send'],
   change: ReturnType<typeof usePlaying>['change'],
@@ -356,6 +389,7 @@ export function confirm(
   if (what === 'storm') send({ type: 'storm', to: at });
   else if (what === 'raider') send({ type: 'raid', to: at });
   else if (from !== undefined) send({ type: 'sail', from, to: at });
+  else if (step.kind === 'moor') send({ type: 'place', at, good });
   else if (what === 'harbour' || step.kind === 'cottage') send({ type: 'place', at });
   else if (step.kind === 'bridge')
     send({ type: 'place', at, ...(what === 'airship' && { airship: true }) });

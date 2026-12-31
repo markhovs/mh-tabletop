@@ -1,7 +1,7 @@
 /** What you may do now, read off the view. */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { boxFor, COST, dots, isLarge, partnerOf } from '../content';
+import { boxFor, COST, dots, isLarge, KITES, partnerOf } from '../content';
 import { sideOf } from '../content/people';
 import {
   CLOUDS,
@@ -9,6 +9,7 @@ import {
   GARDEN_NAMES,
   GOLDEN,
   HOLLOW,
+  looks,
   type NameOf,
   names,
   OPEN_SKY,
@@ -18,6 +19,7 @@ import {
 } from '../content/words';
 import { ALL_GOODS, none, only, plus, total } from '../goods';
 import {
+  canRaid,
   cloudsAt,
   firstCorners,
   fleetsAt,
@@ -29,15 +31,17 @@ import {
   islandsAt,
   isSky,
   longestRoute,
+  moorings,
   movable,
   neighbours,
   piecesLeft,
   placesFor,
   placesToSail,
+  reachesHome,
 } from '../island';
 import { cornerOf, edgeOf } from '../land';
-import { chartOf, isGround, landOf } from '../maps';
-import type { Goods, Piece, SkyfolkView, Step } from '../types';
+import { chartOf, isLived, landOf } from '../maps';
+import type { Good, Goods, Piece, SkyfolkView, Step } from '../types';
 import type { Choice } from './world/world';
 
 /** What you chose to do: build something, move an airship, or send one of the two that rob. */
@@ -114,18 +118,59 @@ export function otherLink(
   return linksOf(view, you, other).length > 0 ? other : null;
 }
 
+/** Whether the host may have the storm begin somewhere else. */
+export const canStart = ({ step }: SkyfolkView): boolean =>
+  step.kind === 'board' && (step.storms?.length ?? 0) > 1;
+
+/** The next of the harbours that you found and could place now instead, round and round. */
+export function otherHarbour(
+  { you, step, kept }: SkyfolkView,
+  good: Good | null,
+): Good | null | undefined {
+  if (you === null || step.kind !== 'moor') return undefined;
+  const all = [...new Set(kept?.[you])];
+  return all.length < 2 ? undefined : all[(all.indexOf(good) + 1) % all.length];
+}
+
+/** What you may take from someone. */
+export function lootOf(
+  { step, holds }: SkyfolkView,
+  from: PlayerId,
+): ('good' | 'kite')[] {
+  if (step.kind !== 'steal' || !step.from.includes(from)) return [];
+  return [
+    ...((holds[from]?.goods ?? 0) > 0 ? (['good'] as const) : []),
+    ...(step.kites?.includes(from) ? (['kite'] as const) : []),
+  ];
+}
+
 /** The places you choose from now: those the game asks for, or those for `tool`. */
 export function choiceOf(
   view: SkyfolkView,
   tool: Tool | null,
   /** The airship that you picked to move. */
   from: number | null = null,
+  /** What the harbour trades that you picked, of several you found. */
+  trades: Good | null | undefined = undefined,
 ): Choice | null {
   const { you, step, storm, raider, board } = view;
   if (you === null || !isAsked(view)) return null;
   const shared = { first: false, side: sideOf(view.players, you) };
   const hexes = (is: (hex: number) => boolean) => [...board.gardens.keys()].filter(is);
   switch (step.kind) {
+    case 'board':
+      if (tool !== 'storm' || !canStart(view)) return null;
+      return {
+        ...shared,
+        what: 'storm',
+        places: (step.storms ?? []).filter((hex) => hex !== storm),
+      };
+    case 'moor': {
+      const kept = view.kept?.[you] ?? [];
+      const good = trades !== undefined && kept.includes(trades) ? trades : kept[0];
+      if (good === undefined) return null;
+      return { ...shared, what: 'harbour', places: moorings(view, you), good };
+    }
     case 'harbour':
       return {
         ...shared,
@@ -151,11 +196,11 @@ export function choiceOf(
           places: hexes((hex) => hex !== raider && isSky(board, hex)),
         };
       // With a raider about, you say first which of them it is.
-      if (board.map !== undefined && tool !== 'storm') return null;
+      if (canRaid(view, you) && tool !== 'storm') return null;
       return {
         ...shared,
         what: 'storm',
-        places: hexes((hex) => hex !== storm && isGround(board, hex)),
+        places: hexes((hex) => hex !== storm && isLived(board, hex)),
       };
     case 'act':
       if (tool === 'sail') {
@@ -181,9 +226,11 @@ export const gardenName = ({ board }: SkyfolkView, hex: number): string => {
   const garden = board.gardens[hex];
   if (garden?.kind === 'sky' || garden?.kind === 'edge') return OPEN_SKY;
   if (garden?.kind === 'clouds') return CLOUDS;
-  if (garden?.kind === 'golden') return `${GOLDEN} ${garden.number}`;
+  if (garden?.kind === 'golden')
+    return garden.number === null ? GOLDEN : `${GOLDEN} ${garden.number}`;
   if (garden === undefined || garden.good === null) return HOLLOW;
-  return `${GARDEN_NAMES[garden.good]} ${garden.number}`;
+  const name = GARDEN_NAMES[garden.good];
+  return garden.number === null ? name : `${name} ${garden.number}`;
 };
 
 /** What grows in some gardens, and on which numbers. */
@@ -220,6 +267,12 @@ function prizeAt(view: SkyfolkView, you: PlayerId, corner: number): number {
   return news.length * chartOf(map).plan.prize;
 }
 
+/** How many homes everyone places before the first turn, and how many times round it went. */
+const roundsOf = ({ board: { map } }: SkyfolkView): number =>
+  map !== undefined && chartOf(map).plan.third ? 3 : 2;
+const roundOf = ({ step, players }: SkyfolkView): number =>
+  step.kind === 'cottage' ? Math.floor(step.placed / players.length) : 0;
+
 function linkTip(
   view: SkyfolkView,
   you: PlayerId,
@@ -250,9 +303,28 @@ function linkTip(
   const known = new Set(placesFor(before, you, 'cottage'));
   const news = placesFor(after, you, 'cottage').filter((corner) => !known.has(corner));
   const shore = news.some((corner) => prizeAt(view, you, corner) > 0);
+  const { map } = view.board;
+  const route =
+    map !== undefined && chartOf(map).plan.routeless
+      ? tips.noRoute
+      : tips.route(longestRoute(view, you).length, longestRoute(after, you).length);
+  if (what === 'airship') {
+    const gift = view.gifts?.[at];
+    if (gift !== undefined) return [tips.finds(gift), route];
+    const reached = edgeOf(landOf(view.board), at).ends.flatMap((corner) => {
+      const village = view.villages?.[corner];
+      return village === undefined ||
+        village.with.includes(you) ||
+        !reachesHome(after, you, corner)
+        ? []
+        : [village];
+    });
+    const [village] = reached;
+    if (village !== undefined) return [tips.reaches(village), tips.brings(village)];
+  }
   return [
     clouds ? tips.clouds : shore ? tips.shore : news.length > 0 ? tips.opens : extend,
-    tips.route(longestRoute(view, you).length, longestRoute(after, you).length),
+    route,
   ];
 }
 
@@ -281,7 +353,10 @@ export function tipFor(
         .map(nameOf);
       return {
         title: tips.raider,
-        text: there.length > 0 ? tips.robs(names(there)) : tips.noFleet,
+        text:
+          there.length > 0
+            ? tips.robs(names(there), view.kites !== undefined)
+            : tips.noFleet,
       };
     }
     case 'harbour':
@@ -301,8 +376,7 @@ export function tipFor(
       const harbours = view.board.harbours.filter(({ edge }) =>
         edgeOf(land, edge).ends.includes(at),
       );
-      const second =
-        view.step.kind === 'cottage' && view.step.placed >= view.players.length;
+      const brings = view.step.kind === 'cottage' && roundOf(view) === roundsOf(view) - 1;
       const goods = growsAt(view, at).reduce<Goods>(
         (sum, g) => plus(sum, only(g)),
         none(),
@@ -313,11 +387,29 @@ export function tipFor(
         text: [
           tips.gives(growing(view, at)),
           ...harbours.map(({ good }) => tips.harbour(good)),
-          ...(second ? [tips.start(goods)] : []),
+          ...(brings ? [tips.start(goods)] : []),
         ].join('. '),
       };
     }
   }
+}
+
+/** Something on the map that explains itself: what lies on an edge, or a village on a corner. */
+export type Sight = { what: 'gift' | 'village'; at: number };
+
+/** About something that lies at a small island, or a village; nothing once it is gone. */
+export function lookAt(
+  { gifts, villages, you }: Pick<SkyfolkView, 'gifts' | 'villages' | 'you'>,
+  { what, at }: Sight,
+): { title: string; text: string } | null {
+  if (what === 'gift') {
+    const gift = gifts?.[at];
+    return gift === undefined ? null : looks.gift(gift);
+  }
+  const village = villages?.[at];
+  return village === undefined
+    ? null
+    : looks.village(village, you !== null && village.with.includes(you));
 }
 
 /** What a place is called, for whoever can't see it. */
@@ -356,9 +448,17 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
       return step.round === 0 ? says.throw : says.throwAgain;
     case 'harbour':
       return yours ? says.harbour(step.good) : says.places(name, 'harbour');
-    case 'cottage':
+    case 'moor':
+      return yours
+        ? says.moor(view.kept?.[turn]?.[0] ?? null)
+        : says.places(name, 'harbour');
+    case 'cottage': {
       if (!yours) return says.places(name, 'cottage');
-      return step.placed < players.length ? says.first : says.second;
+      const round = roundOf(view);
+      if (round === 0) return says.first;
+      if (round < roundsOf(view) - 1) return says.second;
+      return says.last(round === 1 ? 'second' : 'third');
+    }
     case 'bridge':
       if (view.board.map === undefined)
         return yours ? says.bridge : says.places(name, 'bridge');
@@ -370,12 +470,13 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
     case 'discard':
       return says.gives(names(Object.keys(step.owes).map(nameOf)));
     case 'storm':
-      if (view.board.map === undefined) return yours ? says.storm : says.storms(name);
+      if (!canRaid(view, turn)) return yours ? says.storm : says.storms(name);
       return yours ? says.either : says.sends(name);
     case 'golden':
       return says.choose(names(Object.keys(step.owes).map(nameOf)));
     case 'steal':
-      return yours ? says.steal : says.steals(name);
+      if (!yours) return says.steals(name, step.kites !== undefined);
+      return step.kites === undefined ? says.steal : says.rob;
     case 'bridges':
       if (!yours) return says.frees(name);
       return view.board.map === undefined
@@ -401,8 +502,18 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
   }
 }
 
-/** In a large game, a few more words: who acts after this turn, or what the second of a pair may do. */
+/**
+ * A few more words: in a large game who acts after this turn, or what the second of a pair
+ * may do, and that the villages are about to end the game.
+ */
 export function afterFor(view: SkyfolkView, nameOf: NameOf): string | null {
+  const flying = Object.values(view.villages ?? {}).filter(({ left }) => left > 0);
+  const ends = flying.length === KITES.last + 1 && view.step.kind !== 'over';
+  const all = [pairFor(view, nameOf), ends ? says.lastKites : null];
+  return all.filter((words) => words !== null).join(' ') || null;
+}
+
+function pairFor(view: SkyfolkView, nameOf: NameOf): string | null {
   const { step, you, talk } = view;
   const quiet = talk.offer === null && Object.keys(talk.answers).length === 0;
   if (step.kind !== 'roll' && (step.kind !== 'act' || !quiet)) return null;

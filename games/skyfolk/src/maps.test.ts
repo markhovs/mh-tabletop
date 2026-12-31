@@ -51,6 +51,11 @@ describe('what every map is made of', () => {
     ['desert-6', [20, 3, 7, 7, 7, 7, 7, 5], [3, 4, 4, 4, 4, 4, 4, 4, 4, 3], 6, 5],
     ['world-4', [19, 0, 4, 5, 5, 5, 4, 0], [1, 3, 3, 3, 2, 2, 3, 3, 2, 1], 5, 5],
     ['world-6', [21, 4, 7, 7, 7, 7, 7, 3], [2, 3, 4, 5, 5, 5, 5, 4, 4, 2], 6, 5],
+    ['lanterns-4', [19, 2, 5, 5, 5, 5, 5, 3], [1, 2, 2, 2, 2, 2, 2, 2, 2, 1], 5, 1],
+    ['lanterns-6', [22, 3, 7, 7, 7, 7, 6, 4], [1, 4, 4, 4, 3, 3, 3, 3, 3, 1], 5, 3],
+    // With the numbers of the villages.
+    ['kites-4', [18, 2, 3, 4, 4, 5, 4, 2], [2, 3, 3, 3, 3, 3, 3, 3, 3, 2], 5, 4],
+    ['kites-6', [24, 2, 4, 6, 5, 6, 5, 4], [3, 4, 4, 4, 4, 4, 4, 4, 4, 3], 6, 5],
   ];
 
   it('covers all of them', () => {
@@ -61,11 +66,19 @@ describe('what every map is made of', () => {
     'is right for %s, drawn and laid anew',
     (map, kinds, numbers, own, any) => {
       for (const how of ['first', 'free', 'balanced'] as const) {
-        const { board, hidden } = lay(map, how);
+        const { board, hidden, gifts = {}, villages = {} } = lay(map, how);
         const [sky = 0, ...others] = kinds;
         expect(kindsOf(board.gardens)).toEqual([sky + 2, ...others]);
-        expect(spread(board.gardens.map(({ number }) => number))).toEqual(numbers);
+        expect(
+          spread([
+            ...board.gardens.map(({ number }) => number),
+            ...Object.values(villages).map(({ number }) => number),
+          ]),
+        ).toEqual(numbers);
         const trades = [
+          ...Object.values(gifts).flatMap((gift) =>
+            gift.kind === 'harbour' ? [gift.good] : [],
+          ),
           ...board.harbours.map(({ good }) => good),
           ...(hidden.harbours ?? []),
         ];
@@ -171,7 +184,10 @@ describe.each(MAPS)('%s', (map) => {
   it('comes out differently just when it should', () => {
     for (const how of ['first', 'free'] as const) {
       const all = Array.from({ length: 5 }, (_, i) =>
-        JSON.stringify(lay(map, how, `other-${i}`).board),
+        JSON.stringify([
+          lay(map, how, `other-${i}`).board,
+          lay(map, how, `other-${i}`).gifts,
+        ]),
       );
       expect(new Set(all).size > 1).toBe(isMixed(map, how === 'first'));
     }
@@ -207,7 +223,10 @@ it('never opens two clouds with one bridge or airship once everyone has begun', 
 });
 
 it('can be balanced where it is laid anew', () => {
-  for (const map of ['shores-3', 'islands-4', 'fog-4', 'desert-4', 'world-6'] as const)
+  for (const map of [
+    ...(['shores-3', 'islands-4', 'fog-4', 'desert-4', 'world-6'] as const),
+    ...(['lanterns-4', 'kites-4'] as const),
+  ])
     expect(isBalanced(lay(map, 'balanced').board.gardens, map)).toBe(true);
 });
 

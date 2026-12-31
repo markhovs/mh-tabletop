@@ -2,8 +2,9 @@ import { createRng } from '@mh-tabletop/platform';
 
 import { type How, layBoard, layMap } from '../../board';
 import { firstFlight } from '../../first-flight';
+import { cornerOf, edgeOf } from '../../land';
 import { type Chart, landOf, mapFor } from '../../maps';
-import type { Board, Garden, Good } from '../../types';
+import type { Garden, Good } from '../../types';
 import styles from './settings.module.css';
 
 const TINTS: Record<Good, string> = {
@@ -19,13 +20,18 @@ const GOLDEN = '#ffe27a';
 const tintOf = ({ kind, good }: Garden) =>
   kind === 'golden' ? GOLDEN : good === null ? HOLLOW : TINTS[good];
 
+type Example = Pick<ReturnType<typeof layMap>, 'board' | 'gifts' | 'villages'>;
+
 /** An island or a map laid that way: an example, for the game lays its own. */
-function example(chart: Chart | null, how: How, players: number): Board {
+function example(chart: Chart | null, how: How, players: number): Example {
   const rng = createRng('example');
-  if (chart !== null) return layMap(rng, mapFor(chart, players), how).board;
-  return how === 'first'
-    ? firstFlight(players).board
-    : layBoard(rng, how === 'balanced', players);
+  if (chart !== null) return layMap(rng, mapFor(chart, players), how);
+  return {
+    board:
+      how === 'first'
+        ? firstFlight(players).board
+        : layBoard(rng, how === 'balanced', players),
+  };
 }
 
 const SIXTH = Math.PI / 3;
@@ -33,6 +39,59 @@ const HEXAGON = Array.from({ length: 6 }, (_, i) => {
   const turn = SIXTH * (i + 0.5);
   return `${(Math.cos(turn) * 0.94).toFixed(3)},${(Math.sin(turn) * 0.94).toFixed(3)}`;
 }).join(' ');
+
+/** Lanterns, cards and harbours off the coasts, and a kite for each village. */
+function Finds({ board, gifts = {}, villages = {} }: Example) {
+  const land = landOf(board);
+  const middle = (all: readonly { x: number; y: number }[]) => ({
+    x: (all.reduce((sum, { x }) => sum + x, 0) / all.length) * (Math.sqrt(3) / 2),
+    y: all.reduce((sum, { y }) => sum + y, 0) / all.length / 2,
+  });
+  return (
+    <>
+      {Object.entries(gifts).map(([name, { kind }]) => {
+        const edge = Number(name);
+        const { x, y } = middle(edgeOf(land, edge).ends.map((at) => cornerOf(land, at)));
+        return kind === 'card' ? (
+          <rect
+            key={edge}
+            x={x - 0.17}
+            y={y - 0.24}
+            width=".34"
+            height=".48"
+            rx=".07"
+            fill="#7a4fb0"
+            stroke="#ffe27a"
+            strokeWidth=".08"
+          />
+        ) : (
+          <circle
+            key={edge}
+            cx={x}
+            cy={y}
+            r=".24"
+            fill={kind === 'lantern' ? '#ffb02e' : '#fff0d6'}
+            stroke={kind === 'lantern' ? '#fff6cf' : '#a8623f'}
+            strokeWidth=".09"
+          />
+        );
+      })}
+      {Object.keys(villages).map((name) => {
+        const { x, y } = middle([cornerOf(land, Number(name))]);
+        return (
+          <path
+            key={name}
+            d="M0-.62L.44-.1 0 .52-.44-.1z"
+            transform={`translate(${x} ${y})`}
+            fill="#ff7a59"
+            stroke="#fff6cf"
+            strokeWidth=".1"
+          />
+        );
+      })}
+    </>
+  );
+}
 
 /** Where the gardens lie, and what grows there. */
 export function Picture({
@@ -44,7 +103,8 @@ export function Picture({
   how: How;
   players: number;
 }) {
-  const board = example(chart, how, players);
+  const all = example(chart, how, players);
+  const { board } = all;
   const { hexes } = landOf(board);
   const drawn = board.gardens.flatMap((garden, i) => {
     const hex = hexes[i];
@@ -76,6 +136,7 @@ export function Picture({
           />
         ),
       )}
+      <Finds {...all} />
     </svg>
   );
 }

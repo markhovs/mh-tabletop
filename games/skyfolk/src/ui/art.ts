@@ -2,7 +2,10 @@
 import type { CSSProperties } from 'react';
 
 import { SIDES, type SideId } from '../content/people';
-import type { CardKind, Good, Piece } from '../types';
+import type { CardKind, Gift, Good, Piece } from '../types';
+import balloon from './art/balloon.svg';
+import kite from './art/kite.svg';
+import lantern from './art/lantern.svg';
 
 const files = import.meta.glob<string>('./art/*.webp', {
   eager: true,
@@ -36,6 +39,9 @@ export const cardArt = (kind: CardKind) => ({
   scene: picture(`card-${kind}-front`),
 });
 export const backArt = picture('back');
+export const kiteArt = kite;
+export const giftArt = ({ kind }: Gift): string =>
+  ({ lantern, card: backArt, harbour: balloon })[kind];
 export const diceArt = picture('dice');
 export const sailsArt = picture('sails');
 export const frameArt = picture('frame');

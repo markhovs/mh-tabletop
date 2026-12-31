@@ -12,13 +12,22 @@ import {
   CIRCLE_FROM,
   isLandmark,
   isLarge,
+  KITES,
   NOBODY,
   POINTS,
   TO_WIN,
 } from './content';
 import { firstFlight } from './first-flight';
 import { ALL_GOODS, minus, none, only, plus, total } from './goods';
-import { cloudsAt, growsAt, homesOf, islandsAt, routeHolder } from './island';
+import {
+  cloudsAt,
+  growsAt,
+  homesOf,
+  islandsAt,
+  moorings,
+  reachesHome,
+  routeHolder,
+} from './island';
 import { chartOf, isMixed, mapFor } from './maps';
 import { options } from './options';
 import type {
@@ -70,12 +79,14 @@ export const goalOf = ({ board: { map } }: Pick<SkyfolkState, 'board'>): number 
 
 /** The points everyone can count. */
 export const openPoints = (
-  s: Pick<SkyfolkState, 'homes' | 'route' | 'circle' | 'prizes'>,
+  s: Pick<SkyfolkState, 'homes' | 'route' | 'circle' | 'prizes' | 'lanterns' | 'kites'>,
   p: PlayerId,
 ): number =>
   homesOf(s, p, false).length * POINTS.cottage +
   homesOf(s, p, true).length * POINTS.windmill +
   shoresOf(s, p).reduce((sum, points) => sum + points, 0) +
+  (s.lanterns?.[p] ?? 0) * POINTS.lantern +
+  Math.floor((s.kites?.[p] ?? 0) / KITES.point) +
   (s.route === p ? POINTS.route : 0) +
   (s.circle === p ? POINTS.circle : 0);
 
@@ -139,17 +150,31 @@ function lay(s: SkyfolkState, board: Board, storm: number | null = null): void {
 export function layIsland(s: SkyfolkState): void {
   const { map } = s.board;
   if (map !== undefined) {
-    const { board, storm, raider, hidden } = layMap(
+    const { plan } = chartOf(map);
+    const { board, storm, raider, hidden, gifts, villages } = layMap(
       createRng(`${s.seed}:map-${s.laid}`),
       map,
       s.drawn ? 'first' : s.balanced ? 'balanced' : 'free',
     );
     lay(s, board, storm);
     s.raider = raider;
+    const { cards } = s.hidden ?? {};
     s.hidden = hidden;
-    s.step = isMixed(map, s.drawn ?? false)
-      ? { kind: 'board' }
-      : { kind: 'board', fixed: true };
+    if (gifts !== undefined && plan.lost !== undefined) {
+      s.gifts = gifts;
+      // They stay the same however often it is laid.
+      s.hidden.cards = cards ?? s.deck.splice(-plan.lost.cards.length);
+    }
+    if (villages !== undefined) s.villages = villages;
+    const storms =
+      plan.choice && !s.drawn
+        ? board.gardens.flatMap(({ number }, hex) => (number === 12 ? [hex] : []))
+        : null;
+    s.step = {
+      kind: 'board',
+      ...(isMixed(map, s.drawn ?? false) ? {} : { fixed: true }),
+      ...(storms === null ? {} : { storms }),
+    };
   } else
     lay(
       s,
@@ -161,6 +186,7 @@ export function layIsland(s: SkyfolkState): void {
 
 /** Something was built, so the longest route may belong to someone else, or to nobody. */
 export function findRoute(s: SkyfolkState): void {
+  if (s.board.map !== undefined && chartOf(s.board.map).plan.routeless) return;
   const route = routeHolder(s, s.players, s.route);
   if (route === s.route) return;
   s.route = route;
@@ -193,6 +219,99 @@ export function reach(
   if (points === 0) return;
   s.prizes = { ...s.prizes, [corner]: points };
   tell(s, { type: 'shore', by: p, at: corner, points });
+}
+
+/** Lets someone place a harbour they found, as long as they have one and a place for it. */
+export function askToMoor(s: SkyfolkState, p: PlayerId): void {
+  const { step } = s;
+  if ((s.kept?.[p] ?? []).length === 0 || moorings(s, p).length === 0) return;
+  if (step.kind === 'act' || step.kind === 'bridges' || step.kind === 'roll')
+    s.step = { kind: 'moor', next: step };
+}
+
+/** An airship gets to this edge, and takes what lies there. */
+export function take(s: SkyfolkState, p: PlayerId, edge: number): void {
+  const { [edge]: gift, ...gifts } = s.gifts ?? {};
+  if (gift === undefined) return;
+  s.gifts = gifts;
+  tell(s, { type: 'took', by: p, at: edge, gift });
+  switch (gift.kind) {
+    case 'lantern':
+      s.lanterns = { ...s.lanterns, [p]: (s.lanterns?.[p] ?? 0) + 1 };
+      return;
+    case 'card': {
+      const cards = [...(s.hidden?.cards ?? [])];
+      const kind = cards.pop();
+      if (s.hidden === undefined || kind === undefined)
+        throw new Error('no card lies there');
+      s.hidden = { ...s.hidden, cards };
+      s.cards[p] = [...(s.cards[p] ?? []), { kind, turn: s.turns }];
+      return;
+    }
+    case 'harbour':
+      s.kept = { ...s.kept, [p]: [...(s.kept?.[p] ?? []), gift.good] };
+      askToMoor(s, p);
+  }
+}
+
+/** So many more kites for someone. */
+export const giveKites = (s: SkyfolkState, p: PlayerId, count: number): void => {
+  s.kites = { ...s.kites, [p]: (s.kites?.[p] ?? 0) + count };
+};
+
+/** Someone's lines grew: each village they reach now gives a kite, if it has any. */
+export function meetVillages(s: SkyfolkState, p: PlayerId): void {
+  for (const at of Object.keys(s.villages ?? {}).map(Number)) {
+    const village = s.villages?.[at];
+    if (village === undefined || village.with.includes(p) || !reachesHome(s, p, at))
+      continue;
+    const kite = village.left > 0;
+    s.villages = {
+      ...s.villages,
+      [at]: {
+        ...village,
+        left: village.left - (kite ? 1 : 0),
+        with: [...village.with, p],
+      },
+    };
+    if (kite) giveKites(s, p, 1);
+    tell(s, { type: 'village', by: p, at, kite });
+  }
+}
+
+/**
+ * What the villages with this number bring: a kite for everyone they know, with spare
+ * ones where a village has too few. When there are too few of those, nobody gets any.
+ */
+export function flyKites(s: SkyfolkState, number: number): void {
+  const giving = Object.entries(s.villages ?? {}).flatMap(([at, village]) =>
+    village.number === number && village.left > 0 && village.with.length > 0
+      ? [
+          {
+            at: Number(at),
+            village,
+            spare: Math.max(0, village.with.length - village.left),
+          },
+        ]
+      : [],
+  );
+  if (giving.length === 0) return;
+  const { spare = 0 } = s;
+  const enough = giving.reduce((sum, village) => sum + village.spare, 0) <= spare;
+  const from = giving.filter((village) => enough || village.spare === 0);
+  for (const { at, village, spare } of from) {
+    s.villages = {
+      ...s.villages,
+      [at]: { ...village, left: village.left - village.with.length + spare },
+    };
+    s.spare = (s.spare ?? 0) - spare;
+    for (const p of village.with) giveKites(s, p, 1);
+  }
+  tell(s, {
+    type: 'kites',
+    from: from.map(({ at, village, spare }) => ({ at, to: village.with, spare })),
+    short: giving.flatMap((village) => (from.includes(village) ? [] : [village.at])),
+  });
 }
 
 /** Asks everyone at once what they take from the golden gardens. */
@@ -248,13 +367,34 @@ export function askFinder(s: SkyfolkState, p: PlayerId, count: number): void {
     askForGolden(s, { [p]: owed }, null, step);
 }
 
-/** Ends the game once whoever's turn it is has the points. */
+/**
+ * Ends the game once whoever's turn it is has the points, or once too few villages have
+ * kites left: then those with the most points win, and of them those with the most kites.
+ */
 export function findWinner(s: SkyfolkState): void {
-  if (s.step.kind !== 'over' && pointsOf(s, s.turn) >= goalOf(s)) {
+  if (s.step.kind === 'over') return;
+  if (pointsOf(s, s.turn) >= goalOf(s)) {
     s.step = { kind: 'over', winner: s.turn };
     silence(s);
     tell(s, { type: 'won', by: s.turn });
+    return;
   }
+  if (s.villages === undefined) return;
+  const flying = Object.values(s.villages).filter(({ left }) => left > 0);
+  if (flying.length > KITES.last) return;
+  const most = (among: readonly PlayerId[], of: (p: PlayerId) => number) => {
+    const top = Math.max(...among.map(of));
+    return among.filter((p) => of(p) === top);
+  };
+  const winners = most(
+    most(s.players, (p) => pointsOf(s, p)),
+    (p) => s.kites?.[p] ?? 0,
+  );
+  const [winner = s.turn] = winners;
+  const how = { ...(winners.length > 1 ? { winners } : {}), last: true } as const;
+  s.step = { kind: 'over', winner, ...how };
+  silence(s);
+  tell(s, { type: 'won', by: winner, ...how });
 }
 
 /** What was told since the latest move began. */
@@ -318,6 +458,14 @@ export function create(
   };
   if (board !== 'first' || map !== null) {
     layIsland(s);
+    if (s.gifts !== undefined) {
+      s.lanterns = each(() => 0);
+      s.kept = each(() => []);
+    }
+    if (s.villages !== undefined) {
+      s.kites = each(() => 0);
+      s.spare = KITES.spare;
+    }
     return s;
   }
   lay(s, first.board);

@@ -1,7 +1,8 @@
 /** What someone's points are for, and how the end of the game counts them. */
 import type { PlayerId } from '@mh-tabletop/platform';
 
-import { isLandmark, POINTS } from '../content';
+import { isLandmark, KITES, POINTS } from '../content';
+import { ending, names } from '../content/words';
 import { homesOf } from '../island';
 import type { Landmark, Part, SkyfolkView, Source } from '../types';
 
@@ -22,16 +23,37 @@ export function partsOf(view: SkyfolkView, id: PlayerId): Part[] {
     points: shores.reduce((sum, points) => sum + points, 0),
     landmark: null,
   };
+  const kites = view.kites?.[id] ?? 0;
+  const kite: Part = {
+    source: 'kite',
+    count: kites,
+    points: Math.floor(kites / KITES.point),
+    landmark: null,
+  };
   return [
     ...some('cottage', homesOf(view, id, false).length, POINTS.cottage),
     ...some('windmill', homesOf(view, id, true).length, POINTS.windmill),
     ...(shore.count > 0 ? [shore] : []),
+    ...some('lantern', view.lanterns?.[id] ?? 0, POINTS.lantern),
+    ...(kite.points > 0 ? [kite] : []),
     ...some('route', Number(view.route === id), POINTS.route),
     ...some('circle', Number(view.circle === id), POINTS.circle),
     ...(view.landmarks?.[id] ?? [])
       .filter(isLandmark)
       .flatMap((kind) => some('landmark', 1, POINTS.landmark, kind)),
   ];
+}
+
+/** Who won, you among them or not. */
+export function winText(
+  winners: readonly PlayerId[],
+  you: PlayerId | null,
+  nameOf: (id: PlayerId) => string,
+): string {
+  const [first = ''] = winners;
+  if (winners.length < 2) return first === you ? ending.you : ending.wins(nameOf(first));
+  const others = winners.filter((id) => id !== you).map(nameOf);
+  return ending.win(names(others.length < winners.length ? ['You', ...others] : others));
 }
 
 export interface Finale {

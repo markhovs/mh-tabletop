@@ -2,7 +2,7 @@ import type { PlayerId } from '@mh-tabletop/platform';
 
 import { NOBODY, PIECES, RATES, ROUTE_FROM } from './content';
 import { cornerOf, edgeOf, hexOf } from './land';
-import { chartOf, isGround, landOf, regionsOf } from './maps';
+import { chartOf, isGround, isLived, landOf, regionsOf } from './maps';
 import type { Board, Good, Goods, Island, Piece } from './types';
 
 /*
@@ -10,7 +10,18 @@ import type { Board, Good, Goods, Island, Piece } from './types';
  * table both ask here.
  */
 
-type Built = Pick<Island, 'board' | 'bridges' | 'homes' | 'airships' | 'raider'>;
+type Built = Pick<
+  Island,
+  'board' | 'bridges' | 'homes' | 'airships' | 'raider' | 'villages'
+>;
+
+/** Whether someone may send the raider: where there are villages, once they know one. */
+export const canRaid = (
+  { board, villages }: Pick<Island, 'board' | 'villages'>,
+  p: PlayerId,
+): boolean =>
+  board.map !== undefined &&
+  (villages === undefined || Object.values(villages).some((v) => v.with.includes(p)));
 
 export const isSky = ({ gardens }: Board, hex: number): boolean =>
   gardens[hex]?.kind === 'sky';
@@ -73,7 +84,7 @@ export const isFree = ({ board, homes }: Built, corner: number): boolean =>
 /** Where a cottage could stand, whoever it is for. */
 export const freeCorners = (s: Built): number[] =>
   landOf(s.board).corners.flatMap(({ hexes }, corner) =>
-    isFree(s, corner) && hexes.some((hex) => isGround(s.board, hex)) ? [corner] : [],
+    isFree(s, corner) && hexes.some((hex) => isLived(s.board, hex)) ? [corner] : [],
   );
 
 /** The islands that a corner touches, on a map that tells them apart. */
@@ -106,6 +117,12 @@ export const harbourPlaces = ({ board }: Pick<Island, 'board'>): number[] => {
       : [],
   );
 };
+
+/** Where someone may place a harbour they found: beside a home of theirs. */
+export const moorings = (s: Pick<Island, 'board' | 'homes'>, p: PlayerId): number[] =>
+  harbourPlaces(s).filter((edge) =>
+    edgeOf(landOf(s.board), edge).ends.some((corner) => s.homes[corner]?.by === p),
+  );
 
 /** Nothing lies or flies there. */
 const isEmpty = ({ bridges, airships = {} }: Built, edge: number): boolean =>
@@ -145,13 +162,29 @@ export function placesFor(s: Built, p: PlayerId, what: Piece): number[] {
   return [...new Set(places)].toSorted((x, y) => x - y);
 }
 
+/** Whether a line of someone's airships leads from this corner to a home of theirs. */
+export function reachesHome(s: Built, p: PlayerId, from: number): boolean {
+  const land = landOf(s.board);
+  const seen = new Set([from]);
+  for (const corner of seen) {
+    const home = s.homes[corner];
+    if (home?.by === p) return true;
+    if (home !== undefined) continue;
+    for (const edge of cornerOf(land, corner).edges)
+      if (s.airships?.[edge] === p)
+        for (const end of edgeOf(land, edge).ends) seen.add(end);
+  }
+  return false;
+}
+
 /**
- * Whether an airship is on a line that joins two of someone's homes: from its ends,
- * two ways that never meet lead to different ones.
+ * Whether an airship is on a line that joins two of someone's homes, or a home and a
+ * village: from its ends, two ways that never meet lead to different ones.
  */
 function joins(s: Built, p: PlayerId, edge: number): boolean {
   const land = landOf(s.board);
-  const isHome = (corner: number) => s.homes[corner]?.by === p;
+  const isHome = (corner: number) =>
+    s.homes[corner]?.by === p || s.villages?.[corner]?.with.includes(p) === true;
   /** Where the airships at a corner lead that are not on the way there. */
   const onward = (corner: number, way: ReadonlySet<number>) =>
     cornerOf(land, corner)

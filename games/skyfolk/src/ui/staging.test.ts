@@ -71,6 +71,10 @@ describe('what the table shows on the way to a view', () => {
     ['p1', 4, 'shores'],
     [null, 3, 'fog'],
     ['p2', 5, 'world'],
+    ['p1', 4, 'lanterns'],
+    [null, 6, 'lanterns'],
+    ['p2', 3, 'kites'],
+    ['p1', 6, 'kites'],
   ] as const)('is what each move led to, for %s of %i, map: %s', (you, count, map) => {
     const board = map === 'none' ? 'first' : 'free';
     const all = views('staging', you, count, { board, map });
@@ -80,11 +84,20 @@ describe('what the table shows on the way to a view', () => {
       if (!from || !a || !b || !to) throw new Error('four views');
       // Three moves arrive as one.
       const { steps } = receive(receive(idle, from), to);
-      for (const between of [a, b]) {
+      for (const [before, between] of [
+        [from, a],
+        [a, b],
+      ] as const) {
+        // Nothing happened that could be shown, or the last step already shows more.
+        if (between.total === before.total || between.total === to.total) continue;
         const step = steps.find(({ id }) => id === between.total - 1);
         if (step === undefined) continue;
         // Nothing tells that the turn goes on while the first cottages are placed.
-        const turn = between.turns === 0 ? { turn: null } : {};
+        const turn = {
+          ...(between.turns === 0 ? { turn: null } : {}),
+          // Nor where the storm was before the host sent it on.
+          ...(step.what.type === 'laid' ? { storm: 0 } : {}),
+        };
         expect({ ...seen(step.after), ...turn }).toEqual({
           ...seen(shownFrom(between)),
           ...turn,

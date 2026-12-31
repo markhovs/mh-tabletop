@@ -1,7 +1,15 @@
 import type { StageInsets, StageSize } from '@mh-tabletop/ui';
 import { describe, expect, it } from 'vitest';
 
-import { bannersAt, islandFrame, knobAt, noticeAt, shapeOf, tagAt } from './layout';
+import {
+  bannersAt,
+  islandFrame,
+  knobAt,
+  noticeAt,
+  shapeOf,
+  spareAt,
+  tagAt,
+} from './layout';
 
 const stageOf = (width: number, height: number): StageSize => ({
   width,
@@ -65,6 +73,26 @@ describe.each(TABLES)('at %i×%i with %i players', (width, height, count) => {
     });
     // What a finger must hit.
     for (const banner of banners) expect(banner.width).toBeGreaterThanOrEqual(44);
+  });
+
+  it('counts the spare kites clear of the banners and the button', () => {
+    const [across, up] = [100, 30];
+    const place = spareAt(count, stage, insets);
+    const x = 'left' in place ? (place.left ?? 0) : width - (place.right ?? 0) - across;
+    const knob = knobAt(count, stage, insets);
+    const left = 'left' in knob ? (knob.left ?? 0) : width - (knob.right ?? 0) - 48;
+    const things = [
+      ...bannersAt(count, stage, insets),
+      { x: left, y: knob.top, width: 48, height: 48 },
+    ];
+    expect(place.top + up).toBeLessThanOrEqual(height - 90);
+    for (const one of things)
+      expect(
+        x >= one.x + one.width ||
+          x + across <= one.x ||
+          place.top >= one.y + one.height ||
+          place.top + up <= one.y,
+      ).toBe(true);
   });
 
   it('keeps the name at a flare clear of banners and buttons, wherever it burns', () => {

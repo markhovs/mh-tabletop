@@ -2,7 +2,7 @@ import { createRng } from '@mh-tabletop/platform';
 import { fuzzGame } from '@mh-tabletop/platform/testing';
 import { expect, it } from 'vitest';
 
-import { boxFor } from './content';
+import { boxFor, KITES } from './content';
 import { airshipsOf, bridgesOf } from './island';
 import { chartOf, isGround, landOf } from './maps';
 import { skyfolk } from './rules';
@@ -17,6 +17,10 @@ const TABLES = [
   { players: 4, map: 'desert' },
   { players: 4, map: 'world' },
   { players: 6, map: 'world' },
+  { players: 3, map: 'lanterns' },
+  { players: 6, map: 'lanterns' },
+  { players: 4, map: 'kites' },
+  { players: 5, map: 'kites' },
 ];
 
 it.each(TABLES)('plays and replays random games on $map: $players players', (table) => {
@@ -36,7 +40,9 @@ it.each(TABLES)('never loses or misplaces a thing on $map: $players players', (t
   const { players: count, map } = table;
   const players = Array.from({ length: count }, (_, i) => `p${i + 1}`);
   const rng = createRng(`whole-${map}`);
-  let s = skyfolk.create(players, 'whole', { map });
+  const first = skyfolk.create(players, 'whole', { map });
+  const cardsAtFirst = first.hidden?.cards?.length ?? 0;
+  let s = first;
   const clouded = chartOf(s.board.map ?? 'fog-4').places.filter(
     (place) => place === '?',
   ).length;
@@ -73,6 +79,33 @@ it.each(TABLES)('never loses or misplaces a thing on $map: $players players', (t
       for (const edge of bridges)
         expect(land.edges[edge]?.hexes.some((hex) => isGround(s.board, hex))).toBe(true);
     }
+    // Whatever lay at the islands is still there, or was found once.
+    const lying = Object.values(s.gifts ?? {});
+    expect(s.hidden?.cards?.length ?? 0).toBe(
+      lying.filter(({ kind }) => kind === 'card').length,
+    );
+    const found = Object.values(s.lanterns ?? {}).reduce((a, b) => a + b, 0);
+    const harbours = [...s.board.harbours, ...Object.values(s.kept ?? {}).flat()];
+    if (s.gifts !== undefined && first.gifts !== undefined)
+      expect(lying.length + found + harbours.length).toBe(
+        Object.keys(first.gifts).length - (cardsAtFirst - (s.hidden?.cards?.length ?? 0)),
+      );
+    if (s.villages !== undefined) {
+      const villages = Object.values(s.villages);
+      const flying = villages.reduce((sum, { left }) => sum + left, s.spare ?? 0);
+      const own = Object.values(s.kites ?? {});
+      expect(own.reduce((sum, n) => sum + n, flying)).toBe(
+        villages.length * KITES.each + KITES.spare,
+      );
+      for (const n of [...own, s.spare ?? 0, ...villages.map(({ left }) => left)])
+        expect(n).toBeGreaterThanOrEqual(0);
+      expect(s.route).toBeNull();
+    }
+    if (s.gifts !== undefined || s.villages !== undefined)
+      for (const at of Object.keys(s.homes).map(Number))
+        expect(
+          land.corners[at]?.hexes.some((h) => (gardens[h]?.number ?? null) !== null),
+        ).toBe(true);
     // Whatever was behind the clouds is either still there or found.
     const clouds = gardens.filter(({ kind }) => kind === 'clouds').length;
     expect(s.hidden?.places.length ?? 0).toBe(clouds);
@@ -82,5 +115,10 @@ it.each(TABLES)('never loses or misplaces a thing on $map: $players players', (t
     if (s.raider !== null && s.raider !== undefined)
       expect(['sky', 'edge']).toContain(gardens[s.raider]?.kind);
   }
-  expect(pointsOf(s, s.turn)).toBeGreaterThanOrEqual(goalOf(s));
+  // Only the villages can end it without anyone having all the points.
+  if (s.step.kind === 'over' && s.step.last)
+    expect(Object.values(s.villages ?? {}).filter(({ left }) => left > 0).length).toBe(
+      KITES.last,
+    );
+  else expect(pointsOf(s, s.turn)).toBeGreaterThanOrEqual(goalOf(s));
 });

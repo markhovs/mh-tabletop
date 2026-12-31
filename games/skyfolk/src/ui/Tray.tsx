@@ -3,12 +3,14 @@ import type { CSSProperties } from 'react';
 
 import { COST } from '../content';
 import { sideOf } from '../content/people';
-import { PIECE_NAMES, things } from '../content/words';
+import { buttons, PIECE_NAMES, says, things } from '../content/words';
 import { has, only, plus, total } from '../goods';
 import type { Good, Piece, SkyfolkIntent, SkyfolkView } from '../types';
-import { bannerArt, isletArt, makeArt, sailsArt } from './art';
+import { bannerArt, isletArt, kiteArt, makeArt, sailsArt } from './art';
 import { Price } from './Goods';
+import { Icon } from './Icon';
 import { inOneRow, isTight, shapeOf } from './layout';
+import { useLoot } from './loot';
 import { usePlaying } from './Playing';
 import { namesAt, owedBy, Prompt } from './Prompt';
 import { hear } from './sound/play';
@@ -40,11 +42,7 @@ export function Tray(props: Props) {
     >
       {shape === 'short' ? null : <Prompt {...props} />}
       <Hand {...props} />
-      {view.step.kind === 'steal' && asked ? (
-        <Victims {...props} from={view.step.from} />
-      ) : (
-        <Make {...props} />
-      )}
+      {view.step.kind === 'steal' && asked ? <Victims {...props} /> : <Make {...props} />}
     </div>
   );
 }
@@ -183,11 +181,40 @@ function Make({ view, send, pending, connected }: Props) {
   );
 }
 
-/** Whoever lives at the storm, to take a good from. */
-function Victims(props: Props & { from: readonly string[] }) {
-  const { view, from, send, pending, connected } = props;
-  const { open, now } = usePlaying(view);
+/** Whoever lives at the storm, to take a good from; or what someone at the raider has. */
+function Victims(props: Props) {
+  const { view, pending, connected } = props;
+  const { now } = usePlaying(view);
+  const { from, victim, all, take, choose } = useLoot(props);
   const nameOf = namesAt(props);
+  const busy = pending !== null || !connected;
+  if (victim !== null)
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: a fieldset is for forms
+      <div role="group" aria-label={says.what(nameOf(victim))} className={s.make}>
+        {all.map((what) => (
+          <button
+            key={what}
+            type="button"
+            disabled={busy}
+            className={cx(s.thing, s.can, s.yours)}
+            onClick={() => {
+              hear('tap');
+              take(victim, what);
+            }}
+          >
+            <span className={s.model} data-ambient>
+              {what === 'kite' ? (
+                <img src={kiteArt} alt="" className={s.piece} />
+              ) : (
+                <Icon name="goods" className={cx(s.piece, s.unknown)} />
+              )}
+            </span>
+            <em>{buttons[what]}</em>
+          </button>
+        ))}
+      </div>
+    );
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for forms
     <div role="group" aria-label={things.build} className={s.make}>
@@ -195,12 +222,16 @@ function Victims(props: Props & { from: readonly string[] }) {
         <button
           key={id}
           type="button"
-          disabled={!open || pending !== null || !connected}
-          aria-label={things.takeFrom(nameOf(id), now.holds[id]?.goods ?? 0)}
+          disabled={busy}
+          aria-label={things.takeFrom(
+            nameOf(id),
+            now.holds[id]?.goods ?? 0,
+            now.kites?.[id],
+          )}
           className={cx(s.thing, s.can, s.yours)}
           onClick={() => {
             hear('tap');
-            send({ type: 'steal', from: id });
+            choose(id);
           }}
         >
           <span className={s.model} data-ambient>

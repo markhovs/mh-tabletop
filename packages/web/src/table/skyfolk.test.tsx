@@ -195,6 +195,108 @@ describe('on the open sky', () => {
   });
 });
 
+describe('on the maps with lanterns and kites', () => {
+  const HANDS: State['hands'] = {
+    [ANA]: [3, 3, 3, 3, 3],
+    [BEN]: [0, 2, 0, 0, 0],
+    [DEV]: [0, 0, 0, 0, 0],
+  };
+  const flying = (given: Partial<State> = {}) =>
+    setSail(4, 'kites', {
+      kites: { [ANA]: 1, [BEN]: 2, [CLEO]: 0, [DEV]: 1 },
+      ...given,
+      hands: HANDS,
+    });
+
+  it('says how many kites a village has, and counts the spare ones', async () => {
+    const { screen } = await playTable(entry, played(flying()));
+    await expect
+      .element(screen.getByRole('img', { name: '10 spare kites' }))
+      .toBeVisible();
+    await expect.element(button(screen, /^You: .*1 kite/)).toBeVisible();
+    const villages = screen.getByRole('group', { name: 'Villages' }).getByRole('button');
+    await expect.element(villages.first()).toBeInTheDocument();
+    expect(villages.elements()).toHaveLength(8);
+    (villages.first().element() as HTMLElement).click();
+    await expect.element(screen.getByText(/^5 kites left/)).toBeVisible();
+  });
+
+  it('says what lies at the small islands', async () => {
+    const { screen } = await playTable(entry, played(setSail(4, 'lanterns', {})));
+    const all = screen
+      .getByRole('group', { name: 'What lies around the islands' })
+      .getByRole('button');
+    await expect.element(all.first()).toBeInTheDocument();
+    expect(all.elements()).toHaveLength(18);
+    expect(screen.getByRole('img', { name: /spare/ }).elements()).toEqual([]);
+  });
+
+  it('takes a good or a kite, as you like, from whom you like', async () => {
+    const start = flying({
+      step: { kind: 'steal', from: [BEN, DEV], kites: [BEN, DEV] },
+    });
+    const { screen } = await playTable(entry, played(start));
+    const victim = screen
+      .getByRole('group', { name: 'What you can build' })
+      .getByRole('button', { name: 'Bartholomew, 2 goods, 2 kites' });
+    await victim.click();
+    await expect.element(button(screen, 'A good')).toBeVisible();
+    await button(screen, 'Back').click();
+    await victim.click();
+    await button(screen, 'A kite').click();
+    await expect.element(button(screen, /^You: .*2 kites/)).toBeVisible();
+    await expect.element(button(screen, 'End turn')).toBeVisible();
+  });
+
+  it('takes the only thing someone has at once', async () => {
+    const start = flying({
+      step: { kind: 'steal', from: [BEN, DEV], kites: [BEN, DEV] },
+    });
+    const { screen } = await playTable(entry, played(start));
+    await screen
+      .getByRole('group', { name: 'What you can build' })
+      .getByRole('button')
+      .nth(1)
+      .click();
+    await expect.element(button(screen, /^You: .*2 kites/)).toBeVisible();
+  });
+
+  it('places the harbours you kept, in the order you like', async () => {
+    const start = setSail(4, 'lanterns', {
+      step: { kind: 'moor', next: { kind: 'act' } },
+      kept: { [ANA]: [0, null], [BEN]: [], [CLEO]: [], [DEV]: [] },
+    });
+    const { screen } = await playTable(entry, played(start));
+    await button(screen, 'Or 3 for 1').click();
+    await expect.element(screen.getByText(/any 3 of a kind for 1/)).toBeVisible();
+    await expect.element(places(screen).first()).toBeInTheDocument();
+    (places(screen).first().element() as HTMLElement).click();
+    await button(screen, 'Place').click();
+    // The other one follows, or is kept where there is no more room.
+    await expect
+      .element(screen.getByText(/2 bloomwood for 1|^Build, trade/).first())
+      .toBeVisible();
+  });
+
+  it('names everyone who won when the kites are gone', async () => {
+    const over = flying({
+      step: { kind: 'over', winner: BEN, winners: [BEN, ANA], last: true },
+    });
+    const { screen } = await renderTable(entry, seenBy(over, ANA));
+    await expect
+      .element(screen.getByRole('heading', { name: 'You and Bartholomew win!' }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/^Only 3 villages have kites left/))
+      .toBeVisible();
+    const rows = screen
+      .getByRole('row')
+      .elements()
+      .map((row) => row.textContent);
+    expect(rows.slice(1, 3).join()).toMatch(/You.*Bartholomew|Bartholomew.*You/);
+  });
+});
+
 describe('a trade', () => {
   it('no longer counts what others proposed once your turn is over', async () => {
     const start = act(rich(), BEN, { type: 'propose', trade: [0, 1, 0, 0, -1] });
@@ -301,6 +403,19 @@ describe('a 7', () => {
       .getByRole('button', { name: 'Bartholomew, 2 goods' })
       .click();
     await expect.element(held(screen, 4, 'amber')).toBeVisible();
+  });
+
+  it('goes on when whoever you choose has nothing', async () => {
+    const start = begin(3, {
+      hands: { [ANA]: [1, 0, 0, 0, 0], [BEN]: [0, 0, 0, 0, 0], [CLEO]: [0, 0, 0, 0, 0] },
+      step: { kind: 'steal', from: [BEN, CLEO] },
+    });
+    const { screen } = await playTable(entry, played(start));
+    await screen
+      .getByRole('group', { name: 'What you can build' })
+      .getByRole('button', { name: 'Bartholomew, 0 goods' })
+      .click();
+    await expect.element(button(screen, 'End turn')).toBeVisible();
   });
 });
 

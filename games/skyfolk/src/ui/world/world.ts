@@ -21,12 +21,13 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import type { SideId } from '../../content/people';
 import { cornerOf, edgeOf, type Land } from '../../land';
 import { PACE } from '../../pace';
-import type { Board, Good, Harbour, Piece } from '../../types';
+import type { Board, Gift, Good, Harbour, Piece, Village } from '../../types';
 import { HITS } from '../storm';
 import { Bolts } from './bolts';
 import { Clouds } from './clouds';
 import { Dice } from './dice';
-import { Eye, type Flight, type Frame, type Seen } from './eye';
+import { EMPTY, Eye, type Flight, type Frame, type Seen } from './eye';
+import { Finds } from './finds';
 import { Flares } from './flares';
 import { newGroup, type Plot, type Tick } from './garden';
 import { cliffs } from './gardens/cliffs';
@@ -48,6 +49,7 @@ import {
   bridgeAt,
   gardenAt,
   gardenNear,
+  giftAt,
   goesOn,
   groundAt,
   harbourAt,
@@ -66,7 +68,8 @@ type Kind = Piece | 'harbour' | 'storm' | 'raider';
 
 /** One place on the island: a home by its corner, a bridge by its edge, a garden by its hex. */
 export interface Place {
-  what: Kind;
+  /** Or what lies on an edge, or the village on a corner. */
+  what: Kind | 'gift' | 'village';
   at: number;
 }
 /** A piece that stands somewhere. */
@@ -91,9 +94,9 @@ export interface Choice {
 }
 
 /** Whether it lies along an edge. */
-const isLong = (what: Kind) =>
+const isLong = (what: Place['what']) =>
   what === 'bridge' || what === 'airship' || what === 'harbour';
-const isOverHex = (what: Kind): what is 'storm' | 'raider' =>
+const isOverHex = (what: Place['what']): what is 'storm' | 'raider' =>
   what === 'storm' || what === 'raider';
 
 /** What a garden grows: one good, or any of them. */
@@ -114,6 +117,12 @@ const GROWS: Record<Growth, (plot: Plot) => void> = {
   3: terraces,
   4: peaks,
   golden,
+};
+/** How high the middle and the top of some things are, for a tap and for words above them. */
+const HIGH: Partial<Record<Place['what'], readonly [middle: number, top: number]>> = {
+  windmill: [0.3, 1.15],
+  gift: [0.42, 0.85],
+  village: [0.2, 0.4],
 };
 /** The storm hangs a little behind the middle, so the number can be read. */
 const STORM = { y: 0.02, back: 0.22 };
@@ -228,6 +237,11 @@ export class World {
   readonly #dice = new Dice();
   readonly #markers = new Markers(this.#tides);
   readonly #flares = new Flares();
+  readonly #finds = new Finds(this.#materials, () => {
+    this.#stale = true;
+  });
+  #gifts: Readonly<Record<number, Gift>> = {};
+  #villages: readonly number[] = [];
   readonly #storm: Group;
   readonly #bolts = new Bolts();
   /** The island and all that stands on it: a blow moves it as one. */
@@ -271,7 +285,7 @@ export class World {
   /** When the storm sends out its next small bolt, by the time of the world. */
   #flickers = 0;
 
-  #frame: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
+  #frame = EMPTY;
   #running = 0;
   /** Which way the camera is on: a new one ends the last. */
   #way = 0;
@@ -320,7 +334,8 @@ export class World {
       this.#bolts.group,
       this.#ground,
     );
-    this.#ground.add(this.#markers.group, this.#flares.group);
+    this.#ground.add(this.#markers.group, this.#flares.group, this.#finds.group);
+    this.#always.push((seconds, passed) => this.#finds.tick(seconds, passed));
 
     this.#composer = new EffectComposer(
       renderer,
@@ -405,7 +420,7 @@ export class World {
     this.#stormAt = -1;
     this.#settle();
     this.#tick(0);
-    this.#eye.resize(this.#frame, [...this.#seen, ...this.#far]);
+    this.#eye.resize(this.#frame, this.#seen, this.#far);
     this.#arrive();
     this.#shade();
   }
@@ -541,6 +556,32 @@ export class World {
     }
     this.#shade();
     this.#reach();
+  }
+
+  /** What lies at the small islands, by its edge: it is gone once somebody found it. */
+  gifts(gifts: Readonly<Record<number, Gift>>) {
+    if (this.#board === null) return;
+    this.#stale = true;
+    this.#gifts = gifts;
+    this.#finds.lay(this.#board, gifts);
+    this.#shade();
+    this.#reach();
+  }
+
+  /** Where kites are made, by the corner, and how many are left there. */
+  villages(villages: Readonly<Record<number, Village>>) {
+    if (this.#board === null) return;
+    this.#stale = true;
+    this.#villages = Object.keys(villages).map(Number);
+    this.#finds.settle(this.#board, villages);
+    this.#settle();
+    this.#shade();
+  }
+
+  /** Where a kite of a village is on the screen, in CSS pixels. */
+  kite(corner: number, i: number): [x: number, y: number] | null {
+    const spot = this.#finds.kite(corner, i);
+    return spot === null ? null : this.#eye.project(spot.x, spot.y, spot.z);
   }
 
   /** Lights beside the homes that were first on another island, one for each point. */
@@ -702,9 +743,8 @@ export class World {
   /** Where a place is on the screen, in CSS pixels; `high` above it, for words about it. */
   screen(place: Place, high = false): [x: number, y: number] {
     const { x, z } = this.#spot(place);
-    const mill = place.what === 'windmill';
-    const y = high ? (mill ? 1.15 : 0.75) : mill ? 0.3 : 0.12;
-    return this.#eye.project(x, y, z);
+    const [low, top] = HIGH[place.what] ?? [0.12, 0.75];
+    return this.#eye.project(x, high ? top : low, z);
   }
 
   /** The place to choose from nearest to a point on the screen, no further than `reach`. */
@@ -720,6 +760,28 @@ export class World {
       found = at;
     }
     return found;
+  }
+
+  /** What lies nearest to a point on the screen, or the village there, no further than `reach`. */
+  sight(
+    x: number,
+    y: number,
+    reach: number,
+  ): { what: 'gift' | 'village'; at: number } | null {
+    const all = [
+      ...Object.keys(this.#gifts).map(
+        (at) => ({ what: 'gift', at: Number(at) }) as const,
+      ),
+      ...this.#villages.map((at) => ({ what: 'village', at }) as const),
+    ];
+    const [found] = all
+      .map((sight) => {
+        const [px, py] = this.screen(sight);
+        return { sight, distance: Math.hypot(px - x, py - y) };
+      })
+      .filter(({ distance }) => distance < reach)
+      .sort((a, b) => a.distance - b.distance);
+    return found?.sight ?? null;
   }
 
   /** The garden at a point on the screen, or `null` beside the island. */
@@ -783,7 +845,7 @@ export class World {
   ) {
     this.#stale = true;
     if (this.#calm) return;
-    const { width, height, top, bottom, left, right } = this.#frame;
+    const { width, height, top, bottom, left, right } = this.#eye.frame;
     const { roll, leave } = this.#dice.thrown(
       values,
       [
@@ -866,9 +928,10 @@ export class World {
     this.#honours = honours;
     this.#island.add(honours);
     // Nobody needs the signs any more.
-    this.#island.traverse((part) => {
-      if (part instanceof Sprite) part.visible = false;
-    });
+    for (const all of [this.#island, this.#finds.group])
+      all.traverse((part) => {
+        if (part instanceof Sprite) part.visible = false;
+      });
     if (this.#calm) return;
     const { time } = this.#tides;
     this.#ticks.push(
@@ -906,7 +969,7 @@ export class World {
     if (same) return;
     const turned = frame.width !== before.width || frame.height !== before.height;
     if (this.#party && !turned) {
-      this.#lean(before, frame);
+      this.#lean(this.#eye.frame, frame);
       return;
     }
     this.#leans++;
@@ -924,9 +987,15 @@ export class World {
   }
   set above(above: boolean) {
     this.#stale = true;
-    this.#eye.above = above;
+    this.#look(above);
     this.#turnHomes();
     this.#goHome();
+  }
+
+  /** From above or from the side, each with the room it needs beside the banners. */
+  #look(above: boolean) {
+    this.#eye.above = above;
+    this.#eye.resize(this.#frame, this.#seen, this.#far);
   }
 
   /** Calls `what` after every frame in which the camera moved; returns what ends it. */
@@ -966,6 +1035,7 @@ export class World {
     for (const part of [this.#storm, this.#markers.group, this.#dice.group])
       disposeAll(part);
     this.#flares.dispose();
+    this.#finds.dispose();
     this.#bolts.dispose();
     this.#workshop.dispose();
     for (const material of Object.values(this.#materials)) material.dispose();
@@ -983,6 +1053,12 @@ export class World {
 
   #spot({ what, at }: Place): Spot & { turn?: number } {
     if (isOverHex(what)) return gardenAt(this.#land, at);
+    if (what === 'gift') {
+      const gift = this.#gifts[at];
+      return gift === undefined || this.#board === null
+        ? bridgeAt(this.#land, at)
+        : giftAt(this.#board, at, gift);
+    }
     if (!isLong(what)) return homeAt(this.#land, at);
     const spot = bridgeAt(this.#land, at);
     if (what !== 'airship' || this.#board === null) return spot;
@@ -1035,10 +1111,13 @@ export class World {
     const spots: Spot[] = [
       ...[...this.#pieces.values()].map(({ group }) => group.position),
       ...flying.map((hex) => gardenAt(this.#land, hex)),
+      ...Object.keys(this.#gifts).map((at) =>
+        this.#spot({ what: 'gift', at: Number(at) }),
+      ),
       ...(choice?.places.map((at) => this.#spot({ what: choice.what, at })) ?? []),
     ];
     this.#far = spots.map(({ x, z }): Seen => ({ x, z, room: [16, 14] }));
-    this.#eye.resize(this.#frame, [...this.#seen, ...this.#far]);
+    this.#eye.resize(this.#frame, this.#seen, this.#far);
     if (this.#running === 0) this.#arrive();
     else if (this.#eye.moved || this.#opening !== null || this.#party) return;
     else if (!this.#eye.isHome) this.#goHome();
@@ -1161,7 +1240,7 @@ export class World {
     this.#stale = true;
     this.#party = true;
     if (!this.#eye.above) return;
-    this.#eye.above = false;
+    this.#look(false);
     this.#turnHomes();
     this.#settle();
   }
@@ -1193,7 +1272,7 @@ export class World {
         bottom: between('bottom', by),
         left: between('left', by),
       };
-      this.#eye.resize(this.#frame, [...this.#seen, ...this.#far]);
+      this.#eye.resize(this.#frame, this.#seen, this.#far);
     });
   }
 
@@ -1209,7 +1288,7 @@ export class World {
     this.#composer.setPixelRatio(pixels);
     this.#composer.setSize(width, height);
     this.#clouds.size(width * pixels, height * pixels);
-    this.#eye.resize(this.#frame, [...this.#seen, ...this.#far]);
+    this.#eye.resize(this.#frame, this.#seen, this.#far);
     this.#scenery?.fit(width, height, this.#renderer.getDrawingBufferSize(new Vector2()));
     this.#turnHomes();
     this.#settle();
@@ -1266,6 +1345,7 @@ export class World {
     }
     const size = this.#eye.above ? 0.6 : this.#frame.width < 600 ? 0.62 : 0.46;
     for (const sign of this.#numbers.values()) sign.scale.setScalar(size);
+    this.#finds.size(size);
   }
 
   #shade() {
@@ -1387,6 +1467,7 @@ export class World {
   #face() {
     this.#lights.haze(this.#eye.distance);
     const around = this.#eye.facing;
+    this.#finds.face(around, !this.#eye.upright);
     const front = this.#eye.above ? 0 : NUMBER.front;
     for (const [hex, sign] of this.#numbers) {
       const { x, z } = gardenAt(this.#land, hex);

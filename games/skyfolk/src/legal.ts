@@ -15,11 +15,13 @@ import {
   total,
 } from './goods';
 import {
+  canRaid,
   firstCorners,
   freeEdgesAt,
   growsAt,
   harbourPlaces,
   isSky,
+  moorings,
   movable,
   neighbours,
   placesFor,
@@ -27,7 +29,7 @@ import {
   ratesOf,
 } from './island';
 import { cornerOf } from './land';
-import { isGround, landOf } from './maps';
+import { isLived, landOf } from './maps';
 import { whyNot } from './moves';
 import { chance, handOf, supplyOf } from './state';
 import { ACTIONS, type Goods, type SkyfolkIntent, type SkyfolkState } from './types';
@@ -172,7 +174,13 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
     case 'over':
       return [];
     case 'board':
-      return s.step.fixed ? [{ type: 'begin' }] : [{ type: 'begin' }, { type: 'again' }];
+      return [
+        { type: 'begin' },
+        ...(s.step.fixed ? [] : [{ type: 'again' } as const]),
+        ...(s.step.storms ?? []).flatMap((to): SkyfolkIntent[] =>
+          to === s.storm ? [] : [{ type: 'storm', to }],
+        ),
+      ];
     case 'first':
       return [{ type: 'roll' }];
     case 'harbour':
@@ -198,9 +206,9 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
     case 'storm':
       return [
         ...s.board.gardens.flatMap((_, to): SkyfolkIntent[] =>
-          to === s.storm || !isGround(s.board, to) ? [] : [{ type: 'storm', to }],
+          to === s.storm || !isLived(s.board, to) ? [] : [{ type: 'storm', to }],
         ),
-        ...(s.board.map === undefined ? [] : [null, ...s.board.gardens.keys()]).flatMap(
+        ...(canRaid(s, p) ? [null, ...s.board.gardens.keys()] : []).flatMap(
           (to): SkyfolkIntent[] =>
             to === (s.raider ?? null) || (to !== null && !isSky(s.board, to))
               ? []
@@ -212,8 +220,25 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
         type: 'pick',
         goods,
       }));
-    case 'steal':
-      return s.step.from.map((from) => ({ type: 'steal', from }));
+    case 'steal': {
+      const { from: there, kites = [] } = s.step;
+      return there.flatMap((from): SkyfolkIntent[] => {
+        const kite = kites.includes(from);
+        // Whoever has no goods, but a kite, has just that to take.
+        const good = !kite || total(handOf(s, from)) > 0;
+        return [
+          ...(good ? [{ type: 'steal', from } as const] : []),
+          ...(kite ? [{ type: 'steal', from, kite } as const] : []),
+        ];
+      });
+    }
+    case 'moor': {
+      const places = moorings(s, p);
+      const kinds = [...new Set(s.kept?.[p] ?? [])];
+      return kinds.flatMap((good) =>
+        places.map((at): SkyfolkIntent => ({ type: 'place', at, good })),
+      );
+    }
     case 'bridges':
       return (['bridge', 'airship'] as const).flatMap((what) =>
         placesFor(s, p, what).map((at) => ({ type: 'build', what, at })),
@@ -260,7 +285,7 @@ export function autoMove(s: SkyfolkState, p: PlayerId): SkyfolkIntent {
     case 'storm': {
       const places = chance(s, `away-${p}`).shuffle(
         [...s.board.gardens.keys()].filter(
-          (hex) => hex !== s.storm && isGround(s.board, hex),
+          (hex) => hex !== s.storm && isLived(s.board, hex),
         ),
       );
       return { type: 'storm', to: best(places, (hex) => -neighbours(s, hex).length) };

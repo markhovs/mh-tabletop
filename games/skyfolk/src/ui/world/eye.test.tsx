@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { LARGE, SMALL } from '../../land';
-import { Eye } from './eye';
+import { EMPTY, Eye } from './eye';
 import { gardenAt, gardenNear, homeAt } from './places';
 
 const eyeAt = (width: number, height: number, above = false, land = SMALL) => {
@@ -11,7 +11,7 @@ const eyeAt = (width: number, height: number, above = false, land = SMALL) => {
   }));
   const eye = new Eye(document.createElement('canvas'), true);
   eye.above = above;
-  eye.resize({ width, height, top: 60, right: 0, bottom: 150, left: 0 }, seen);
+  eye.resize({ ...EMPTY, width, height, top: 60, bottom: 150 }, seen);
   eye.home();
   eye.camera.updateMatrixWorld();
   return eye;
@@ -62,5 +62,29 @@ it.each([
   const from = eye.camera.position.length();
   way(1);
   expect(from).toBeGreaterThan(eye.camera.position.length() * 0.88);
+  eye.dispose();
+});
+
+it.each([
+  [1440, 860],
+  [1180, 820],
+])('keeps a wide map clear of the banners, and large, at %i×%i', (width, height) => {
+  // Four large islands' width in a row, and little of it behind one another.
+  const seen = LARGE.corners.map((_, i) => {
+    const { x, z } = homeAt(LARGE, i);
+    return { x: x * 1.5, z: z * 0.8, room: [10, 8] as const };
+  });
+  const eye = new Eye(document.createElement('canvas'), true);
+  const frame = { ...EMPTY, width, height, top: 10, bottom: 150 };
+  const wide = (flags: number, below: number) => {
+    eye.resize({ ...frame, flags, below }, seen);
+    eye.home();
+    eye.camera.updateMatrixWorld();
+    return seen.map(({ x, z }) => eye.project(x, 0.25, z));
+  };
+  wide(0, 0);
+  const free = eye.distance;
+  for (const [x, y] of wide(536, 200)) expect(x > 536 || y > 200).toBe(true);
+  expect(eye.distance).toBeLessThan(free * 1.4);
   eye.dispose();
 });

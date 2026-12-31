@@ -19,6 +19,14 @@ export const MAP_WORDS: Record<Chart, { name: string; text: string }> = {
     name: 'Past the Hollows',
     text: 'Good land lies behind the Hollow Isles, and more across the sky. The first home on each brings 2 points.',
   },
+  lanterns: {
+    name: 'Lost Lanterns',
+    text: 'Lanterns, cards and harbours lie around small islands where nobody can live. Each goes to the first airship there, and a lantern is worth a point.',
+  },
+  kites: {
+    name: 'The Kitemakers',
+    text: 'Everyone begins with three homes. Fly to the villages that make kites: two kites are worth a point. There is no longest route.',
+  },
   world: {
     name: 'Unknown sky',
     text: 'Different every time, and you all place the harbours yourselves. Each new island brings 1 point.',
@@ -61,6 +69,7 @@ export const words = {
   win: (points: number) => `${points} points win`,
   /** For a map whose gardens never change with that many. */
   fixed: 'With five or six players the gardens are always as drawn.',
+  same: 'So are the harbours.',
   hides: 'What the clouds hide is shuffled.',
   harbours: 'Only the harbours are shuffled.',
   /** For a map that isn't laid as it is drawn with that many. */

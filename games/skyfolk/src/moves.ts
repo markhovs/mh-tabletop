@@ -16,12 +16,14 @@ import {
   total,
 } from './goods';
 import {
+  canRaid,
   firstCorners,
   fleetsAt,
   freeEdgesAt,
   goldenAt,
   harbourPlaces,
   isSky,
+  moorings,
   movable,
   neighbours,
   piecesLeft,
@@ -30,12 +32,13 @@ import {
   ratesOf,
 } from './island';
 import { hexOf } from './land';
-import { isGround, landOf } from './maps';
+import { chartOf, isLived, landOf } from './maps';
 import { lengthOfAll, stepKey } from './pace';
 import {
   askFinder,
   askForFirst,
   askForGolden,
+  askToMoor,
   bringGoods,
   chance,
   draft,
@@ -43,15 +46,19 @@ import {
   findCircle,
   findRoute,
   findWinner,
+  flyKites,
+  giveKites,
   handOf,
   latest,
   layIsland,
+  meetVillages,
   nextAfter,
   randomGood,
   reach,
   silence,
   startTurn,
   supplyOf,
+  take,
   tell,
   throwDice,
 } from './state';
@@ -102,6 +109,10 @@ function newHand(s: SkyfolkState): void {
   };
 }
 
+/** How many homes everyone begins with. */
+const roundsOf = ({ board: { map } }: SkyfolkState): number =>
+  map !== undefined && chartOf(map).plan.third ? 3 : 2;
+
 /** Draws the next harbour to place; the first cottages come after the last one. */
 function nextHarbour(s: SkyfolkState, first: PlayerId): void {
   const harbours = [...(s.hidden?.harbours ?? [])];
@@ -115,7 +126,30 @@ function nextHarbour(s: SkyfolkState, first: PlayerId): void {
   s.step = { kind: 'harbour', good, left: harbours.length, first };
 }
 
-function place(s: SkyfolkState, p: PlayerId, { at, airship = false }: Of<'place'>): void {
+/** Someone places a harbour they found, and goes on to the next, or with their turn. */
+function moor(s: SkyfolkState, p: PlayerId, { at, good }: Of<'place'>): void {
+  if (s.step.kind !== 'moor') return;
+  const kept = s.kept?.[p] ?? [];
+  const which = good === undefined ? 0 : kept.indexOf(good);
+  const trades = kept[which];
+  need(trades !== undefined, 'not_yours', 'You have no such harbour.');
+  need(moorings(s, p).includes(at), 'taken', 'No harbour can lie there.');
+  s.kept = { ...s.kept, [p]: kept.filter((_, i) => i !== which) };
+  s.board = {
+    ...s.board,
+    harbours: [...s.board.harbours, { edge: at, good: trades }],
+  };
+  tell(s, { type: 'harbour', by: p, at, good: trades });
+  s.step = s.step.next;
+  askToMoor(s, p);
+}
+
+function place(s: SkyfolkState, p: PlayerId, intent: Of<'place'>): void {
+  const { at, airship = false } = intent;
+  if (s.step.kind === 'moor') {
+    moor(s, p, intent);
+    return;
+  }
   if (s.step.kind === 'harbour') {
     const { good, first } = s.step;
     need(harbourPlaces(s).includes(at), 'taken', 'No harbour can lie there.');
@@ -130,10 +164,10 @@ function place(s: SkyfolkState, p: PlayerId, { at, airship = false }: Of<'place'
     s.homes[at] = { by: p, windmill: false };
     tell(s, { type: 'placed', by: p, what: 'cottage', at });
     reach(s, p, at, true);
-    const second = s.step.placed >= s.players.length;
-    if (second) bringGoods(s, p, at);
+    const last = s.step.placed >= (roundsOf(s) - 1) * s.players.length;
+    if (last) bringGoods(s, p, at);
     s.step = { kind: 'bridge', placed: s.step.placed, from: at };
-    if (second) askFinder(s, p, goldenAt(s, at));
+    if (last) askFinder(s, p, goldenAt(s, at));
     return;
   }
   need(s.step.kind === 'bridge', 'not_now', 'Nothing is placed for free now.');
@@ -145,16 +179,18 @@ function place(s: SkyfolkState, p: PlayerId, { at, airship = false }: Of<'place'
   if (airship) s.airships = { ...s.airships, [at]: p };
   else s.bridges[at] = p;
   tell(s, { type: 'placed', by: p, what: airship ? 'airship' : 'bridge', at });
+  meetVillages(s, p);
   const golden = explore(s, p, at);
   const placed = s.step.placed + 1;
   const count = s.players.length;
-  if (placed === 2 * count) {
-    // Whoever placed last also placed first.
-    startTurn(s, p);
+  const rounds = roundsOf(s);
+  if (placed === rounds * count) {
+    // Whoever placed first begins: the last to place, or after three rounds the next.
+    startTurn(s, rounds % 2 === 0 ? p : nextAfter(s, p));
   } else {
-    // Once round, then back again from the last.
-    if (placed < count) s.turn = nextAfter(s, p);
-    else if (placed > count) s.turn = nextAfter(s, p, count - 1);
+    // Once round, then back again from the last, and round again where there are three.
+    if (placed % count !== 0)
+      s.turn = nextAfter(s, p, Math.floor(placed / count) % 2 === 0 ? 1 : count - 1);
     s.step = { kind: 'cottage', placed };
   }
   askFinder(s, p, golden);
@@ -210,6 +246,7 @@ function harvest(
   const got = Object.fromEntries(Object.entries(due).filter(([, g]) => total(g) > 0));
   for (const [p, goods] of Object.entries(got)) change(s, p, goods);
   tell(s, { type: 'harvest', got, short });
+  flyKites(s, number);
 }
 
 /** Someone throws for the first turn; the last of a round settles it, or those who tie go on. */
@@ -304,7 +341,14 @@ function giveBack(s: SkyfolkState, p: PlayerId, goods: Goods): void {
   s.step = Object.keys(owes).length > 0 ? { kind: 'discard', owes } : { kind: 'storm' };
 }
 
-function steal(s: SkyfolkState, by: PlayerId, from: PlayerId): void {
+function steal(s: SkyfolkState, by: PlayerId, from: PlayerId, kite = false): void {
+  if (kite) {
+    carryOn(s);
+    giveKites(s, from, -1);
+    giveKites(s, by, 1);
+    tell(s, { type: 'stolen', by, from, good: null, kite });
+    return;
+  }
   const good = randomGood(chance(s, 'steal'), handOf(s, from));
   carryOn(s);
   if (good === null) return;
@@ -316,7 +360,7 @@ function steal(s: SkyfolkState, by: PlayerId, from: PlayerId): void {
 function moveStorm(s: SkyfolkState, p: PlayerId, to: number): void {
   need(s.step.kind === 'storm', 'not_now', 'The storm stays where it is for now.');
   need(
-    to < s.board.gardens.length && isGround(s.board, to),
+    to < s.board.gardens.length && isLived(s.board, to),
     'nowhere',
     'There is no such garden.',
   );
@@ -330,20 +374,26 @@ function moveStorm(s: SkyfolkState, p: PlayerId, to: number): void {
 function moveRaider(s: SkyfolkState, p: PlayerId, to: number | null): void {
   need(s.step.kind === 'storm', 'not_now', 'The raider stays where it is for now.');
   need(s.board.map !== undefined, 'nowhere', 'There is no raider here.');
+  need(canRaid(s, p), 'no_village', 'First fly to a village: then you can send it.');
   need(to === null || isSky(s.board, to), 'nowhere', 'The raider needs open sky.');
   need(to !== (s.raider ?? null), 'same_place', 'The raider has to move on.');
   s.raider = to;
   tell(s, { type: 'raider', by: p, to });
-  robOneOf(s, p, to === null ? [] : fleetsAt(s, to));
+  robOneOf(s, p, to === null ? [] : fleetsAt(s, to), true);
 }
 
-/** They take a good from someone there, and choose from whom when there are several. */
-function robOneOf(s: SkyfolkState, p: PlayerId, there: PlayerId[]): void {
+/**
+ * They take a good from someone there, and choose from whom when there are several. The
+ * raider can take a kite instead.
+ */
+function robOneOf(s: SkyfolkState, p: PlayerId, there: PlayerId[], raider = false): void {
   const others = there.filter((q) => q !== p);
+  const kites = raider ? others.filter((q) => (s.kites?.[q] ?? 0) > 0) : [];
   const [first] = others;
   if (first === undefined) carryOn(s);
-  else if (others.length === 1) steal(s, p, first);
-  else s.step = { kind: 'steal', from: others };
+  else if (others.length === 1 && kites.length === 0) steal(s, p, first);
+  else if (others.length === 1 && total(handOf(s, first)) === 0) steal(s, p, first, true);
+  else s.step = { kind: 'steal', from: others, ...(kites.length > 0 ? { kites } : {}) };
 }
 
 function build(s: SkyfolkState, p: PlayerId, what: Piece, at: number): void {
@@ -372,6 +422,10 @@ function build(s: SkyfolkState, p: PlayerId, what: Piece, at: number): void {
     if (left > 0 && canLink(s, p)) s.step = { kind: 'bridges', left };
     else carryOn(s);
   }
+  if (what === 'airship') take(s, p, at);
+  // A new home may join a line to a village, or have a coast for a harbour.
+  meetVillages(s, p);
+  if (what === 'cottage') askToMoor(s, p);
   askFinder(s, p, golden);
 }
 
@@ -390,6 +444,8 @@ function sail(s: SkyfolkState, p: PlayerId, from: number, to: number): void {
   s.fleet = { built, moved: true };
   tell(s, { type: 'sailed', by: p, from, to });
   findRoute(s);
+  take(s, p, to);
+  meetVillages(s, p);
   askFinder(s, p, explore(s, p, to));
 }
 
@@ -554,6 +610,13 @@ function act(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
     else askForFirst(s, s.players);
     return;
   }
+  if (s.step.kind === 'board' && intent.type === 'storm') {
+    need(p === s.host, 'not_host', 'The host settles on an island.');
+    need(s.step.storms?.includes(intent.to) === true, 'nowhere', 'It begins over a 12.');
+    s.storm = intent.to;
+    tell(s, { type: 'storm', by: p, to: intent.to });
+    return;
+  }
   need(s.step.kind !== 'board', 'not_now', 'The host is still choosing an island.');
   if (s.step.kind === 'first') {
     need(intent.type === 'roll', 'not_now', 'First roll for the first turn.');
@@ -587,11 +650,12 @@ function act(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
       return;
     case 'steal':
       need(
-        s.step.kind === 'steal' && s.step.from.includes(intent.from),
+        s.step.kind === 'steal' &&
+          (intent.kite ? (s.step.kites ?? []) : s.step.from).includes(intent.from),
         'not_there',
         'There is nothing to take from them there.',
       );
-      steal(s, p, intent.from);
+      steal(s, p, intent.from, intent.kite);
       return;
     case 'build':
       build(s, p, intent.what, intent.at);

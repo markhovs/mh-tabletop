@@ -6,6 +6,7 @@ import type {
   Action,
   CardKind,
   Garden,
+  Gift,
   Good,
   Goods,
   Happening,
@@ -14,6 +15,7 @@ import type {
   Piece,
   Source,
   Trade,
+  Village,
 } from '../types';
 import { GOODS } from '../types';
 
@@ -34,6 +36,9 @@ const tradeText = (trade: Trade) =>
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const several = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
+/** What a harbour trades. */
+const rateText = (good: Good | null) =>
+  `${good === null ? 'any 3 of a kind' : `2 ${GOODS[good]}`} for 1`;
 
 /** What grows in a garden. */
 export const GARDEN_NAMES: Record<Good, string> = {
@@ -84,6 +89,44 @@ const gardenText = ({ good, kind }: Garden): string => {
   if (kind === 'golden') return `a ${GOLDEN}`;
   return good === null ? HOLLOW : `${good === 1 ? 'an' : 'a'} ${GARDEN_NAMES[good]}`;
 };
+
+const giftText = (gift: Gift): string => {
+  switch (gift.kind) {
+    case 'lantern':
+      return 'a lost lantern: 1 point';
+    case 'card':
+      return 'a card';
+    case 'harbour':
+      return `a harbour: ${rateText(gift.good)}`;
+  }
+};
+
+/** Everyone's kites of one roll, together. */
+function kiteText({ from, short }: Extract<Happening, { type: 'kites' }>) {
+  const got = new Map<PlayerId, number>();
+  for (const { to } of from) for (const id of to) got.set(id, (got.get(id) ?? 0) + 1);
+  const spare = from.reduce((sum, village) => sum + village.spare, 0);
+  return [
+    ...[...got].map(([by, count]) => ({
+      by,
+      text: `got ${count === 1 ? 'a kite' : `${count} kites`}.`,
+    })),
+    ...(spare > 0
+      ? [{ by: null, text: `${several(spare, 'spare kite')} made up what was missing.` }]
+      : []),
+    ...(short.length > 0
+      ? [
+          {
+            by: null,
+            text:
+              from.length > 0
+                ? 'The other village had too few kites for everyone, so it gave none.'
+                : 'There were too few kites for everyone, so nobody got one.',
+          },
+        ]
+      : []),
+  ];
+}
 
 /**
  * What happened, as who did it and what: in the past, so that it is right for
@@ -145,8 +188,19 @@ export function told(
     case 'stolen':
       return line(
         what.by,
-        `took ${what.good === null ? 'a good' : `1 ${GOODS[what.good]}`} from ${nameOf(what.from)}.`,
+        `took ${what.kite ? 'a kite' : what.good === null ? 'a good' : `1 ${GOODS[what.good]}`} from ${nameOf(what.from)}.`,
       );
+    case 'took':
+      return line(what.by, `found ${giftText(what.gift)}.`);
+    case 'village':
+      return line(
+        what.by,
+        what.kite
+          ? 'reached a village and got a kite.'
+          : 'reached a village that has no kites left.',
+      );
+    case 'kites':
+      return kiteText(what);
     case 'built':
       return line(what.by, `built ${a(what.what)}${what.free ? ' for free' : ''}.`);
     case 'bought':
@@ -174,7 +228,10 @@ export function told(
     case 'circle':
       return line(what.to, 'took the storm circle: 2 points.');
     case 'won':
-      return line(what.by, 'won the game!');
+      return [
+        ...(what.last ? line(null, 'Only 3 villages have kites left.') : []),
+        ...(what.winners ?? [what.by]).map((by) => ({ by, text: 'won the game!' })),
+      ];
   }
 }
 
@@ -188,11 +245,15 @@ export const says = {
   rolling: 'The dice are rolling…',
   throws: (names: string) => `Waiting for ${names} to roll.`,
   first: 'Place your first cottage.',
-  second: 'Place your second cottage. It brings your first goods.',
+  second: 'Place your second cottage.',
+  /** The last one before the game begins. */
+  last: (which: 'second' | 'third') =>
+    `Place your ${which} cottage. It brings your first goods.`,
   bridge: 'Now a bridge beside it.',
   link: 'Now a bridge or an airship beside it.',
-  harbour: (good: Good | null) =>
-    `Place a harbour: ${good === null ? 'any 3 of a kind' : `2 ${GOODS[good]}`} for 1.`,
+  harbour: (good: Good | null) => `Place a harbour: ${rateText(good)}.`,
+  moor: (good: Good | null) =>
+    `Place your harbour beside a home of yours: ${rateText(good)}.`,
   places: (name: string, what: string) => `${name} is placing a ${what}.`,
   roll: 'Your turn. What will the gardens give?',
   act: 'Build, trade or end your turn.',
@@ -224,7 +285,11 @@ export const says = {
   whichAirship: 'Which airship should fly on? One can move each turn.',
   sail: 'Where should it fly?',
   steal: 'Who do you take a good from?',
-  steals: (name: string) => `${name} is taking a good.`,
+  /** The raider can also take a kite. */
+  rob: 'Who do you take something from?',
+  what: (name: string) => `What do you take from ${name}?`,
+  steals: (name: string, kites: boolean) =>
+    `${name} is taking ${kites ? 'a good or a kite' : 'a good'}.`,
   free: (left: number) =>
     left === 2 ? 'Place your first free bridge.' : 'Place your free bridge.',
   freeLink: (left: number) =>
@@ -255,6 +320,7 @@ export const says = {
   offered: (name: string) => `${name} has an idea for a trade.`,
   yes: (name: string) => `You said yes. Now ${name} chooses.`,
   proposed: (name: string) => `${name} sees your idea for a trade.`,
+  lastKites: 'The game ends when one more village has no kites left.',
   over: '',
 };
 
@@ -273,11 +339,17 @@ export const buttons = {
   storm: 'The storm',
   raider: 'The raider',
   away: 'Send it away',
+  /** Before the game, over another 12. */
+  start: 'Move the storm',
+  good: 'A good',
+  kite: 'A kite',
   take: 'Take',
   fly: 'Fly there',
   pick: 'Move it',
   move: 'Move one',
   other: { bridge: 'A bridge instead', airship: 'An airship instead' },
+  harbour: (good: Good | null) =>
+    `Or ${good === null ? '3 for 1' : `2 ${GOODS[good]} for 1`}`,
   give: 'Give back',
   retract: 'Take it back',
   above: 'Look from above',
@@ -301,8 +373,14 @@ export const tips = {
   on: (good: Good | 'golden', number: number, storm: boolean) =>
     `${good === 'golden' ? 'any good' : GOODS[good]} on ${number}${storm ? ' (storm)' : ''}`,
   start: (goods: Goods) => `You start with ${goodsText(goods)}`,
-  harbour: (good: Good | null) =>
-    good === null ? 'Harbour: any 3 of a kind for 1' : `Harbour: 2 ${GOODS[good]} for 1`,
+  harbour: (good: Good | null) => `Harbour: ${rateText(good)}`,
+  finds: (gift: Gift) => `Finds ${giftText(gift)}`,
+  /** A line that gets to a village. */
+  reaches: ({ number }: Village) => `Reaches the village of ${number}`,
+  brings: ({ number, left }: Village) =>
+    left === 0
+      ? 'It has no kites left'
+      : `You get a kite now, and one when a ${number} is rolled`,
   opens: 'Opens a place for a cottage',
   flies: 'Flies further out',
   move: 'Move this airship',
@@ -311,7 +389,8 @@ export const tips = {
   shore: 'Reaches a new shore',
   prize: (points: number) => `A new shore: ${several(points, 'point')} more`,
   raider: 'Send the raider here',
-  robs: (who: string) => `Takes a good from ${who}`,
+  robs: (who: string, kites: boolean) =>
+    `Takes ${kites ? 'a good or a kite' : 'a good'} from ${who}`,
   noFleet: 'No airship to rob is here',
   beside: (what: string) => (what === '' ? 'On an empty shore' : `Beside ${what}`),
   extends: 'Extends your bridges',
@@ -321,6 +400,42 @@ export const tips = {
     before === after
       ? `Your longest route stays ${after}`
       : `Your longest route: ${before} → ${after}`,
+  noRoute: 'The longest route brings no points here',
+};
+
+/** About what lies at the small islands and who lives there, for whoever taps it. */
+export const looks = {
+  gift: (gift: Gift): { title: string; text: string } => {
+    const text = 'It goes to the first airship that gets here';
+    switch (gift.kind) {
+      case 'lantern':
+        return { title: 'A lost lantern', text: `${text}: 1 point.` };
+      case 'card':
+        return { title: 'A card', text: `${text}. Nobody knows which one it is.` };
+      case 'harbour':
+        return {
+          title: `A harbour: ${rateText(gift.good)}`,
+          text: `${text}, to be placed beside a home.`,
+        };
+    }
+  },
+  village: (
+    { number, left }: Village,
+    /** Whether a line of yours leads there. */
+    yours: boolean,
+  ): { title: string; text: string } => ({
+    title: left === 0 ? 'No kites left' : `${several(left, 'kite')} left`,
+    text:
+      left === 0
+        ? 'This village gives nothing more.'
+        : yours
+          ? `You get one when a ${number} is rolled.`
+          : `Fly a line of airships here: you get one at once, and one when a ${number} is rolled.`,
+  }),
+  /** For whoever can't see them. */
+  label: { village: 'Villages', gift: 'What lies around the islands' },
+  name: (number: number) => `The village of ${number}`,
+  spare: (count: number) => several(count, 'spare kite'),
 };
 
 export const things = {
@@ -348,6 +463,7 @@ export const things = {
     points: number,
     goods: number,
     cards: number,
+    kites: number | null,
     route: boolean,
     circle: boolean,
     next: boolean,
@@ -356,12 +472,16 @@ export const things = {
       `${name}: ${several(points, 'point')}`,
       several(goods, 'good'),
       several(cards, 'hidden card'),
+      ...(kites === null ? [] : [several(kites, 'kite')]),
       ...(route ? ['longest route'] : []),
       ...(circle ? ['storm circle'] : []),
       ...(next ? ['builds after this turn'] : []),
     ].join(', '),
   next: 'next',
-  takeFrom: (name: string, goods: number) => `${name}, ${several(goods, 'good')}`,
+  takeFrom: (name: string, goods: number, kites = 0) =>
+    [name, several(goods, 'good'), ...(kites > 0 ? [several(kites, 'kite')] : [])].join(
+      ', ',
+    ),
   threw: (name: string, a: number, b: number) => `${name}: rolled ${a + b}`,
   dice: (a: number, b: number) => `The dice show ${a} and ${b}`,
   loading: 'Raising the island…',
@@ -422,6 +542,7 @@ export const cardWords = {
   name: 'Which good must everyone give you?',
   clear: 'Clear',
   drew: 'You drew a card',
+  found: 'You found a card',
   drawn: (kind: CardKind, landmark: boolean) =>
     landmark
       ? 'Worth 1 point. Hidden until it wins you the game.'
@@ -440,6 +561,11 @@ export const person = {
   harbours: 'Harbours',
   harbour: (good: Good | null) => (good === null ? '3 for 1' : `2 ${GOODS[good]} for 1`),
   none: 'none',
+  kept: 'Harbours to place',
+  lanterns: 'Lost lanterns',
+  kites: 'Kites',
+  worth: (count: number, points: number) =>
+    points === 0 ? `${count}` : `${count}, ${several(points, 'point')}`,
   left: 'Pieces left',
   pieces: (
     bridges: number,
@@ -461,6 +587,8 @@ const counted: Record<Source, (count: number) => string> = {
   cottage: many('cottage'),
   windmill: many('windmill'),
   shore: () => 'New shores',
+  lantern: many('lost lantern'),
+  kite: many('kite'),
   route: () => 'Longest route',
   circle: () => 'Storm circle',
   landmark: many('landmark'),
@@ -469,6 +597,10 @@ const counted: Record<Source, (count: number) => string> = {
 export const ending = {
   you: 'You win!',
   wins: (name: string) => `${name} wins!`,
+  /** Several with as many points and as many kites. */
+  win: (all: string) => `${all} win!`,
+  last: (kites: boolean) =>
+    `Only 3 villages have kites left, so the most points win${kites ? ', and of those the most kites' : ''}.`,
   gone: 'The game is over.',
   revealed: (landmarks: readonly Landmark[]) =>
     `Hidden landmarks revealed: ${names(landmarks.map((kind) => CARDS[kind].name))}.`,
@@ -481,6 +613,8 @@ export const ending = {
     cottage: 'Cottages',
     windmill: 'Windmills',
     shore: 'New shores',
+    lantern: 'Lost lanterns',
+    kite: 'Kites',
     route: 'Longest route',
     circle: 'Storm circle',
     landmark: 'Landmarks',

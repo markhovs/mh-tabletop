@@ -30,7 +30,7 @@ export class World implements Island {
     const all =
       what === 'storm' || what === 'raider'
         ? hexes
-        : what === 'cottage' || what === 'windmill'
+        : what === 'cottage' || what === 'windmill' || what === 'village'
           ? corners
           : edges;
     if (all[at] === undefined) throw new Error(`no ${what} at ${at}`);
@@ -47,6 +47,12 @@ export class World implements Island {
   nearest() {
     return null;
   }
+  sight() {
+    return null;
+  }
+  kite(): [x: number, y: number] {
+    return [200, 300];
+  }
   follow() {
     return () => {};
   }
@@ -55,6 +61,8 @@ export class World implements Island {
   storm() {}
   raider() {}
   honour() {}
+  gifts() {}
+  villages() {}
   offer() {}
   choose() {}
   give() {}

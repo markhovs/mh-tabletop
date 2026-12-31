@@ -2,15 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import { capital, says, told } from '../content/words';
 import { SMALL } from '../land';
+import { chartOf } from '../maps';
 import { skyfolk } from '../rules';
 import { Game } from '../testing';
 import {
   afterFor,
   canSail,
+  canStart,
   choiceOf,
   isAsked,
   lineFor,
+  lookAt,
+  lootOf,
   missing,
+  otherHarbour,
   otherLink,
   placeName,
   tipFor,
@@ -277,5 +282,142 @@ describe('a pair of turns, in words', () => {
     expect(afterFor(new Game({ count: 4 }).view('p1'), nameOf)).toBeNull();
     const early = { count: 6, turns: 0, step: { kind: 'cottage', placed: 0 } } as const;
     expect(afterFor(new Game(early).view('p1'), nameOf)).toBeNull();
+  });
+});
+
+describe('on the maps with lanterns and kites', () => {
+  /** As the maps are drawn, with nothing on them but what is given. */
+  const on = (
+    map: 'lanterns' | 'kites',
+    given: NonNullable<ConstructorParameters<typeof Game>[0]> = {},
+  ) => {
+    const drawn = skyfolk.create(['p1', 'p2', 'p3', 'p4'], 'look', {
+      map,
+      board: 'first',
+    });
+    const { board, storm, raider, hidden, gifts, lanterns, kept } = drawn;
+    const { villages, kites, spare } = drawn;
+    return new Game({
+      ...{ board, storm, count: 4 },
+      ...(raider && { raider }),
+      ...(hidden && { hidden }),
+      ...(gifts && { gifts }),
+      ...(lanterns && { lanterns }),
+      ...(kept && { kept }),
+      ...(villages && { villages }),
+      ...(kites && { kites }),
+      ...(spare !== undefined && { spare }),
+      ...given,
+    });
+  };
+  const at = (map: 'lanterns-4' | 'kites-4', row: number, place: number) => {
+    const { starts, land } = chartOf(map);
+    const hex = land.hexes[(starts[row] ?? 0) + place];
+    if (hex === undefined) throw new Error('no such place');
+    return hex;
+  };
+
+  it('tells what lies at an edge, and what an airship there finds', () => {
+    const golden = at('lanterns-4', 0, 0).edges;
+    const home = at('lanterns-4', 2, 1).corners[0] ?? -1;
+    const way = at('lanterns-4', 1, 0).edges[4] ?? -1;
+    const [, card = -1, next = -1] = golden;
+    const view = on('lanterns', {
+      cottages: { p1: [home] },
+      airships: { [way]: 'p1', [next]: 'p1' },
+      hands: { p1: [3, 3, 3, 3, 3] },
+    }).view('p1');
+    expect(lookAt(view, { what: 'gift', at: card })?.title).toBe('A card');
+    expect(lookAt(view, { what: 'gift', at: next })).toBeNull();
+    const choice = choiceOf(view, 'airship', null);
+    if (choice === null) throw new Error('nothing to build');
+    expect(tipFor(view, choice, card, nameOf).title).toBe('Finds a card');
+  });
+
+  it('places one of the harbours you kept, or another of them', () => {
+    const home = at('lanterns-4', 2, 1).corners[0] ?? -1;
+    const game = on('lanterns', {
+      cottages: { p1: [home] },
+      kept: { p1: [2, null, 2], p2: [], p3: [], p4: [] },
+      step: { kind: 'moor', next: { kind: 'act' } },
+    });
+    const view = game.view('p1');
+    expect(choiceOf(view, null, null)).toMatchObject({ what: 'harbour', good: 2 });
+    expect(choiceOf(view, null, null, null)).toMatchObject({ good: null });
+    // Not one that you do not have.
+    expect(choiceOf(view, null, null, 4)).toMatchObject({ good: 2 });
+    expect(otherHarbour(view, 2)).toBeNull();
+    expect(otherHarbour(view, null)).toBe(2);
+    expect(choiceOf(game.view('p2'), null, null)).toBeNull();
+    expect(otherHarbour(game.view('p2'), 2)).toBeUndefined();
+  });
+
+  it('tells how many kites a village has, and when you get one', () => {
+    const ten = at('kites-4', 3, 1).corners[0] ?? -1;
+    const link = at('kites-4', 2, 1).edges[4] ?? -1;
+    const home = at('kites-4', 1, 1).corners[3] ?? -1;
+    const game = on('kites', {
+      cottages: { p1: [home] },
+      hands: { p1: [3, 3, 3, 3, 3] },
+    });
+    const look = { what: 'village', at: ten } as const;
+    expect(lookAt(game.view('p1'), look)?.text).toContain('Fly a line of airships here');
+    const choice = choiceOf(game.view('p1'), 'airship', null);
+    if (choice === null) throw new Error('nothing to build');
+    expect(tipFor(game.view('p1'), choice, link, nameOf).text).toContain('kite');
+    game.do('p1', { type: 'build', what: 'airship', at: link });
+    expect(lookAt(game.view('p1'), look)).toEqual({
+      title: '4 kites left',
+      text: 'You get one when a 10 is rolled.',
+    });
+    expect(lookAt(game.view('p2'), look)?.text).toContain('Fly a line');
+  });
+
+  it('lets you take a good or a kite from whoever is beside the raider', () => {
+    const view = on('kites', {
+      kites: { p1: 0, p2: 2, p3: 1, p4: 0 },
+      hands: { p2: [1, 0, 0, 0, 0], p4: [0, 1, 0, 0, 0] },
+      step: { kind: 'steal', from: ['p2', 'p3', 'p4'], kites: ['p2', 'p3'] },
+    }).view('p1');
+    expect(lootOf(view, 'p2')).toEqual(['good', 'kite']);
+    expect(lootOf(view, 'p3')).toEqual(['kite']);
+    expect(lootOf(view, 'p4')).toEqual(['good']);
+    expect(lootOf(view, 'p1')).toEqual([]);
+  });
+
+  it('lets the host choose where the storm begins, where there are two gardens of 12', () => {
+    let state = skyfolk.create(['p1', 'p2', 'p3'], 'storms', {
+      map: 'kites',
+      board: 'shuffled',
+    });
+    for (let i = 0; state.step.kind !== 'board'; i++)
+      state = skyfolk.create(['p1', 'p2', 'p3'], `storms${i}`, {
+        map: 'kites',
+        board: 'shuffled',
+      });
+    const host = skyfolk.viewFor(state, 'p1');
+    expect(canStart(host)).toBe(true);
+    expect(choiceOf(host, null, null)).toBeNull();
+    const choice = choiceOf(host, 'storm', null);
+    expect(choice?.what).toBe('storm');
+    for (const hex of choice?.places ?? []) {
+      expect(host.board.gardens[hex]).toMatchObject({ number: 12 });
+      expect(hex).not.toBe(host.storm);
+    }
+    expect(choiceOf(skyfolk.viewFor(state, 'p2'), 'storm', null)).toBeNull();
+  });
+
+  it('says that the kites are about to end the game', () => {
+    const { villages = {} } = on('kites').state;
+    const few = (left: number) =>
+      Object.fromEntries(
+        Object.entries(villages).map(([corner, one], i) => [
+          corner,
+          { ...one, left: i < left ? 2 : 0 },
+        ]),
+      );
+    const view = (left: number) => on('kites', { villages: few(left) }).view('p1');
+    expect(afterFor(view(5), nameOf)).toBeNull();
+    expect(afterFor(view(4), nameOf)).toBe(says.lastKites);
   });
 });

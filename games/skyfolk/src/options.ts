@@ -25,6 +25,8 @@ export const options = [
       { value: 'islands', label: 'Scattered isles' },
       { value: 'fog', label: 'Cloud islands' },
       { value: 'desert', label: 'Past the Hollows' },
+      { value: 'lanterns', label: 'Lost Lanterns' },
+      { value: 'kites', label: 'The Kitemakers' },
       { value: 'world', label: 'Unknown sky' },
     ],
     default: 'none',

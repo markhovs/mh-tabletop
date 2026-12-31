@@ -1,4 +1,5 @@
-import type { FinishedGame } from './protocol';
+import { type Owl, owlFor } from './owl';
+import type { FinishedGame, RoomView } from './protocol';
 
 /** How one person has done at a table. */
 export interface TallyRow {
@@ -40,4 +41,26 @@ export function tallyOf(
       return seat === undefined ? row : { ...row, name: seat.name, here: true };
     })
     .sort((a, b) => b.won - a.won || a.played - b.played || place(a.id) - place(b.id));
+}
+
+/**
+ * Everyone who played the game that is on the table, in turn order. Once it is
+ * over someone may have left: then under the name they played with, as long
+ * as the score has it.
+ */
+export function whoPlayed({
+  players,
+  seats,
+  scores,
+}: Pick<RoomView<unknown>, 'players' | 'seats' | 'scores'>): {
+  id: string;
+  name: string;
+  owl: Owl;
+}[] {
+  const last = scores.at(-1)?.players ?? [];
+  return players.flatMap((id) => {
+    const seat = seats.find((one) => one.id === id);
+    const name = seat?.name ?? last.find((one) => one.id === id)?.name;
+    return name === undefined ? [] : [{ id, name, owl: seat?.owl ?? owlFor(id) }];
+  });
 }

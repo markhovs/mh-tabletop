@@ -27,7 +27,8 @@ export function Table(props: TableProps<TempleView, TempleIntent>) {
     playing;
   useReceived(view, playing);
   const sparks = useRef<HTMLCanvasElement>(null);
-  const others = room.players.filter((id) => id !== room.you);
+  // As many as the frame seats: between games someone may have left, or sat down.
+  const others = room.seats.filter(({ id }) => id !== room.you);
   const places = arrange(others.length, stage, insets);
   const large = places.door >= DIRECT;
   useLayoutEffect(() => setDirect(large), [large, setDirect]);

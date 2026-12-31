@@ -62,5 +62,5 @@ export type {
   Watcher,
 } from './room/types';
 export { roomViewFor, viewsForAll } from './room/views';
-export { type TallyRow, tallyOf } from './score';
+export { type TallyRow, tallyOf, whoPlayed } from './score';
 export { cleanText, LIMITS, zChat, zName, zPassword } from './text';

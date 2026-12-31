@@ -393,7 +393,9 @@ describe('the end', () => {
 describe('the result, once whoever won has left the table', () => {
   /** Ben looks at it, and Ana is gone once `left`. */
   const looking = (left: boolean) => {
-    const view = seenBy(end(last()), BEN);
+    const seen = seenBy(end(last()), BEN);
+    const scores = [{ number: 1, players: seen.seats, winners: [ANA], summary: null }];
+    const view = { ...seen, scores };
     return left ? { ...view, seats: view.seats.filter(({ id }) => id !== ANA) } : view;
   };
 
@@ -409,8 +411,14 @@ describe('the result, once whoever won has left the table', () => {
     await expect.element(title).toBeVisible();
   });
 
-  it('says that it is over to who comes later', async () => {
+  it('says who it was to who comes later, too', async () => {
     const { screen } = await renderTable(entry, looking(true));
+    const title = screen.getByRole('heading', { name: 'Ana takes the bridge' });
+    await expect.element(title).toBeVisible();
+  });
+
+  it('says that it is over once nobody knows any more', async () => {
+    const { screen } = await renderTable(entry, { ...looking(true), scores: [] });
     await expect
       .element(screen.getByRole('heading', { name: 'The station has a new commander' }))
       .toBeVisible();

@@ -1,4 +1,5 @@
 import type { RoomView } from '@mh-tabletop/platform';
+import { whoPlayed } from '@mh-tabletop/platform';
 import { cx, type StageSize, useScript } from '@mh-tabletop/ui';
 import { type CSSProperties, type RefObject, useRef, useState } from 'react';
 
@@ -67,9 +68,10 @@ export function Ending({
   });
   if (over === null) return null;
   const { width, height, unit } = stage;
+  const people = whoPlayed(room);
   const portrait = Math.min(
     unit * 7.5,
-    portraitWidth(room.seats.length, width * 0.94, height - unit * 6.5),
+    portraitWidth(people.length, width * 0.94, height - unit * 6.5),
   );
   return (
     <div
@@ -83,7 +85,7 @@ export function Ending({
         <>
           <h2 className={s.title}>{endings.title(over.side)}</h2>
           <p>{endings.why[over.why]}</p>
-          <Cast over={over} seats={room.seats} you={you} className={s.cast} />
+          <Cast over={over} people={people} you={you} className={s.cast} />
         </>
       )}
     </div>

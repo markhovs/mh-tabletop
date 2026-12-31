@@ -29,11 +29,9 @@ export function Table(props: TableProps<MutinyView, MutinyIntent>) {
   useReceived(view, playing);
   const world = useRef<HTMLDivElement>(null);
   // In turn order from the player after you, as the frame seats them.
-  const at = room.players.indexOf(you ?? '');
-  const others = [
-    ...room.players.slice(at + 1),
-    ...room.players.slice(0, Math.max(0, at)),
-  ];
+  const seats = room.seats.map(({ id }) => id);
+  const at = seats.indexOf(you ?? '');
+  const others = [...seats.slice(at + 1), ...seats.slice(0, Math.max(0, at))];
   const places = arrange(others.length, stage, insets);
   const card = ownCard(stage);
   const nameOf = (id: string) => room.seats.find((seat) => seat.id === id)?.name ?? '';

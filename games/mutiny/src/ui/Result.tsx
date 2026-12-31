@@ -1,6 +1,5 @@
+import { whoPlayed } from '@mh-tabletop/platform';
 import { Owl, type ResultProps } from '@mh-tabletop/ui';
-
-import { useState } from 'react';
 
 import { ending } from '../content/words';
 import type { MutinyView } from '../types';
@@ -9,8 +8,8 @@ import s from './result.module.css';
 
 /** Who has the bridge now. */
 export function Result({ view, room, you }: ResultProps<MutinyView>) {
-  // Whoever won may leave the table while the others still look at this.
-  const [winner] = useState(() => room.seats.find(({ id }) => id === winnerOf(view)));
+  // Whoever won may have left the table since.
+  const winner = whoPlayed(room).find(({ id }) => id === winnerOf(view));
   if (winner === undefined) {
     return (
       <div className={s.result}>

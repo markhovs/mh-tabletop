@@ -24,6 +24,8 @@ export interface Seen {
 
 /** How far the middle of the picture may be from the middle of the island, and of a map. */
 const REACH = { island: 4.6, map: 7 };
+/** How large the sky's unit of length is at least, in pixels; a garden is almost two wide. */
+const SMALLEST = 16;
 /** Where the way in begins: how far away, how low, how far around, and how high it looks. */
 const OPENING = { far: { wide: 27, upright: 34 }, low: 1.45, turn: -1.15, high: 4.4 };
 /** How a flight around the island ends: how close, how low, how much further around, and how high it looks. */
@@ -182,7 +184,10 @@ export class Eye {
     const { width, height, top, right, bottom, left, flags, below } = this.#frame;
     const { position, quaternion } = this.camera.clone();
     let distance = 8;
-    for (let i = 0; i < 60; i++) {
+    // Rather than smaller than this, a map reaches under what lies around it.
+    const most =
+      height / (2 * Math.tan(((this.camera.fov / 2) * Math.PI) / 180) * SMALLEST);
+    for (; distance < most; distance *= 1.035) {
       this.camera.position
         .setFromSphericalCoords(distance, down, around)
         .add(this.#middle);
@@ -199,7 +204,6 @@ export class Eye {
         );
       });
       if (fits) break;
-      distance *= 1.035;
     }
     // This was only to measure.
     this.camera.position.copy(position);

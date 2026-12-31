@@ -1,4 +1,4 @@
-import type { Good, MapId } from '../types';
+import type { Good, MapId, Wonder } from '../types';
 
 /** A place by its half widths from the middle and its row. */
 export type Spot = readonly [x: number, row: number];
@@ -17,6 +17,19 @@ export interface Mix {
   modest?: true;
   /** No 5, 6, 8 or 9 for these. */
   quiet?: readonly Spot[];
+  /** No 6 or 8 for these. */
+  mild?: readonly Spot[];
+  /** Only the main island, without its Hollow Isles; all the rest stays. */
+  main?: true;
+}
+
+/** What the raiders took from one player, and how they can get it back. */
+export interface Crew {
+  /** Where they have a home and an airship from the start. */
+  home: Side;
+  ship: Side;
+  landing: Side;
+  roost: Side;
 }
 
 export interface Plan {
@@ -34,9 +47,10 @@ export interface Plan {
   /** Points for the first home on an island where someone did not begin. */
   prize: number;
   goal: number;
-  /** Over the 12, over a Hollow Isle, or in one place. */
-  storm: 'twelve' | 'hollow' | Spot;
-  raider: Spot;
+  /** Over the 12, over a Hollow Isle, in one place, or nowhere. */
+  storm: 'twelve' | 'hollow' | 'none' | Spot;
+  /** Where the raider begins, on a map that has one. */
+  raider: Spot | null;
   /** Row, place, side of the garden, and good. */
   harbours: readonly (readonly [number, number, number, Good | null])[];
   /** Whether what the harbours trade is always shuffled. */
@@ -59,6 +73,23 @@ export interface Plan {
   third?: true;
   /** Nobody gets anything for the longest route. */
   routeless?: true;
+  /** The raiders' fleet and the homes they hold. */
+  raids?: {
+    /** The way of the fleet, round and round, by row and place; it begins at the first. */
+    route: readonly (readonly [row: number, place: number])[];
+    /** Where it attacks nobody. */
+    calm?: readonly [row: number, place: number];
+    /** With fewer players the last ones are left out. */
+    crews: readonly Crew[];
+  };
+  wonders?: {
+    /** The open sky where each stands. */
+    sites: Partial<Record<Wonder, readonly [row: number, place: number]>>;
+    /** The corners that some need a home at. */
+    stones: Partial<Record<Wonder, readonly Side[]>>;
+    /** More corners where nobody may begin. */
+    closed: readonly Side[];
+  };
   /** What the clouds hide, and the numbers for it. */
   hidden?: { places: string; numbers: readonly number[] };
   /** What lies anywhere, and the harbours that everyone places in turn. */
@@ -81,6 +112,11 @@ const KITES = {
   ...{ regions: null, prize: 0, goal: 14 },
   ...({ bare: true, third: true, routeless: true, shuffled: true } as const),
 };
+const ROOST = {
+  ...({ prize: 0, goal: 10, storm: 'none', raider: null } as const),
+  ...({ routeless: true, shuffled: true } as const),
+};
+const WONDER = { prize: 1, goal: 10, storm: 'hollow', raider: null } as const;
 const ANYWHERE = { regions: null, prize: 1, goal: 12, harbours: [] } as const;
 
 export const PLANS: Record<MapId, Plan> = {
@@ -685,5 +721,267 @@ export const PLANS: Record<MapId, Plan> = {
       [4, 3, 6, 12],
       [4, 5, 9, 10],
     ],
+  },
+  'roost-4': {
+    ...ROOST,
+    rows: [
+      'G11 M6 ~ ~ W4 H5',
+      'H ~ ~ D ~ M9 F10',
+      'W4 ~ ~ D ~ F3 P8 F5',
+      '~ M8 ~ ~ W6 H9 P12',
+      'W10 ~ ~ D ~ P11 F8 P9',
+      'H ~ ~ P ~ M5 F2',
+      'G3 M6 ~ ~ W10 H4',
+    ],
+    regions: [
+      'b b . . a a',
+      'b . . . . a a',
+      'b . . . . a a a',
+      '. b . . a a a',
+      'b . . . . a a a',
+      'b . . b . a a',
+      'b b . . a a',
+    ],
+    harbours: [
+      [0, 4, 0, 0],
+      [0, 5, 0, 1],
+      [0, 5, 4, 2],
+      [1, 6, 4, 3],
+      [3, 6, 4, 4],
+      [4, 7, 3, null],
+      [5, 6, 3, null],
+      [6, 4, 3, null],
+    ],
+    raids: {
+      route: [
+        [6, 3],
+        [6, 2],
+        [5, 2],
+        [4, 2],
+        [3, 2],
+        [2, 2],
+        [1, 2],
+        [0, 2],
+        [0, 3],
+        [1, 4],
+        [2, 4],
+        [3, 3],
+        [4, 4],
+        [5, 4],
+      ],
+      crews: [
+        { home: [0, 4, 3], ship: [0, 4, 2], landing: [0, 1, 5], roost: [0, 0, 0] },
+        { home: [3, 4, 3], ship: [3, 4, 2], landing: [3, 1, 3], roost: [4, 0, 4] },
+        { home: [6, 4, 0], ship: [6, 4, 0], landing: [6, 1, 4], roost: [6, 0, 3] },
+        { home: [3, 4, 0], ship: [3, 4, 0], landing: [3, 1, 0], roost: [2, 0, 5] },
+      ],
+    },
+  },
+  'roost-6': {
+    ...ROOST,
+    rows: [
+      'G3 ~ M6 ~ ~ P5 W4 H9',
+      '~ ~ ~ ~ D ~ M3 H10 F11',
+      'G11 D M8 ~ ~ ~ F12 F6 P4 F10',
+      '~ ~ ~ D ~ W6 W4 M5 P8',
+      'G11 D M6 ~ ~ ~ P2 P10 H3 P5',
+      '~ ~ ~ ~ D ~ W11 M9 H8',
+      'G3 ~ M8 ~ ~ F9 W5 F4',
+    ],
+    regions: [
+      'b . b . . a a a',
+      '. . . . . . a a a',
+      'b . b . . . a a a a',
+      '. . . . . a a a a',
+      'b . b . . . a a a a',
+      '. . . . . . a a a',
+      'b . b . . a a a',
+    ],
+    harbours: [
+      [0, 6, 0, 0],
+      [0, 7, 0, 1],
+      [0, 7, 4, 2],
+      [1, 8, 4, 3],
+      [3, 8, 4, 4],
+      [5, 8, 4, null],
+      [6, 7, 4, null],
+      [6, 7, 2, null],
+      [6, 6, 2, null],
+    ],
+    raids: {
+      route: [
+        [6, 3],
+        [5, 3],
+        [4, 3],
+        [3, 2],
+        [2, 3],
+        [1, 3],
+        [0, 3],
+        [0, 4],
+        [1, 5],
+        [2, 5],
+        [3, 4],
+        [4, 5],
+        [5, 5],
+        [6, 4],
+      ],
+      calm: [3, 2],
+      crews: [
+        { home: [0, 5, 1], ship: [0, 4, 5], landing: [0, 2, 5], roost: [0, 0, 1] },
+        { home: [0, 5, 3], ship: [0, 5, 2], landing: [0, 2, 3], roost: [0, 0, 3] },
+        { home: [3, 5, 0], ship: [3, 5, 0], landing: [2, 2, 4], roost: [2, 0, 4] },
+        { home: [3, 5, 3], ship: [3, 5, 2], landing: [4, 2, 5], roost: [4, 0, 5] },
+        { home: [6, 5, 0], ship: [6, 5, 0], landing: [6, 2, 0], roost: [6, 0, 0] },
+        { home: [6, 5, 2], ship: [6, 4, 3], landing: [6, 2, 4], roost: [6, 0, 2] },
+      ],
+    },
+  },
+  'wonders-4': {
+    ...WONDER,
+    rows: [
+      'G8 H2 ~ M10 ~ ~',
+      '~ ~ ~ F11 ~ D ~',
+      'M12 W6 H11 W10 P3 F9 D ~',
+      'M3 W4 M6 P5 H4 D ~',
+      'H8 P9 ~ ~ H10 ~ ~ G6',
+      '~ F3 ~ F8 W9 ~ F4',
+      'M5 ~ P11 P2 ~ W5',
+    ],
+    regions: [
+      'b b . a . .',
+      '. . . a . a .',
+      'a a a a a a a .',
+      'a a a a a a .',
+      'a a . . a . . c',
+      '. a . a a . c',
+      'a . a a . c',
+    ],
+    harbours: [
+      [2, 1, 0, 0],
+      [2, 3, 0, 1],
+      [2, 4, 5, 2],
+      [3, 0, 1, 3],
+      [3, 1, 3, 4],
+      [5, 1, 1, null],
+      [5, 4, 5, null],
+      [5, 4, 3, null],
+      [6, 2, 3, null],
+    ],
+    mix: {
+      main: true,
+      crowded: true,
+      mild: [
+        [3, -1],
+        [2, 0],
+      ],
+    },
+    wonders: {
+      sites: {
+        theatre: [4, 3],
+        wall: [3, 6],
+        bridge: [5, 2],
+        owl: [1, 1],
+        palace: [4, 6],
+      },
+      stones: {
+        wall: [
+          [2, 5, 0],
+          [2, 5, 5],
+          [2, 5, 4],
+          [2, 5, 3],
+          [3, 4, 4],
+        ],
+        bridge: [
+          [5, 1, 4],
+          [6, 2, 1],
+        ],
+      },
+      closed: [
+        [5, 1, 5],
+        [5, 1, 3],
+        [6, 2, 0],
+        [6, 2, 2],
+      ],
+    },
+  },
+  'wonders-6': {
+    ...WONDER,
+    rows: [
+      'G8 ~ P10 ~ W12 ~ ~ ~',
+      '~ ~ H11 ~ F11 ~ ~ D D',
+      '~ H2 P5 W6 H5 W3 P8 F11 D ~',
+      '~ W9 M3 F4 M6 W10 P9 H10 D',
+      '~ ~ H8 P5 ~ H4 F8 M12 ~ ~',
+      'G6 ~ F10 M3 ~ M9 W4 ~ F4',
+      '~ M5 F9 ~ P2 P11 ~ G6',
+    ],
+    regions: [
+      'b . a . a . . .',
+      '. . a . a . . a a',
+      '. a a a a a a a a .',
+      '. a a a a a a a a',
+      '. . a a . a a a . .',
+      'c . a a . a a . d',
+      '. a a . a a . d',
+    ],
+    harbours: [
+      [2, 2, 0, 0],
+      [2, 3, 5, 1],
+      [2, 5, 5, 2],
+      [2, 1, 1, 2],
+      [3, 3, 3, 3],
+      [4, 2, 1, 4],
+      [5, 2, 1, null],
+      [4, 7, 3, null],
+      [5, 6, 3, null],
+      [6, 1, 3, null],
+      [6, 4, 3, null],
+    ],
+    mix: {
+      main: true,
+      crowded: true,
+      mild: [
+        [5, -1],
+        [6, 0],
+      ],
+    },
+    wonders: {
+      sites: {
+        theatre: [3, 0],
+        wall: [4, 8],
+        bridge: [5, 4],
+        owl: [1, 0],
+        palace: [0, 6],
+        lighthouse: [0, 3],
+        library: [4, 9],
+      },
+      stones: {
+        wall: [
+          [2, 7, 0],
+          [2, 7, 5],
+          [2, 7, 4],
+          [3, 7, 5],
+          [3, 7, 4],
+        ],
+        bridge: [
+          [5, 3, 4],
+          [6, 4, 1],
+        ],
+        lighthouse: [
+          [0, 2, 4],
+          [1, 4, 1],
+        ],
+      },
+      closed: [
+        [5, 3, 5],
+        [5, 3, 3],
+        [6, 4, 0],
+        [6, 4, 2],
+        [0, 2, 5],
+        [0, 2, 3],
+        [1, 4, 0],
+        [1, 4, 2],
+      ],
+    },
   },
 };

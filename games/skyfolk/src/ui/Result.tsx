@@ -6,6 +6,7 @@ import { SIDES, sideOf } from '../content/people';
 import { ending as words } from '../content/words';
 import { chartOf } from '../maps';
 import type { SkyfolkView, Source } from '../types';
+import { levelOf, STEPS, wonderOf } from '../wonders';
 import { clothOf } from './art';
 import { partsOf, winText } from './finale';
 import { Icon } from './Icon';
@@ -22,8 +23,8 @@ function columnsFor({ map }: SkyfolkView['board']): Source[] {
     ...(plan?.lost === undefined ? [] : (['lantern'] as const)),
     ...(plan?.villages === undefined ? [] : (['kite'] as const)),
     ...(plan?.routeless ? [] : (['route'] as const)),
-    'circle',
-    'landmark',
+    // Where raiders hold the homes there is neither.
+    ...(plan?.raids === undefined ? (['circle', 'landmark'] as const) : []),
   ];
 }
 
@@ -52,6 +53,7 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
       Number(winners.includes(b)) - Number(winners.includes(a)) ||
       (view.points[b] ?? 0) - (view.points[a] ?? 0),
   );
+  const [wonder, level] = [wonderOf(view, winner), levelOf(view, winner)];
   const top = view.points[winner];
   // Then the kites decided.
   const kites = view.players.some(
@@ -78,6 +80,10 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
         <h2>{winText(winners, you, (id) => names.get(id) ?? '')}</h2>
       </div>
       {last ? <p>{words.last(kites)}</p> : null}
+      {wonder === null ? null : (
+        <p>{level >= STEPS ? words.finished(wonder) : words.highest(wonder, level)}</p>
+      )}
+      {view.roosts === undefined ? null : <p>{words.home}</p>}
       {landmarks.length > 0 ? <p>{words.revealed(landmarks)}</p> : null}
       <table>
         <thead>

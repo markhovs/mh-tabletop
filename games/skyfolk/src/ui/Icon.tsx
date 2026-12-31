@@ -40,6 +40,9 @@ const SIGNS = {
       strokeLinejoin="round"
     />
   ),
+  /** A stormship. */
+  bolt: <path d="M14 1L4 14h7l-2 9 11-14h-7z" />,
+  wonder: <path d="M2 21V9l10-7 10 7v12h-6v-6a4 4 0 00-8 0v6z" />,
   windmill: <path d="M12 10l-7-6 1-1 7 6 6-7 1 1-6 7 7 6-1 1-6-5 2 10H8l2-9-6 5-1-1z" />,
 } as const;
 

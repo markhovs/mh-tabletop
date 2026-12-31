@@ -56,7 +56,7 @@ export const sections = [
   {
     title: 'Skyfarers',
     lines: [
-      'The host can choose one of seven maps with more islands. On them airships count for the longest route, and the storm has company: the raider.',
+      'The host can choose one of nine maps with more islands. On them airships count for the longest route, and the storm has company: the raider.',
       'A route goes from a bridge to an airship only through a home of yours.',
       'Once a turn you may move one airship, before or after building. It has to be the last of its line, and not one you built this turn. A circle of airships can open too: anywhere if it touches no home of yours, or beside the one home it starts and ends at.',
       'On a 7 or with a Stormcaller you move the storm or the raider. The raider goes to a piece of open sky and takes a good at random from someone with an airship beside it. Nobody builds or moves an airship there while it stays. You can also send it off the map, where it takes nothing.',
@@ -73,6 +73,8 @@ export const sections = [
       'Past the Hollows: 14 points win. Everyone begins on the main island. Your first home on each small island, or on the strip behind the Hollow Isles, brings 2 more.',
       'Lost Lanterns: 13 points win. Nobody can live on the small islands, but lanterns, cards and harbours lie around them.',
       'The Kitemakers: 14 points win. Everyone begins with three homes, and villages on the small islands make kites.',
+      'Raiders’ Roost: 10 points win, but only together with the home that raiders took from you. Everyone has a cottage and an airship from the start, and places two more on the main island.',
+      'Wonders of the Sky: whoever finishes a wonder wins. So does whoever has 10 points and the highest wonder. Your first home on each small island brings 1 more.',
       'Unknown sky: 12 points win. The sky is different every time, and everyone places the harbours in turn before the first cottages. Your first home on each new island brings 1 more.',
     ],
   },
@@ -97,6 +99,29 @@ export const sections = [
       'The game also ends as soon as only 3 villages have kites left. Then the most points win, and if several have as many, the most kites.',
       'When the gardens are shuffled, the host chooses which 12 the storm begins on.',
       'Tap a village to see how many kites it has.',
+    ],
+  },
+  {
+    title: 'Raiders’ Roost',
+    lines: [
+      'Everyone lives on the main island, and builds bridges there. The islands in the west belong to the raiders: the only other place for a home is your own landing place there, once your line of airships gets to it.',
+      'One line of airships may lead west: from a home of yours the shortest way to your landing place, the deck in your colour, and from there to your lost home. Any others stay along the coast of the main island. Lines never get in each other’s way while they can go elsewhere.',
+      'A Stormcaller makes a stormship of the airship nearest to where your line begins. With four or more players the landmarks are Stormcallers too; with three they are left out.',
+      'After every roll the raiders’ fleet first flies on by the lower of the dice. It attacks everyone with a home around its place: the lower die against all their stormships. Whoever has fewer loses a good, and one more for each windmill, by chance. Whoever has more takes any good. If both are equal, nothing happens. With five or six players there is one quiet place where it attacks nobody.',
+      'Once your line reaches your lost home, you can attack at the end of your turn, and that ends it. One die for the raiders against the stormships in your line: with more you win one of their 3 lairs. With fewer you lose the 2 airships nearest to them, and if both are equal, 1.',
+      'Without raiders, the home is a cottage of yours like any other: it counts, grows goods and can become a windmill. Until then it is missing from your pieces. The fleet leaves when every lost home is free.',
+      'There is no storm here. On a 7, whoever holds more than 7 goods still gives back half, and you take a good at random from anyone. There is no longest route and no storm circle either.',
+    ],
+  },
+  {
+    title: 'Wonders of the Sky',
+    lines: [
+      'Everyone begins on the main island, but not at the stones or right beside them where the sky is narrow. There is no raider, only the storm.',
+      'In your turn you can choose a wonder, once you have what it needs. It costs nothing, but you keep it, and nobody else can have it.',
+      'Then build its 4 steps, each for the same five goods, as many in a turn as you can pay for.',
+      'Sky Theatre: 2 windmills. Long Wall: a home at one of its stones. Rainbow Bridge: a home at one of its stones. Great Owl: a windmill at a harbour, and a route of at least 5. Cloud Palace: a windmill and 6 points.',
+      'With five or six players there are two more. Star Lighthouse: a home at one of its stones. Whispering Library: 2 windmills.',
+      'You win in your turn with the fourth step, whatever your points are, or with 10 points while your wonder has more steps than anyone else’s.',
     ],
   },
   {

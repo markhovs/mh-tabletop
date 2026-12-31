@@ -27,6 +27,8 @@ export const options = [
       { value: 'desert', label: 'Past the Hollows' },
       { value: 'lanterns', label: 'Lost Lanterns' },
       { value: 'kites', label: 'The Kitemakers' },
+      { value: 'roost', label: 'Raiders’ Roost' },
+      { value: 'wonders', label: 'Wonders of the Sky' },
       { value: 'world', label: 'Unknown sky' },
     ],
     default: 'none',

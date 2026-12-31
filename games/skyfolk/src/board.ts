@@ -80,9 +80,10 @@ export function layBoard(rng: Rng, balanced: boolean, players: number): Board {
 
 export interface Laid {
   board: Board;
-  /** Where the storm begins; `null` over a Hollow Isle. */
+  /** Where the storm begins; `null` over a Hollow Isle, and -1 where there is none. */
   storm: number | null;
-  raider: number;
+  /** `null` where there is none. */
+  raider: number | null;
   /** What is still to come, the next at the end. */
   hidden: Hidden;
   /** What lies at the small islands, on a map that has such things. */
@@ -114,10 +115,11 @@ function deal(
   gardens: readonly Garden[],
   hexes: readonly number[],
   numbers: readonly number[],
-  { crowded, fair, modest, quiet = [] }: Mix,
+  { crowded, fair, modest, quiet = [], mild = [] }: Mix,
 ): Garden[] | null {
   const dealt = [...gardens];
   const calm = new Set(quiet.map((spot) => hexAt({ land }, spot)));
+  const redless = new Set(mild.map((spot) => hexAt({ land }, spot)));
   const free = new Set(
     hexes.filter((hex) => gardens[hex]?.good !== null || gardens[hex]?.kind === 'golden'),
   );
@@ -125,6 +127,7 @@ function deal(
     const garden = dealt[hex];
     if (calm.has(hex) && isLoud(number)) return false;
     if (isRed(number)) {
+      if (redless.has(hex)) return false;
       if (modest && garden?.kind === 'golden') return false;
       const around = land.hexes[hex]?.edges.flatMap((e) => land.edges[e]?.hexes ?? []);
       return crowded || !around?.some((h) => isRed(dealt[h]?.number ?? null));
@@ -164,12 +167,10 @@ function gardensFor(rng: Rng, map: MapId, how: How): Garden[] | null {
   const ground = [...gardens.keys()].filter((hex) =>
     isLived({ gardens, harbours: [], map }, hex),
   );
-  const groups = mix.apart
-    ? [
-        ground.filter((hex) => regions?.[hex] === 'a'),
-        ground.filter((hex) => ![null, undefined, 'a'].includes(regions?.[hex])),
-      ]
-    : [ground];
+  const main = ground.filter((hex) => regions?.[hex] === 'a');
+  const others = ground.filter((hex) => ![null, undefined, 'a'].includes(regions?.[hex]));
+  const grows = (hex: number) => gardens[hex]?.number !== null;
+  const groups = mix.apart ? [main, others] : [mix.main ? main.filter(grows) : ground];
   const numbers = groups.map((group) => group.flatMap((h) => gardens[h]?.number ?? []));
   for (const group of groups) {
     const kinds = rng.shuffle(group.flatMap((hex) => gardens[hex] ?? [])).values();
@@ -234,10 +235,12 @@ export function layMap(rng: Rng, map: MapId, how: How): Laid {
     storm:
       storm === 'hollow'
         ? null
-        : storm === 'twelve'
-          ? gardens.findIndex(({ number }) => number === 12)
-          : hexAt(chart, storm),
-    raider: hexAt(chart, plan.raider),
+        : storm === 'none'
+          ? -1
+          : storm === 'twelve'
+            ? gardens.findIndex(({ number }) => number === 12)
+            : hexAt(chart, storm),
+    raider: plan.raider === null ? null : hexAt(chart, plan.raider),
     hidden: {
       places: rng.shuffle(hidden?.places.split(' ') ?? []).map(gardenOf),
       numbers: rng.shuffle(hidden?.numbers ?? []),

@@ -290,6 +290,45 @@ const RECIPES = {
       bell(take, note(step), 0.5 + i * 0.14, 0.07, 1.6);
     });
   },
+  /** The raiders and the stormships are at each other: two cracks and splintering wood. */
+  clash(take: Sound) {
+    crack(take, 0, 0.32);
+    take.file('wood-2', 0.05, { level: 0.8, rate: 0.7, wet: 0.2 });
+    take.file('plank-2', 0.22, { level: 0.6, rate: 0.75, wet: 0.2 });
+    crack(take, 0.36, 0.2);
+  },
+  /** An airship is charged: a rising hum, sparks, and a small crack. */
+  armed(take: Sound) {
+    take.tone(92, 0, {
+      type: 'sawtooth',
+      to: 370,
+      up: 0.35,
+      down: 0.4,
+      level: 0.07,
+      wet: 0.4,
+    });
+    for (let i = 0; i < 5; i++)
+      take.hiss(0.1 + i * 0.09, {
+        type: 'highpass',
+        from: 4200 + i * 500,
+        to: 3000,
+        q: 0.8,
+        up: 0.002,
+        down: 0.05,
+        level: 0.12,
+        wet: 0.3,
+      });
+    crack(take, 0.55, 0.24);
+  },
+  /** Another step of a wonder: stones are set, and three bells climb. */
+  raised(take: Sound) {
+    (['place', 'plank-1', 'place'] as const).forEach((file, i) => {
+      take.file(file, i * 0.16, { level: 0.8, rate: 0.72 + i * 0.06, wet: 0.2 });
+    });
+    [3, 5, 8].forEach((step, i) => {
+      bell(take, note(step), 0.5 + i * 0.13, 0.11, 1.7);
+    });
+  },
   /** The raider flies on: a low horn, torn cloth and chains. */
   raider(take: Sound) {
     for (const [hz, level] of [

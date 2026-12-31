@@ -113,6 +113,11 @@
   }
 }
 
+.wins small {
+  display: block;
+  font-size: 0.42em;
+}
+
 .wins {
   position: absolute;
   right: 12px;

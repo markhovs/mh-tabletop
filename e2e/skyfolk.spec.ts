@@ -175,6 +175,8 @@ test('five friends play on the large island, two in each turn', async ({
 for (const [map, points] of [
   ['New shores', 2],
   ['The Kitemakers', 3],
+  ['Raiders’ Roost', 3],
+  ['Wonders of the Sky', 2],
 ] as const)
   test(`three friends begin on a map with more islands: ${map}`, async ({
     device,

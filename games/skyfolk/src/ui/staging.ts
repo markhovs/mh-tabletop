@@ -5,6 +5,7 @@ import { COST, isLandmark, KITES, POINTS, partnerOf } from '../content';
 import { minus, none, only, plus } from '../goods';
 import { lengthOfAll } from '../pace';
 import type { Goods, Happening, SkyfolkView, Throws } from '../types';
+import { STEP_COST } from '../wonders';
 
 /** What lies on the table and in front of everyone. */
 export type Shown = Pick<
@@ -21,6 +22,10 @@ export type Shown = Pick<
   | 'villages'
   | 'kites'
   | 'spare'
+  | 'roosts'
+  | 'prowler'
+  | 'stormships'
+  | 'wonders'
   | 'storm'
   | 'hand'
   | 'cards'
@@ -103,6 +108,14 @@ export const shownFrom = (view: SkyfolkView): Shown => ({
   ...(view.villages === undefined
     ? {}
     : { villages: view.villages, kites: view.kites ?? {}, spare: view.spare ?? 0 }),
+  ...(view.roosts === undefined
+    ? {}
+    : {
+        roosts: view.roosts,
+        prowler: view.prowler ?? null,
+        stormships: view.stormships ?? [],
+      }),
+  ...(view.wonders === undefined ? {} : { wonders: view.wonders }),
   hand: view.hand,
   cards: view.cards,
   holds: view.holds,
@@ -251,7 +264,49 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
     }
     case 'sailed': {
       const { [what.from]: _, ...airships } = shown.airships ?? {};
-      return { ...shown, airships: { ...airships, [what.to]: what.by } };
+      const now = { ...shown, airships: { ...airships, [what.to]: what.by } };
+      const { stormships } = shown;
+      return stormships === undefined
+        ? now
+        : {
+            ...now,
+            stormships: stormships.map((at) => (at === what.from ? what.to : at)),
+          };
+    }
+    case 'prowled':
+      return { ...shown, prowler: what.way?.at(-1) ?? null };
+    case 'raided':
+      // Whoever may not know which still sees how many.
+      return goods(shown, what.who, minus(none(), what.lost ?? only(0, what.count)));
+    case 'armed':
+      return { ...shown, stormships: [...(shown.stormships ?? []), what.at] };
+    case 'attacked': {
+      const { by, lost, lairs } = what;
+      const roost = shown.roosts?.[by];
+      return {
+        ...shown,
+        airships: Object.fromEntries(
+          Object.entries(shown.airships ?? {}).filter(
+            ([edge]) => !lost.includes(Number(edge)),
+          ),
+        ),
+        stormships: (shown.stormships ?? []).filter((edge) => !lost.includes(edge)),
+        ...(roost && { roosts: { ...shown.roosts, [by]: { ...roost, lairs } } }),
+      };
+    }
+    case 'freed': {
+      const homes = { ...shown.homes, [what.at]: { by: what.by, windmill: false } };
+      return score({ ...shown, homes }, what.by, POINTS.cottage);
+    }
+    case 'claimed':
+      return {
+        ...shown,
+        wonders: { ...shown.wonders, [what.wonder]: { by: what.by, level: 0 } },
+      };
+    case 'raised': {
+      const { by, wonder, level } = what;
+      const paid = goods(shown, by, minus(none(), STEP_COST[wonder]));
+      return { ...paid, wonders: { ...paid.wonders, [wonder]: { by, level } } };
     }
     case 'found': {
       const { board } = shown;
@@ -286,9 +341,11 @@ function roll(shown: Shown, what: Happening, view: SkyfolkView): Shown {
     case 'bought':
       return cards(goods(shown, what.by, minus(none(), COST.card)), what.by, 1);
     case 'played': {
+      // Against raiders they arm an airship, and nobody counts them.
+      const counts = what.card === 'stormcaller' && shown.roosts === undefined;
       const callers = {
         ...shown.callers,
-        [what.by]: (shown.callers[what.by] ?? 0) + (what.card === 'stormcaller' ? 1 : 0),
+        [what.by]: (shown.callers[what.by] ?? 0) + (counts ? 1 : 0),
       };
       return cards({ ...shown, callers }, what.by, -1);
     }

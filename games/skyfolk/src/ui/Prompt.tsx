@@ -3,6 +3,7 @@ import { cx, type TableProps } from '@mh-tabletop/ui';
 import { buttons, capital, type NameOf, says, things, told } from '../content/words';
 import { none, total } from '../goods';
 import { canRaid } from '../island';
+import { stormshipsOf } from '../lines';
 import type { Happening, SkyfolkIntent, SkyfolkView } from '../types';
 import { backArt, diceArt } from './art';
 import { Button } from './Button';
@@ -12,7 +13,7 @@ import { useLoot } from './loot';
 import { NO_PLAN, usePlaying } from './Playing';
 import s from './prompt.module.css';
 import { hear } from './sound/play';
-import type { Shown } from './staging';
+import type { Shown, Step } from './staging';
 import {
   afterFor,
   canSail,
@@ -21,6 +22,7 @@ import {
   isAsked,
   lineFor,
   lookAt,
+  mayAttack,
   otherHarbour,
   otherLink,
   type Tool,
@@ -37,8 +39,13 @@ export const namesAt =
     id === you ? 'you' : (room.seats.find((seat) => seat.id === id)?.name ?? 'someone');
 
 /** What just happened, in a line or two: for you first, if it is about you. */
-function newsOf(what: Happening, you: string | null, nameOf: NameOf): string {
-  const lines = told(what, nameOf);
+function newsOf(
+  what: Happening,
+  { you, roosts }: Pick<SkyfolkView, 'you' | 'roosts'>,
+  nameOf: NameOf,
+): string {
+  const raided = roosts !== undefined;
+  const lines = told(what, nameOf, raided);
   const yours = ['harvest', 'kites'].includes(what.type)
     ? lines.filter(({ by }) => by === you)
     : [];
@@ -51,6 +58,9 @@ function newsOf(what: Happening, you: string | null, nameOf: NameOf): string {
 const rolls = (what: Happening, now: Shown) =>
   (what.type === 'rolled' && now.dice === null) ||
   (what.type === 'threw' && now.throws?.thrown[what.by] === undefined);
+/** The same for the one of an attack: once it lies, the table shows what came of it. */
+const strikes = ({ what, after }: Pick<Step, 'what' | 'after'>, now: Shown) =>
+  what.type === 'attacked' && now.stormships !== after.stormships;
 
 /** What is going on and what to do about it: words on a sign, and buttons. */
 export function Prompt(props: Props & { aside?: boolean }) {
@@ -74,18 +84,31 @@ export function Prompt(props: Props & { aside?: boolean }) {
         ? tipFor(view, choice, chosen, nameOf)
         : plan.sight === null
           ? null
-          : lookAt({ ...now, you }, plan.sight);
+          : lookAt({ ...now, you }, plan.sight, nameOf);
+  const attacks = asked && plan.tool === 'attack' && mayAttack(view);
 
   let line = '';
   let after: string | null = null;
-  if (owed > 0)
-    line = (view.step.kind === 'golden' ? says.take : says.give)(owed, owed - given);
-  else if (choice !== null && chosen !== null) line = againFor(choice);
+  if (owed > 0) {
+    const { step } = view;
+    const words =
+      step.kind !== 'golden'
+        ? says.give
+        : step.dice === undefined
+          ? says.take
+          : says.spoils;
+    line = words(owed, owed - given);
+  } else if (choice !== null && chosen !== null) line = againFor(choice);
   else if (step !== null)
-    line = rolls(step.what, now) ? says.rolling : newsOf(step.what, you, nameOf);
+    line = rolls(step.what, now)
+      ? says.rolling
+      : strikes(step, now)
+        ? says.striking
+        : newsOf(step.what, view, nameOf);
   else if (choice !== null && ['act', 'storm', 'board', 'moor'].includes(view.step.kind))
     line = askFor(choice);
   else if (victim !== null) line = says.what(nameOf(victim));
+  else if (attacks) line = says.attack(stormshipsOf(view, view.turn).length);
   else {
     line = plan.note ?? lineFor(view, nameOf);
     after = plan.note === null ? afterFor(view, nameOf) : null;
@@ -117,6 +140,7 @@ export function Prompt(props: Props & { aside?: boolean }) {
       <div className={s.buttons}>
         <Buttons
           {...{ view, you, plan, change, choice, chosen, owed, given, asked, open }}
+          attacks={attacks}
           several={from.length > 1 && victim !== null}
           busy={pending !== null || !connected}
           send={send}
@@ -165,6 +189,7 @@ function Buttons({
   given,
   asked,
   open,
+  attacks,
   several,
   busy,
   send,
@@ -175,6 +200,8 @@ function Buttons({
     owed: number;
     given: number;
     asked: boolean;
+    /** You are about to attack the raiders. */
+    attacks: boolean;
     /** You chose whom to take something from, and may choose someone else. */
     several: boolean;
     busy: boolean;
@@ -286,6 +313,23 @@ function Buttons({
       </>
     );
   }
+
+  if (attacks)
+    return (
+      <>
+        <Button onClick={() => change({ tool: null })}>{buttons.back}</Button>
+        <Button
+          gold
+          disabled={busy}
+          onClick={() => {
+            change({ ...NO_PLAN, above: plan.above });
+            send({ type: 'attack' });
+          }}
+        >
+          {buttons.attack}
+        </Button>
+      </>
+    );
 
   const held = view.cards?.length ?? 0;
   const cards =

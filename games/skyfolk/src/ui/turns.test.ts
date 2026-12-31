@@ -2,24 +2,33 @@ import { describe, expect, it } from 'vitest';
 
 import { capital, says, told } from '../content/words';
 import { SMALL } from '../land';
-import { chartOf } from '../maps';
+import { nextOnLine } from '../lines';
+import { chartOf, cornerAt } from '../maps';
 import { skyfolk } from '../rules';
 import { Game } from '../testing';
+import type { Goods, SkyfolkView } from '../types';
+import { shownFrom } from './staging';
 import {
   afterFor,
+  canBuildWonder,
   canSail,
   canStart,
   choiceOf,
   isAsked,
+  lacksForStep,
   lineFor,
   lookAt,
   lootOf,
+  mayAttack,
   missing,
   otherHarbour,
   otherLink,
   placeName,
+  sightsOf,
   tipFor,
+  toClaim,
   whyNot,
+  wonderAt,
 } from './turns';
 
 const NAMES: Record<string, string> = { p1: 'you', p2: 'Ben', p3: 'Cy' };
@@ -47,6 +56,8 @@ function begun() {
   }
   return s;
 }
+/** What the table shows, and who looks. */
+const shown = (view: SkyfolkView) => ({ ...shownFrom(view), you: view.you });
 const CORNER = 20;
 const [EDGE = 0] = SMALL.corners[CORNER]?.edges ?? [];
 
@@ -327,8 +338,8 @@ describe('on the maps with lanterns and kites', () => {
       airships: { [way]: 'p1', [next]: 'p1' },
       hands: { p1: [3, 3, 3, 3, 3] },
     }).view('p1');
-    expect(lookAt(view, { what: 'gift', at: card })?.title).toBe('A card');
-    expect(lookAt(view, { what: 'gift', at: next })).toBeNull();
+    expect(lookAt(shown(view), { what: 'gift', at: card }, nameOf)?.title).toBe('A card');
+    expect(lookAt(shown(view), { what: 'gift', at: next }, nameOf)).toBeNull();
     const choice = choiceOf(view, 'airship', null);
     if (choice === null) throw new Error('nothing to build');
     expect(tipFor(view, choice, card, nameOf).title).toBe('Finds a card');
@@ -361,16 +372,18 @@ describe('on the maps with lanterns and kites', () => {
       hands: { p1: [3, 3, 3, 3, 3] },
     });
     const look = { what: 'village', at: ten } as const;
-    expect(lookAt(game.view('p1'), look)?.text).toContain('Fly a line of airships here');
+    expect(lookAt(shown(game.view('p1')), look, nameOf)?.text).toContain(
+      'Fly a line of airships here',
+    );
     const choice = choiceOf(game.view('p1'), 'airship', null);
     if (choice === null) throw new Error('nothing to build');
     expect(tipFor(game.view('p1'), choice, link, nameOf).text).toContain('kite');
     game.do('p1', { type: 'build', what: 'airship', at: link });
-    expect(lookAt(game.view('p1'), look)).toEqual({
+    expect(lookAt(shown(game.view('p1')), look, nameOf)).toEqual({
       title: '4 kites left',
       text: 'You get one when a 10 is rolled.',
     });
-    expect(lookAt(game.view('p2'), look)?.text).toContain('Fly a line');
+    expect(lookAt(shown(game.view('p2')), look, nameOf)?.text).toContain('Fly a line');
   });
 
   it('lets you take a good or a kite from whoever is beside the raider', () => {
@@ -419,5 +432,131 @@ describe('on the maps with lanterns and kites', () => {
     const view = (left: number) => on('kites', { villages: few(left) }).view('p1');
     expect(afterFor(view(5), nameOf)).toBeNull();
     expect(afterFor(view(4), nameOf)).toBe(says.lastKites);
+  });
+});
+
+describe('where raiders hold a home', () => {
+  const RICH: Goods = [3, 3, 3, 3, 3];
+  function on() {
+    const game = new Game({ count: 4 });
+    const s = skyfolk.create(['p1', 'p2', 'p3', 'p4'], 'roost', { map: 'roost' });
+    game.state = {
+      ...s,
+      turn: 'p1',
+      turns: 3,
+      rolled: true,
+      step: { kind: 'act' },
+      hands: { ...s.hands, p1: RICH },
+      happened: [],
+    };
+    return game;
+  }
+  /** With the line of p1 built this far; `left` airships are still to come. */
+  function flown(left: number, armed = 0) {
+    const game = on();
+    const edges: number[] = [];
+    for (;;) {
+      const [edge] = nextOnLine(game.state, 'p1');
+      if (edge === undefined) break;
+      edges.push(edge);
+      game.state = { ...game.state, airships: { ...game.state.airships, [edge]: 'p1' } };
+    }
+    const airships = { ...game.state.airships };
+    for (const edge of edges.slice(edges.length - left)) delete airships[edge];
+    game.state = { ...game.state, airships, stormships: edges.slice(0, armed) };
+    return { game, last: edges.at(-left) ?? -1 };
+  }
+
+  it('says how far an airship still has to go, and what it can do there', () => {
+    for (const [left, words] of [
+      [2, '1 more airship to get there'],
+      [1, 'attack the raiders'],
+    ] as const) {
+      const { game, last } = flown(left);
+      const view = game.view('p1');
+      const choice = choiceOf(view, 'airship', null);
+      if (choice === null) throw new Error('nothing to build');
+      expect(choice.places).toContain(last);
+      expect(tipFor(view, choice, last, nameOf).text).toContain(words);
+    }
+  });
+
+  it('lets you attack only from there, in your own turn', () => {
+    expect(mayAttack(flown(1, 1).game.view('p1'))).toBe(false);
+    const { game } = flown(0, 1);
+    expect(mayAttack(game.view('p1'))).toBe(true);
+    expect(mayAttack(game.view('p2'))).toBe(false);
+    expect(lineFor(game.view('p1'), nameOf)).toBe(says.mayAttack);
+  });
+
+  it('tells about the lost homes and the fleet, for as long as they are there', () => {
+    const game = on();
+    const view = shown(game.view('p1'));
+    const { p1, p2 } = view.roosts ?? {};
+    if (!p1 || !p2) throw new Error('two roosts');
+    expect(sightsOf(view).roost).toHaveLength(4);
+    expect(lookAt(view, { what: 'roost', at: p1.at }, nameOf)?.title).toBe(
+      'Your lost home',
+    );
+    expect(lookAt(view, { what: 'roost', at: p2.at }, nameOf)?.title).toBe(
+      'The lost home of Ben',
+    );
+    const free = { ...view, roosts: { p1: { ...p1, lairs: 0 } }, prowler: null };
+    expect(sightsOf(free)).toMatchObject({ roost: [], fleet: [] });
+    expect(lookAt(free, { what: 'roost', at: p1.at }, nameOf)).toBeNull();
+    const about = { ...view, prowler: 7 };
+    expect(sightsOf(about).fleet).toEqual([7]);
+    expect(lookAt(about, { what: 'fleet', at: 7 }, nameOf)).not.toBeNull();
+  });
+});
+
+describe('the wonders', () => {
+  const stone = cornerAt(
+    'wonders-4',
+    chartOf('wonders-4').plan.wonders?.stones.wall?.[0] ?? [0, 0, 0],
+  );
+  function on(goods: Goods) {
+    const game = new Game({ count: 4 });
+    const s = skyfolk.create(['p1', 'p2', 'p3', 'p4'], 'wonders', { map: 'wonders' });
+    game.state = {
+      ...s,
+      turn: 'p1',
+      turns: 3,
+      rolled: true,
+      step: { kind: 'act' },
+      homes: { [stone]: { by: 'p1', windmill: false } },
+      hands: { ...s.hands, p1: goods },
+      happened: [],
+    };
+    return game;
+  }
+
+  it('can be chosen once you have what they need, and built once you can pay', () => {
+    const game = on([0, 0, 0, 0, 0]);
+    expect(toClaim(game.view('p1'))).toEqual(['wall']);
+    expect(toClaim(game.view('p2'))).toEqual([]);
+    expect(canBuildWonder(game.view('p1'))).toBe(true);
+    expect(lacksForStep(game.view('p1'))).toBeNull();
+    game.do('p1', { type: 'claim', wonder: 'wall' });
+    const lacks = lacksForStep(game.view('p1'));
+    expect(lacks?.reduce((a, b) => a + b)).toBe(5);
+    expect(canBuildWonder(game.view('p1'))).toBe(false);
+    const richer = on([5, 5, 5, 5, 5]).do('p1', { type: 'claim', wonder: 'wall' });
+    expect(canBuildWonder(richer.view('p1'))).toBe(true);
+  });
+
+  it('explain themselves, and so do the stones that no home stands on', () => {
+    const view = shown(on([0, 0, 0, 0, 0]).view('p1'));
+    const sights = sightsOf(view);
+    expect(sights.wonder).toHaveLength(5);
+    expect(new Set(sights.wonder.map((hex) => wonderAt(view, hex))).size).toBe(5);
+    expect(sights.stone).not.toContain(stone);
+    expect(sights.stone.length).toBeGreaterThan(0);
+    for (const what of ['wonder', 'stone'] as const)
+      for (const at of sights[what]) {
+        const said = lookAt(view, { what, at }, nameOf);
+        expect(said?.title).toMatch(/Theatre|Wall|Bridge|Owl|Palace/);
+      }
+    expect(lookAt(view, { what: 'stone', at: stone }, nameOf)).toBeNull();
   });
 });

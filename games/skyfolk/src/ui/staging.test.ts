@@ -75,6 +75,11 @@ describe('what the table shows on the way to a view', () => {
     [null, 6, 'lanterns'],
     ['p2', 3, 'kites'],
     ['p1', 6, 'kites'],
+    ['p1', 3, 'roost'],
+    ['p2', 4, 'roost'],
+    [null, 6, 'roost'],
+    ['p1', 4, 'wonders'],
+    ['p2', 6, 'wonders'],
   ] as const)('is what each move led to, for %s of %i, map: %s', (you, count, map) => {
     const board = map === 'none' ? 'first' : 'free';
     const all = views('staging', you, count, { board, map });
@@ -258,4 +263,51 @@ it('shows everyone’s dice for the first turn until it is clear who has it', ()
     expect(staging.shown).toMatchObject({ turn: s.turn, throws: null });
   }
   expect([...seen].sort()).toEqual(['first', 'tied']);
+});
+
+it('shows what an attack on the raiders costs, and the home once it is free', () => {
+  const s = skyfolk.create(['p1', 'p2', 'p3', 'p4'], 'roost', { map: 'roost' });
+  const view = skyfolk.viewFor(
+    { ...s, airships: { 3: 'p1', 5: 'p1', 9: 'p2' }, stormships: [3, 9] },
+    'p1',
+  );
+  const { at, lairs } = view.roosts?.p1 ?? { at: -1, lairs: 0 };
+  const told = (more: SkyfolkView['happened']): SkyfolkView => ({
+    ...view,
+    total: view.total + more.length,
+    happened: more,
+  });
+  const attacked = { type: 'attacked', by: 'p1', at, strength: 5, against: 1 } as const;
+  const after = played(
+    receive(
+      receive(idle, view),
+      told([
+        { ...attacked, lairs, lost: [3, 5] },
+        { type: 'turn', by: 'p2' },
+      ]),
+    ),
+  );
+  expect(after.steps).toEqual([]);
+  let staging = receive(
+    receive(idle, view),
+    told([
+      { ...attacked, lairs, lost: [3] },
+      { ...attacked, lairs: 0, lost: [] },
+      { type: 'freed', by: 'p1', at },
+      { type: 'turn', by: 'p2' },
+    ]),
+  );
+  const next = () => {
+    const [step] = staging.steps;
+    if (step === undefined) throw new Error('nothing left');
+    staging = finish(staging, step.id);
+    return staging.shown;
+  };
+  const points = view.points.p1 ?? 0;
+  expect(next()).toMatchObject({ airships: { 5: 'p1', 9: 'p2' }, stormships: [9] });
+  expect(next()?.roosts?.p1?.lairs).toBe(0);
+  expect(next()).toMatchObject({
+    homes: { [at]: { by: 'p1', windmill: false } },
+    points: { p1: points + 1 },
+  });
 });

@@ -7,6 +7,7 @@ import { airshipsOf, bridgesOf } from './island';
 import { chartOf, isGround, landOf } from './maps';
 import { skyfolk } from './rules';
 import { goalOf, pointsOf } from './state';
+import { levelOf, STEPS } from './wonders';
 
 const TABLES = [
   { players: 3, map: 'shores' },
@@ -21,6 +22,11 @@ const TABLES = [
   { players: 6, map: 'lanterns' },
   { players: 4, map: 'kites' },
   { players: 5, map: 'kites' },
+  { players: 3, map: 'roost' },
+  { players: 4, map: 'roost' },
+  { players: 6, map: 'roost' },
+  { players: 4, map: 'wonders' },
+  { players: 6, map: 'wonders' },
 ];
 
 it.each(TABLES)('plays and replays random games on $map: $players players', (table) => {
@@ -111,7 +117,16 @@ it.each(TABLES)('never loses or misplaces a thing on $map: $players players', (t
     expect(s.hidden?.places.length ?? 0).toBe(clouds);
     expect(clouds).toBeLessThanOrEqual(clouded);
     // In the unknown sky it waits beyond the edge until someone moves it.
-    expect(isGround(s.board, s.storm) || gardens[s.storm]?.kind === 'edge').toBe(true);
+    if (s.roosts !== undefined) expect(s.storm).toBe(-1);
+    else
+      expect(isGround(s.board, s.storm) || gardens[s.storm]?.kind === 'edge').toBe(true);
+    for (const edge of s.stormships ?? []) expect(s.airships?.[edge]).toBeDefined();
+    for (const [p, { at, landing, lairs }] of Object.entries(s.roosts ?? {})) {
+      expect(s.homes[at]?.by).toBe(lairs > 0 ? undefined : p);
+      expect(s.homes[landing]?.by ?? p).toBe(p);
+    }
+    const claimed = Object.values(s.wonders ?? {}).flatMap(({ by }) => by ?? []);
+    expect(new Set(claimed).size).toBe(claimed.length);
     if (s.raider !== null && s.raider !== undefined)
       expect(['sky', 'edge']).toContain(gardens[s.raider]?.kind);
   }
@@ -120,5 +135,7 @@ it.each(TABLES)('never loses or misplaces a thing on $map: $players players', (t
     expect(Object.values(s.villages ?? {}).filter(({ left }) => left > 0).length).toBe(
       KITES.last,
     );
-  else expect(pointsOf(s, s.turn)).toBeGreaterThanOrEqual(goalOf(s));
+  else
+    expect(levelOf(s, s.turn) === STEPS || pointsOf(s, s.turn) >= goalOf(s)).toBe(true);
+  if (s.roosts !== undefined) expect(s.roosts[s.turn]?.lairs).toBe(0);
 });

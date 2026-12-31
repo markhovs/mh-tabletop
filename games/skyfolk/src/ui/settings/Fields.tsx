@@ -1,6 +1,7 @@
 import type { SettingsProps } from '@mh-tabletop/ui';
 import { type ReactNode, useId, useState } from 'react';
 
+import { waysToLay } from '../../board';
 import { isLarge } from '../../content';
 import { ISLAND, MAP_WORDS, words } from '../../content/settings';
 import { type Chart, chartOf, mapFor } from '../../maps';
@@ -115,7 +116,10 @@ function LargeNote({
   if (places.includes('m')) return <p>{words.mixed}</p>;
   return (
     <p>
-      {words.fixed}{' '}
+      {/* On some maps the gardens never change, for as many as you like. */}
+      {way === null && waysToLay(mapFor(chart, COUNT)).length === 0
+        ? words.always
+        : words.fixed}{' '}
       {plan.hidden !== undefined
         ? words.hides
         : plan.shuffled

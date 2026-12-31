@@ -29,10 +29,12 @@ import {
   ratesOf,
 } from './island';
 import { cornerOf } from './land';
+import { canAttack } from './lines';
 import { isLived, landOf } from './maps';
 import { whyNot } from './moves';
-import { chance, handOf, supplyOf } from './state';
+import { chance, handOf, pointsOf, supplyOf } from './state';
 import { ACTIONS, type Goods, type SkyfolkIntent, type SkyfolkState } from './types';
+import { claimable, levelOf, STEP_COST, STEPS, wonderOf } from './wonders';
 
 /** Whose move the game waits for. */
 export function activePlayers(s: SkyfolkState): readonly PlayerId[] {
@@ -113,6 +115,12 @@ function onYourTurn(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
     for (const from of movable(s, p, built))
       for (const to of placesToSail(s, p, from)) intents.push({ type: 'sail', from, to });
   if (has(hand, COST.card) && s.deck.length > 0) intents.push({ type: 'buy' });
+  if (canAttack(s, p)) intents.push({ type: 'attack' });
+  for (const wonder of claimable(s, p, pointsOf(s, p)))
+    intents.push({ type: 'claim', wonder });
+  const own = wonderOf(s, p);
+  if (own !== null && levelOf(s, p) < STEPS && has(hand, STEP_COST[own]))
+    intents.push({ type: 'raise' });
   for (const { give, take } of PAIRS) {
     const trade = minus(only(take), only(give, rates[give]));
     if (fitsRates(trade, rates) && has(hand, gives(trade)) && supply[take] > 0)
@@ -190,8 +198,8 @@ export function legalIntents(s: SkyfolkState, p: PlayerId): SkyfolkIntent[] {
     case 'bridge': {
       const { from } = s.step;
       return [
-        ...freeEdgesAt(s, from).map((at): SkyfolkIntent => ({ type: 'place', at })),
-        ...freeEdgesAt(s, from, 'airship').map(
+        ...freeEdgesAt(s, from, p).map((at): SkyfolkIntent => ({ type: 'place', at })),
+        ...freeEdgesAt(s, from, p, 'airship').map(
           (at): SkyfolkIntent => ({ type: 'place', at, airship: true }),
         ),
       ];

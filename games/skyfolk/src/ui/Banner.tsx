@@ -4,17 +4,19 @@ import type { CSSProperties } from 'react';
 import { isLarge } from '../content';
 import { SIDES, SIGNS, sideOf } from '../content/people';
 import { things } from '../content/words';
+import { allStormshipsOf } from '../lines';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
+import { levelOf } from '../wonders';
 import { clothOf, kiteArt } from './art';
 import s from './banner.module.css';
 import { Die } from './Die';
 import { nearTo } from './finale';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Lanterns } from './Lanterns';
 import { useLoot } from './loot';
 import { usePlaying } from './Playing';
 import { hear } from './sound/play';
-import { pointsSeen } from './staging';
+import { pointsSeen, type Shown } from './staging';
 import { givesBack } from './storm';
 import { toThrow } from './turns';
 
@@ -38,6 +40,26 @@ const Self = ({ owl, name, view, seatId }: Props) => (
   </div>
 );
 
+/** What a map counts for everyone besides points: kites, stormships, or the steps of a wonder. */
+function tallyOf(
+  now: Shown,
+  id: string,
+): { count: number; icon: IconName | null; words: string } | null {
+  if (now.kites !== undefined) {
+    const count = now.kites[id] ?? 0;
+    return { count, icon: null, words: things.kites(count) };
+  }
+  if (now.roosts !== undefined) {
+    const count = allStormshipsOf(now, id).length;
+    return { count, icon: 'bolt', words: things.stormships(count) };
+  }
+  if (now.wonders !== undefined) {
+    const count = levelOf(now, id);
+    return { count, icon: 'wonder', words: things.wonder(count) };
+  }
+  return null;
+}
+
 /** A cloth in someone's colour that hangs from the sky: points, goods, hidden cards, prizes. */
 export function Banner({
   seatId: id,
@@ -59,6 +81,7 @@ export function Banner({
   const loot = useLoot({ view, send });
   const victim = loot.from.includes(id) && pending === null && connected;
   const kites = now.kites === undefined ? null : (now.kites[id] ?? 0);
+  const tally = tallyOf(now, id);
   const threw = now.throws?.thrown[id];
   const turns =
     now.turn === id ||
@@ -85,7 +108,7 @@ export function Banner({
                 points,
                 holds.goods,
                 holds.cards,
-                kites,
+                tally?.words ?? null,
                 route,
                 circle,
                 next,
@@ -98,7 +121,7 @@ export function Banner({
         turns && !over && s.turn,
         next && s.next,
         isLarge(view.players.length) && s.many,
-        kites !== null && s.flies,
+        tally !== null && s.flies,
         victim && (loot.victim === null || loot.victim === id) && s.victim,
         points >= nearTo(view.goal) && s.near,
         givesBack(now, view, id) && s.heavy,
@@ -113,7 +136,7 @@ export function Banner({
             <Lanterns lit={points} goal={view.goal} />
             <span
               className={s.points}
-              data-spot={kites === null ? `flag-${id}` : undefined}
+              data-spot={tally === null ? `flag-${id}` : undefined}
             >
               <b>{points}</b>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
@@ -133,10 +156,14 @@ export function Banner({
               ) : null}
             </span>
             <span className={s.prizes}>
-              {kites === null ? null : (
+              {tally === null ? null : (
                 <span className={s.kites} data-spot={`flag-${id}`} data-place="kites">
-                  <img src={kiteArt} alt="" />
-                  {kites}
+                  {tally.icon === null ? (
+                    <img src={kiteArt} alt="" />
+                  ) : (
+                    <Icon name={tally.icon} />
+                  )}
+                  {tally.count}
                 </span>
               )}
               {route ? <Icon name="route" /> : null}

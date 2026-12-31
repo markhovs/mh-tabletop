@@ -5,6 +5,7 @@ import { sideOf } from '../content/people';
 import { ending as words } from '../content/words';
 import { homesOf, longestRoute } from '../island';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
+import { levelOf, STEPS, wonderOf } from '../wonders';
 import { clothOf } from './art';
 import { Card } from './Card';
 import s from './ending.module.css';
@@ -78,6 +79,8 @@ export function Ending({
   }, []);
   const now = parts[counted - 1];
   const sum = now?.sum ?? 0;
+  const wonder = wonderOf(view, winner);
+  const finished = wonder !== null && levelOf(view, winner) >= STEPS ? wonder : null;
   const cards = parts
     .slice(0, counted)
     .flatMap(({ landmark }) => (landmark === null ? [] : [landmark]));
@@ -113,7 +116,10 @@ export function Ending({
         )}
       </span>
       {phase !== 'counts' ? (
-        <span className={s.wins}>{title}</span>
+        <span className={s.wins}>
+          {title}
+          {finished === null ? null : <small>{words.finished(finished)}</small>}
+        </span>
       ) : cards.length === 0 ? null : (
         <span className={s.cards} aria-hidden="true">
           {cards.map((kind) => (

@@ -1,7 +1,7 @@
 import type { TableProps } from '@mh-tabletop/ui';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { sideOf } from '../content/people';
-import { buttons } from '../content/words';
+import { buttons, type NameOf } from '../content/words';
 import { none } from '../goods';
 import { homesOf } from '../island';
 import { lengthOf, stepKey } from '../pace';
@@ -18,6 +18,7 @@ import {
   bannersAt,
   islandFrame,
   knobAt,
+  mapKnobAt,
   noticeAt,
   resultFrame,
   shapeOf,
@@ -34,8 +35,9 @@ import { pointsSeen, questionOf } from './staging';
 import { isStormy } from './storm';
 import { OfferPanel, TradePanel } from './Trade';
 import s from './table.module.css';
-import { choiceOf, isAsked, lookAt, type Sight, tipFor } from './turns';
-import type { Place } from './world/world';
+import { choiceOf, isAsked, lookAt, tipFor, wonderAt } from './turns';
+import { MapKnob, WondersPanel } from './Wonders';
+import type { Place, Sight } from './world/world';
 
 type Props = TableProps<SkyfolkView, SkyfolkIntent>;
 
@@ -104,7 +106,14 @@ export function Table(props: Props) {
         choice={choice}
         chosen={chosen}
         onChoose={(at) => change({ chosen: at, sight: null })}
-        onLook={(sight) => change({ sight })}
+        onLook={(sight) => {
+          if (sight?.what === 'wonder')
+            change({
+              sight: null,
+              panel: { kind: 'wonders', first: wonderAt(now, sight.at) },
+            });
+          else change({ sight });
+        }}
         onConfirm={(at) => {
           if (choice !== null && (choice.picks || !busy))
             confirm(view, choice, at, send, change);
@@ -137,7 +146,10 @@ export function Table(props: Props) {
             </Knob>
           )}
           {winner !== null ? null : (
-            <Spare view={view} place={spareAt(view.players.length, stage, insets)} />
+            <>
+              <Spare view={view} place={spareAt(view.players.length, stage, insets)} />
+              <MapKnob view={view} {...mapKnobAt(view.players.length, stage, insets)} />
+            </>
           )}
           {winner === null && (shape === 'short' || you === null) ? (
             <div
@@ -159,7 +171,7 @@ export function Table(props: Props) {
             />
           ) : null}
           {plan.sight !== null && chosen === null && shape === 'large' ? (
-            <SightTip {...{ view, stage, insets }} sight={plan.sight} />
+            <SightTip {...{ view, stage, insets, nameOf }} sight={plan.sight} />
           ) : null}
           <Panels {...props} asked={asked} open={open} />
           {view.step.kind === 'over' ? null : (
@@ -199,6 +211,8 @@ function Panels(props: Props & { asked: boolean; open: boolean }) {
   const person =
     panel?.kind === 'person' ? (
       <PersonPanel key={panel.id} {...props} id={panel.id} />
+    ) : panel?.kind === 'wonders' ? (
+      <WondersPanel {...props} first={panel.first} />
     ) : null;
   if (you === null) return person;
   const { offer, answers } = view.talk;
@@ -219,13 +233,14 @@ function Panels(props: Props & { asked: boolean; open: boolean }) {
   }
 }
 
-/** About a village, or what lies at a small island. */
+/** About something on the map that was tapped. */
 function SightTip({
   sight,
+  nameOf,
   ...props
-}: Pick<Props, 'view' | 'stage' | 'insets'> & { sight: Sight }) {
+}: Pick<Props, 'view' | 'stage' | 'insets'> & { sight: Sight; nameOf: NameOf }) {
   const { now } = usePlaying(props.view);
-  const words = lookAt({ ...now, you: props.view.you }, sight);
+  const words = lookAt({ ...now, you: props.view.you }, sight, nameOf);
   return words === null ? null : <Tip {...props} place={sight} words={words} />;
 }
 
@@ -298,7 +313,7 @@ function useFreshPlans(
   kind.current = plan.panel?.kind;
   // biome-ignore lint/correctness/useExhaustiveDependencies: with every new question
   useEffect(() => {
-    const stays = kind.current === 'person' || kind.current === 'cards';
+    const stays = ['person', 'cards', 'wonders'].includes(kind.current ?? '');
     change({
       tool: null,
       from: null,

@@ -1,6 +1,7 @@
 import { skyfolk } from '@mh-tabletop/game-skyfolk';
 import type { RoomView } from '@mh-tabletop/platform';
 
+import { nextOnLine } from '../../../../games/skyfolk/src/lines';
 import { gameEntry } from '../games';
 import { crowd, type Played } from './crowd';
 import { playingView } from './fixtures';
@@ -20,7 +21,7 @@ export const DEV = 'seat_dev';
 /** A map of the open sky where everyone has placed their first cottages, and Ana an airship. */
 export function setSail(
   players: 3 | 4 | 5 | 6,
-  map: 'shores' | 'fog' | 'world' | 'lanterns' | 'kites',
+  map: 'shores' | 'fog' | 'world' | 'lanterns' | 'kites' | 'roost' | 'wonders',
   given: Partial<State> = {},
 ): State {
   const ids = crowd(players).map(({ id }) => id);
@@ -43,6 +44,23 @@ export function setSail(
     state = next;
   }
   return acting(state, given);
+}
+
+/** Ana's line of airships is at her lost home, with so many stormships in it. */
+export function atLostHome(
+  players: 3 | 4 | 5 | 6,
+  stormships: number,
+  given: Partial<State> = {},
+): State {
+  let state = setSail(players, 'roost', given);
+  const line: number[] = [];
+  for (;;) {
+    const [edge] = nextOnLine(state, ANA);
+    if (edge === undefined) break;
+    line.push(edge);
+    state = { ...state, airships: { ...state.airships, [edge]: ANA } };
+  }
+  return { ...state, stormships: line.slice(0, stormships) };
 }
 
 /** The first flight, where everyone has their homes: Ana acts in the third turn. */

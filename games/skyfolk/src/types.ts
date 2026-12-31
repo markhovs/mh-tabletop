@@ -30,7 +30,7 @@ export type Piece = 'bridge' | 'airship' | 'cottage' | 'windmill';
 /** A map with open sky between its islands, and for how many. */
 export type MapId =
   | `${'shores' | 'islands' | 'fog' | 'desert'}-${3 | 4 | 6}`
-  | `${'world' | 'lanterns' | 'kites'}-${4 | 6}`;
+  | `${'world' | 'lanterns' | 'kites' | 'roost' | 'wonders'}-${4 | 6}`;
 
 export interface Garden {
   /** What grows here; nothing on the Hollow Isle. */
@@ -66,6 +66,32 @@ export interface Village {
   left: number;
   /** Who has a line from a home to it. */
   with: PlayerId[];
+}
+
+/** A home that raiders took from someone. */
+export interface Roost {
+  /** The corner where it stands. */
+  at: number;
+  /** The corner their line of airships has to pass first. */
+  landing: number;
+  /** How many lairs the raiders still have there; without any it is free. */
+  lairs: number;
+}
+
+export const WONDERS = [
+  'theatre',
+  'wall',
+  'bridge',
+  'owl',
+  'palace',
+  'lighthouse',
+  'library',
+] as const;
+export type Wonder = (typeof WONDERS)[number];
+/** A wonder of the sky: who builds it, and how many of its steps are done. */
+export interface Rising {
+  by: PlayerId | null;
+  level: number;
 }
 
 export interface Home {
@@ -121,6 +147,8 @@ export type Step =
       owes: Record<PlayerId, number>;
       number: number | null;
       next: AfterGolden;
+      /** They drove the raiders off: each takes theirs at once, and then this roll goes on. */
+      dice?: [number, number];
     }
   | { kind: 'act' }
   | {
@@ -157,7 +185,7 @@ export type Happening =
   | { type: 'harbour'; by: PlayerId; at: number; good: Good | null }
   | { type: 'placed'; by: PlayerId; what: 'bridge' | 'airship' | 'cottage'; at: number }
   /** With the second cottage, or `found` behind the clouds. */
-  | { type: 'goods'; to: PlayerId; goods: Goods; found?: true }
+  | { type: 'goods'; to: PlayerId; goods: Goods; found?: true; spoils?: true }
   | { type: 'turn'; by: PlayerId; second?: boolean }
   | { type: 'rolled'; by: PlayerId; dice: [number, number] }
   /** `short` are the goods there were too few of, so not everything came. */
@@ -186,6 +214,37 @@ export type Happening =
       from: { at: number; to: PlayerId[]; spare: number }[];
       short: number[];
     }
+  /** The raiders' fleet flew on along its way; `null` once every home is free. */
+  | { type: 'prowled'; way: number[] | null }
+  /**
+   * The fleet attacked someone with so much strength, `against` so many stormships.
+   * Only they know what they `lost`.
+   */
+  | {
+      type: 'raided';
+      who: PlayerId;
+      strength: number;
+      against: number;
+      count: number;
+      lost: Goods | null;
+    }
+  /** An airship became a stormship. */
+  | { type: 'armed'; by: PlayerId; at: number }
+  /** Someone attacked their roost: the raiders threw `strength`. */
+  | {
+      type: 'attacked';
+      by: PlayerId;
+      at: number;
+      strength: number;
+      against: number;
+      /** How many lairs are left. */
+      lairs: number;
+      /** The airships it cost. */
+      lost: number[];
+    }
+  | { type: 'freed'; by: PlayerId; at: number }
+  | { type: 'claimed'; by: PlayerId; wonder: Wonder }
+  | { type: 'raised'; by: PlayerId; wonder: Wonder; level: number }
   | { type: 'built'; by: PlayerId; what: Piece; at: number; free: boolean }
   | { type: 'bought'; by: PlayerId }
   | { type: 'played'; by: PlayerId; card: Action }
@@ -202,7 +261,7 @@ export interface Island {
   board: Board;
   bridges: Record<number, PlayerId>;
   homes: Record<number, Home>;
-  /** The garden the storm is over. */
+  /** The garden the storm is over; -1 where there is none. */
   storm: number;
   /** Airships by their edges. Tables without open sky have none, nor what follows. */
   airships?: Record<number, PlayerId>;
@@ -221,6 +280,13 @@ export interface Island {
   /** How many kites each has, and how many there are for villages with too few. */
   kites?: Record<PlayerId, number>;
   spare?: number;
+  /** Everyone's home that the raiders hold, or held. */
+  roosts?: Record<PlayerId, Roost>;
+  /** The open sky where the raiders' fleet is; `null` once it is gone. */
+  prowler?: number | null;
+  /** The airships that are stormships, by their edges. */
+  stormships?: number[];
+  wonders?: Partial<Record<Wonder, Rising>>;
 }
 
 /** What is still to come, the next at the end each time. */
@@ -305,6 +371,11 @@ export type SkyfolkIntent =
   | { type: 'sail'; from: number; to: number }
   | { type: 'build'; what: Piece; at: number }
   | { type: 'buy' }
+  /** Against the roost at the end of their line; it ends the turn. */
+  | { type: 'attack' }
+  | { type: 'claim'; wonder: Wonder }
+  /** The next step of their own wonder. */
+  | { type: 'raise' }
   | { type: 'play'; card: 'stormcaller' | 'builders' }
   | { type: 'play'; card: 'windfall'; goods: Goods }
   | { type: 'play'; card: 'gathering'; good: Good }

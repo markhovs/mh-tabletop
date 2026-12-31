@@ -22,7 +22,6 @@ import {
   freeEdgesAt,
   goldenAt,
   harbourPlaces,
-  isSky,
   moorings,
   movable,
   neighbours,
@@ -32,8 +31,10 @@ import {
   ratesOf,
 } from './island';
 import { hexOf } from './land';
-import { chartOf, isLived, landOf } from './maps';
+import { canAttack, nextToArm } from './lines';
+import { isLived, isSky, landOf, planOf } from './maps';
 import { lengthOfAll, stepKey } from './pace';
+import { attackRoost, prowl } from './raids';
 import {
   askFinder,
   askForFirst,
@@ -53,6 +54,7 @@ import {
   layIsland,
   meetVillages,
   nextAfter,
+  pointsOf,
   randomGood,
   reach,
   silence,
@@ -71,7 +73,9 @@ import type {
   SkyfolkState,
   Step,
   Trade,
+  Wonder,
 } from './types';
+import { claimable, STEP_COST, STEPS, wonderOf } from './wonders';
 
 /** Why something can't be done, said to whoever tried. */
 class Refused extends Error {
@@ -111,7 +115,7 @@ function newHand(s: SkyfolkState): void {
 
 /** How many homes everyone begins with. */
 const roundsOf = ({ board: { map } }: SkyfolkState): number =>
-  map !== undefined && chartOf(map).plan.third ? 3 : 2;
+  planOf(map)?.third ? 3 : 2;
 
 /** Draws the next harbour to place; the first cottages come after the last one. */
 function nextHarbour(s: SkyfolkState, first: PlayerId): void {
@@ -172,7 +176,7 @@ function place(s: SkyfolkState, p: PlayerId, intent: Of<'place'>): void {
   }
   need(s.step.kind === 'bridge', 'not_now', 'Nothing is placed for free now.');
   need(
-    freeEdgesAt(s, s.step.from, airship ? 'airship' : 'bridge').includes(at),
+    freeEdgesAt(s, s.step.from, p, airship ? 'airship' : 'bridge').includes(at),
     'not_beside',
     'It starts at the cottage you just placed.',
   );
@@ -278,7 +282,7 @@ function throwForFirst(
   tell(s, { type: 'first', by, sum: highest });
   s.turn = by;
   // On the first flight everyone has their homes already.
-  if (Object.keys(s.homes).length > 0) startTurn(s, by);
+  if (s.board.map === undefined && Object.keys(s.homes).length > 0) startTurn(s, by);
   else nextHarbour(s, by);
 }
 
@@ -287,6 +291,26 @@ function roll(s: SkyfolkState, p: PlayerId): void {
   const dice = throwDice(s);
   s.rolled = true;
   tell(s, { type: 'rolled', by: p, dice });
+  const owes = prowl(s, dice);
+  if (Object.keys(owes).length === 0) settle(s, dice);
+  else s.step = { kind: 'golden', owes, number: null, next: null, dice };
+}
+
+/** Whoever holds too much has given it back: what else a 7 brings. */
+function afterSeven(s: SkyfolkState): void {
+  if (planOf(s.board.map)?.raids === undefined) {
+    s.step = { kind: 'storm' };
+    return;
+  }
+  robOneOf(
+    s,
+    s.turn,
+    s.players.filter((q) => total(handOf(s, q)) > 0),
+  );
+}
+
+/** What a roll brings, once the raiders are gone. */
+function settle(s: SkyfolkState, dice: readonly [number, number]): void {
   const number = dice[0] + dice[1];
   if (number !== 7) {
     const owes = goldenFor(s, number);
@@ -303,13 +327,14 @@ function roll(s: SkyfolkState, p: PlayerId): void {
       return held > HAND_LIMIT ? [[q, Math.floor(held / 2)]] : [];
     }),
   );
-  s.step = Object.keys(owes).length > 0 ? { kind: 'discard', owes } : { kind: 'storm' };
+  if (Object.keys(owes).length > 0) s.step = { kind: 'discard', owes };
+  else afterSeven(s);
 }
 
 /** Someone chooses at the golden gardens; the last of them brings everything. */
 function pick(s: SkyfolkState, p: PlayerId, goods: Goods): void {
   need(s.step.kind === 'golden', 'not_now', 'There is nothing to choose now.');
-  const { owes, number, next } = s.step;
+  const { owes, number, next, dice } = s.step;
   need(
     owes[p] !== undefined && s.picks?.[p] === undefined,
     'not_now',
@@ -317,6 +342,15 @@ function pick(s: SkyfolkState, p: PlayerId, goods: Goods): void {
   );
   need(total(goods) === owes[p], 'wrong_number', `Choose exactly ${owes[p]}.`);
   need(has(supplyOf(s), goods), 'no_supply', 'The supply doesn’t have that.');
+  if (dice !== undefined) {
+    const { [p]: _, ...others } = owes;
+    change(s, p, goods);
+    tell(s, { type: 'goods', to: p, goods, spoils: true });
+    const goesOn = Object.keys(others).length > 0 && total(supplyOf(s)) > 0;
+    if (goesOn) s.step = { ...s.step, owes: others };
+    else settle(s, dice);
+    return;
+  }
   const picks = { ...s.picks, [p]: goods };
   s.picks = picks;
   if (Object.keys(owes).some((q) => picks[q] === undefined)) return;
@@ -338,7 +372,8 @@ function giveBack(s: SkyfolkState, p: PlayerId, goods: Goods): void {
   need(has(handOf(s, p), goods), 'not_yours', 'You don’t have those goods.');
   change(s, p, reversed(goods));
   tell(s, { type: 'returned', by: p, goods });
-  s.step = Object.keys(owes).length > 0 ? { kind: 'discard', owes } : { kind: 'storm' };
+  if (Object.keys(owes).length > 0) s.step = { kind: 'discard', owes };
+  else afterSeven(s);
 }
 
 function steal(s: SkyfolkState, by: PlayerId, from: PlayerId, kite = false): void {
@@ -442,6 +477,8 @@ function sail(s: SkyfolkState, p: PlayerId, from: number, to: number): void {
   const { [from]: _, ...others } = s.airships ?? {};
   s.airships = { ...others, [to]: p };
   s.fleet = { built, moved: true };
+  if (s.stormships?.includes(from))
+    s.stormships = s.stormships.map((edge) => (edge === from ? to : edge));
   tell(s, { type: 'sailed', by: p, from, to });
   findRoute(s);
   take(s, p, to);
@@ -460,6 +497,40 @@ function buy(s: SkyfolkState, p: PlayerId): void {
   newHand(s);
 }
 
+/** Someone throws themselves at the roost at the end of their line, and their turn is over. */
+function attack(s: SkyfolkState, p: PlayerId): void {
+  need(canAttack(s, p), 'too_far', 'Your line has to reach your lost home first.');
+  attackRoost(s, p);
+  // The home may be the one they needed to win.
+  findWinner(s);
+  if (s.step.kind !== 'over') end(s, p);
+}
+
+function claim(s: SkyfolkState, p: PlayerId, wonder: Wonder): void {
+  need(wonderOf(s, p) === null, 'one_wonder', 'You have a wonder already.');
+  need(s.wonders?.[wonder]?.by === null, 'taken', 'That wonder is not free.');
+  need(
+    claimable(s, p, pointsOf(s, p)).includes(wonder),
+    'not_ready',
+    'You don’t have what that wonder needs yet.',
+  );
+  s.wonders = { ...s.wonders, [wonder]: { by: p, level: 0 } };
+  tell(s, { type: 'claimed', by: p, wonder });
+}
+
+/** The next step of their wonder. */
+function raise(s: SkyfolkState, p: PlayerId): void {
+  const wonder = wonderOf(s, p);
+  const level = wonder === null ? 0 : (s.wonders?.[wonder]?.level ?? 0) + 1;
+  need(wonder !== null, 'no_wonder', 'First choose a wonder.');
+  need(level <= STEPS, 'finished', 'Your wonder is finished.');
+  need(has(handOf(s, p), STEP_COST[wonder]), 'too_poor', 'You can’t pay for that yet.');
+  change(s, p, reversed(STEP_COST[wonder]));
+  s.wonders = { ...s.wonders, [wonder]: { by: p, level } };
+  tell(s, { type: 'raised', by: p, wonder, level });
+  newHand(s);
+}
+
 /** Why a card can't be played now, or `null` when it can. */
 export function whyNot(s: SkyfolkState, p: PlayerId, card: Action): string | null {
   if (s.step.kind !== 'act' && s.step.kind !== 'roll')
@@ -472,6 +543,8 @@ export function whyNot(s: SkyfolkState, p: PlayerId, card: Action): string | nul
   if (card === 'builders' && !canLink(s, p))
     return 'There is no place for one of them now.';
   if (card === 'windfall' && total(supplyOf(s)) === 0) return 'The supply is empty.';
+  if (card === 'stormcaller' && s.roosts !== undefined && nextToArm(s, p) === null)
+    return 'You need another airship in your line to the west.';
   return null;
 }
 
@@ -492,6 +565,13 @@ function playCard(s: SkyfolkState, p: PlayerId, intent: Of<'play'>): void {
   tell(s, { type: 'played', by: p, card: intent.card });
   switch (intent.card) {
     case 'stormcaller':
+      if (s.roosts !== undefined) {
+        const at = nextToArm(s, p);
+        if (at === null) return;
+        s.stormships = [...(s.stormships ?? []), at];
+        tell(s, { type: 'armed', by: p, at });
+        return;
+      }
       s.callers[p] = (s.callers[p] ?? 0) + 1;
       findCircle(s);
       s.step = { kind: 'storm' };
@@ -697,6 +777,15 @@ function act(s: SkyfolkState, p: PlayerId, intent: SkyfolkIntent): void {
     }
     case 'deal':
       deal(s, p, intent);
+      return;
+    case 'attack':
+      attack(s, p);
+      return;
+    case 'claim':
+      claim(s, p, intent.wonder);
+      return;
+    case 'raise':
+      raise(s, p);
       return;
     case 'end':
       end(s, p);

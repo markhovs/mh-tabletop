@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 import { told } from '../content/words';
 import { Game } from '../testing';
+import type { Happening } from '../types';
 import { history } from './log';
 
 const nameOf = (id: string) => ({ p1: 'Ana', p2: 'Ben', p3: 'Cy' })[id] ?? id;
@@ -49,5 +50,28 @@ it('says which of two villages gave nothing', () => {
   expect(kites([2], [3])).toEqual([
     'got a kite.',
     'The other village had too few kites for everyone, so it gave none.',
+  ]);
+});
+
+it('tells of raids and attacks in words that are right for you too', () => {
+  const texts = [
+    { type: 'raided', who: 'p1', strength: 3, against: 0, count: 0, lost: null },
+    { type: 'raided', who: 'p1', strength: 3, against: 0, count: 2, lost: null },
+    { type: 'raided', who: 'p1', strength: 3, against: 3, count: 0, lost: null },
+    { type: 'raided', who: 'p1', strength: 3, against: 4, count: 0, lost: null },
+    { type: 'attacked', by: 'p1', at: 1, strength: 2, against: 3, lairs: 0, lost: [] },
+    { type: 'attacked', by: 'p1', at: 1, strength: 3, against: 3, lairs: 2, lost: [4] },
+    { type: 'freed', by: 'p1', at: 1 },
+  ] satisfies Happening[];
+  expect(
+    texts.flatMap((what) => told(what, () => 'you', true)).map(({ text }) => text),
+  ).toEqual([
+    'had nothing for the raiders to take (raiders 3, stormships 0).',
+    'lost 2 goods to the raiders (raiders 3, stormships 0).',
+    'held out against the raiders (raiders 3, stormships 3).',
+    'drove the raiders off (raiders 3, stormships 4).',
+    'won at the roost (raiders 2, stormships 3): the last lair is gone.',
+    'lost 1 airship at the roost (raiders 3, stormships 3).',
+    'won back a lost home!',
   ]);
 });

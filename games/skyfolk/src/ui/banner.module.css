@@ -209,6 +209,11 @@
   height: 20px;
 }
 
+.kites svg {
+  width: 17px;
+  height: 17px;
+}
+
 .holds:has(> :nth-child(2)) svg {
   width: 11px;
   height: 11px;
@@ -335,8 +340,8 @@
 /* A line more, where a cloth is short. */
 @container (max-height: 110px) {
   .flies .cloth {
-    gap: 2px;
-    padding-top: 11px;
+    gap: 0;
+    padding-top: 7px;
   }
 
   .flies .kites {
@@ -346,6 +351,12 @@
   .flies .kites img {
     width: 16px;
     height: 16px;
+  }
+
+  /* Higher than the notch in the cloth. */
+  .flies .kites svg {
+    width: 12px;
+    height: 12px;
   }
 }
 
@@ -443,6 +454,11 @@
   .many.flies .kites img {
     width: 12px;
     height: 12px;
+  }
+
+  .many.flies .kites svg {
+    width: 10px;
+    height: 10px;
   }
 }
 

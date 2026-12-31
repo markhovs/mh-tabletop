@@ -29,7 +29,6 @@ import {
   homesOf,
   isFree,
   islandsAt,
-  isSky,
   longestRoute,
   moorings,
   movable,
@@ -40,12 +39,23 @@ import {
   reachesHome,
 } from '../island';
 import { cornerOf, edgeOf } from '../land';
-import { chartOf, isLived, landOf } from '../maps';
-import type { Good, Goods, Piece, SkyfolkView, Step } from '../types';
-import type { Choice } from './world/world';
+import { canAttack, nextOnLine, stillToFly } from '../lines';
+import { chartOf, cornerAt, isLived, isSky, landOf, placeOf, planOf } from '../maps';
+import {
+  type Good,
+  type Goods,
+  type Piece,
+  type SkyfolkView,
+  type Step,
+  WONDERS,
+  type Wonder,
+} from '../types';
+import { claimable, levelOf, STEP_COST, STEPS, wonderOf } from '../wonders';
+import { pointsSeen, type Shown } from './staging';
+import type { Choice, Sight } from './world/world';
 
-/** What you chose to do: build something, move an airship, or send one of the two that rob. */
-export type Tool = Piece | 'sail' | 'storm' | 'raider';
+/** What you chose to do: build something, move an airship, send one of the two that rob, or attack. */
+export type Tool = Piece | 'sail' | 'storm' | 'raider' | 'attack';
 
 /** Who has yet to throw for the first turn. */
 export const toThrow = ({
@@ -101,10 +111,37 @@ export const canSail = (view: SkyfolkView): boolean =>
   !view.fleet.moved &&
   movable(view, view.you, view.fleet.built).length > 0;
 
+/** Whether you may attack the raiders at your lost home now. */
+export const mayAttack = (view: SkyfolkView): boolean =>
+  view.you !== null && view.step.kind === 'act' && canAttack(view, view.you);
+
+/** The wonders that you may choose from now. */
+export const toClaim = (view: SkyfolkView): Wonder[] =>
+  view.you !== null && view.turn === view.you && view.step.kind === 'act'
+    ? claimable(view, view.you, pointsSeen({ ...view, over: false }, view.you, view.you))
+    : [];
+
+/** What you still lack for the next step of your wonder; `null` when it isn't yours to build now. */
+export function lacksForStep(view: SkyfolkView): Goods | null {
+  const { you, hand } = view;
+  if (you === null || view.turn !== you || view.step.kind !== 'act') return null;
+  const wonder = wonderOf(view, you);
+  if (wonder === null || levelOf(view, you) >= STEPS) return null;
+  return STEP_COST[wonder].map((n, good) =>
+    Math.max(0, n - (hand?.[good] ?? 0)),
+  ) as Goods;
+}
+
+/** Whether there is something to do at the wonders. */
+export function canBuildWonder(view: SkyfolkView): boolean {
+  const lacks = lacksForStep(view);
+  return toClaim(view).length > 0 || (lacks !== null && total(lacks) === 0);
+}
+
 /** Where a free bridge or a free airship may go now. */
 const linksOf = (view: SkyfolkView, you: PlayerId, what: 'bridge' | 'airship') =>
   view.step.kind === 'bridge'
-    ? freeEdgesAt(view, view.step.from, what)
+    ? freeEdgesAt(view, view.step.from, view.turn, what)
     : placesFor(view, you, what);
 
 /** The other of the two that you could place for free as well. */
@@ -214,7 +251,8 @@ export function choiceOf(
             }
           : { ...shared, what: 'airship', places: placesToSail(view, you, from), from };
       }
-      if (tool === null || tool === 'storm' || tool === 'raider') return null;
+      if (tool === null || tool === 'storm' || tool === 'raider' || tool === 'attack')
+        return null;
       if (whyNot(view, tool) !== null) return null;
       return { ...shared, what: tool, places: placesFor(view, you, tool) };
     default:
@@ -309,6 +347,12 @@ function linkTip(
       ? tips.noRoute
       : tips.route(longestRoute(view, you).length, longestRoute(after, you).length);
   if (what === 'airship') {
+    // On the way to a lost home.
+    if (nextOnLine(before, you).includes(at)) {
+      const left = stillToFly(after, you);
+      if (left !== null)
+        return left === 0 ? [tips.there, tips.attack] : [tips.west, tips.left(left)];
+    }
     const gift = view.gifts?.[at];
     if (gift !== undefined) return [tips.finds(gift), route];
     const reached = edgeOf(landOf(view.board), at).ends.flatMap((corner) => {
@@ -387,6 +431,7 @@ export function tipFor(
         text: [
           tips.gives(growing(view, at)),
           ...harbours.map(({ good }) => tips.harbour(good)),
+          ...stoneAt(view, at).map(tips.stone),
           ...(brings ? [tips.start(goods)] : []),
         ].join('. '),
       };
@@ -394,22 +439,93 @@ export function tipFor(
   }
 }
 
-/** Something on the map that explains itself: what lies on an edge, or a village on a corner. */
-export type Sight = { what: 'gift' | 'village'; at: number };
+/** The wonder that a stone at this corner is for, if one is there. */
+export function stoneAt({ board: { map } }: Pick<Shown, 'board'>, at: number): Wonder[] {
+  const stones = planOf(map)?.wonders?.stones;
+  if (map === undefined || stones === undefined) return [];
+  return WONDERS.filter((wonder) =>
+    stones[wonder]?.some((side) => cornerAt(map, side) === at),
+  );
+}
 
-/** About something that lies at a small island, or a village; nothing once it is gone. */
+/** Which wonder stands over this hex. */
+export function wonderAt({ board: { map } }: Pick<Shown, 'board'>, at: number) {
+  const sites = planOf(map)?.wonders?.sites;
+  if (map === undefined || sites === undefined) return null;
+  return (
+    WONDERS.find((wonder) => {
+      const site = sites[wonder];
+      return site !== undefined && placeOf(map, site) === at;
+    }) ?? null
+  );
+}
+
+/** Everything on the map that explains itself, by what it is. */
+export function sightsOf(now: Shown): Record<Sight['what'], number[]> {
+  const keys = (all: object | undefined) => Object.keys(all ?? {}).map(Number);
+  const { map, gardens } = now.board;
+  const stones = planOf(map)?.wonders?.stones ?? {};
+  return {
+    village: keys(now.villages),
+    gift: keys(now.gifts),
+    roost: Object.values(now.roosts ?? {}).flatMap(({ at, lairs }) =>
+      lairs > 0 ? [at] : [],
+    ),
+    fleet: now.prowler == null ? [] : [now.prowler],
+    stone: Object.values(stones)
+      .flat()
+      .flatMap((side) => {
+        const corner = map === undefined ? -1 : cornerAt(map, side);
+        return now.homes[corner] === undefined ? [corner] : [];
+      }),
+    wonder:
+      now.wonders === undefined
+        ? []
+        : [...gardens.keys()].filter((hex) => wonderAt(now, hex) !== null),
+  };
+}
+
+/** About something on the map; nothing once it is gone. */
 export function lookAt(
-  { gifts, villages, you }: Pick<SkyfolkView, 'gifts' | 'villages' | 'you'>,
+  now: Shown & Pick<SkyfolkView, 'you'>,
   { what, at }: Sight,
+  nameOf: NameOf,
 ): { title: string; text: string } | null {
-  if (what === 'gift') {
-    const gift = gifts?.[at];
-    return gift === undefined ? null : looks.gift(gift);
+  const { you } = now;
+  switch (what) {
+    case 'gift': {
+      const gift = now.gifts?.[at];
+      return gift === undefined ? null : looks.gift(gift);
+    }
+    case 'village': {
+      const village = now.villages?.[at];
+      return village === undefined
+        ? null
+        : looks.village(village, you !== null && village.with.includes(you));
+    }
+    case 'roost': {
+      const [id, roost] =
+        Object.entries(now.roosts ?? {}).find(([, one]) => one.at === at) ?? [];
+      return id === undefined || roost === undefined || roost.lairs === 0
+        ? null
+        : looks.roost(id === you ? null : nameOf(id), roost.lairs);
+    }
+    case 'fleet':
+      return now.prowler === at ? looks.fleet : null;
+    case 'stone': {
+      const [wonder] = stoneAt(now, at);
+      return wonder === undefined || now.homes[at] !== undefined
+        ? null
+        : looks.stone(wonder);
+    }
+    case 'wonder': {
+      const wonder = wonderAt(now, at);
+      const rising = wonder === null ? undefined : now.wonders?.[wonder];
+      if (wonder === null || rising === undefined) return null;
+      const { by, level } = rising;
+      return looks.wonder(wonder, by === null ? null : nameOf(by), level);
+    }
   }
-  const village = villages?.[at];
-  return village === undefined
-    ? null
-    : looks.village(village, you !== null && village.with.includes(you));
 }
 
 /** What a place is called, for whoever can't see it. */
@@ -472,8 +588,10 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
     case 'storm':
       if (!canRaid(view, turn)) return yours ? says.storm : says.storms(name);
       return yours ? says.either : says.sends(name);
-    case 'golden':
-      return says.choose(names(Object.keys(step.owes).map(nameOf)));
+    case 'golden': {
+      const all = names(Object.keys(step.owes).map(nameOf));
+      return step.dice === undefined ? says.choose(all) : says.chooseSpoils(all);
+    }
     case 'steal':
       if (!yours) return says.steals(name, step.kites !== undefined);
       return step.kites === undefined ? says.steal : says.rob;
@@ -488,7 +606,10 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
           ([, { kind }]) => kind === 'trade',
         );
         if (idea !== undefined) return says.offered(capital(nameOf(idea[0])));
-        if (talk.offer === null) return view.second ? says.build : says.act;
+        if (talk.offer === null) {
+          if (mayAttack(view)) return says.mayAttack;
+          return view.second ? says.build : says.act;
+        }
         const refused = players.every(
           (id) => id === you || talk.answers[id]?.kind === 'no',
         );

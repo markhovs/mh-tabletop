@@ -12,7 +12,8 @@ function page(now: () => number) {
     target.dispatchEvent(event);
     return event.defaultPrevented;
   };
-  return { reload, missPart };
+  const leave = () => target.dispatchEvent(new Event('beforeunload'));
+  return { reload, missPart, leave };
 }
 
 beforeEach(() => sessionStorage.clear());
@@ -36,6 +37,19 @@ describe('a page left open during an update', () => {
     now += 60_000;
     expect(again.missPart()).toBe(true);
     expect(again.reload).toHaveBeenCalledOnce();
+  });
+
+  it('lets someone go elsewhere, which stops the parts still on their way', () => {
+    let now = 1_000;
+    const { reload, missPart, leave } = page(() => now);
+    leave();
+    now += 500;
+    expect(missPart()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    // They stayed after all, and an update came later.
+    now += 60_000;
+    expect(missPart()).toBe(true);
+    expect(reload).toHaveBeenCalledOnce();
   });
 });
 

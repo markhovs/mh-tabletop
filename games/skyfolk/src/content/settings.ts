@@ -27,6 +27,14 @@ export const MAP_WORDS: Record<Chart, { name: string; text: string }> = {
     name: 'The Kitemakers',
     text: 'Everyone begins with three homes. Fly to the villages that make kites: two kites are worth a point. There is no longest route.',
   },
+  roost: {
+    name: 'Raiders’ Roost',
+    text: 'Raiders hold a home of everyone, and their fleet circles the sky. Turn airships into stormships and win yours back: it takes that and 10 points. There is no storm, no longest route and no storm circle.',
+  },
+  wonders: {
+    name: 'Wonders of the Sky',
+    text: 'The first home on each small island brings 1 point. Choose a wonder and build it in four steps: whoever finishes one wins at once, or whoever has 10 points and the highest wonder.',
+  },
   world: {
     name: 'Unknown sky',
     text: 'Different every time, and you all place the harbours yourselves. Each new island brings 1 point.',
@@ -69,6 +77,8 @@ export const words = {
   win: (points: number) => `${points} points win`,
   /** For a map whose gardens never change with that many. */
   fixed: 'With five or six players the gardens are always as drawn.',
+  /** For a map whose gardens never change. */
+  always: 'The gardens are always as drawn.',
   same: 'So are the harbours.',
   hides: 'What the clouds hide is shuffled.',
   harbours: 'Only the harbours are shuffled.',

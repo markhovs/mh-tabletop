@@ -6,6 +6,7 @@ import { SCREENS as COMMON, outside } from '../test/shootout-room';
 import {
   ANA,
   act,
+  atLostHome,
   BEN,
   begin,
   CLEO,
@@ -112,7 +113,23 @@ const MOMENTS: Readonly<Record<string, () => State>> = {
   'the kites, for six': () => rich({}, 6, onKites),
   'a good or a kite to take': () =>
     rich({ step: { kind: 'steal', from: [BEN], kites: [BEN] } }, 4, onKites),
+  'an attack on the raiders': () => rich({}, 4, onRoost),
+  'the raiders, for six': () => rich({}, 6, onRoost),
+  'the wonders': () => rich({}, 4, onWonders),
+  'the wonders, for six': () => rich({}, 6, onWonders),
 };
+/** Everything that a turn there can offer is offered. */
+const onRoost: typeof begin = (players, given) =>
+  atLostHome(players, 9, { ...given, route: null, circle: null });
+const onWonders: typeof begin = (players, given) =>
+  setSail(players, 'wonders', {
+    ...given,
+    wonders: {
+      ...setSail(players, 'wonders').wonders,
+      theatre: { by: ANA, level: 2 },
+      wall: { by: BEN, level: 3 },
+    },
+  });
 const boxes = (what: string) =>
   [...document.querySelectorAll(what)].map((el, i): [string, DOMRect] => [
     `${el.getAttribute('data-place') ?? el.getAttribute('aria-label') ?? el.textContent} ${i}`,
@@ -155,7 +172,7 @@ describe.each(SCREENS)('a table at %i×%i', (width, height) => {
       ...banners,
       ...boxes('button[aria-label^="Chat"], button[aria-label^="Log"]'),
       ...boxes('[data-table] button[aria-label="Look from above"]'),
-      ...boxes('[data-place="next"], [data-place="spare"]'),
+      ...boxes('[data-place="next"], [data-place="spare"], [data-place="map-knob"]'),
     ];
     if (back.length === 0) things.push(...goods);
     expect(clashes(things)).toEqual([]);
@@ -190,6 +207,26 @@ describe.each(SCREENS)('a table at %i×%i', (width, height) => {
       expect(box.left, label).toBeGreaterThanOrEqual(panel[1].left - 1);
       expect(box.right, label).toBeLessThanOrEqual(panel[1].right + 1);
     }
+  });
+
+  it('shows the wonders, and all of the list can be reached', async () => {
+    await page.viewport(width, height);
+    const { screen } = await renderTable(entry, seenBy(rich({}, 6, onWonders)));
+    const knob = () => document.querySelector<HTMLElement>('[data-place="map-knob"]');
+    await expect.poll(knob).not.toBeNull();
+    knob()?.click();
+    await expect.element(screen.getByText('Wonders of the Sky')).toBeVisible();
+    await settled();
+    const [panel] = boxes('[data-place="panel"]');
+    if (panel === undefined) throw new Error('the panel is there');
+    expect(outside([panel], width, height)).toEqual([]);
+    const parts = boxes('[data-place="panel"] li > *');
+    expect(parts.length).toBeGreaterThan(20);
+    for (const [label, box] of parts) {
+      expect(box.left, label).toBeGreaterThanOrEqual(panel[1].left - 1);
+      expect(box.right, label).toBeLessThanOrEqual(panel[1].right + 1);
+    }
+    expect(clashes(parts)).toEqual([]);
   });
 
   it('shows what each thing costs, large and apart', async () => {

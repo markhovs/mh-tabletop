@@ -4,20 +4,22 @@ import { ALL_GOODS, none, total } from './goods';
 import { goalOf, handOf, landmarksOf, openPoints, pointsOf, supplyOf } from './state';
 import type { Goods, Happening, SkyfolkState, SkyfolkView } from './types';
 
-/** Only the two it is about know what was stolen. */
+/** Only the two it is about know what was stolen, and one alone what the raiders took. */
 const seenBy =
   (viewer: PlayerId | null) =>
-  (what: Happening): Happening =>
-    what.type === 'stolen' && what.by !== viewer && what.from !== viewer
-      ? { ...what, good: null }
-      : what;
+  (what: Happening): Happening => {
+    if (what.type === 'stolen' && what.by !== viewer && what.from !== viewer)
+      return { ...what, good: null };
+    if (what.type === 'raided' && what.who !== viewer) return { ...what, lost: null };
+    return what;
+  };
 
 /** The supply is there to take from, not to count. */
 function stockOf(s: SkyfolkState): Goods {
   const supply = supplyOf(s);
   const stock = none();
   // Whoever chooses at the golden gardens may count it.
-  if (s.step.kind === 'golden') return supply;
+  if (s.step.kind === 'golden' && s.step.dice === undefined) return supply;
   for (const good of ALL_GOODS) stock[good] = Math.min(2, supply[good]);
   return stock;
 }
@@ -44,6 +46,14 @@ export function viewFor(s: SkyfolkState, viewer: PlayerId | null): SkyfolkView {
     ...(s.villages === undefined
       ? {}
       : { villages: s.villages, kites: s.kites ?? {}, spare: s.spare ?? 0 }),
+    ...(s.roosts === undefined
+      ? {}
+      : {
+          roosts: s.roosts,
+          prowler: s.prowler ?? null,
+          stormships: s.stormships ?? [],
+        }),
+    ...(s.wonders === undefined ? {} : { wonders: s.wonders }),
     hand: viewer === null ? null : (s.hands[viewer] ?? null),
     cards: cards?.map(({ kind, turn }) => ({ kind, fresh: turn === s.turns })) ?? null,
     holds: each((p) => ({

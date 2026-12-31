@@ -27,12 +27,11 @@ export class World implements Island {
   /** Every place there is on this island is somewhere else, on a grid. */
   screen({ what, at }: Parameters<Island['screen']>[0]): [x: number, y: number] {
     const { hexes, edges, corners } = this.#land;
-    const all =
-      what === 'storm' || what === 'raider'
-        ? hexes
-        : what === 'cottage' || what === 'windmill' || what === 'village'
-          ? corners
-          : edges;
+    const all = ['storm', 'raider', 'fleet', 'wonder'].includes(what)
+      ? hexes
+      : ['cottage', 'windmill', 'village', 'roost', 'stone'].includes(what)
+        ? corners
+        : edges;
     if (all[at] === undefined) throw new Error(`no ${what} at ${at}`);
     return [60 + (at % 9) * 32, 220 + Math.floor(at / 9) * 32];
   }
@@ -63,6 +62,9 @@ export class World implements Island {
   honour() {}
   gifts() {}
   villages() {}
+  roosts() {}
+  prowl() {}
+  wonders() {}
   offer() {}
   choose() {}
   give() {}

@@ -2,8 +2,16 @@ import { createRng } from '@mh-tabletop/platform';
 
 import { type How, layBoard, layMap } from '../../board';
 import { firstFlight } from '../../first-flight';
-import { cornerOf, edgeOf } from '../../land';
-import { type Chart, landOf, mapFor } from '../../maps';
+import { cornerOf, edgeOf, hexOf } from '../../land';
+import {
+  type Chart,
+  chartOf,
+  cornerAt,
+  landOf,
+  mapFor,
+  placeOf,
+  planOf,
+} from '../../maps';
 import type { Garden, Good } from '../../types';
 import styles from './settings.module.css';
 
@@ -21,6 +29,23 @@ const tintOf = ({ kind, good }: Garden) =>
   kind === 'golden' ? GOLDEN : good === null ? HOLLOW : TINTS[good];
 
 type Example = Pick<ReturnType<typeof layMap>, 'board' | 'gifts' | 'villages'>;
+
+/** The homes that raiders hold, or where the wonders stand. */
+function marksOf({ map }: Example['board']) {
+  const plan = planOf(map);
+  if (map === undefined || plan === null) return [];
+  const land = chartOf(map).land;
+  return [
+    ...(plan.raids?.crews ?? []).map(({ roost }) => ({
+      raided: true,
+      ...cornerOf(land, cornerAt(map, roost)),
+    })),
+    ...Object.values(plan.wonders?.sites ?? {}).map((site) => ({
+      raided: false,
+      ...hexOf(land, placeOf(map, site)),
+    })),
+  ];
+}
 
 /** An island or a map laid that way: an example, for the game lays its own. */
 function example(chart: Chart | null, how: How, players: number): Example {
@@ -73,6 +98,28 @@ function Finds({ board, gifts = {}, villages = {} }: Example) {
             fill={kind === 'lantern' ? '#ffb02e' : '#fff0d6'}
             stroke={kind === 'lantern' ? '#fff6cf' : '#a8623f'}
             strokeWidth=".09"
+          />
+        );
+      })}
+      {marksOf(board).map((mark) => {
+        const { x, y } = middle([mark]);
+        return mark.raided ? (
+          <path
+            key={`${x} ${y}`}
+            d="M-.42.3V-.3L-.2-.02 0-.5.2-.02.42-.3V.3z"
+            transform={`translate(${x} ${y})`}
+            fill="#33283c"
+            stroke="#ff6a5a"
+            strokeWidth=".1"
+          />
+        ) : (
+          <path
+            key={`${x} ${y}`}
+            d="M-.4.42V-.12L0-.5.4-.12V.42H.14V.12a.14.14 0 0 0-.28 0v.3z"
+            transform={`translate(${x} ${y})`}
+            fill="#fff6cf"
+            stroke="#a8623f"
+            strokeWidth=".08"
           />
         );
       })}

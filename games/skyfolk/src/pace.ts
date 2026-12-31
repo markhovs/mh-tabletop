@@ -28,6 +28,16 @@ export const PACE = {
   found: 1_900,
   card: 1_700,
   prize: 1_700,
+  /** The raiders' fleet flies on, for each place. */
+  prowl: 480,
+  /** A moment more to see where it is now. */
+  settles: 250,
+  /** Who the raiders met, and how strong both were. */
+  raid: 2_300,
+  /** The die for the raiders rolls, and what came of it. */
+  attack: 3_400,
+  /** Another step of a wonder rises. */
+  raised: 1_800,
 } as const;
 
 export function lengthOf(what: Happening): number {
@@ -75,6 +85,19 @@ export function lengthOf(what: Happening): number {
       return PACE.found;
     case 'shore':
       return PACE.prize;
+    case 'prowled':
+      return what.way === null ? PACE.storm : PACE.prowl * what.way.length + PACE.settles;
+    case 'raided':
+      return PACE.raid;
+    case 'attacked':
+      return PACE.attack;
+    case 'freed':
+    case 'claimed':
+      return PACE.prize;
+    case 'raised':
+      return PACE.raised;
+    case 'armed':
+      return PACE.storm;
     case 'bought':
     case 'played':
       return PACE.card;
@@ -97,4 +120,6 @@ export const stepKey = ({ turns, step }: Pick<SkyfolkState, 'turns' | 'step'>): 
     'placed' in step ? step.placed : '',
     'round' in step ? step.round : '',
     step.kind === 'harbour' ? step.left : '',
+    // Goods for driving raiders off come before those of the golden gardens.
+    step.kind === 'golden' && step.dice !== undefined,
   ].join('.');

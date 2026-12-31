@@ -13,16 +13,16 @@ import { SIDES, sideOf } from '../content/people';
 import { looks, type NameOf, things } from '../content/words';
 import { longestRoute } from '../island';
 import { landOf } from '../maps';
-import { PACE } from '../pace';
+import { lengthOf, PACE } from '../pace';
 import type { SkyfolkView } from '../types';
 import type { Sender } from './Flares';
 import { HOLD } from './flare';
 import s from './island.module.css';
 import { usePlaying } from './Playing';
 import { hear } from './sound/play';
-import { gardenName, lookAt, placeName, type Sight } from './turns';
+import { gardenName, lookAt, placeName, sightsOf } from './turns';
 import type { Frame } from './world/eye';
-import type { Choice, Place, Standing, World } from './world/world';
+import type { Choice, Place, Sight, Standing, World } from './world/world';
 
 /** How far from a place a tap still means it, in px, and how far a finger may slip. */
 const REACH = { tap: 38, mouse: 30, slip: 9 };
@@ -153,7 +153,7 @@ export function Island({
           onPress={flares.send}
         />
       )}
-      {world === null ? null : <Sights {...{ view, world, onLook }} />}
+      {world === null ? null : <Sights {...{ view, world, nameOf, onLook }} />}
       {state === 'ready' ? null : (
         <div role="status" className={s.word}>
           <p>{things[state]}</p>
@@ -172,36 +172,41 @@ export function Island({
   );
 }
 
-/** The villages, and all that lies at the small islands, for the keyboard. */
+/** All that explains itself on the map, for the keyboard. */
 function Sights({
   view,
   world,
+  nameOf,
   onLook,
 }: {
   view: SkyfolkView;
   world: World;
+  nameOf: NameOf;
   onLook(sight: Sight): void;
 }) {
   const { now } = usePlaying(view);
-  return (['village', 'gift'] as const).map((what) => {
-    const all = Object.keys((what === 'village' ? now.villages : now.gifts) ?? {});
-    if (all.length === 0) return null;
-    const nameAt = (at: number) => {
-      const { title, text } = lookAt({ ...now, you: view.you }, { what, at }) ?? {};
-      const village = now.villages?.[at];
-      const name = what === 'village' && village ? looks.name(village.number) : null;
-      return [name, title, text].filter(Boolean).join('. ');
-    };
-    return (
-      <Places
-        key={what}
-        {...{ world, what, nameAt }}
-        places={all.map(Number)}
-        label={looks.label[what]}
-        onPress={(at) => onLook({ what, at })}
-      />
-    );
-  });
+  const all = sightsOf(now);
+  return (['village', 'gift', 'roost', 'fleet', 'stone', 'wonder'] as const).map(
+    (what) => {
+      if (all[what].length === 0) return null;
+      const nameAt = (at: number) => {
+        const { title, text } =
+          lookAt({ ...now, you: view.you }, { what, at }, nameOf) ?? {};
+        const village = now.villages?.[at];
+        const name = what === 'village' && village ? looks.name(village.number) : null;
+        return [name, title, text].filter(Boolean).join('. ');
+      };
+      return (
+        <Places
+          key={what}
+          {...{ world, what, nameAt }}
+          places={all[what]}
+          label={looks.label[what]}
+          onPress={(at) => onLook({ what, at })}
+        />
+      );
+    },
+  );
 }
 
 /** Where a flare may be sent from the keyboard: the gardens, and the clouds. */
@@ -219,19 +224,21 @@ function useWorld(
   chosen: number | null,
   onReady: () => void,
 ) {
-  const { now, plan } = usePlaying(view);
+  const { now, plan, step } = usePlaying(view);
   // Every view brings the same things in new objects: only what changed is passed on.
   const key = {
     board: JSON.stringify(now.board),
-    pieces: JSON.stringify([now.homes, now.bridges, now.airships]),
+    pieces: JSON.stringify([now.homes, now.bridges, now.airships, now.stormships]),
     prizes: JSON.stringify(now.prizes ?? {}),
     gifts: JSON.stringify(now.gifts ?? {}),
     villages: JSON.stringify(now.villages ?? {}),
+    raids: JSON.stringify(now.roosts ?? {}),
+    wonders: JSON.stringify(now.wonders ?? {}),
     choice: JSON.stringify(choice),
     frame: JSON.stringify(frame),
   };
-  const latest = useRef({ now, choice, frame, onReady, players: view.players });
-  latest.current = { now, choice, frame, onReady, players: view.players };
+  const latest = useRef({ now, step, choice, frame, onReady, players: view.players });
+  latest.current = { now, step, choice, frame, onReady, players: view.players };
   /** The world whose first island is there: only then does anything move. */
   const shown = useRef<World | null>(null);
 
@@ -265,6 +272,7 @@ function useWorld(
         what: 'airship' as const,
         at: Number(at),
         side: sideOf(players, by),
+        armed: now.stormships?.includes(Number(at)) === true,
       })),
     ];
     world.stand(pieces, shown.current === world);
@@ -281,6 +289,35 @@ function useWorld(
   useEffect(() => {
     world?.villages(latest.current.now.villages ?? {});
   }, [world, key.villages]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: by what is in it
+  useEffect(() => {
+    const { now, players } = latest.current;
+    world?.roosts(
+      Object.entries(now.roosts ?? {}).map(([id, roost]) => ({
+        ...roost,
+        side: sideOf(players, id),
+        landed: now.homes[roost.landing] !== undefined,
+      })),
+    );
+  }, [world, key.raids, key.pieces]);
+  const { prowler } = now;
+  useEffect(() => {
+    if (world === null || prowler === undefined) return;
+    const { step } = latest.current;
+    const lasts =
+      step?.what.type === 'prowled' ? lengthOf(step.what) - PACE.settles : PACE.storm;
+    world.prowl(prowler, shown.current === world ? lasts : 0);
+  }, [world, prowler]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: by what is in it
+  useEffect(() => {
+    const { now, players } = latest.current;
+    if (now.wonders === undefined) return;
+    const built = Object.entries(now.wonders).map(([wonder, { by, level }]) => [
+      wonder,
+      { side: by === null ? null : sideOf(players, by), level },
+    ]);
+    world?.wonders(Object.fromEntries(built), shown.current === world);
+  }, [world, key.wonders]);
   useEffect(() => {
     // There is none on the island alone.
     if (now.raider === undefined) return;

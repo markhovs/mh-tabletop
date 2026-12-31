@@ -1,10 +1,30 @@
-import { PLANS, type Plan, type Spot } from './content/plans';
-import { hexagons, LARGE, type Land, SMALL } from './land';
+import { PLANS, type Plan, type Side, type Spot } from './content/plans';
+import { hexagons, hexOf, LARGE, type Land, SMALL } from './land';
 import type { Board, Garden, Good, MapId } from './types';
 
 /** What the host can choose besides the island alone. */
 export type Chart =
-  'shores' | 'islands' | 'fog' | 'desert' | 'lanterns' | 'kites' | 'world';
+  | 'shores'
+  | 'islands'
+  | 'fog'
+  | 'desert'
+  | 'lanterns'
+  | 'kites'
+  | 'roost'
+  | 'wonders'
+  | 'world';
+
+/** The maps that three play as well as four. */
+const SHARED: ReadonlySet<Chart> = new Set<Chart>([
+  'world',
+  'lanterns',
+  'kites',
+  'roost',
+  'wonders',
+]);
+const isShared = (
+  chart: Chart,
+): chart is 'world' | 'lanterns' | 'kites' | 'roost' | 'wonders' => SHARED.has(chart);
 
 /** Goods by their letter. */
 const LETTERS = 'FHPWM';
@@ -51,7 +71,7 @@ function chartered(plan: Plan): Chartered {
   }
   // The raider or the storm may begin beyond the edge, where nothing flies.
   for (const spot of [plan.raider, plan.storm]) {
-    if (typeof spot === 'string') continue;
+    if (spot === null || typeof spot === 'string') continue;
     if (at.some(([x, row]) => x === spot[0] && row === spot[1])) continue;
     at.push(spot);
     places.push('#');
@@ -82,10 +102,14 @@ export function chartOf(map: MapId): Chartered {
   return made;
 }
 
+/** How a map is drawn, if there is one. */
+export const planOf = (map: MapId | undefined): Plan | null =>
+  map === undefined ? null : chartOf(map).plan;
+
 /** The map for so many players: five play that of six, and three some of those of four. */
 export const mapFor = (chart: Chart, players: number): MapId => {
   if (players > 4) return `${chart}-6`;
-  if (chart === 'world' || chart === 'lanterns' || chart === 'kites') return `${chart}-4`;
+  if (isShared(chart)) return `${chart}-4`;
   return players === 4 ? `${chart}-4` : `${chart}-3`;
 };
 
@@ -94,6 +118,14 @@ export function isMixed(map: MapId, drawn: boolean): boolean {
   const { mix, shuffled, loose } = PLANS[map];
   return (mix !== undefined && !drawn) || shuffled === true || loose !== undefined;
 }
+
+/** The hex, the edge or the corner that a plan names by its row, its place there and its side. */
+export const placeOf = (map: MapId, [row, place]: readonly number[]): number =>
+  (chartOf(map).starts[row ?? 0] ?? 0) + (place ?? 0);
+export const edgeAt = (map: MapId, side: Side): number =>
+  hexOf(chartOf(map).land, placeOf(map, side)).edges[side[2]] ?? 0;
+export const cornerAt = (map: MapId, side: Side): number =>
+  hexOf(chartOf(map).land, placeOf(map, side)).corners[side[2]] ?? 0;
 
 /** Where a place lies, by its half widths and row. */
 export function hexAt({ land }: Pick<Chartered, 'land'>, [x, row]: Spot): number {
@@ -119,6 +151,9 @@ export const isGround = ({ gardens }: Pick<Board, 'gardens'>, hex: number): bool
   const garden = gardens[hex];
   return garden !== undefined && (garden.kind ?? 'golden') === 'golden';
 };
+
+export const isSky = ({ gardens }: Pick<Board, 'gardens'>, hex: number): boolean =>
+  gardens[hex]?.kind === 'sky';
 
 /** Whether someone can live at a garden, and the storm go there. */
 export const isLived = (board: Board, hex: number): boolean =>

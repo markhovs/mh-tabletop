@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import { none } from '../goods';
-import type { Good, Goods, SkyfolkView } from '../types';
+import type { Good, Goods, SkyfolkView, Wonder } from '../types';
 import type { Flare } from './flare';
 import {
   finish,
@@ -21,14 +21,16 @@ import {
   type Staging,
   shownFrom,
 } from './staging';
-import type { Sight, Tool } from './turns';
-import type { World } from './world/world';
+import type { Tool } from './turns';
+import type { Sight, World } from './world/world';
 
 /** A panel that you opened. */
 export type Panel =
   /** `want` is what a trade begins with. */
   | { kind: 'trade'; want: Goods }
   | { kind: 'cards' }
+  /** With the one first that was tapped. */
+  | { kind: 'wonders'; first: Wonder | null }
   | { kind: 'pick'; card: 'windfall' | 'gathering' }
   | { kind: 'person'; id: string };
 

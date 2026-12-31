@@ -9,7 +9,12 @@ import { apply } from './moves';
 import { options } from './options';
 import { lengthOfAll, stepKey } from './pace';
 import { create, latest, pointsOf } from './state';
-import type { SkyfolkIntent, SkyfolkState, SkyfolkView } from './types';
+import {
+  type SkyfolkIntent,
+  type SkyfolkState,
+  type SkyfolkView,
+  WONDERS,
+} from './types';
 import { viewFor } from './view';
 
 const place = z
@@ -33,7 +38,9 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
   maxPlayers: 6,
   options,
   intentSchema: z.union([
-    z.strictObject({ type: z.enum(['begin', 'again', 'roll', 'buy', 'end']) }),
+    z.strictObject({ type: z.enum(['begin', 'again', 'roll', 'buy', 'attack', 'end']) }),
+    z.strictObject({ type: z.literal('raise') }),
+    z.strictObject({ type: z.literal('claim'), wonder: z.enum(WONDERS) }),
     z.strictObject({ type: z.enum(['withdraw', 'retract']) }),
     z.strictObject({
       type: z.literal('place'),

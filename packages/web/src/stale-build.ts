@@ -3,6 +3,9 @@ const KEY = 'owlgames:reloaded-for-update';
 /** Within this long of the last reload, a missing part is a real failure. */
 const QUIET_MS = 30_000;
 
+/** Within this long of going elsewhere, a missing part was only stopped on its way. */
+const LEAVING_MS = 10_000;
+
 export interface Reloader {
   /** This tab's own storage, so that tabs don't hold each other back. */
   storage: Storage;
@@ -26,12 +29,19 @@ export function reloadForUpdate({ storage, reload, now }: Reloader): boolean {
  * An update replaces the app's files, so a page opened before it can't load the
  * parts it hasn't loaded yet. It reloads to the new version instead, once:
  * if the part is still missing right after, the failure is real and shows.
+ * Safari also counts a part as missing when someone leaves while it loads, and
+ * a reload then would keep them here.
  */
 export function reloadOnStaleBuild({
   target,
   ...reloader
 }: Reloader & { target: EventTarget }): void {
+  let left = Number.NEGATIVE_INFINITY;
+  target.addEventListener('beforeunload', () => {
+    left = reloader.now();
+  });
   target.addEventListener('vite:preloadError', (event) => {
+    if (reloader.now() - left < LEAVING_MS) return;
     if (reloadForUpdate(reloader)) event.preventDefault();
   });
 }

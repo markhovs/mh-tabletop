@@ -1,4 +1,4 @@
-/** Two dice in front of the camera. */
+/** Two dice in front of the camera, or a single one. */
 import {
   Group,
   Mesh,
@@ -108,7 +108,7 @@ export class Dice {
    * and come to lie so that they show `values`. Then they go away downwards.
    */
   thrown(
-    values: readonly [number, number],
+    values: readonly [number, number?],
     from: readonly [number, number],
     camera: PerspectiveCamera,
   ): { roll: Throw; leave: Throw } {
@@ -117,15 +117,19 @@ export class Dice {
     const size = Math.min(0.17 * half, 0.23 * wide);
     const start = vec(from[0] * wide, from[1] * half, DISTANCE);
     const spin = () => Math.random() - 0.5;
-    const plan = this.#dice.map((die, i) => {
-      const side = i === 0 ? -1 : 1;
+    const plan = this.#dice.flatMap((die, i) => {
+      const value = values[i as 0 | 1];
+      die.visible = value !== undefined;
+      if (value === undefined) return [];
+      // One alone lies in the middle.
+      const side = values.length === 1 ? 0 : i === 0 ? -1 : 1;
       const towards = vec(side * 0.11, i === 0 ? -0.04 : 0.05, 1).normalize();
       const lies = new Quaternion()
-        .setFromUnitVectors(faceOf(values[i as 0 | 1]), towards)
+        .setFromUnitVectors(faceOf(value), towards)
         .premultiply(new Quaternion().setFromAxisAngle(towards, spin() * 0.9));
       const end = vec(side * size * 0.82, (i === 0 ? -0.12 : 0.1) * size, DISTANCE);
       const axis = vec(spin(), spin(), spin()).normalize();
-      return { die, lies, end, axis, turns: 13 + Math.random() * 5, late: i * 0.07 };
+      return [{ die, lies, end, axis, turns: 13 + Math.random() * 5, late: i * 0.07 }];
     });
     const turn = new Quaternion();
     return {

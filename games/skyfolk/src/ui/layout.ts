@@ -112,6 +112,19 @@ export function spareAt(count: number, stage: StageSize, insets: StageInsets) {
   return { right: 10, top: insets.top + 2 + height + 6 };
 }
 
+/** Where the button for what only this map has is; `small` leaves room for its sign alone. */
+export function mapKnobAt(count: number, stage: StageSize, insets: StageInsets) {
+  if (shapeOf(stage) !== 'short')
+    return { place: spareAt(count, stage, insets), small: false };
+  // Beside the banners, under a word to everyone or the button to look from above.
+  const small = isLarge(count) && hangs(count, stage, insets).row === count;
+  const place = {
+    left: besideAt(count, stage, insets) + 8,
+    top: insets.top + 2 + KNOB + 8,
+  };
+  return { place, small };
+}
+
 /** Where a word to everyone is: under the banners, or beside them where there is room. */
 export function noticeAt(count: number, stage: StageSize, insets: StageInsets) {
   const shape = shapeOf(stage);

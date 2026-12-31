@@ -1,17 +1,24 @@
 import { expect, it } from 'vitest';
 
 import { LARGE, SMALL } from '../../land';
+import { chartOf } from '../../maps';
 import { EMPTY, Eye } from './eye';
 import { gardenAt, gardenNear, homeAt } from './places';
 
-const eyeAt = (width: number, height: number, above = false, land = SMALL) => {
+const eyeAt = (
+  width: number,
+  height: number,
+  above = false,
+  land = SMALL,
+  [top, bottom] = [60, 150],
+) => {
   const seen = land.corners.map((_, i) => ({
     ...homeAt(land, i),
     room: [10, 8] as const,
   }));
   const eye = new Eye(document.createElement('canvas'), true);
   eye.above = above;
-  eye.resize({ ...EMPTY, width, height, top: 60, bottom: 150 }, seen);
+  eye.resize({ ...EMPTY, width, height, top, bottom }, seen);
   eye.home();
   eye.camera.updateMatrixWorld();
   return eye;
@@ -86,5 +93,37 @@ it.each([
   const free = eye.distance;
   for (const [x, y] of wide(536, 200)) expect(x > 536 || y > 200).toBe(true);
   expect(eye.distance).toBeLessThan(free * 1.4);
+  eye.dispose();
+});
+
+it.each(['roost-6', 'world-6', 'kites-6', 'wonders-6'] as const)(
+  'shows all of the largest maps on a phone: %s',
+  (map) => {
+    const { land } = chartOf(map);
+    const eye = eyeAt(390, 780, false, land, [160, 343]);
+    const { top, bottom, height } = eye.frame;
+    for (const [i] of land.corners.entries()) {
+      const { x, z } = homeAt(land, i);
+      const [across, down] = eye.project(x, 0.25, z);
+      expect(across).toBeGreaterThan(0);
+      expect(across).toBeLessThan(390);
+      expect(down).toBeGreaterThan(top);
+      expect(down).toBeLessThan(height - bottom);
+    }
+    eye.dispose();
+  },
+);
+
+it.each([
+  [360, 640],
+  [900, 640],
+])('never makes gardens too small to read, at %i×%i', (width, height) => {
+  const { land } = chartOf('roost-6');
+  const eye = eyeAt(width, height, false, land, [201, 335]);
+  // An upright phone looks from the side.
+  const [[a, b], [c, d]] = [eye.project(-0.5, 0, 0), eye.project(0.5, 0, 0)];
+  const [[e, f], [g, h]] = [eye.project(0, 0, -0.5), eye.project(0, 0, 0.5)];
+  const across = Math.max(Math.hypot(c - a, d - b), Math.hypot(g - e, h - f));
+  expect(across).toBeGreaterThan(14);
   eye.dispose();
 });

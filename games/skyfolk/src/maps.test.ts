@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import { type How, isBalanced, layMap, waysToLay } from './board';
 import { PLANS } from './content/plans';
-import { firstCorners, freeEdgesAt, harbourPlaces, isOpen } from './island';
-import { chartOf, isGround, isMixed, regionsOf } from './maps';
+import { firstCorners, freeEdgesAt, harbourPlaces } from './island';
+import { isOpen } from './lines';
+import { chartOf, gardenOf, hexAt, isGround, isMixed, regionsOf } from './maps';
 import { skyfolk } from './rules';
 import type { Garden, Good, MapId } from './types';
 
@@ -56,6 +57,10 @@ describe('what every map is made of', () => {
     // With the numbers of the villages.
     ['kites-4', [18, 2, 3, 4, 4, 5, 4, 2], [2, 3, 3, 3, 3, 3, 3, 3, 3, 2], 5, 4],
     ['kites-6', [24, 2, 4, 6, 5, 6, 5, 4], [3, 4, 4, 4, 4, 4, 4, 4, 4, 3], 6, 5],
+    ['roost-4', [19, 2, 5, 5, 5, 5, 5, 3], [1, 2, 3, 3, 3, 3, 3, 3, 2, 1], 5, 3],
+    ['roost-6', [26, 4, 4, 6, 6, 5, 7, 5], [1, 4, 4, 4, 4, 4, 3, 3, 4, 1], 5, 4],
+    ['wonders-4', [19, 2, 5, 5, 5, 5, 5, 3], [2, 3, 3, 3, 3, 3, 3, 3, 3, 1], 5, 4],
+    ['wonders-6', [24, 3, 6, 7, 7, 6, 6, 4], [2, 3, 4, 4, 4, 4, 4, 4, 4, 2], 6, 5],
   ];
 
   it('covers all of them', () => {
@@ -135,7 +140,12 @@ describe.each(MAPS)('%s', (map) => {
 
   it('begins with the storm and the raider in their places', () => {
     const { board, storm, raider } = lay(map);
-    expect(['sky', 'edge']).toContain(board.gardens[raider]?.kind);
+    if (plan.raider === null) expect(raider).toBeNull();
+    else expect(['sky', 'edge']).toContain(board.gardens[raider ?? -1]?.kind);
+    if (plan.storm === 'none') {
+      expect(storm).toBe(-1);
+      return;
+    }
     if (plan.storm === 'twelve') expect(board.gardens[storm ?? -1]?.number).toBe(12);
     if (storm === null)
       expect(board.gardens.some((g) => g.good === null && g.kind === undefined)).toBe(
@@ -149,7 +159,7 @@ describe.each(MAPS)('%s', (map) => {
     const s = { board, bridges: {}, homes: {}, airships: {}, raider };
     expect(firstCorners(s).length).toBeGreaterThan(20);
     for (const corner of firstCorners(s))
-      expect(freeEdgesAt(s, corner).length).toBeGreaterThan(0);
+      expect(freeEdgesAt(s, corner, 'p1').length).toBeGreaterThan(0);
     land.edges.forEach(({ hexes }, edge) => {
       if (hexes.every((hex) => places[hex] === '#')) expect(isOpen(s, edge)).toBe(false);
     });
@@ -177,6 +187,14 @@ describe.each(MAPS)('%s', (map) => {
           if (/^[~?#]/.test(place)) expect(gardens[hex]?.good).toBeNull();
           if (map.startsWith('desert') && place === 'D')
             expect(gardens[hex]).toEqual({ good: null, number: null });
+        });
+      const calm = plan.mix?.mild?.map((spot) => hexAt({ land }, spot)) ?? [];
+      for (const hex of calm) expect(isRed(gardens[hex]?.number)).toBe(false);
+      // Only the main island is laid anew, around Hollows that stay.
+      if (plan.mix?.main)
+        places.forEach((place, hex) => {
+          if (regions?.[hex] !== 'a' || place === 'D')
+            expect(gardens[hex]).toEqual(gardenOf(place));
         });
     }
   });
@@ -225,7 +243,7 @@ it('never opens two clouds with one bridge or airship once everyone has begun', 
 it('can be balanced where it is laid anew', () => {
   for (const map of [
     ...(['shores-3', 'islands-4', 'fog-4', 'desert-4', 'world-6'] as const),
-    ...(['lanterns-4', 'kites-4'] as const),
+    ...(['lanterns-4', 'kites-4', 'wonders-4', 'wonders-6'] as const),
   ])
     expect(isBalanced(lay(map, 'balanced').board.gardens, map)).toBe(true);
 });

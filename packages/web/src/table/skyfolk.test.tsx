@@ -2,10 +2,12 @@ import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 
+import { cornerAt, planOf } from '../../../../games/skyfolk/src/maps';
 import { playTable, renderTable } from '../test/crowd';
 import {
   ANA,
   act,
+  atLostHome,
   BEN,
   begin,
   CLEO,
@@ -195,6 +197,65 @@ describe('on the open sky', () => {
   });
 });
 
+describe('on the maps with raiders and wonders', () => {
+  const RICH: State['hands'] = { [ANA]: [3, 3, 3, 3, 3] };
+  const ready = (stormships: number) => atLostHome(4, stormships, { hands: RICH });
+
+  it('asks once more before an attack, which ends the turn', async () => {
+    const { screen } = await playTable(entry, played(ready(2)));
+    await expect.element(button(screen, /^You: .*2 stormships/)).toBeVisible();
+    await button(screen, 'Attack').click();
+    await expect.element(screen.getByText(/Attack with 2 stormships\?/)).toBeVisible();
+    await button(screen, 'Back').click();
+    await expect.element(button(screen, 'End turn')).toBeVisible();
+    await button(screen, 'Attack').click();
+    await button(screen, 'Attack').click();
+    await expect.element(button(screen, 'End turn')).not.toBeInTheDocument();
+  });
+
+  it('makes a stormship with a card, once there is an airship for it', async () => {
+    const card = { kind: 'stormcaller', turn: 1 } as const;
+    const with3 = {
+      ...ready(0),
+      cards: { [ANA]: [card], [BEN]: [], [CLEO]: [], [DEV]: [] },
+    };
+    const { screen } = await playTable(entry, played(with3));
+    await button(screen, 'Cards: 1').click();
+    await button(screen, 'Play Stormcaller').click();
+    await expect.element(button(screen, /^You: .*1 stormship/)).toBeVisible();
+  });
+
+  it('tells about a lost home when it is tapped', async () => {
+    const { screen } = await playTable(entry, played(ready(1)));
+    const homes = screen
+      .getByRole('group', { name: 'Homes that raiders hold' })
+      .getByRole('button');
+    await expect.element(homes.first()).toBeInTheDocument();
+    expect(homes.elements()).toHaveLength(4);
+    (
+      screen.getByRole('button', { name: /^Your lost home/ }).element() as HTMLElement
+    ).click();
+    await expect.element(sign(screen).getByText(/with 3 of 3 lairs left/)).toBeVisible();
+  });
+
+  it('lets you choose a wonder and build it from its list', async () => {
+    const [stone] = planOf('wonders-4')?.wonders?.stones.wall ?? [];
+    if (stone === undefined) throw new Error('the wall has a stone');
+    const corner = cornerAt('wonders-4', stone);
+    const start = setSail(4, 'wonders', { hands: RICH });
+    const { screen } = await playTable(
+      entry,
+      played({ ...start, homes: { [corner]: { by: ANA, windmill: false } } }),
+    );
+    await button(screen, 'Wonders').first().click();
+    await button(screen, 'Choose the Long Wall').click();
+    await expect.element(screen.getByText('You build this one')).toBeVisible();
+    await button(screen, 'Build step 1').click();
+    await expect.element(button(screen, /^You: .*wonder at step 1 of 4/)).toBeVisible();
+    await expect.element(button(screen, 'Build step 2')).toBeVisible();
+  });
+});
+
 describe('on the maps with lanterns and kites', () => {
   const HANDS: State['hands'] = {
     [ANA]: [3, 3, 3, 3, 3],
@@ -275,6 +336,22 @@ describe('on the maps with lanterns and kites', () => {
     // The other one follows, or is kept where there is no more room.
     await expect
       .element(screen.getByText(/2 bloomwood for 1|^Build, trade/).first())
+      .toBeVisible();
+  });
+
+  it('tells the winner of their own lost home, and the others of theirs', async () => {
+    const over = {
+      ...atLostHome(4, 1),
+      step: { kind: 'over', winner: ANA, last: true },
+    } as const;
+    const own = await renderTable(entry, seenBy(over, ANA));
+    await expect
+      .element(own.screen.getByText('And your lost home is free again.'))
+      .toBeVisible();
+    await own.screen.unmount();
+    const other = await renderTable(entry, seenBy(over, BEN));
+    await expect
+      .element(other.screen.getByText('And their lost home is free again.'))
       .toBeVisible();
   });
 

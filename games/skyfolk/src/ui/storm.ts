@@ -15,6 +15,8 @@ export const wakes = (dice: Shown['dice']): boolean =>
 
 /** Whether the sky is dark: from when the storm wakes until it has what it came for. */
 export function isStormy(step: Step | null, view: SkyfolkView): boolean {
+  // Some maps have none.
+  if (view.storm < 0) return false;
   if (step === null) return ['discard', 'storm', 'steal'].includes(view.step.kind);
   const { what } = step;
   // The card may win the storm circle first.

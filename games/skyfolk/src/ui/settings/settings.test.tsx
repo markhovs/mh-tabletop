@@ -70,6 +70,16 @@ it('tells what the maps with lanterns and kites are about', async () => {
   await expect.element(screen.getByText('14 points win')).toBeVisible();
 });
 
+it('offers the maps with raiders and wonders, whose gardens stay as drawn', async () => {
+  const screen = await render(<Host given={{ map: 'roost', board: 'first' }} />);
+  const maps = screen.getByRole('group', { name: 'Map' });
+  await expect.element(maps.getByRole('radio', { name: 'Raiders’ Roost' })).toBeChecked();
+  await expect.element(screen.getByText(/always as drawn/)).toBeVisible();
+  await maps.getByRole('radio', { name: 'Wonders of the Sky' }).click();
+  expect(changed).toHaveBeenLastCalledWith({ board: 'first', map: 'wonders' });
+  await expect.element(screen.getByText(/always as drawn/)).not.toBeInTheDocument();
+});
+
 const layouts = (screen: { container: HTMLElement }) =>
   [...screen.container.querySelectorAll<HTMLInputElement>('[name="layout"]')].map(
     ({ labels, checked }) => `${labels?.[0]?.textContent}${checked ? ' *' : ''}`,

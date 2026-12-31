@@ -3,13 +3,13 @@ import { type CSSProperties, type RefObject, useRef, useState } from 'react';
 
 import { isLandmark } from '../content';
 import { SIDES, sideOf } from '../content/people';
-import { CARDS, capital, cardWords, type NameOf } from '../content/words';
+import { capital, cardText, cardWords, type NameOf } from '../content/words';
 import { ALL_GOODS, minus, none } from '../goods';
 import { longestRoute } from '../island';
 import { cornerOf, hexOf } from '../land';
-import { landOf } from '../maps';
+import { landOf, placeOf, planOf } from '../maps';
 import { lengthOf, PACE } from '../pace';
-import type { CardKind, Good, Goods, Happening, SkyfolkView } from '../types';
+import type { CardKind, Good, Goods, Happening, SkyfolkView, Wonder } from '../types';
 import { backArt, giftArt, goodArt, kiteArt } from './art';
 import { Card } from './Card';
 import cards from './card.module.css';
@@ -89,6 +89,12 @@ class Places {
     return document.querySelector(
       `[data-spot="${CSS.escape(id === this.#you ? `hand-${good}` : `player-${id}`)}"]`,
     );
+  }
+  /** The raiders' fleet, while it is about. */
+  fleet(at: number | null): Point {
+    return at === null
+      ? this.supply
+      : (this.#world?.screen({ what: 'fleet', at }) ?? this.supply);
   }
   get cloud(): Point {
     return this.#world?.cloud() ?? this.supply;
@@ -271,6 +277,17 @@ const send = (
     swarm(from(good), to(good), goodArt(good), goods[good], heard),
   );
 
+/** How long the fleet and the stormships are at each other before goods are lost, in ms. */
+const CLASHES = 700;
+
+/** Points out a wonder for a moment. */
+function shows({ world, view }: SceneProps, wonder: Wonder) {
+  const { map } = view.board;
+  const site = planOf(map)?.wonders?.sites[wonder];
+  if (map !== undefined && site !== undefined)
+    world?.point({ what: 'wonder', at: placeOf(map, site) });
+}
+
 /** What is seen and heard of one happening. */
 function act(props: SceneProps): Act['play'] {
   const { step, view, world, land, change } = props;
@@ -347,12 +364,18 @@ function act(props: SceneProps): Act['play'] {
       };
     case 'goods':
       return ({ at }, places) => {
+        const to = (good: Good) => places.of(what.to, good);
+        const heard = what.to === you;
+        if (what.spoils) {
+          // The raiders leave it behind.
+          at(arrive, () => land(null));
+          const fleet = places.fleet(props.now.prowler ?? null);
+          return send(what.goods, () => fleet, to, heard);
+        }
         const hexes = sourcesOf(props, what.found === true);
         world?.give(hexes);
         sing(props, hexes);
         at(arrive, () => land(null));
-        const to = (good: Good) => places.of(what.to, good);
-        const heard = what.to === you;
         const [first] = hexes;
         if (what.found)
           return first === undefined
@@ -371,7 +394,7 @@ function act(props: SceneProps): Act['play'] {
         const from = what.by === you ? places.supply : places.of(what.by);
         world?.roll(what.dice, from, rolls, lies);
         at(calm ? 0 : rolls, () => land(null));
-        if (what.type === 'rolled' && wakes(what.dice))
+        if (what.type === 'rolled' && wakes(what.dice) && view.storm >= 0)
           at(rolls + lies, () => {
             hear('seven');
             if (world === null) return;
@@ -385,8 +408,87 @@ function act(props: SceneProps): Act['play'] {
         at(PACE.flight + 200, () => land(null));
         return harvest(props, what.got, places);
       };
+    case 'prowled':
+      return () => {
+        hear('raider');
+        land(null);
+        return undefined;
+      };
+    case 'raided':
+      return ({ at, calm }, places) => {
+        const { who, strength, against, lost, count } = what;
+        const mine = who === you;
+        const fleet = places.fleet(props.now.prowler ?? null);
+        hear('clash');
+        if (mine && !calm) at(0, () => navigator.vibrate?.([18, 40, 30]));
+        if (strength <= against) {
+          land(null);
+          return undefined;
+        }
+        at(CLASHES, () => {
+          if (count > 0) hear('steal');
+          land(null);
+        });
+        const from = (good: Good) => places.of(who, good);
+        const flights =
+          lost === null
+            ? swarm(from(0), fleet, backArt, count, false)
+            : send(lost, from, () => fleet, false);
+        return flights.map((flight) => ({ ...flight, delay: flight.delay + CLASHES }));
+      };
+    case 'armed':
+      return () => {
+        hear('armed');
+        land(null);
+        world?.point({ what: 'airship', at: what.at });
+        return undefined;
+      };
+    case 'attacked':
+      return ({ at, calm }, places) => {
+        const { rolls, lies } = PACE.dice;
+        const { by, strength, against } = what;
+        hear('dice');
+        world?.point({ what: 'roost', at: what.at });
+        const from = by === you ? places.supply : places.of(by);
+        world?.roll([strength], from, rolls, lies);
+        at(calm ? 0 : rolls + lies, () => {
+          hear(against > strength ? 'clash' : 'gust');
+          land(null);
+        });
+        return undefined;
+      };
+    case 'freed':
+      return () => {
+        hear('prize');
+        land(null);
+        world?.point({ what: 'cottage', at: what.at });
+        return undefined;
+      };
+    case 'claimed':
+      return () => {
+        hear('card');
+        land(null);
+        shows(props, what.wonder);
+        return undefined;
+      };
+    case 'raised':
+      return () => {
+        hear('raised');
+        land(null);
+        shows(props, what.wonder);
+        return undefined;
+      };
     case 'returned':
       return (_, places) => {
+        if (view.storm < 0) {
+          land(null);
+          return send(
+            what.goods,
+            (good) => places.of(what.by, good),
+            () => places.supply,
+            false,
+          );
+        }
         const flights = send(
           what.goods,
           (good) => places.of(what.by, good),
@@ -463,6 +565,15 @@ function act(props: SceneProps): Act['play'] {
       };
     case 'stolen':
       return ({ at, calm, move }, places) => {
+        if (view.storm < 0) {
+          // Nothing blows here: they just take it.
+          const { good, from, by } = what;
+          const art = good === null ? backArt : goodArt(good);
+          hear('steal');
+          at(arrive, () => land(null));
+          const [start, goal] = [from, by].map((id) => places.of(id, good ?? undefined));
+          return swarm(start ?? places.supply, goal ?? places.supply, art, 1, by === you);
+        }
         hear('gust');
         const lasts = lengthOf(what);
         const [tears, lands] = [lasts * GUST.tears, lasts * GUST.lands];
@@ -620,6 +731,7 @@ function ShownCard({
   const by = 'by' in what && what.by !== null ? what.by : '';
   const found = what.type === 'took';
   const drawn = found || what.type === 'bought';
+  const raided = view.roosts !== undefined;
   const { colour, ink } = SIDES[sideOf(view.players, by)];
   return (
     <div className={cards.big}>
@@ -627,7 +739,11 @@ function ShownCard({
         <Card
           kind={card}
           sways
-          text={drawn ? cardWords.drawn(card, isLandmark(card)) : CARDS[card].text}
+          text={
+            drawn
+              ? cardWords.drawn(card, isLandmark(card), raided)
+              : cardText(card, raided)
+          }
         />
       </div>
       <p className={cards.by} style={{ '--side': colour, '--ink': ink } as CSSProperties}>

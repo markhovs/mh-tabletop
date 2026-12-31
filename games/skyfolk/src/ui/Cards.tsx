@@ -2,9 +2,16 @@ import { cx, type TableProps } from '@mh-tabletop/ui';
 import { useState } from 'react';
 
 import { isLandmark } from '../content';
-import { buttons, CARDS, goodName, cardWords as words } from '../content/words';
+import { buttons, CARDS, cardText, goodName, cardWords as words } from '../content/words';
 import { ALL_GOODS, has, none, only, plus, total } from '../goods';
-import { ACTIONS, type Action, type SkyfolkIntent, type SkyfolkView } from '../types';
+import { nextToArm } from '../lines';
+import {
+  ACTIONS,
+  type Action,
+  type CardKind,
+  type SkyfolkIntent,
+  type SkyfolkView,
+} from '../types';
 import { Button } from './Button';
 import { Card } from './Card';
 import s from './card.module.css';
@@ -15,10 +22,21 @@ import { usePlaying } from './Playing';
 type Props = TableProps<SkyfolkView, SkyfolkIntent>;
 
 /** Why a card must wait, or `null` when it can be played now. */
-function whyWait(view: SkyfolkView, fresh: boolean, open: boolean): string | null {
+function whyWait(
+  view: SkyfolkView,
+  card: CardKind,
+  fresh: boolean,
+  open: boolean,
+): string | null {
   if (view.turn !== view.you) return words.onTurn;
   if (fresh) return words.notYet;
   if (view.carded) return words.once;
+  if (
+    card === 'stormcaller' &&
+    view.roosts !== undefined &&
+    nextToArm(view, view.turn) === null
+  )
+    return words.noAirship;
   const { kind } = view.step;
   return open && (kind === 'act' || kind === 'roll') ? null : words.notNow;
 }
@@ -35,6 +53,7 @@ export function CardsPanel({
 }: Props) {
   const { change, open } = usePlaying(view);
   const cards = view.cards ?? [];
+  const raided = view.roosts !== undefined;
   const play = (card: Action) => {
     if (card === 'windfall' || card === 'gathering')
       change({ panel: { kind: 'pick', card } });
@@ -54,11 +73,11 @@ export function CardsPanel({
       {cards.length === 0 ? <p>{words.none}</p> : null}
       <div className={s.fan}>
         {cards.map(({ kind, fresh }, i) => {
-          const wait = whyWait(view, fresh, open);
+          const wait = whyWait(view, kind, fresh, open);
           const action = ACTIONS.find((name) => name === kind);
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: two of the same are the same
-            <Card key={i} kind={kind}>
+            <Card key={i} kind={kind} text={cardText(kind, raided)}>
               {isLandmark(kind) || action === undefined ? (
                 <em>{words.hidden}</em>
               ) : wait === null ? (
@@ -77,7 +96,7 @@ export function CardsPanel({
           );
         })}
       </div>
-      <p>{words.callers(view.callers[you ?? ''] ?? 0)}</p>
+      {raided ? null : <p>{words.callers(view.callers[you ?? ''] ?? 0)}</p>}
     </Panel>
   );
 }

@@ -28,17 +28,23 @@ import {
   reachesHome,
   routeHolder,
 } from './island';
-import { chartOf, isMixed, mapFor } from './maps';
+import { chartOf, isMixed, mapFor, planOf } from './maps';
 import { options } from './options';
+import { takeCrews } from './raids';
 import type {
   AfterGolden,
   Board,
+  CardKind,
   Good,
   Goods,
   Happening,
   Landmark,
+  MapId,
+  Rising,
   SkyfolkState,
+  Wonder,
 } from './types';
+import { levelOf, STEPS } from './wonders';
 
 /** How many happenings the table remembers: a good many rounds. */
 const REMEMBERED = 80;
@@ -186,7 +192,7 @@ export function layIsland(s: SkyfolkState): void {
 
 /** Something was built, so the longest route may belong to someone else, or to nobody. */
 export function findRoute(s: SkyfolkState): void {
-  if (s.board.map !== undefined && chartOf(s.board.map).plan.routeless) return;
+  if (planOf(s.board.map)?.routeless) return;
   const route = routeHolder(s, s.players, s.route);
   if (route === s.route) return;
   s.route = route;
@@ -367,13 +373,23 @@ export function askFinder(s: SkyfolkState, p: PlayerId, count: number): void {
     askForGolden(s, { [p]: owed }, null, step);
 }
 
+/** Whether someone has won by themselves: some maps ask for more than the points. */
+function hasWon(s: SkyfolkState, p: PlayerId): boolean {
+  const level = levelOf(s, p);
+  if (level >= STEPS) return true;
+  if (pointsOf(s, p) < goalOf(s) || (s.roosts?.[p]?.lairs ?? 0) > 0) return false;
+  return (
+    s.wonders === undefined || s.players.every((q) => q === p || levelOf(s, q) < level)
+  );
+}
+
 /**
  * Ends the game once whoever's turn it is has the points, or once too few villages have
  * kites left: then those with the most points win, and of them those with the most kites.
  */
 export function findWinner(s: SkyfolkState): void {
   if (s.step.kind === 'over') return;
-  if (pointsOf(s, s.turn) >= goalOf(s)) {
+  if (hasWon(s, s.turn)) {
     s.step = { kind: 'over', winner: s.turn };
     silence(s);
     tell(s, { type: 'won', by: s.turn });
@@ -414,6 +430,15 @@ export const draft = (s: SkyfolkState): SkyfolkState => ({
   talk: { ...s.talk, answers: { ...s.talk.answers } },
 });
 
+/** The cards of a game: where raiders hold the homes, a landmark is one more card against them. */
+function deckFor(players: number, map: MapId | null): readonly CardKind[] {
+  const { deck } = boxFor(players);
+  if (map === null || planOf(map)?.raids === undefined) return deck;
+  return players === 3
+    ? deck.filter((kind) => !isLandmark(kind))
+    : deck.map((kind) => (isLandmark(kind) ? 'stormcaller' : kind));
+}
+
 export function create(
   players: readonly PlayerId[],
   seed: string,
@@ -438,7 +463,7 @@ export function create(
     storm: 0,
     hands: each(none),
     cards: each(() => []),
-    deck: createRng(`${seed}:deck`).shuffle(boxFor(players.length).deck),
+    deck: createRng(`${seed}:deck`).shuffle(deckFor(players.length, map)),
     callers: each(() => 0),
     route: null,
     circle: null,
@@ -465,6 +490,14 @@ export function create(
     if (s.villages !== undefined) {
       s.kites = each(() => 0);
       s.spare = KITES.spare;
+    }
+    takeCrews(s, createRng(`${seed}:crews`).shuffle(players));
+    const sites = planOf(s.board.map)?.wonders?.sites;
+    if (sites !== undefined) {
+      const all = Object.keys(sites) as Wonder[];
+      s.wonders = Object.fromEntries(
+        all.map((wonder): [Wonder, Rising] => [wonder, { by: null, level: 0 }]),
+      );
     }
     return s;
   }

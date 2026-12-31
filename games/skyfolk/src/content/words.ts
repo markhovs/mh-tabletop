@@ -16,6 +16,7 @@ import type {
   Source,
   Trade,
   Village,
+  Wonder,
 } from '../types';
 import { GOODS } from '../types';
 
@@ -82,6 +83,25 @@ export const CARDS: Record<CardKind, { name: string; text: string }> = {
   'wind-harp': { name: 'Wind harp', text: 'Worth 1 point.' },
 };
 
+/** The Stormcaller where raiders hold the homes: no storm is there to move. */
+export const ARMS =
+  'Turn an airship of your line into a stormship: the one nearest to where the line begins.';
+export const cardText = (kind: CardKind, raided: boolean): string =>
+  raided && kind === 'stormcaller' ? ARMS : CARDS[kind].text;
+
+export const WONDER_WORDS: Record<Wonder, { name: string; needs: string }> = {
+  theatre: { name: 'Sky Theatre', needs: '2 windmills' },
+  wall: { name: 'Long Wall', needs: 'a home at a wall stone' },
+  bridge: { name: 'Rainbow Bridge', needs: 'a home at a bridge stone' },
+  owl: {
+    name: 'Great Owl',
+    needs: 'a windmill at a harbour, and a route of 5 or more',
+  },
+  palace: { name: 'Cloud Palace', needs: '1 windmill and 6 points' },
+  lighthouse: { name: 'Star Lighthouse', needs: 'a home at a lighthouse stone' },
+  library: { name: 'Whispering Library', needs: '2 windmills' },
+};
+
 const a = (piece: Piece) => `${piece === 'airship' ? 'an' : 'a'} ${piece}`;
 
 const gardenText = ({ good, kind }: Garden): string => {
@@ -101,8 +121,10 @@ const giftText = (gift: Gift): string => {
   }
 };
 
+type Of<T extends Happening['type']> = Extract<Happening, { type: T }>;
+
 /** Everyone's kites of one roll, together. */
-function kiteText({ from, short }: Extract<Happening, { type: 'kites' }>) {
+function kiteText({ from, short }: Of<'kites'>) {
   const got = new Map<PlayerId, number>();
   for (const { to } of from) for (const id of to) got.set(id, (got.get(id) ?? 0) + 1);
   const spare = from.reduce((sum, village) => sum + village.spare, 0);
@@ -128,6 +150,24 @@ function kiteText({ from, short }: Extract<Happening, { type: 'kites' }>) {
   ];
 }
 
+/** What the raiders' fleet did where it stopped. */
+function raidText({ strength, against, count, lost }: Of<'raided'>): string {
+  const met = `raiders ${strength}, stormships ${against}`;
+  if (strength < against) return `drove the raiders off (${met}).`;
+  if (strength === against) return `held out against the raiders (${met}).`;
+  const what = lost === null ? several(count, 'good') : goodsText(lost);
+  return count === 0
+    ? `had nothing for the raiders to take (${met}).`
+    : `lost ${what} to the raiders (${met}).`;
+}
+
+function attackText({ strength, against, lairs, lost }: Of<'attacked'>): string {
+  const met = `raiders ${strength}, stormships ${against}`;
+  return lost.length === 0 && against > strength
+    ? `won at the roost (${met}): ${lairs === 0 ? 'the last lair is gone' : `${several(lairs, 'lair')} left`}.`
+    : `lost ${several(lost.length, 'airship')} at the roost (${met}).`;
+}
+
 /**
  * What happened, as who did it and what: in the past, so that it is right for
  * you as for anyone else. Nobody in front when it is a sentence by itself.
@@ -135,6 +175,8 @@ function kiteText({ from, short }: Extract<Happening, { type: 'kites' }>) {
 export function told(
   what: Happening,
   nameOf: NameOf,
+  /** Whether raiders hold the homes: then no storm is there. */
+  raided = false,
 ): { by: PlayerId | null; text: string }[] {
   const line = (by: PlayerId | null, text: string) => [{ by, text }];
   switch (what.type) {
@@ -151,13 +193,16 @@ export function told(
     case 'goods':
       return line(
         what.to,
-        `${what.found ? 'found' : 'started with'} ${goodsText(what.goods)}.`,
+        `${what.spoils ? 'took' : what.found ? 'found' : 'started with'} ${goodsText(what.goods)}${what.spoils ? ' from the raiders' : ''}.`,
       );
     case 'turn':
       return [];
     case 'rolled': {
       const number = what.dice[0] + what.dice[1];
-      return line(what.by, `rolled ${number}.${number === 7 ? ' The storm wakes!' : ''}`);
+      return line(
+        what.by,
+        `rolled ${number}.${number === 7 && !raided ? ' The storm wakes!' : ''}`,
+      );
     }
     case 'harvest': {
       const got = Object.entries(what.got);
@@ -201,6 +246,28 @@ export function told(
       );
     case 'kites':
       return kiteText(what);
+    case 'prowled':
+      return line(
+        null,
+        what.way === null
+          ? 'Every home is free: the raiders are gone.'
+          : `The raiders flew on ${several(what.way.length, 'place')}.`,
+      );
+    case 'raided':
+      return line(what.who, raidText(what));
+    case 'armed':
+      return line(what.by, 'turned an airship into a stormship.');
+    case 'attacked':
+      return line(what.by, attackText(what));
+    case 'freed':
+      return line(what.by, 'won back a lost home!');
+    case 'claimed':
+      return line(what.by, `chose a wonder: the ${WONDER_WORDS[what.wonder].name}.`);
+    case 'raised':
+      return line(
+        what.by,
+        `built step ${what.level} of the ${WONDER_WORDS[what.wonder].name}.`,
+      );
     case 'built':
       return line(what.by, `built ${a(what.what)}${what.free ? ' for free' : ''}.`);
     case 'bought':
@@ -243,6 +310,7 @@ export const says = {
   throw: 'Roll the dice: the highest goes first.',
   throwAgain: 'You tied for the highest. Roll again!',
   rolling: 'The dice are rolling…',
+  striking: 'The die for the raiders rolls…',
   throws: (names: string) => `Waiting for ${names} to roll.`,
   first: 'Place your first cottage.',
   second: 'Place your second cottage.',
@@ -282,6 +350,16 @@ export const says = {
       ? `Take ${owed === 1 ? 'this' : 'these'}?`
       : `The golden garden gives any good: choose ${left}.`,
   choose: (names: string) => `Waiting for ${names} to choose from the golden gardens.`,
+  /** For driving off the raiders. */
+  spoils: (owed: number, left: number) =>
+    left === 0
+      ? `Take ${owed === 1 ? 'this' : 'these'}?`
+      : 'You drove the raiders off! Choose any good.',
+  chooseSpoils: (names: string) =>
+    `Waiting for ${names} to choose a good for driving the raiders off.`,
+  mayAttack: 'You can attack the raiders now.',
+  attack: (count: number) =>
+    `Attack with ${several(count, 'stormship')}? You win a lair if one die shows less. It ends your turn.`,
   whichAirship: 'Which airship should fly on? One can move each turn.',
   sail: 'Where should it fly?',
   steal: 'Who do you take a good from?',
@@ -347,6 +425,8 @@ export const buttons = {
   fly: 'Fly there',
   pick: 'Move it',
   move: 'Move one',
+  attack: 'Attack',
+  wonders: 'Wonders',
   other: { bridge: 'A bridge instead', airship: 'An airship instead' },
   harbour: (good: Good | null) =>
     `Or ${good === null ? '3 for 1' : `2 ${GOODS[good]} for 1`}`,
@@ -381,6 +461,12 @@ export const tips = {
     left === 0
       ? 'It has no kites left'
       : `You get a kite now, and one when a ${number} is rolled`,
+  /** On the line to a lost home. */
+  west: 'Goes on towards your lost home',
+  left: (count: number) => `${several(count, 'more airship')} to get there`,
+  there: 'Reaches your lost home',
+  attack: 'Then you can attack the raiders',
+  stone: (wonder: Wonder) => `Lets you choose the ${WONDER_WORDS[wonder].name}`,
   opens: 'Opens a place for a cottage',
   flies: 'Flies further out',
   move: 'Move this airship',
@@ -432,8 +518,39 @@ export const looks = {
           ? `You get one when a ${number} is rolled.`
           : `Fly a line of airships here: you get one at once, and one when a ${number} is rolled.`,
   }),
+  /** `name` is null for yourself. */
+  roost: (name: string | null, lairs: number): { title: string; text: string } => ({
+    title: name === null ? 'Your lost home' : `The lost home of ${name}`,
+    text: `Raiders hold it, with ${lairs} of 3 lairs left.${name === null ? ' Get your line of airships here, then attack.' : ''}`,
+  }),
+  fleet: {
+    title: 'The raiders’ fleet',
+    text: 'After every roll it flies on by the lower of the dice, and attacks whoever has a home around it.',
+  },
+  stone: (wonder: Wonder): { title: string; text: string } => ({
+    title: `A stone of the ${WONDER_WORDS[wonder].name}`,
+    text: 'Whoever has a home here can choose that wonder. Nobody can begin here.',
+  }),
+  wonder: (
+    wonder: Wonder,
+    name: string | null,
+    level: number,
+  ): { title: string; text: string } => ({
+    title: WONDER_WORDS[wonder].name,
+    text:
+      name === null
+        ? `Nobody builds it yet. It needs ${WONDER_WORDS[wonder].needs}.`
+        : `${capital(name)}: step ${level} of 4.`,
+  }),
   /** For whoever can't see them. */
-  label: { village: 'Villages', gift: 'What lies around the islands' },
+  label: {
+    village: 'Villages',
+    gift: 'What lies around the islands',
+    roost: 'Homes that raiders hold',
+    fleet: 'The raiders',
+    stone: 'Stones for wonders',
+    wonder: 'Wonders',
+  },
   name: (number: number) => `The village of ${number}`,
   spare: (count: number) => several(count, 'spare kite'),
 };
@@ -463,7 +580,8 @@ export const things = {
     points: number,
     goods: number,
     cards: number,
-    kites: number | null,
+    /** What else is on their flag, in words. */
+    more: string | null,
     route: boolean,
     circle: boolean,
     next: boolean,
@@ -472,11 +590,14 @@ export const things = {
       `${name}: ${several(points, 'point')}`,
       several(goods, 'good'),
       several(cards, 'hidden card'),
-      ...(kites === null ? [] : [several(kites, 'kite')]),
+      ...(more === null ? [] : [more]),
       ...(route ? ['longest route'] : []),
       ...(circle ? ['storm circle'] : []),
       ...(next ? ['builds after this turn'] : []),
     ].join(', '),
+  kites: (count: number) => several(count, 'kite'),
+  stormships: (count: number) => several(count, 'stormship'),
+  wonder: (level: number) => `wonder at step ${level} of 4`,
   next: 'next',
   takeFrom: (name: string, goods: number, kites = 0) =>
     [name, several(goods, 'good'), ...(kites > 0 ? [several(kites, 'kite')] : [])].join(
@@ -533,6 +654,7 @@ export const cardWords = {
   once: 'One card a turn',
   onTurn: 'On your turn',
   notNow: 'Not right now',
+  noAirship: 'No airship for it now',
   callers: (count: number) =>
     `Stormcallers you played: ${count}. The first with 3 gets the storm circle, 2 points.`,
   choose: (count: number) =>
@@ -543,11 +665,24 @@ export const cardWords = {
   clear: 'Clear',
   drew: 'You drew a card',
   found: 'You found a card',
-  drawn: (kind: CardKind, landmark: boolean) =>
+  drawn: (kind: CardKind, landmark: boolean, raided: boolean) =>
     landmark
       ? 'Worth 1 point. Hidden until it wins you the game.'
-      : `${CARDS[kind].text} From your next turn.`,
+      : `${cardText(kind, raided)} From your next turn.`,
   plays: (name: string, card: Action) => `${name} played ${CARDS[card].name}`,
+};
+
+export const wonderWords = {
+  title: 'Wonders of the Sky',
+  text: 'You can only have one, and you keep it. Each of its 4 steps costs the same.',
+  steps: (level: number) => `Step ${level} of 4`,
+  needs: (wonder: Wonder) => `Needs ${WONDER_WORDS[wonder].needs}`,
+  yours: 'You build this one',
+  by: (name: string) => `${name} builds this one`,
+  cost: (goods: Goods) => `Each step costs ${goodsText(goods)}`,
+  choose: 'Choose it',
+  chooses: (wonder: Wonder) => `Choose the ${WONDER_WORDS[wonder].name}`,
+  build: (level: number) => `Build step ${level}`,
 };
 
 export const person = {
@@ -564,6 +699,14 @@ export const person = {
   kept: 'Harbours to place',
   lanterns: 'Lost lanterns',
   kites: 'Kites',
+  stormships: 'Stormships',
+  home: 'Their lost home',
+  yourHome: 'Your lost home',
+  lairs: (count: number) =>
+    count === 0 ? 'won back' : `${several(count, 'lair')} of raiders`,
+  wonder: 'Wonder',
+  built: (wonder: Wonder, level: number) =>
+    `${WONDER_WORDS[wonder].name}, step ${level} of 4`,
   worth: (count: number, points: number) =>
     points === 0 ? `${count}` : `${count}, ${several(points, 'point')}`,
   left: 'Pieces left',
@@ -601,6 +744,11 @@ export const ending = {
   win: (all: string) => `${all} win!`,
   last: (kites: boolean) =>
     `Only 3 villages have kites left, so the most points win${kites ? ', and of those the most kites' : ''}.`,
+  /** A wonder that is finished wins, whatever the points are. */
+  finished: (wonder: Wonder) => `The ${WONDER_WORDS[wonder].name} is finished!`,
+  highest: (wonder: Wonder, level: number) =>
+    `The ${WONDER_WORDS[wonder].name} is the highest wonder, with ${several(level, 'step')}.`,
+  home: (yours: boolean) => `And ${yours ? 'your' : 'their'} lost home is free again.`,
   gone: 'The game is over.',
   revealed: (landmarks: readonly Landmark[]) =>
     `Hidden landmarks revealed: ${names(landmarks.map((kind) => CARDS[kind].name))}.`,

@@ -1,8 +1,10 @@
 import type { PlayerId } from '@mh-tabletop/platform';
 
+import { total } from './goods';
+import { placesFor } from './island';
 import { cornerOf, edgeOf } from './land';
 import { cornerAt, isGround, isSky, landOf, planOf, regionsOf } from './maps';
-import type { Board, Island, Roost } from './types';
+import type { Action, Board, Goods, Island, Roost } from './types';
 
 /*
  * Where raiders hold everyone's old home, the islands in the west are theirs. Each
@@ -249,6 +251,23 @@ export const allStormshipsOf = (
 /** The airship that becomes a stormship next: the first in the line that isn't one. */
 export const nextToArm = (s: Skies, p: PlayerId): number | null =>
   lineOf(s, p)?.edges.find((edge) => !s.stormships?.includes(edge)) ?? null;
+
+/** Whether there is a place for another bridge or airship of theirs. */
+export const canLink = (s: Island, p: PlayerId): boolean =>
+  placesFor(s, p, 'bridge').length > 0 || placesFor(s, p, 'airship').length > 0;
+
+/** What is missing for a card to do anything, or `null` when nothing is. */
+export function whyIdle(
+  s: Island,
+  p: PlayerId,
+  card: Action,
+  supply: Goods,
+): 'place' | 'goods' | 'airship' | null {
+  if (card === 'builders' && !canLink(s, p)) return 'place';
+  if (card === 'windfall' && total(supply) === 0) return 'goods';
+  const arms = card === 'stormcaller' && s.roosts !== undefined;
+  return arms && nextToArm(s, p) === null ? 'airship' : null;
+}
 
 /** Whether someone's line has got to their roost while raiders are there. */
 export function canAttack(s: Skies, p: PlayerId): boolean {

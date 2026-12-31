@@ -106,6 +106,9 @@ export function chartOf(map: MapId): Chartered {
 export const planOf = (map: MapId | undefined): Plan | null =>
   map === undefined ? null : chartOf(map).plan;
 
+/** How many homes everyone places before the first turn, and how many times round it goes. */
+export const roundsOf = ({ map }: Board): number => (planOf(map)?.third ? 3 : 2);
+
 /** The map for so many players: five play that of six, and three some of those of four. */
 export const mapFor = (chart: Chart, players: number): MapId => {
   if (players > 4) return `${chart}-6`;

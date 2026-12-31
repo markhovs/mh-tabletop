@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { capital, says, told } from '../content/words';
+import { capital, cardText, says, told } from '../content/words';
 import { SMALL } from '../land';
 import { nextOnLine } from '../lines';
 import { chartOf, cornerAt } from '../maps';
@@ -25,6 +25,7 @@ import {
   otherLink,
   placeName,
   sightsOf,
+  skyOf,
   tipFor,
   toClaim,
   whyNot,
@@ -76,7 +77,7 @@ describe('why something can’t be built', () => {
     expect(whyNot(rich.view('p1'), 'windmill')).toBeNull();
     expect(whyNot(rich.view('p1'), 'card')).toBeNull();
     // The only cottage has no bridges yet.
-    expect(whyNot(rich.view('p1'), 'cottage')).toBe(says.noPlace('cottage'));
+    expect(whyNot(rich.view('p1'), 'cottage')).toBe(says.noPlace('cottage', false));
   });
 
   it('says so when the cards are gone, and before the dice are rolled', () => {
@@ -135,7 +136,7 @@ describe('a place', () => {
       'Stops goods for Ben',
     );
     expect(placeName(game.view('p1'), { what: 'storm' }, hex, nameOf)).toMatch(
-      /^Send the storm to/,
+      /^Send the storm to the /,
     );
   });
 
@@ -235,6 +236,27 @@ describe('on the open sky', () => {
   it('counts a single point as one', () => {
     const [line] = told({ type: 'shore', by: 'p1', at: 3, points: 1 }, nameOf);
     expect(line?.text).toBe('reached a new shore: 1 point.');
+  });
+});
+
+describe('what a card does', () => {
+  const text = (card: 'stormcaller' | 'builders', map: string) =>
+    cardText(
+      card,
+      skyOf(
+        skyfolk.viewFor(skyfolk.create(['p1', 'p2', 'p3', 'p4'], 'cards', { map }), 'p1'),
+      ),
+    );
+
+  it('names the raider and airships only where they are', () => {
+    expect(text('stormcaller', 'none')).toBe(
+      'Move the storm, then take a good from someone there.',
+    );
+    expect(text('stormcaller', 'shores')).toContain('or the raider');
+    expect(text('stormcaller', 'wonders')).toBe(text('stormcaller', 'none'));
+    expect(text('stormcaller', 'roost')).toContain('into a stormship');
+    expect(text('builders', 'none')).not.toContain('airship');
+    expect(text('builders', 'wonders')).toContain('airships');
   });
 });
 

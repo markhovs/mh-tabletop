@@ -20,6 +20,7 @@ import { hear } from './sound/play';
 import type { SoundName } from './sound/recipes';
 import type { Shown, Step } from './staging';
 import { GUST, HITS, type Point, wakes } from './storm';
+import { skyOf } from './turns';
 import type { World } from './world/world';
 
 interface Flight {
@@ -731,7 +732,7 @@ function ShownCard({
   const by = 'by' in what && what.by !== null ? what.by : '';
   const found = what.type === 'took';
   const drawn = found || what.type === 'bought';
-  const raided = view.roosts !== undefined;
+  const sky = skyOf(view);
   const { colour, ink } = SIDES[sideOf(view.players, by)];
   return (
     <div className={cards.big}>
@@ -740,9 +741,7 @@ function ShownCard({
           kind={card}
           sways
           text={
-            drawn
-              ? cardWords.drawn(card, isLandmark(card), raided)
-              : cardText(card, raided)
+            drawn ? cardWords.drawn(card, isLandmark(card), sky) : cardText(card, sky)
           }
         />
       </div>

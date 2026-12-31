@@ -4,15 +4,15 @@ import type { Chart } from '../maps';
 /** What the settings call each map, and what is special about it. */
 export const MAP_WORDS: Record<Chart, { name: string; text: string }> = {
   shores: {
-    name: 'New shores',
+    name: 'New Shores',
     text: 'The island you know, with small ones around it. The first home on each brings 2 points.',
   },
   islands: {
-    name: 'Scattered isles',
+    name: 'Scattered Isles',
     text: 'No main island: begin on one or two, and settle the others for 2 points each.',
   },
   fog: {
-    name: 'Cloud islands',
+    name: 'Cloud Islands',
     text: 'Clouds hide the middle. They open when you reach them, and what grows there gives you a good at once.',
   },
   desert: {
@@ -25,7 +25,7 @@ export const MAP_WORDS: Record<Chart, { name: string; text: string }> = {
   },
   kites: {
     name: 'The Kitemakers',
-    text: 'Everyone begins with three homes. Fly to the villages that make kites: two kites are worth a point. There is no longest route.',
+    text: 'Everyone begins with three homes. Fly to the villages that make kites: two kites are worth a point. Nobody can live on the small islands, and there is no longest route.',
   },
   roost: {
     name: 'Raiders’ Roost',
@@ -36,7 +36,7 @@ export const MAP_WORDS: Record<Chart, { name: string; text: string }> = {
     text: 'The first home on each small island brings 1 point. Choose a wonder and build it in four steps: whoever finishes one wins at once, or whoever has 10 points and the highest wonder.',
   },
   world: {
-    name: 'Unknown sky',
+    name: 'Unknown Sky',
     text: 'Different every time, and you all place the harbours yourselves. Each new island brings 1 point.',
   },
 };

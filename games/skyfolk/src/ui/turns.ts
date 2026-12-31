@@ -14,6 +14,7 @@ import {
   names,
   OPEN_SKY,
   PIECE_NAMES,
+  type Sky,
   says,
   tips,
 } from '../content/words';
@@ -40,7 +41,16 @@ import {
 } from '../island';
 import { cornerOf, edgeOf } from '../land';
 import { canAttack, nextOnLine, stillToFly } from '../lines';
-import { chartOf, cornerAt, isLived, isSky, landOf, placeOf, planOf } from '../maps';
+import {
+  chartOf,
+  cornerAt,
+  isLived,
+  isSky,
+  landOf,
+  placeOf,
+  planOf,
+  roundsOf,
+} from '../maps';
 import {
   type Good,
   type Goods,
@@ -100,9 +110,16 @@ export function whyNot(view: SkyfolkView, what: Piece | 'card'): string | null {
   const lacks = missing(view, what);
   if (total(lacks) > 0) return says.needs(what, lacks);
   if (what !== 'card' && placesFor(view, you, what).length === 0)
-    return says.noPlace(what);
+    return says.noPlace(what, view.board.map !== undefined);
   return null;
 }
+
+/** What the cards do on this map. */
+export const skyOf = ({ board, roosts }: SkyfolkView): Sky => ({
+  flies: board.map !== undefined,
+  raider: (planOf(board.map)?.raider ?? null) !== null,
+  raided: roosts !== undefined,
+});
 
 /** Whether one of your airships may fly somewhere else now. */
 export const canSail = (view: SkyfolkView): boolean =>
@@ -267,7 +284,7 @@ export const gardenName = ({ board }: SkyfolkView, hex: number): string => {
   if (garden?.kind === 'golden')
     return garden.number === null ? GOLDEN : `${GOLDEN} ${garden.number}`;
   if (garden === undefined || garden.good === null) return HOLLOW;
-  const name = GARDEN_NAMES[garden.good];
+  const name = `the ${GARDEN_NAMES[garden.good]}`;
   return garden.number === null ? name : `${name} ${garden.number}`;
 };
 
@@ -305,9 +322,7 @@ function prizeAt(view: SkyfolkView, you: PlayerId, corner: number): number {
   return news.length * chartOf(map).plan.prize;
 }
 
-/** How many homes everyone places before the first turn, and how many times round it went. */
-const roundsOf = ({ board: { map } }: SkyfolkView): number =>
-  map !== undefined && chartOf(map).plan.third ? 3 : 2;
+/** How many times it has gone round before the first turn. */
 const roundOf = ({ step, players }: SkyfolkView): number =>
   step.kind === 'cottage' ? Math.floor(step.placed / players.length) : 0;
 
@@ -420,7 +435,8 @@ export function tipFor(
       const harbours = view.board.harbours.filter(({ edge }) =>
         edgeOf(land, edge).ends.includes(at),
       );
-      const brings = view.step.kind === 'cottage' && roundOf(view) === roundsOf(view) - 1;
+      const brings =
+        view.step.kind === 'cottage' && roundOf(view) === roundsOf(view.board) - 1;
       const goods = growsAt(view, at).reduce<Goods>(
         (sum, g) => plus(sum, only(g)),
         none(),
@@ -557,7 +573,7 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
     case 'over':
       return says.over;
     case 'board':
-      if (!yours) return says.waitIsland(nameOf(host));
+      if (!yours) return says.waitIsland(capital(nameOf(host)));
       return step.fixed ? says.map : says.island;
     case 'first':
       if (!yours) return says.throws(names(toThrow(step).map(nameOf)));
@@ -572,7 +588,7 @@ export function lineFor(view: SkyfolkView, nameOf: NameOf): string {
       if (!yours) return says.places(name, 'cottage');
       const round = roundOf(view);
       if (round === 0) return says.first;
-      if (round < roundsOf(view) - 1) return says.second;
+      if (round < roundsOf(view.board) - 1) return says.second;
       return says.last(round === 1 ? 'second' : 'third');
     }
     case 'bridge':

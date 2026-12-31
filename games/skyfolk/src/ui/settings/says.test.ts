@@ -17,7 +17,7 @@ describe('what everyone reads about the settings', () => {
   it('names the map with Skyfarers', () => {
     expect(says({ map: 'fog', board: 'first' }, 4)).toEqual([
       ['Expansions', 'Skyfarers'],
-      ['Map', 'Cloud islands'],
+      ['Map', 'Cloud Islands'],
       ['Layout', 'As drawn'],
       ['Points to win', '12'],
     ]);
@@ -32,7 +32,7 @@ describe('what everyone reads about the settings', () => {
     // For six there is one way to lay this one, so nothing was chosen.
     expect(says({ map: 'islands', board: 'balanced' }, 6)).toEqual([
       ['Expansions', 'Skyfarers'],
-      ['Map', 'Scattered isles'],
+      ['Map', 'Scattered Isles'],
       ['Points to win', '13'],
     ]);
   });

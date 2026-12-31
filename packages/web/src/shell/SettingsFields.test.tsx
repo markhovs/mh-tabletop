@@ -157,7 +157,7 @@ describe('a game with settings of its own', () => {
         password={false}
       />,
     );
-    await expect.element(screen.getByText('Cloud islands')).toBeVisible();
+    await expect.element(screen.getByText('Cloud Islands')).toBeVisible();
     await expect.element(screen.getByText('Turn timer: Off')).toBeVisible();
   });
 
@@ -185,7 +185,7 @@ describe('a game with settings of its own', () => {
     await expect
       .element(screen.getByRole('combobox', { name: 'Skyfarers' }))
       .toBeVisible();
-    await expect.element(screen.getByText('Skyfarers: Off')).toBeVisible();
+    await expect.element(screen.getByText('Skyfarers: None')).toBeVisible();
     vi.restoreAllMocks();
   });
 });

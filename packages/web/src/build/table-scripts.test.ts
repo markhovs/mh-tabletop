@@ -12,6 +12,12 @@ describe('the name of a built script', () => {
     );
   });
 
+  it('says whose settings it shows', () => {
+    expect(chunkName('D:/code/games/chess/src/ui/settings/index.ts')).toBe(
+      'assets/settings-chess-[hash].js',
+    );
+  });
+
   it('is its own for everything else', () => {
     expect(chunkName('/code/packages/web/src/routes/index.tsx')).toBe(
       'assets/[name]-[hash].js',
@@ -48,6 +54,22 @@ describe('the scripts of each table', () => {
         'hand-eeeeeeee.js',
       ],
     });
+  });
+
+  it('count a game’s own settings for that game alone', () => {
+    const scripts = tableScripts(
+      {
+        ...built,
+        'index-aaaaaaaa.js':
+          'import(`./play-bbbbbbbb.js`);const own=()=>import(`./settings-chess-hhhhhhhh.js`)',
+        'settings-chess-hhhhhhhh.js': 'import"./maps-iiiiiiii.js"',
+        'maps-iiiiiiii.js': '',
+      },
+      ['index-aaaaaaaa.js'],
+    );
+    expect(scripts.chess).toContain('settings-chess-hhhhhhhh.js');
+    expect(scripts.chess).toContain('maps-iiiiiiii.js');
+    expect(scripts.go).toHaveLength(4);
   });
 
   it('leave no script uncounted', () => {

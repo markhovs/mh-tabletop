@@ -1,7 +1,8 @@
 import { DEFAULT_SETTINGS, type GameOption } from '@mh-tabletop/platform';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 
+import { gameEntry } from '../games';
 import { SettingsFields, SettingsSummary } from './SettingsFields';
 
 const options = [
@@ -115,5 +116,76 @@ it('switches an option from its hint too', async () => {
   expect(onChange).toHaveBeenCalledExactlyOnceWith({
     ...DEFAULT_SETTINGS,
     options: { jokers: false },
+  });
+});
+
+describe('a game with settings of its own', () => {
+  const skyfolk = gameEntry('skyfolk');
+  if (skyfolk?.settings === undefined) throw new Error('Skyfolk has its own settings');
+
+  it('shows them above the table’s', async () => {
+    const onChange = vi.fn();
+    const screen = await render(
+      <SettingsFields
+        settings={DEFAULT_SETTINGS}
+        onChange={onChange}
+        timers
+        options={skyfolk.options}
+        own={skyfolk.settings}
+      />,
+    );
+    await screen.getByRole('switch', { name: 'Skyfarers' }).click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({
+      ...DEFAULT_SETTINGS,
+      options: { map: 'shores' },
+    });
+    const groups = [...screen.container.querySelectorAll('legend')].map(
+      (legend) => legend.textContent,
+    );
+    expect(groups.indexOf('Expansions')).toBe(0);
+    expect(groups).toContain('Table');
+    expect(groups).not.toContain('Game');
+  });
+
+  it('reads them out to everyone else', async () => {
+    const screen = await render(
+      <SettingsSummary
+        settings={{ ...DEFAULT_SETTINGS, options: { map: 'fog' } }}
+        options={skyfolk.options}
+        own={skyfolk.settings}
+        players={4}
+        password={false}
+      />,
+    );
+    await expect.element(screen.getByText('Cloud islands')).toBeVisible();
+    await expect.element(screen.getByText('Turn timer: Off')).toBeVisible();
+  });
+
+  it('falls back to the plain ones when they can’t be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const own = () => Promise.reject(new Error('offline'));
+    const screen = await render(
+      <>
+        <SettingsFields
+          settings={DEFAULT_SETTINGS}
+          onChange={() => {}}
+          timers
+          options={skyfolk.options}
+          own={own}
+        />
+        <SettingsSummary
+          settings={DEFAULT_SETTINGS}
+          options={skyfolk.options}
+          own={own}
+          players={3}
+          password={false}
+        />
+      </>,
+    );
+    await expect
+      .element(screen.getByRole('combobox', { name: 'Skyfarers' }))
+      .toBeVisible();
+    await expect.element(screen.getByText('Skyfarers: Off')).toBeVisible();
+    vi.restoreAllMocks();
   });
 });

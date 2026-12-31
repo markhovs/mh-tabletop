@@ -90,6 +90,13 @@ export interface Laid {
 /** As it is drawn, or laid anew in any way, or a balanced one. */
 export type How = 'first' | 'free' | 'balanced';
 
+/** The ways to lay a map that differ from each other; none when its gardens never change. */
+export function waysToLay(map: MapId): readonly How[] {
+  const { plan, places } = chartOf(map);
+  if (plan.loose !== undefined || places.includes('m')) return ['free', 'balanced'];
+  return plan.mix === undefined ? [] : ['free', 'balanced', 'first'];
+}
+
 const isRed = (number: number | null) => number === 6 || number === 8;
 const isLow = (number: number) => number < 4 || number > 10;
 

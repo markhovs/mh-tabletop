@@ -1,7 +1,7 @@
 import { createRng } from '@mh-tabletop/platform';
 import { describe, expect, it } from 'vitest';
 
-import { type How, isBalanced, layMap } from './board';
+import { type How, isBalanced, layMap, waysToLay } from './board';
 import { PLANS } from './content/plans';
 import { firstCorners, freeEdgesAt, harbourPlaces, isOpen } from './island';
 import { chartOf, isGround, isMixed, regionsOf } from './maps';
@@ -284,4 +284,17 @@ it('lays a map again only when that changes something', () => {
   const mixed = skyfolk.create(names(4), 'same', { map: 'islands' });
   const again = skyfolk.apply(mixed, 'p1', { type: 'again' });
   expect(again.ok && again.state.board).not.toEqual(mixed.board);
+});
+
+it.each(MAPS)('offers for %s only the ways to lay it that differ', (map) => {
+  const seeds = Array.from({ length: 8 }, (_, i) => `way-${i}`);
+  const gardens = (how: How) =>
+    seeds.map((seed) => JSON.stringify(lay(map, how, seed).board.gardens));
+  const changes = (how: How) => new Set(gardens(how)).size > 1;
+  const ways = waysToLay(map);
+  expect(ways.includes('free')).toBe(changes('free'));
+  expect(ways.includes('balanced')).toBe(changes('balanced'));
+  // As it is drawn is a choice of its own where anything else is.
+  expect(ways.includes('first')).toBe(!changes('first') && changes('free'));
+  if (!ways.includes('first')) expect(gardens('first')).toEqual(gardens('free'));
 });

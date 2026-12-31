@@ -87,6 +87,7 @@ export function NewTable({ gameId }: { gameId: string }) {
           onChange={setSettings}
           timers={entry.timers}
           options={entry.options}
+          own={entry.settings}
         >
           <div className="flex flex-col gap-1.5">
             <Field label="Table password (optional)">

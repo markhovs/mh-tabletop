@@ -77,6 +77,7 @@ export async function hostTable(
     rounds,
     switches = [],
     choices = {},
+    picks = [],
   }: {
     game?: string;
     password?: string;
@@ -84,6 +85,8 @@ export async function hostTable(
     switches?: readonly string[];
     /** What to choose for settings with more than two ways, by their label. */
     choices?: Readonly<Record<string, string>>;
+    /** What to pick where every way is shown, once the switches are on. */
+    picks?: readonly string[];
   } = {},
 ): Promise<string> {
   const { page } = host;
@@ -99,6 +102,7 @@ export async function hostTable(
     await page.getByRole('combobox', { name }).selectOption(label);
   }
   for (const name of switches) await page.getByRole('switch', { name }).check();
+  for (const name of picks) await page.getByRole('radio', { name }).check();
   await page.getByRole('button', { name: 'Create table' }).click();
   await expect(page.getByRole('list', { name: 'Players' })).toBeVisible();
   return page.url();

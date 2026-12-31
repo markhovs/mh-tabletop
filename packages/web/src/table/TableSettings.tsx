@@ -22,7 +22,7 @@ export function TableSettings({
   send,
 }: {
   view: RoomView<unknown>;
-  entry: Pick<GameEntry, 'timers' | 'options'>;
+  entry: Pick<GameEntry, 'timers' | 'options' | 'settings'>;
   /** Whether messages can reach the room right now. */
   connected: boolean;
   /** The last thing the room turned down. */
@@ -30,11 +30,15 @@ export function TableSettings({
   send(msg: SettingsMessage): void;
 }) {
   const host = view.you !== null && view.you === view.hostSeatId;
-  if (!host || view.phase === 'playing') {
+  const playing = view.phase === 'playing';
+  const players = playing ? view.players.length : view.seats.length;
+  if (!host || playing) {
     return (
       <SettingsSummary
         settings={view.settings}
         options={entry.options}
+        own={entry.settings}
+        players={players}
         password={view.password}
       />
     );
@@ -44,6 +48,7 @@ export function TableSettings({
       <ChosenSettings
         settings={view.settings}
         entry={entry}
+        players={players}
         connected={connected}
         refusal={refusal}
         onChange={(settings) => send({ t: 'settings', settings })}
@@ -65,13 +70,15 @@ export function TableSettings({
 function ChosenSettings({
   settings,
   entry,
+  players,
   connected,
   refusal,
   onChange,
   children,
 }: {
   settings: RoomSettings;
-  entry: Pick<GameEntry, 'timers' | 'options'>;
+  entry: Pick<GameEntry, 'timers' | 'options' | 'settings'>;
+  players: number;
   connected: boolean;
   refusal: Refusal | null;
   onChange(settings: RoomSettings): void;
@@ -98,6 +105,8 @@ function ChosenSettings({
       }}
       timers={entry.timers}
       options={entry.options}
+      own={entry.settings}
+      players={players}
       disabled={!connected}
     >
       {children}

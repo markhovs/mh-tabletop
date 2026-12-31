@@ -5,6 +5,7 @@ import { game } from './content/game';
 import { ROUNDS } from './content/setup';
 import { apply, autoMove, legalIntents } from './moves';
 import { options } from './options';
+import { leadUp } from './pace';
 import { create, isLooking } from './state';
 import type {
   Carried,
@@ -19,6 +20,9 @@ const MOST_DOORS = Math.max(...ROUNDS);
 
 const withRole = (s: TempleState, role: TempleSummary['side']) =>
   s.players.filter((p) => s.roles[p] === role);
+
+/** How long an empty seat seems to think, once everything has been shown. */
+const THINKS_MS = 1_500;
 
 export const temple: GameModule<TempleState, TempleIntent, TempleView, Carried> = {
   id: 'temple',
@@ -43,7 +47,8 @@ export const temple: GameModule<TempleState, TempleIntent, TempleView, Carried> 
   viewFor,
   legalIntents,
   autoMove,
-  standInPace: () => 4_500,
+  stepSeconds: (s, turnSec) => turnSec + Math.ceil(leadUp(s) / 1000),
+  standInPace: (s) => leadUp(s) + THINKS_MS,
 
   activePlayers(s) {
     if (s.over !== null) return [];

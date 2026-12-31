@@ -27,11 +27,12 @@ const OWN: ReadonlySet<Step['t']> = new Set([
   'suit',
 ]);
 
-/** Your own turn gets the whole clock, a reaction is quicker. */
+/** Your own turn gets the whole clock, a reaction is quicker; both after what is still being shown. */
 export function stepSeconds(s: ShootoutState, turnSec: number): number {
   const step = s.steps.at(-1)?.t;
   const own = step !== undefined && OWN.has(step);
-  return own ? turnSec : Math.min(REACTION, turnSec);
+  const shown = Math.ceil((s.held ?? 0) / 1000);
+  return shown + (own ? turnSec : Math.min(REACTION, turnSec));
 }
 
 /**

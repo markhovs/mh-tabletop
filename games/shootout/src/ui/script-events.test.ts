@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-
+import { ARRIVAL_TIME } from '../pace';
 import { shootout } from '../rules';
 import { does, ends, held, type TestSeat, table } from '../testing';
 import type { EventId, ShootoutState } from '../types';
-import { ARRIVAL_TIME, cameFrom, newSince, overAt, script } from './script';
+import { cameFrom, newSince, overAt, script } from './script';
 
 const seen = (before: ShootoutState, after: ShootoutState, you = 'cy') => {
   const last = shootout.viewFor(before, you).log.at(-1)?.id ?? 0;

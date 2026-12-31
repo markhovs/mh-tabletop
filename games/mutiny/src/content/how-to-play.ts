@@ -30,6 +30,7 @@ export const sections = [
   {
     title: 'Stopping',
     lines: [
+      'A theft takes only 1 cell from someone who has no more.',
       'Only the one who is hit can stop a theft or sabotage. Anyone can stop a supply drop.',
       'Several players may stop the same supply drop. It only arrives if each of them is caught bluffing.',
       'Stopped sabotage still costs its 3 cells.',

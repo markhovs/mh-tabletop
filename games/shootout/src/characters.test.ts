@@ -268,6 +268,22 @@ describe('heal', () => {
     expect(refused(s, 'ben', heal(s, 'ben'))).toBe('healthy');
   });
 
+  it('is offered whatever is asked of them', () => {
+    const ben = as('heal', { lives: 2, hand: ['shot', 'shot'] });
+    const s = plays(
+      table({ ana: { hand: ['store'] }, ben, cy: {}, dana: {} }),
+      'ana',
+      'store',
+    );
+    const [card = ''] = shootout
+      .legalIntents(s, 'ana')
+      .flatMap((intent) => (intent.type === 'pick' ? [intent.card] : []));
+    const asked = does(s, 'ana', { type: 'pick', card });
+    expect(waits(asked)).toBe('pick ben');
+    expect(shootout.legalIntents(asked, 'ben')).toContainEqual(heal(asked, 'ben'));
+    expect(who(does(asked, 'ben', heal(asked, 'ben')), 'ben').lives).toBe(3);
+  });
+
   it('is for nobody else, and takes two different cards of one’s own', () => {
     const hurt = { lives: 2, hand: ['shot', 'shot'] };
     const s = table({ ana: hurt, ben: as('heal', hurt), cy: {}, dana: {} });

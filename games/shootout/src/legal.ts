@@ -44,11 +44,18 @@ const usable = (s: ShootoutState, player: PlayerId) =>
 
 function candidates(s: ShootoutState, player: PlayerId): Intent[] {
   const { hand } = person(s, player);
+  // Whatever is asked of them, they can heal first.
   const heals = hand.flatMap((one, i) =>
     hand.slice(i + 1).map((two): Intent => ({ type: 'heal', cards: [one, two] })),
   );
+  return [...answers(s, player), ...heals];
+}
+
+/** What the step that waits for them asks, if one does. */
+function answers(s: ShootoutState, player: PlayerId): Intent[] {
+  const { hand } = person(s, player);
   const step = s.steps.at(-1);
-  if (step?.player !== player) return heals;
+  if (step?.player !== player) return [];
   switch (step.t) {
     case 'play':
       return [
@@ -56,14 +63,12 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
         ...hand.flatMap((card) => waysToPlay(s, player, card)),
         ...usable(s, player).flatMap((card) => waysToUse(s, player, card)),
         ...waysToUseAbility(s, player),
-        ...heals,
       ];
     case 'discard':
       // One at a time: several of them can also go together, as one move.
       return [
         ...hand.map((card): Intent => ({ type: 'discard', cards: [card] })),
         ...(step.begun === true ? [] : [{ type: 'keep-playing' } as const]),
-        ...heals,
       ];
     case 'draw':
       return [
@@ -122,7 +127,6 @@ function candidates(s: ShootoutState, player: PlayerId): Intent[] {
         { type: 'barrel' },
         ...hand.map((card): Intent => ({ type: 'answer', card })),
         ...usable(s, player).map((card): Intent => ({ type: 'use', card })),
-        ...heals,
       ];
   }
 }

@@ -70,7 +70,7 @@ export function RoleCard({
           className={cx(s.portrait, s[role])}
           style={{ width }}
         />
-        <div className={s.told}>
+        <div>
           <h2 id={title} className={s.title}>
             {roles[role].you}
           </h2>

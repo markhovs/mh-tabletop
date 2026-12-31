@@ -153,7 +153,7 @@ export const ending = {
 };
 
 export const scoreWords = {
-  title: 'At this table',
+  title: 'Score at this table',
   player: 'Player',
   games: 'Games',
   won: 'Won',

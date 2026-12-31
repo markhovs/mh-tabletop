@@ -7,6 +7,7 @@ Everything in this folder can be changed without knowing the rules' code. Nothin
 | `game.ts`        | The title and the line under it                                                     |
 | `cards.ts`       | Each card: its name, its text, how far a weapon reaches, and its copies in the deck |
 | `characters.ts`  | Each character: name, ability text and lives                                        |
+| `events.ts`      | Each event of the expansion: its name and its text                                  |
 | `roles.ts`       | The roles, what they are after, and how many are dealt                              |
 | `weapon.ts`      | The weapon everyone starts with: its name and how far it reaches                    |
 | `signs.ts`       | What the sign above your hand says, its buttons, and the hints under a card         |
@@ -24,7 +25,7 @@ What the host can choose for a game, and how it is worded, is in `src/options.ts
 
 ## Pictures
 
-They are in `src/art`, one file each, named after the entry they belong to: `cards/dodge.svg`, `characters/two-flips.svg`, `roles/sheriff.svg`. `back.svg` is the back of every card, and `room` holds the saloon for wide screens and for upright phones. To change a picture, replace its file. SVG, PNG and WebP all work, as long as there is only one file per name.
+They are in `src/art`, one file each, named after the entry they belong to: `cards/dodge.svg`, `characters/two-flips.svg`, `roles/sheriff.svg`, and the events in `events`. `back.svg` is the back of every card, and `room` holds the saloon for wide screens and for upright phones. To change a picture, replace its file. SVG, PNG and WebP all work, as long as there is only one file per name.
 
 - Cards, characters and roles are 240 wide and 200 high. Narrow cards cut off the sides, so keep what matters in the middle.
 - They are shown as small as 40 pixels wide: a clear outline matters more than detail.

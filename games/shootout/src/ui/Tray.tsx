@@ -85,7 +85,11 @@ export function Tray(props: TableProps<ShootoutView, Intent>) {
         {buttons.ability[ability]}
       </Press>
     );
-  const said = <p className={s.sign}>{sign(view, focus, nameOf)}</p>;
+  const said = (
+    <p role="status" className={s.sign}>
+      {sign(view, focus, nameOf)}
+    </p>
+  );
   const grown = open === null ? null : <Bill bill={open} busy={busy} act={act} />;
   const hand = (
     <InForce value={inForce}>

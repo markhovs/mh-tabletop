@@ -186,7 +186,7 @@ test('three friends begin on a map with more islands', async ({
   const players = [ana, ...friends];
   const link = await hostTable(ana, {
     game: 'skyfolk',
-    choices: { 'Open sky': 'New shores' },
+    choices: { Skyfarers: 'New shores' },
   });
   for (const friend of friends) await join(friend, link);
   await start(players, (page) => page.getByRole('group', { name: 'Your goods' }));

@@ -59,11 +59,11 @@ export const PIECE_NAMES: Record<Piece | 'card', string> = {
 export const CARDS: Record<CardKind, { name: string; text: string }> = {
   stormcaller: {
     name: 'Stormcaller',
-    text: 'Move the storm, or the raider on the open sky, then take a good from someone there.',
+    text: 'Move the storm, or the raider with Skyfarers, then take a good from someone there.',
   },
   builders: {
     name: 'Bridge builders',
-    text: 'Build 2 bridges for free, or airships on the open sky.',
+    text: 'Build 2 bridges for free, or airships with Skyfarers.',
   },
   windfall: { name: 'Windfall', text: 'Take any 2 goods from the supply.' },
   gathering: {

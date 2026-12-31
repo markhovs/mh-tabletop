@@ -17,7 +17,7 @@ export const options = [
   {
     kind: 'choice',
     key: 'map',
-    label: 'Open sky',
+    label: 'Skyfarers',
     hint: 'More islands, and airships to reach them. Cloud islands hides gardens behind the clouds; Unknown sky is different every time. First flight lays the others as they were first drawn.',
     choices: [
       { value: 'none', label: 'Off' },

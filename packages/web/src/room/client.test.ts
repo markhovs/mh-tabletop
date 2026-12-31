@@ -1280,6 +1280,23 @@ describe('leaving', () => {
     expect(client.getSnapshot().status).toEqual({ kind: 'closed', reason: 'left' });
   });
 
+  it('stays when the room refuses it, also when the connection is lost later', () => {
+    const { client, seats } = setup();
+    client.connect();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(room(Date.now(), 'lobby'));
+    client.send({ t: 'leave' });
+    FakeSocket.last.receive({
+      t: 'error',
+      code: 'rate_limited',
+      message: 'Slow down a little.',
+      of: 'leave',
+    });
+    FakeSocket.last.close(1006, '');
+    expect(client.getSnapshot().status.kind).toBe('reconnecting');
+    expect(seats.get(CODE)).not.toBeNull();
+  });
+
   it('keeps the seat when leaving mid-game, so the player can come back', () => {
     const { client, seats } = setup();
     client.connect();

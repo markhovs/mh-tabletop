@@ -55,7 +55,7 @@ export interface RoomRefusal extends Refusal {
 /** Who comes in, and the table's password if it has one. */
 export interface Entrant {
   name: string;
-  /** The owl they chose; a watcher has none. */
+  /** The owl they chose; a watcher's shows once they sit down. */
   owl?: Owl;
   password?: string;
 }
@@ -392,9 +392,10 @@ export class RoomClient {
         v: PROTOCOL_VERSION,
         page: this.deps.page.id,
         name: entrant.name,
+        ...(entrant.owl === undefined ? {} : { owl: entrant.owl }),
         ...(watching
           ? { t: 'watch', ...(this.next ? { next: true as const } : {}) }
-          : { t: 'join', ...(entrant.owl === undefined ? {} : { owl: entrant.owl }) }),
+          : { t: 'join' }),
         ...password,
       });
     } else {
@@ -529,6 +530,7 @@ export class RoomClient {
         } else {
           // Show every refusal, but release only what this one answers: a
           // refused chat says nothing about the move still on its way.
+          if (msg.of === 'leave') this.leaving = false;
           const { pending, waiting } = this.snapshot;
           this.update({
             refusal: { code: msg.code, message: msg.message, of: msg.of },

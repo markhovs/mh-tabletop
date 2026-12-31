@@ -1,6 +1,6 @@
 import { playerRange } from '../game';
 import { newId, newSeatSecret } from '../ids';
-import { optionsAllowed } from '../options';
+import { knownOptions, optionsAllowed } from '../options';
 import { freeOwl, type Owl, owlFor } from '../owl';
 import {
   type ClientMessage,
@@ -81,7 +81,11 @@ export function restoreRoom({ endedByUpdate, ...saved }: SavedRoom): RoomState {
     password: saved.password ?? null,
     players: saved.players ?? (saved.game === null ? [] : saved.seats.map((s) => s.id)),
     seats: withOwls(saved.seats),
-    watchers: (saved.watchers ?? []).map((watcher) => ({ next: false, ...watcher })),
+    watchers: (saved.watchers ?? []).map((watcher) => ({
+      next: false,
+      owl: null,
+      ...watcher,
+    })),
     claims: (saved.claims ?? []).map((claim) => ({ name: null, owl: null, ...claim })),
     ownerSeatId: saved.ownerSeatId ?? saved.hostSeatId,
     hostDeadline: saved.hostDeadline ?? null,
@@ -156,9 +160,19 @@ const versionOf = (game: RoomCtx['game']) => game.version ?? 1;
  * A game saved under rules that have changed since can't go on: it ends, and
  * the next one starts under the new rules.
  */
-export function underTheseRules(state: RoomState, game: RoomCtx['game']): RoomState {
+export function underTheseRules(saved: RoomState, game: RoomCtx['game']): RoomState {
+  const state = withKnownOptions(saved, game);
   if (state.game === null || state.gameVersion === versionOf(game)) return state;
   return { ...state, ...cutShort('update') };
+}
+
+/** Without the options that the game no longer offers: they would keep the settings from changing. */
+function withKnownOptions(state: RoomState, game: RoomCtx['game']): RoomState {
+  const { settings } = state;
+  const options = knownOptions(game.options ?? [], settings.options);
+  return options === settings.options
+    ? state
+    : { ...state, settings: { ...settings, options } };
 }
 
 /** Ends the running game with no winner. Nothing of it is kept, so nothing of it is ever shown. */
@@ -423,7 +437,7 @@ function seatWaiting(next: RoomState, ctx: RoomCtx): Array<{ conn: string; seat:
     const { conn, page } = watcher;
     next.watchers = next.watchers.filter((w) => w !== watcher);
     const name = uniqueName(watcher.name, [...taken(next.seats), ...next.watchers]);
-    const seat = newSeat(name, undefined, next.seats, ctx.now, conn, page);
+    const seat = newSeat(name, watcher.owl ?? undefined, next.seats, ctx.now, conn, page);
     next.seats = [...next.seats, seat];
     newcomers.push({ conn, seat });
   }
@@ -749,7 +763,7 @@ export const MAX_WATCHERS = 8;
 function watch(
   state: RoomState,
   conn: string,
-  { page, name, next }: Extract<ClientMessage, { t: 'watch' }>,
+  { page, name, owl, next }: Extract<ClientMessage, { t: 'watch' }>,
   ctx: RoomCtx,
   refuse: (code: ErrorCode, message?: string) => RoomResult,
 ): RoomResult {
@@ -765,6 +779,7 @@ function watch(
     name: uniqueName(name, [...state.seats, ...others]),
     conn,
     page,
+    owl: owl ?? null,
     next: next === true,
   };
   const stale = state.watchers.filter((w) => mine(w) && w.conn !== conn);
@@ -900,11 +915,21 @@ function admit(
       ),
       joinedAt: ctx.now,
     };
-    return welcome(seated(state, ctx, newcomer), asked.conn, newcomer);
+    const told = { ...state, scores: withoutSeat(state.scores, seat.id) };
+    return welcome(seated(told, ctx, newcomer), asked.conn, newcomer);
   }
   const moves = [...state.moves, { id: newId('move'), name: seat.name, by: by.name }];
   const told = { ...state, moves: moves.slice(-MAX_MOVES) };
   return welcome(seated(told, ctx, moved), asked.conn, moved);
+}
+
+/** The score as it was, but no longer of a seat: whoever sat there played those games, not who comes now. */
+function withoutSeat(scores: FinishedGame[], seatId: string): FinishedGame[] {
+  // What a game remembers may name seats anywhere, also as keys.
+  const all = JSON.stringify(scores);
+  return JSON.parse(
+    all.replaceAll(JSON.stringify(seatId), JSON.stringify(newId('left'))),
+  );
 }
 
 function welcome(result: RoomResult, conn: string, seat: Seat): RoomResult {

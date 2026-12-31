@@ -34,6 +34,23 @@ function lastMove(t: Table): RoomResult {
 }
 
 describe('a watcher who wants to play the next game', () => {
+  it('gets a seat with the owl they brought', () => {
+    const t = testTable();
+    const taken = t.state().seats.map(({ owl }) => owl.colour);
+    const colour = [0, 1, 2, 3].find((c) => !taken.includes(c)) ?? 0;
+    const owl = { ...t.seat('Ana').owl, colour };
+    t.stranger('conn-Cy', {
+      t: 'watch',
+      v: PROTOCOL_VERSION,
+      page: 'page-Cy',
+      name: 'Cy',
+      owl,
+      next: true,
+    });
+    t.playOut();
+    expect(t.seat('Cy').owl).toEqual(owl);
+  });
+
   it('says so to everyone, and can think again', () => {
     const t = testTable();
     watch(t, 'Cy');

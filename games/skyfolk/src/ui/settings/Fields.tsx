@@ -115,7 +115,12 @@ function LargeNote({
   if (places.includes('m')) return <p>{words.mixed}</p>;
   return (
     <p>
-      {words.fixed} {plan.hidden === undefined ? words.harbours : words.hides}
+      {words.fixed}{' '}
+      {plan.hidden !== undefined
+        ? words.hides
+        : plan.shuffled
+          ? words.harbours
+          : words.same}
     </p>
   );
 }

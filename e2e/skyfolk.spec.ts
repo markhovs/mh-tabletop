@@ -172,31 +172,37 @@ test('five friends play on the large island, two in each turn', async ({
   expectNoProblems(players);
 });
 
-test('three friends begin on a map with more islands', async ({
-  device,
-  browserName,
-}) => {
-  test.skip(
-    browserName === 'webkit',
-    'so many islands without a graphics card take it too long',
-  );
-  test.setTimeout(420_000);
-  const ana = await device('Ana', PHONE);
-  const friends = [await device('Ben', PHONE), await device('Cy', PHONE)];
-  const players = [ana, ...friends];
-  const link = await hostTable(ana, {
-    game: 'skyfolk',
-    switches: ['Skyfarers'],
-    picks: ['New shores'],
+for (const [map, points] of [
+  ['New shores', 2],
+  ['The Kitemakers', 3],
+] as const)
+  test(`three friends begin on a map with more islands: ${map}`, async ({
+    device,
+    browserName,
+  }) => {
+    test.skip(
+      browserName === 'webkit',
+      'so many islands without a graphics card take it too long',
+    );
+    test.setTimeout(420_000);
+    const ana = await device('Ana', PHONE);
+    const friends = [await device('Ben', PHONE), await device('Cy', PHONE)];
+    const players = [ana, ...friends];
+    const link = await hostTable(ana, {
+      game: 'skyfolk',
+      switches: ['Skyfarers'],
+      picks: [map],
+    });
+    for (const friend of friends) await join(friend, link);
+    await start(players, (page) => page.getByRole('group', { name: 'Your goods' }));
+    await play(players, 1);
+    for (const { page } of players) {
+      await expect(
+        button(page, new RegExp(`^(Ana|Ben|Cy|You): ${points} points`)),
+      ).toHaveCount(3);
+      await expect(
+        page.getByRole('group', { name: 'What you can build' }).getByText('Airship'),
+      ).toBeVisible();
+    }
+    expectNoProblems(players);
   });
-  for (const friend of friends) await join(friend, link);
-  await start(players, (page) => page.getByRole('group', { name: 'Your goods' }));
-  await play(players, 1);
-  for (const { page } of players) {
-    await expect(button(page, /^(Ana|Ben|Cy|You): 2 points/)).toHaveCount(3);
-    await expect(
-      page.getByRole('group', { name: 'What you can build' }).getByText('Airship'),
-    ).toBeVisible();
-  }
-  expectNoProblems(players);
-});

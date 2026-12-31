@@ -20,7 +20,7 @@ export const DEV = 'seat_dev';
 /** A map of the open sky where everyone has placed their first cottages, and Ana an airship. */
 export function setSail(
   players: 3 | 4 | 5 | 6,
-  map: 'shores' | 'fog' | 'world',
+  map: 'shores' | 'fog' | 'world' | 'lanterns' | 'kites',
   given: Partial<State> = {},
 ): State {
   const ids = crowd(players).map(({ id }) => id);

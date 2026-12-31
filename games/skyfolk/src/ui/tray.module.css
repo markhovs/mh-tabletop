@@ -333,3 +333,9 @@ button.good:enabled img {
     transition: none;
   }
 }
+
+/* A good that nobody knows yet. */
+.unknown {
+  padding: 4% 12% 30%;
+  color: #ffd98a;
+}

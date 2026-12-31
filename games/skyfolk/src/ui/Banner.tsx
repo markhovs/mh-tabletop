@@ -5,17 +5,18 @@ import { isLarge } from '../content';
 import { SIDES, SIGNS, sideOf } from '../content/people';
 import { things } from '../content/words';
 import type { SkyfolkIntent, SkyfolkView } from '../types';
-import { clothOf } from './art';
+import { clothOf, kiteArt } from './art';
 import s from './banner.module.css';
 import { Die } from './Die';
 import { nearTo } from './finale';
 import { Icon } from './Icon';
 import { Lanterns } from './Lanterns';
+import { useLoot } from './loot';
 import { usePlaying } from './Playing';
 import { hear } from './sound/play';
 import { pointsSeen } from './staging';
 import { givesBack } from './storm';
-import { isAsked, toThrow } from './turns';
+import { toThrow } from './turns';
 
 type Props = PlayerProps<SkyfolkView, SkyfolkIntent>;
 
@@ -48,20 +49,16 @@ export function Banner({
   connected,
 }: Pick<Props, 'seatId' | 'name' | 'view' | 'send' | 'pending' | 'connected'> &
   Partial<Pick<Props, 'owl'>>) {
-  const { now, plan, change, open, winner, flares } = usePlaying(view);
+  const { now, plan, change, winner, flares } = usePlaying(view);
   const side = sideOf(view.players, id);
   const over = view.step.kind === 'over';
   const holds = now.holds[id] ?? { goods: 0, cards: 0 };
   const points = pointsSeen(now, id, view.you);
   const [route, circle] = [now.route === id, now.circle === id];
   const next = now.next === id && !over;
-  const victim =
-    open &&
-    isAsked(view) &&
-    view.step.kind === 'steal' &&
-    view.step.from.includes(id) &&
-    pending === null &&
-    connected;
+  const loot = useLoot({ view, send });
+  const victim = loot.from.includes(id) && pending === null && connected;
+  const kites = now.kites === undefined ? null : (now.kites[id] ?? 0);
   const threw = now.throws?.thrown[id];
   const turns =
     now.turn === id ||
@@ -70,7 +67,7 @@ export function Banner({
   const shown = plan.panel?.kind === 'person' && plan.panel.id === id;
   const press = () => {
     hear('tap');
-    if (victim) send({ type: 'steal', from: id });
+    if (victim) loot.choose(id);
     else change({ panel: shown ? null : { kind: 'person', id } });
   };
   return (
@@ -80,10 +77,19 @@ export function Banner({
       data-place="banner"
       aria-label={
         victim
-          ? things.takeFrom(name, holds.goods)
+          ? things.takeFrom(name, holds.goods, kites ?? 0)
           : threw !== undefined
             ? things.threw(name, ...threw)
-            : things.player(name, points, holds.goods, holds.cards, route, circle, next)
+            : things.player(
+                name,
+                points,
+                holds.goods,
+                holds.cards,
+                kites,
+                route,
+                circle,
+                next,
+              )
       }
       aria-expanded={shown}
       onClick={press}
@@ -92,7 +98,8 @@ export function Banner({
         turns && !over && s.turn,
         next && s.next,
         isLarge(view.players.length) && s.many,
-        victim && s.victim,
+        kites !== null && s.flies,
+        victim && (loot.victim === null || loot.victim === id) && s.victim,
         points >= nearTo(view.goal) && s.near,
         givesBack(now, view, id) && s.heavy,
         flares.some(({ by }) => by === id) && s.calls,
@@ -104,7 +111,10 @@ export function Banner({
         {now.throws === null ? (
           <>
             <Lanterns lit={points} goal={view.goal} />
-            <span className={s.points}>
+            <span
+              className={s.points}
+              data-spot={kites === null ? `flag-${id}` : undefined}
+            >
               <b>{points}</b>
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                 <path d={SIGNS[SIDES[side].sign]} />
@@ -123,6 +133,12 @@ export function Banner({
               ) : null}
             </span>
             <span className={s.prizes}>
+              {kites === null ? null : (
+                <span className={s.kites} data-spot={`flag-${id}`} data-place="kites">
+                  <img src={kiteArt} alt="" />
+                  {kites}
+                </span>
+              )}
               {route ? <Icon name="route" /> : null}
               {circle ? <Icon name="circle" /> : null}
             </span>

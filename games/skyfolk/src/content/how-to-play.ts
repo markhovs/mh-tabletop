@@ -56,7 +56,7 @@ export const sections = [
   {
     title: 'Skyfarers',
     lines: [
-      'The host can choose one of five maps with more islands. On them airships count for the longest route, and the storm has company: the raider.',
+      'The host can choose one of seven maps with more islands. On them airships count for the longest route, and the storm has company: the raider.',
       'A route goes from a bridge to an airship only through a home of yours.',
       'Once a turn you may move one airship, before or after building. It has to be the last of its line, and not one you built this turn. A circle of airships can open too: anywhere if it touches no home of yours, or beside the one home it starts and ends at.',
       'On a 7 or with a Stormcaller you move the storm or the raider. The raider goes to a piece of open sky and takes a good at random from someone with an airship beside it. Nobody builds or moves an airship there while it stays. You can also send it off the map, where it takes nothing.',
@@ -71,7 +71,32 @@ export const sections = [
       'Scattered isles: 13 points win. Everyone begins on one or two islands, and your first home on any other brings 2 more.',
       'Cloud islands: 12 points win. A bridge or airship that reaches the clouds opens them. If there is a garden, you get one good of it at once.',
       'Past the Hollows: 14 points win. Everyone begins on the main island. Your first home on each small island, or on the strip behind the Hollow Isles, brings 2 more.',
+      'Lost Lanterns: 13 points win. Nobody can live on the small islands, but lanterns, cards and harbours lie around them.',
+      'The Kitemakers: 14 points win. Everyone begins with three homes, and villages on the small islands make kites.',
       'Unknown sky: 12 points win. The sky is different every time, and everyone places the harbours in turn before the first cottages. Your first home on each new island brings 1 more.',
+    ],
+  },
+  {
+    title: 'Lost Lanterns',
+    lines: [
+      'What lies at an edge goes to the first airship that is built there or moved there.',
+      'A lantern is worth 1 point. A card goes to your others, and you can play it from your next turn; a landmark brings its point at once.',
+      'A harbour is placed at once beside a home of yours on the coast, at least one edge away from every other harbour, and you can use it right away. If there is no such place, you keep it until there is.',
+      'Gardens without a number give nothing. Nobody lives there, and the storm never goes there.',
+    ],
+  },
+  {
+    title: 'The Kitemakers',
+    lines: [
+      'Everyone places a third cottage before the first turn. It is the third that brings your first goods.',
+      'A line of airships from a home of yours to a village brings you a kite at once. From then on, you get one more whenever the number of the village is rolled. Several players can trade with the same village.',
+      'Every two kites are worth 1 point.',
+      'A village has 5 kites. When it has fewer than it owes, the rest come from the 10 spare ones; if those are too few as well, nobody gets any. A village with none left gives nothing more.',
+      'You can only send the raider once a line of yours reaches a village. From someone with an airship beside it you take a good or a kite, as you like.',
+      'There is no longest route on this map, and the airships of a line that reaches a village stay where they are.',
+      'The game also ends as soon as only 3 villages have kites left. Then the most points win, and if several have as many, the most kites.',
+      'When the gardens are shuffled, the host chooses which 12 the storm begins on.',
+      'Tap a village to see how many kites it has.',
     ],
   },
   {

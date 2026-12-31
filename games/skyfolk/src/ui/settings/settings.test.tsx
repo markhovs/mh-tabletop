@@ -60,6 +60,16 @@ it('shows the maps only with Skyfarers, and remembers the one chosen', async () 
   expect(changed).toHaveBeenLastCalledWith({ board: 'balanced', map: 'fog' });
 });
 
+it('tells what the maps with lanterns and kites are about', async () => {
+  const screen = await render(<Host given={{ map: 'lanterns', board: 'first' }} />);
+  const maps = screen.getByRole('group', { name: 'Map' });
+  await expect.element(maps.getByRole('radio', { name: 'Lost Lanterns' })).toBeChecked();
+  await expect.element(screen.getByText('13 points win')).toBeVisible();
+  await maps.getByRole('radio', { name: 'The Kitemakers' }).click();
+  expect(changed).toHaveBeenLastCalledWith({ board: 'first', map: 'kites' });
+  await expect.element(screen.getByText('14 points win')).toBeVisible();
+});
+
 const layouts = (screen: { container: HTMLElement }) =>
   [...screen.container.querySelectorAll<HTMLInputElement>('[name="layout"]')].map(
     ({ labels, checked }) => `${labels?.[0]?.textContent}${checked ? ' *' : ''}`,

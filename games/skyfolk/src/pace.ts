@@ -52,6 +52,12 @@ export function lengthOf(what: Happening): number {
     }
     case 'harvest':
       return Object.keys(what.got).length > 0 ? PACE.harvest : PACE.nothing;
+    case 'took':
+      return what.gift.kind === 'card' ? PACE.card : PACE.flight + 100;
+    case 'village':
+      return what.kite ? PACE.flight + 100 : PACE.nothing;
+    case 'kites':
+      return what.from.length > 0 ? PACE.harvest : PACE.nothing;
     case 'goods':
     case 'returned':
     case 'stolen':

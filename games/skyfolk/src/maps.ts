@@ -3,7 +3,8 @@ import { hexagons, LARGE, type Land, SMALL } from './land';
 import type { Board, Garden, Good, MapId } from './types';
 
 /** What the host can choose besides the island alone. */
-export type Chart = 'shores' | 'islands' | 'fog' | 'desert' | 'world';
+export type Chart =
+  'shores' | 'islands' | 'fog' | 'desert' | 'lanterns' | 'kites' | 'world';
 
 /** Goods by their letter. */
 const LETTERS = 'FHPWM';
@@ -81,10 +82,11 @@ export function chartOf(map: MapId): Chartered {
   return made;
 }
 
-/** The map for so many players: three and four have their own, five plays that of six. */
+/** The map for so many players: five play that of six, and three some of those of four. */
 export const mapFor = (chart: Chart, players: number): MapId => {
   if (players > 4) return `${chart}-6`;
-  return chart === 'world' || players === 4 ? `${chart}-4` : `${chart}-3`;
+  if (chart === 'world' || chart === 'lanterns' || chart === 'kites') return `${chart}-4`;
+  return players === 4 ? `${chart}-4` : `${chart}-3`;
 };
 
 /** Whether the map comes out differently each time, `drawn` as in its plan or not. */
@@ -94,7 +96,7 @@ export function isMixed(map: MapId, drawn: boolean): boolean {
 }
 
 /** Where a place lies, by its half widths and row. */
-export function hexAt({ land }: Chartered, [x, row]: Spot): number {
+export function hexAt({ land }: Pick<Chartered, 'land'>, [x, row]: Spot): number {
   return land.hexes.findIndex((hex) => hex.x === x && hex.y === row * 3);
 }
 
@@ -117,6 +119,13 @@ export const isGround = ({ gardens }: Pick<Board, 'gardens'>, hex: number): bool
   const garden = gardens[hex];
   return garden !== undefined && (garden.kind ?? 'golden') === 'golden';
 };
+
+/** Whether someone can live at a garden, and the storm go there. */
+export const isLived = (board: Board, hex: number): boolean =>
+  isGround(board, hex) &&
+  (board.map === undefined ||
+    !chartOf(board.map).plan.bare ||
+    board.gardens[hex]?.number !== null);
 
 /**
  * Which island every place belongs to, on a map: as its plan has it, or else

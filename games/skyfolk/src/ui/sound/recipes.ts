@@ -511,6 +511,46 @@ const RECIPES = {
       wet: 0.4,
     });
   },
+  /** A lost lantern: its flame wakes, and four warm bells rise. */
+  lantern(take: Sound) {
+    take.hiss(0, {
+      from: 900,
+      to: 2400,
+      q: 0.8,
+      up: 0.12,
+      down: 0.3,
+      level: 0.1,
+      wet: 0.4,
+    });
+    [2, 4, 5, 7].forEach((step, i) => {
+      bell(take, note(step, 523), 0.06 + i * 0.13, 0.1, 1.9);
+    });
+  },
+  /** Kites leave their string: cloth in the wind, and a whistle that climbs. */
+  kite(take: Sound) {
+    take.file(any('cloth-1', 'cloth-2'), 0, { level: 0.5, rate: 1.35, wet: 0.2 });
+    times(6, (i) => {
+      take.hiss(0.05 + i * 0.07, {
+        from: near(1500, 0.2),
+        to: 2300,
+        q: 1.6,
+        up: 0.015,
+        down: 0.05,
+        level: 0.11 * (1 - i * 0.1),
+        wet: 0.25,
+      });
+    });
+    const first = any(5, 7);
+    [0, 2, 4].forEach((step, i) => {
+      take.tone(note(first + step), 0.12 + i * 0.12, {
+        type: 'triangle',
+        up: 0.02,
+        down: 0.45,
+        level: 0.08,
+        wet: 0.55,
+      });
+    });
+  },
   /** The longest route, or the storm circle. */
   prize(take: Sound) {
     [5, 7, 8, 10, 12].forEach((step, i) => {

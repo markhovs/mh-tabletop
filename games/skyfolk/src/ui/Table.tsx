@@ -21,19 +21,21 @@ import {
   noticeAt,
   resultFrame,
   shapeOf,
+  spareAt,
 } from './layout';
 import { Near } from './Near';
 import { PersonPanel, useRouteLook } from './Person';
 import { usePlaying, useReceived } from './Playing';
 import { confirm, namesAt, Prompt } from './Prompt';
 import { Scene } from './Scene';
+import { Spare } from './Spare';
 import { hear, useSoundFiles, useWind } from './sound/play';
 import { pointsSeen, questionOf } from './staging';
 import { isStormy } from './storm';
 import { OfferPanel, TradePanel } from './Trade';
 import s from './table.module.css';
-import { choiceOf, isAsked, tipFor } from './turns';
-import type { Choice } from './world/world';
+import { choiceOf, isAsked, lookAt, type Sight, tipFor } from './turns';
+import type { Place } from './world/world';
 
 type Props = TableProps<SkyfolkView, SkyfolkIntent>;
 
@@ -48,7 +50,7 @@ export function Table(props: Props) {
   const nameOf = namesAt(props);
   const asked = open && isAsked(view);
   const busy = pending !== null || !connected;
-  const choice = asked ? choiceOf(view, plan.tool, plan.from) : null;
+  const choice = asked ? choiceOf(view, plan.tool, plan.from, plan.trades) : null;
   const chosen =
     choice !== null && plan.chosen !== null && choice.places.includes(plan.chosen)
       ? plan.chosen
@@ -59,6 +61,7 @@ export function Table(props: Props) {
   useCalls(view, asked, room.turn?.seconds ?? 0);
   useFreshPlans(view, playing);
   useRouteLook(view);
+  useSight(view);
   useRefusal(props, playing);
   const flares = useFlares(props);
 
@@ -100,7 +103,8 @@ export function Table(props: Props) {
         frame={frame}
         choice={choice}
         chosen={chosen}
-        onChoose={(at) => change({ chosen: at })}
+        onChoose={(at) => change({ chosen: at, sight: null })}
+        onLook={(sight) => change({ sight })}
         onConfirm={(at) => {
           if (choice !== null && (choice.picks || !busy))
             confirm(view, choice, at, send, change);
@@ -132,6 +136,9 @@ export function Table(props: Props) {
               </svg>
             </Knob>
           )}
+          {winner !== null ? null : (
+            <Spare view={view} place={spareAt(view.players.length, stage, insets)} />
+          )}
           {winner === null && (shape === 'short' || you === null) ? (
             <div
               className={s.words}
@@ -145,7 +152,14 @@ export function Table(props: Props) {
             </div>
           ) : null}
           {choice !== null && chosen !== null && shape === 'large' ? (
-            <Tip {...props} choice={choice} at={chosen} />
+            <Tip
+              {...{ view, stage, insets }}
+              place={{ what: choice.what, at: chosen }}
+              words={tipFor(view, choice, chosen, nameOf)}
+            />
+          ) : null}
+          {plan.sight !== null && chosen === null && shape === 'large' ? (
+            <SightTip {...{ view, stage, insets }} sight={plan.sight} />
           ) : null}
           <Panels {...props} asked={asked} open={open} />
           {view.step.kind === 'over' ? null : (
@@ -205,10 +219,30 @@ function Panels(props: Props & { asked: boolean; open: boolean }) {
   }
 }
 
+/** About a village, or what lies at a small island. */
+function SightTip({
+  sight,
+  ...props
+}: Pick<Props, 'view' | 'stage' | 'insets'> & { sight: Sight }) {
+  const { now } = usePlaying(props.view);
+  const words = lookAt({ ...now, you: props.view.you }, sight);
+  return words === null ? null : <Tip {...props} place={sight} words={words} />;
+}
+
+/** How far under the middle of something its words begin, where they can't be above it. */
+const UNDER = { place: 74, village: 40 };
+
 /** Above a place you chose: what it is good for. */
-function Tip({ choice, at, ...props }: Props & { choice: Choice; at: number }) {
-  const { what } = choice;
-  const { view, stage, insets } = props;
+function Tip({
+  place: { what, at },
+  words: { title, text },
+  view,
+  stage,
+  insets,
+}: Pick<Props, 'view' | 'stage' | 'insets'> & {
+  place: Place;
+  words: { title: string; text: string };
+}) {
   const { world } = usePlaying(view);
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -219,22 +253,39 @@ function Tip({ choice, at, ...props }: Props & { choice: Choice; at: number }) {
       const [x, y] = world.screen({ what, at }, true);
       const half = tip.offsetWidth / 2 + 8;
       const left = Math.max(half, Math.min(stage.width - half, x));
-      // Under the place where there is no room above it.
+      // Under the place where there is no room above it, and never over the kites of a village.
       const above = y - 12 - tip.offsetHeight;
-      const top = above < insets.top ? y + 74 : above;
+      const top =
+        what === 'village'
+          ? y + UNDER.village
+          : above < insets.top
+            ? y + UNDER.place
+            : above;
       // On whole pixels, or the seams of the sign can be seen.
       tip.style.transform = `translate(${Math.round(left - tip.offsetWidth / 2)}px, ${Math.round(top)}px)`;
     };
     follow();
     return world.follow(follow);
   });
-  const { title, text } = tipFor(view, choice, at, namesAt(props));
   return (
     <div ref={box} data-place="tip" className={s.tip}>
       <b>{title}</b>
       {text}
     </div>
   );
+}
+
+/** How long someone reads about what they tapped, in ms. */
+const READ = 6_000;
+
+function useSight(view: SkyfolkView) {
+  const { plan, change } = usePlaying(view);
+  const { sight } = plan;
+  useEffect(() => {
+    if (sight === null) return;
+    const timer = setTimeout(() => change({ sight: null }), READ);
+    return () => clearTimeout(timer);
+  }, [sight, change]);
 }
 
 /** Whatever you were about to do, the table has moved on. */
@@ -254,6 +305,8 @@ function useFreshPlans(
       chosen: null,
       giving: none(),
       note: null,
+      trades: undefined,
+      victim: null,
       ...(stays ? {} : { panel: null }),
     });
   }, [question, change]);

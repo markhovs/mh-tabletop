@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 import { SIDES, sideOf } from '../content/people';
-import { type NameOf, things } from '../content/words';
+import { looks, type NameOf, things } from '../content/words';
 import { longestRoute } from '../island';
 import { landOf } from '../maps';
 import { PACE } from '../pace';
@@ -20,7 +20,7 @@ import { HOLD } from './flare';
 import s from './island.module.css';
 import { usePlaying } from './Playing';
 import { hear } from './sound/play';
-import { gardenName, placeName } from './turns';
+import { gardenName, lookAt, placeName, type Sight } from './turns';
 import type { Frame } from './world/eye';
 import type { Choice, Place, Standing, World } from './world/world';
 
@@ -38,6 +38,7 @@ export function Island({
   chosen,
   onChoose,
   onConfirm,
+  onLook,
   flares,
 }: {
   view: SkyfolkView;
@@ -47,6 +48,8 @@ export function Island({
   chosen: number | null;
   onChoose(at: number | null): void;
   onConfirm(at: number): void;
+  /** Something explains itself, or nothing any more. */
+  onLook(sight: Sight | null): void;
   /** Sends flares over the gardens, for whoever may. */
   flares: Sender | null;
 }) {
@@ -100,7 +103,10 @@ export function Island({
 
   useWorld(world, view, frame, choice, chosen, () => setState('ready'));
 
-  const { press, ring } = usePress(world, choice, chosen, onChoose, onConfirm, flares);
+  const { press, ring } = usePress({
+    ...{ world, choice, chosen, flares },
+    ...{ onChoose, onConfirm, onLook },
+  });
   const { you, players } = view;
   return (
     <div className={s.island}>
@@ -147,6 +153,7 @@ export function Island({
           onPress={flares.send}
         />
       )}
+      {world === null ? null : <Sights {...{ view, world, onLook }} />}
       {state === 'ready' ? null : (
         <div role="status" className={s.word}>
           <p>{things[state]}</p>
@@ -163,6 +170,38 @@ export function Island({
       )}
     </div>
   );
+}
+
+/** The villages, and all that lies at the small islands, for the keyboard. */
+function Sights({
+  view,
+  world,
+  onLook,
+}: {
+  view: SkyfolkView;
+  world: World;
+  onLook(sight: Sight): void;
+}) {
+  const { now } = usePlaying(view);
+  return (['village', 'gift'] as const).map((what) => {
+    const all = Object.keys((what === 'village' ? now.villages : now.gifts) ?? {});
+    if (all.length === 0) return null;
+    const nameAt = (at: number) => {
+      const { title, text } = lookAt({ ...now, you: view.you }, { what, at }) ?? {};
+      const village = now.villages?.[at];
+      const name = what === 'village' && village ? looks.name(village.number) : null;
+      return [name, title, text].filter(Boolean).join('. ');
+    };
+    return (
+      <Places
+        key={what}
+        {...{ world, what, nameAt }}
+        places={all.map(Number)}
+        label={looks.label[what]}
+        onPress={(at) => onLook({ what, at })}
+      />
+    );
+  });
 }
 
 /** Where a flare may be sent from the keyboard: the gardens, and the clouds. */
@@ -186,6 +225,8 @@ function useWorld(
     board: JSON.stringify(now.board),
     pieces: JSON.stringify([now.homes, now.bridges, now.airships]),
     prizes: JSON.stringify(now.prizes ?? {}),
+    gifts: JSON.stringify(now.gifts ?? {}),
+    villages: JSON.stringify(now.villages ?? {}),
     choice: JSON.stringify(choice),
     frame: JSON.stringify(frame),
   };
@@ -232,6 +273,14 @@ function useWorld(
   useEffect(() => {
     world?.honour(latest.current.now.prizes ?? {});
   }, [world, key.prizes]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: by what is in it
+  useEffect(() => {
+    world?.gifts(latest.current.now.gifts ?? {});
+  }, [world, key.gifts]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: by what is in it
+  useEffect(() => {
+    world?.villages(latest.current.now.villages ?? {});
+  }, [world, key.villages]);
   useEffect(() => {
     // There is none on the island alone.
     if (now.raider === undefined) return;
@@ -270,14 +319,23 @@ function useWorld(
  * Taps on the island: the first shows what a place is good for, the second takes
  * it. Whoever holds still on a garden, or clicks it with the right button, sends a flare.
  */
-function usePress(
-  world: World | null,
-  choice: Choice | null,
-  chosen: number | null,
-  onChoose: (at: number | null) => void,
-  onConfirm: (at: number) => void,
-  flares: Sender | null,
-) {
+function usePress({
+  world,
+  choice,
+  chosen,
+  flares,
+  onChoose,
+  onConfirm,
+  onLook,
+}: {
+  world: World | null;
+  choice: Choice | null;
+  chosen: number | null;
+  flares: Sender | null;
+  onChoose(at: number | null): void;
+  onConfirm(at: number): void;
+  onLook(sight: Sight | null): void;
+}) {
   const down = useRef<{ x: number; y: number; garden: number | null } | null>(null);
   const fingers = useRef(0);
   /** Whether the place was tapped, so a mouse that passes by doesn't change it. */
@@ -346,7 +404,15 @@ function usePress(
         if (from.garden !== null) flares?.send(from.garden);
         return;
       }
-      if (choice === null) return;
+      const look = () => {
+        const sight = world?.sight(...pointOf(event), REACH.tap) ?? null;
+        if (sight !== null) hear('tap');
+        onLook(sight);
+      };
+      if (choice === null) {
+        look();
+        return;
+      }
       const at = find(event, REACH.tap);
       if (
         at !== null &&
@@ -360,6 +426,7 @@ function usePress(
       fixed.current = at !== null;
       if (at !== null) hear('tap');
       onChoose(at);
+      if (at === null) look();
     },
     onPointerMove(event: PointerEvent<HTMLElement>) {
       if (holding.current.length > 0 && slipped(event)) letGo();

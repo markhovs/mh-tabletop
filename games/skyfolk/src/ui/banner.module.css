@@ -193,6 +193,22 @@
   height: 18px;
 }
 
+.kites {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: lining-nums;
+  line-height: 1;
+  color: var(--ink, #fff);
+}
+
+.kites img {
+  width: 20px;
+  height: 20px;
+}
+
 .holds:has(> :nth-child(2)) svg {
   width: 11px;
   height: 11px;
@@ -316,6 +332,23 @@
   }
 }
 
+/* A line more, where a cloth is short. */
+@container (max-height: 110px) {
+  .flies .cloth {
+    gap: 2px;
+    padding-top: 11px;
+  }
+
+  .flies .kites {
+    font-size: 15px;
+  }
+
+  .flies .kites img {
+    width: 16px;
+    height: 16px;
+  }
+}
+
 /* Six across on a phone: goods and cards one under the other. */
 @container (max-width: 80px) {
   .many .cloth {
@@ -352,6 +385,17 @@
   .many .tag {
     font-size: 12px;
   }
+
+  /* With the kites under them, they are side by side again. */
+  .many.flies .holds:has(> :nth-child(2)) {
+    flex-direction: row;
+    font-size: 12px;
+  }
+
+  .many.flies .holds svg {
+    width: 9px;
+    height: 9px;
+  }
 }
 
 /* Two rows of them on a phone on its side: side by side again, and all of it lower. */
@@ -385,6 +429,20 @@
   .many .dice svg {
     width: 14px;
     height: 14px;
+  }
+
+  .many.flies .cloth {
+    gap: 0;
+    padding-top: 8px;
+  }
+
+  .many.flies .kites {
+    font-size: 12px;
+  }
+
+  .many.flies .kites img {
+    width: 12px;
+    height: 12px;
   }
 }
 

@@ -8,7 +8,7 @@ import type { SkyfolkIntent, SkyfolkView } from '../types';
 import { clothOf } from './art';
 import { Card } from './Card';
 import s from './ending.module.css';
-import { finaleOf } from './finale';
+import { finaleOf, winText } from './finale';
 import { Lanterns } from './Lanterns';
 import { hear, hearPoint } from './sound/play';
 import type { World } from './world/world';
@@ -30,9 +30,16 @@ export function Ending({
   const [{ parts, won, clear, ends }] = useState(() => finaleOf(view));
   // Whoever won may leave the table meanwhile, or has already.
   const [seat] = useState(() => room.seats.find(({ id }) => id === winner));
-  const [name] = useState(
-    () => (seat ?? room.scores.at(-1)?.players.find(({ id }) => id === winner))?.name,
-  );
+  const [title] = useState(() => {
+    const { step } = view;
+    const winners = (step.kind === 'over' ? step.winners : undefined) ?? [winner];
+    const all = [...(room.scores.at(-1)?.players ?? []), ...room.seats];
+    return winText(
+      winners,
+      you,
+      (id) => all.findLast((one) => one.id === id)?.name ?? '',
+    );
+  });
   /** How many parts were counted. */
   const [counted, setCounted] = useState(0);
   const [phase, setPhase] = useState<'counts' | 'won' | 'clear'>('counts');
@@ -106,9 +113,7 @@ export function Ending({
         )}
       </span>
       {phase !== 'counts' ? (
-        <span className={s.wins}>
-          {winner === you ? words.you : words.wins(name ?? '')}
-        </span>
+        <span className={s.wins}>{title}</span>
       ) : cards.length === 0 ? null : (
         <span className={s.cards} aria-hidden="true">
           {cards.map((kind) => (

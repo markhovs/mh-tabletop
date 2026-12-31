@@ -38,6 +38,12 @@ export function viewFor(s: SkyfolkState, viewer: PlayerId | null): SkyfolkView {
     ...(s.board.map === undefined
       ? {}
       : { airships: s.airships ?? {}, raider: s.raider ?? null, prizes: s.prizes ?? {} }),
+    ...(s.gifts === undefined
+      ? {}
+      : { gifts: s.gifts, lanterns: s.lanterns ?? {}, kept: s.kept ?? {} }),
+    ...(s.villages === undefined
+      ? {}
+      : { villages: s.villages, kites: s.kites ?? {}, spare: s.spare ?? 0 }),
     hand: viewer === null ? null : (s.hands[viewer] ?? null),
     cards: cards?.map(({ kind, turn }) => ({ kind, fresh: turn === s.turns })) ?? null,
     holds: each((p) => ({

@@ -24,6 +24,22 @@ const SIGNS = {
   shore: (
     <path d="M7 3h1.6v1.2l9.4 3-9.4 3V15H7zM3 16.5c2 0 2-1 4.5-1s2.5 1 4.5 1 2-1 4.5-1 2.5 1 4.5 1c-.8 3-4 5.5-9 5.5s-8.2-2.5-9-5.5z" />
   ),
+  lantern: (
+    <path
+      d="M12 1.5v3M12 19.5v3M8.5 5h7c3.5 5.5 3.5 8.5 0 14h-7C5 13.5 5 10.5 8.5 5z"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  ),
+  kite: (
+    <path
+      d="M12 1.5l7.5 6.5L12 17.5 4.5 8zM12 17.5c3.5 1.5 0 2.5 1.5 4.5"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+  ),
   windmill: <path d="M12 10l-7-6 1-1 7 6 6-7 1 1-6 7 7 6-1 1-6-5 2 10H8l2-9-6 5-1-1z" />,
 } as const;
 

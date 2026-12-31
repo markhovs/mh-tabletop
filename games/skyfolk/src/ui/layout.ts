@@ -34,6 +34,8 @@ const [ROW, LEAST] = [3, 76];
 const NEXT = 18;
 /** How large the button to look from above is. */
 const KNOB = 48;
+/** How wide the count of the spare kites is. */
+const SPARE = 100;
 
 /** How the banners of `count` players hang: how large, and how many in a row. */
 function hangs(count: number, stage: StageSize, insets: StageInsets) {
@@ -95,6 +97,21 @@ export function knobAt(count: number, stage: StageSize, insets: StageInsets) {
   }
 }
 
+/** Where the spare kites are counted: with the button to look from above, or across from it. */
+export function spareAt(count: number, stage: StageSize, insets: StageInsets) {
+  const knob = knobAt(count, stage, insets);
+  const shape = shapeOf(stage);
+  const many = isLarge(count);
+  const { row, height } = hangs(count, stage, insets);
+  if (shape === 'short' && !many) return { left: 14 + KNOB + 8, top: knob.top + 8 };
+  // Beside six in one row there is only room for the button.
+  if (shape === 'short' && row === count)
+    return { left: 8, top: insets.top + height + NEXT + 4 };
+  if (shape !== 'slim') return { ...knob, top: knob.top + KNOB + 8 };
+  if (many) return { left: 8, top: knob.top };
+  return { right: 10, top: insets.top + 2 + height + 6 };
+}
+
 /** Where a word to everyone is: under the banners, or beside them where there is room. */
 export function noticeAt(count: number, stage: StageSize, insets: StageInsets) {
   const shape = shapeOf(stage);
@@ -107,9 +124,9 @@ export function noticeAt(count: number, stage: StageSize, insets: StageInsets) {
     return { top: under, left: side, right: side };
   }
   const { row, height } = hangs(count, stage, insets);
-  // Six in one row leave no room beside them.
+  // Six in one row leave no room beside them; the spare kites may be under them too.
   if (many && shape === 'short' && row === count)
-    return { top: top + height + NEXT, left: 8, right: ASIDE };
+    return { top: top + height + NEXT, left: 8 + SPARE + 8, right: ASIDE };
   const beside = besideAt(count, stage, insets) + 8;
   return shape === 'short'
     ? { top, left: many ? beside + KNOB + 4 : beside, right: ASIDE }
@@ -129,6 +146,8 @@ export function resultFrame({ width, height }: StageSize): Frame {
     right: below ? 0 : RESULT.right,
     bottom: below ? height * RESULT.bottom : 10,
     left: 0,
+    flags: 0,
+    below: 0,
   };
 }
 
@@ -141,6 +160,7 @@ export function islandFrame(count: number, stage: StageSize, insets: StageInsets
   const { width, height } = stage;
   const shape = shapeOf(stage);
   const under = insets.top + hangs(count, stage, insets).height;
+  const beside = shape === 'large' && !hangsUnder(stage);
   return {
     width,
     height,
@@ -149,6 +169,9 @@ export function islandFrame(count: number, stage: StageSize, insets: StageInsets
     right: shape === 'short' ? ASIDE : 0,
     bottom: insets.bottom,
     left: shape === 'short' ? (isLarge(count) ? 190 : 150) : 0,
+    // A wide map would reach under them.
+    flags: beside ? besideAt(count, stage, insets) : 0,
+    below: beside ? under : 0,
   };
 }
 

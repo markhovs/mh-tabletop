@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import { none } from '../goods';
-import type { Goods, SkyfolkView } from '../types';
+import type { Good, Goods, SkyfolkView } from '../types';
 import type { Flare } from './flare';
 import {
   finish,
@@ -21,7 +21,7 @@ import {
   type Staging,
   shownFrom,
 } from './staging';
-import type { Tool } from './turns';
+import type { Sight, Tool } from './turns';
 import type { World } from './world/world';
 
 /** A panel that you opened. */
@@ -47,6 +47,12 @@ export interface Plan {
   note: string | null;
   /** Whose longest route is shown. */
   route: string | null;
+  /** Of several harbours you found, what the one trades that you place now. */
+  trades: Good | null | undefined;
+  /** Whom you take something from, while you choose what. */
+  victim: string | null;
+  /** What you want to know more about, on the map. */
+  sight: Sight | null;
   /** You look at the island straight from above. */
   above: boolean;
 }
@@ -59,6 +65,9 @@ export const NO_PLAN: Plan = {
   panel: null,
   note: null,
   route: null,
+  trades: undefined,
+  victim: null,
+  sight: null,
   above: false,
 };
 

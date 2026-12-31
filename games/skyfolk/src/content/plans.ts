@@ -2,6 +2,8 @@ import type { Good, MapId } from '../types';
 
 /** A place by its half widths from the middle and its row. */
 export type Spot = readonly [x: number, row: number];
+/** An edge or a corner of a garden, by its row and its place there. */
+export type Side = readonly [row: number, place: number, side: number];
 
 /** How a map can be laid differently each time. */
 export interface Mix {
@@ -13,6 +15,8 @@ export interface Mix {
   fair?: true;
   /** No 6 or 8 for golden gardens. */
   modest?: true;
+  /** No 5, 6, 8 or 9 for these. */
+  quiet?: readonly Spot[];
 }
 
 export interface Plan {
@@ -38,6 +42,23 @@ export interface Plan {
   /** Whether what the harbours trade is always shuffled. */
   shuffled?: true;
   mix?: Mix;
+  /** Laid anew, the storm begins over a 12 that the host chooses. */
+  choice?: true;
+  /** Nobody lives at gardens without a number, and the storm never goes there. */
+  bare?: true;
+  /** Lanterns and cards that lie at the small islands, and with them all the harbours. */
+  lost?: { lanterns: readonly Side[]; cards: readonly Side[] };
+  /** Where the kitemakers live, at the top and the bottom of a garden, and their numbers. */
+  villages?: readonly (readonly [
+    row: number,
+    place: number,
+    top: number,
+    bottom: number,
+  ])[];
+  /** Everyone begins with three homes, not two. */
+  third?: true;
+  /** Nobody gets anything for the longest route. */
+  routeless?: true;
   /** What the clouds hide, and the numbers for it. */
   hidden?: { places: string; numbers: readonly number[] };
   /** What lies anywhere, and the harbours that everyone places in turn. */
@@ -55,6 +76,11 @@ const NEW_SHORES = { prize: 2, goal: 14, mix: { apart: true } } as const;
 const ISLANDS = { regions: null, prize: 2, goal: 13 } as const;
 const CLOUDS = { regions: null, prize: 0, goal: 12 } as const;
 const HOLLOWS = { prize: 2, goal: 14 } as const;
+const LOST = { regions: null, prize: 0, goal: 13, storm: 'hollow', bare: true } as const;
+const KITES = {
+  ...{ regions: null, prize: 0, goal: 14 },
+  ...({ bare: true, third: true, routeless: true, shuffled: true } as const),
+};
 const ANYWHERE = { regions: null, prize: 1, goal: 12, harbours: [] } as const;
 
 export const PLANS: Record<MapId, Plan> = {
@@ -498,5 +524,166 @@ export const PLANS: Record<MapId, Plan> = {
       ],
       harbours: ELEVEN,
     },
+  },
+  'lanterns-4': {
+    ...LOST,
+    rows: [
+      'G M ~ D M W',
+      '~ ~ ~ ~ ~ ~ ~',
+      'W6 F9 M11 H5 F6 M4 ~ P',
+      'P10 H8 P4 W12 F5 P2 ~',
+      'F11 W9 M3 P8 H10 W3 ~ F',
+      '~ ~ ~ ~ ~ ~ ~',
+      'D H ~ H D G',
+    ],
+    raider: [-1, -3],
+    harbours: [
+      [0, 0, 0, 0],
+      [0, 3, 0, 1],
+      [2, 7, 5, 2],
+      [4, 7, 3, 3],
+      [6, 0, 2, 4],
+      [6, 3, 3, null],
+    ],
+    lost: {
+      lanterns: [
+        [0, 0, 5],
+        [0, 3, 5],
+        [0, 5, 5],
+        [2, 7, 4],
+        [4, 7, 4],
+        [6, 0, 3],
+        [6, 3, 2],
+        [6, 5, 3],
+      ],
+      cards: [
+        [0, 0, 1],
+        [0, 5, 4],
+        [6, 0, 1],
+        [6, 5, 4],
+      ],
+    },
+    shuffled: true,
+    mix: {
+      crowded: true,
+      quiet: [
+        [3, -1],
+        [4, 0],
+        [3, 1],
+      ],
+    },
+  },
+  'lanterns-6': {
+    ...LOST,
+    rows: [
+      'D D ~ G G ~ P P',
+      '~ ~ ~ ~ ~ ~ ~ ~ ~',
+      'W3 H5 M11 P8 H4 F10 W4 H3 F8 M5',
+      'F11 P12 F5 W10 P5 H9 W2 P9 H10',
+      'F6 M4 W9 H8 F11 M3 P4 W6 F3 M6',
+      '~ ~ ~ ~ ~ ~ ~ ~ ~',
+      'D D ~ M H ~ W G',
+    ],
+    raider: [-3, 3],
+    harbours: [
+      [0, 1, 5, 3],
+      [0, 3, 0, null],
+      [0, 6, 5, 0],
+      [0, 7, 5, null],
+      [6, 0, 2, 1],
+      [6, 1, 3, 2],
+      [6, 4, 3, 4],
+      [6, 6, 2, null],
+    ],
+    lost: {
+      lanterns: [
+        [0, 0, 0],
+        [0, 1, 0],
+        [0, 3, 5],
+        [0, 4, 0],
+        [0, 6, 0],
+        [6, 1, 2],
+        [6, 3, 3],
+        [6, 4, 2],
+        [6, 6, 3],
+        [6, 7, 3],
+      ],
+      cards: [
+        [0, 0, 1],
+        [0, 4, 5],
+        [0, 7, 4],
+        [6, 0, 1],
+        [6, 3, 2],
+        [6, 7, 4],
+      ],
+    },
+  },
+  'kites-4': {
+    ...KITES,
+    rows: [
+      'F4 P6 H5 P11 W8',
+      'W3 F12 ~ ~ F3 M9',
+      'W12 ~ ~ G ~ ~ ~',
+      '~ D ~ ~ D ~',
+      '~ ~ ~ G ~ ~ M2',
+      'H9 W2 ~ ~ P11 M4',
+      'P10 F6 M5 W10 H8',
+    ],
+    storm: [-6, -1],
+    raider: [7, 0],
+    harbours: [
+      [0, 0, 5, 0],
+      [0, 3, 0, 1],
+      [1, 0, 1, 2],
+      [1, 5, 4, 3],
+      [4, 6, 4, 4],
+      [5, 0, 1, null],
+      [5, 5, 3, null],
+      [6, 1, 2, null],
+      [6, 3, 3, null],
+    ],
+    villages: [
+      [2, 3, 11, 8],
+      [3, 1, 10, 9],
+      [3, 4, 4, 5],
+      [4, 3, 6, 3],
+    ],
+    mix: { crowded: true },
+    choice: true,
+  },
+  'kites-6': {
+    ...KITES,
+    rows: [
+      'F4 P6 H5 W12 H3 P11 W8',
+      'W3 F12 ~ ~ ~ ~ F3 M9',
+      'W11 ~ ~ D ~ D ~ ~ P3',
+      '~ G ~ ~ ~ ~ G ~',
+      'M8 ~ ~ D ~ D ~ ~ M2',
+      'H9 W2 ~ ~ ~ ~ P11 M4',
+      'P10 F6 M5 F11 F8 W10 H6',
+    ],
+    storm: [-8, -1],
+    raider: [9, 0],
+    harbours: [
+      [0, 0, 5, 0],
+      [0, 3, 0, 1],
+      [0, 5, 0, 2],
+      [1, 0, 1, 2],
+      [1, 7, 4, 3],
+      [4, 8, 4, 4],
+      [5, 0, 1, null],
+      [5, 7, 3, null],
+      [6, 1, 2, null],
+      [6, 2, 3, null],
+      [6, 5, 3, null],
+    ],
+    villages: [
+      [2, 3, 2, 5],
+      [2, 5, 10, 8],
+      [3, 1, 4, 9],
+      [3, 6, 4, 5],
+      [4, 3, 6, 12],
+      [4, 5, 9, 10],
+    ],
   },
 };

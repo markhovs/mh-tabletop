@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { told } from '../content/words';
 import { Game } from '../testing';
 import { history } from './log';
 
@@ -30,4 +31,23 @@ it('gives every line a name of its own that stays', () => {
   const ids = after.map(({ id }) => id);
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids).toEqual(expect.arrayContaining(before.map(({ id }) => id)));
+});
+
+it('says which of two villages gave nothing', () => {
+  const kites = (from: number[], short: number[]) =>
+    told(
+      {
+        type: 'kites',
+        from: from.map((at) => ({ at, to: ['p1'], spare: 0 })),
+        short,
+      },
+      (id) => id,
+    ).map(({ text }) => text);
+  expect(kites([], [3])).toEqual([
+    'There were too few kites for everyone, so nobody got one.',
+  ]);
+  expect(kites([2], [3])).toEqual([
+    'got a kite.',
+    'The other village had too few kites for everyone, so it gave none.',
+  ]);
 });

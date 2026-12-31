@@ -40,6 +40,9 @@ it.each([
   // What the clouds hide, and what others chose at a golden garden.
   ['the cloud islands', [4], 4, 'fog'],
   ['the unknown sky', [4], 5, 'world'],
+  // The cards that lie at the small islands.
+  ['the lost lanterns', [4], 6, 'lanterns'],
+  ['the kitemakers', [3], 7, 'kites'],
 ])(
   'tells nobody a hand, a card or a seat secret, from the lobby to a rematch: %s',
   (_, tables, first, map) => {

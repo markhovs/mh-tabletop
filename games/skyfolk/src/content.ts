@@ -28,7 +28,19 @@ export const PIECES: Record<Piece, number> = {
   windmill: 4,
 };
 
-export const POINTS = { cottage: 1, windmill: 2, route: 2, circle: 2, landmark: 1 };
+export const POINTS = {
+  cottage: 1,
+  windmill: 2,
+  lantern: 1,
+  route: 2,
+  circle: 2,
+  landmark: 1,
+};
+/**
+ * The kites each village begins with, those that are spare, how many make a point, and
+ * how many villages have some left when the game ends.
+ */
+export const KITES = { each: 5, spare: 10, point: 2, last: 3 };
 export const TO_WIN = 10;
 
 /** Whoever holds more than this when a 7 is rolled returns half. */

@@ -4,22 +4,28 @@ import { useState } from 'react';
 import { isLandmark } from '../content';
 import { SIDES, sideOf } from '../content/people';
 import { ending as words } from '../content/words';
+import { chartOf } from '../maps';
 import type { SkyfolkView, Source } from '../types';
 import { clothOf } from './art';
-import { partsOf } from './finale';
+import { partsOf, winText } from './finale';
 import { Icon } from './Icon';
 import { Lanterns } from './Lanterns';
 import s from './result.module.css';
 
-const COLUMNS: readonly Source[] = ['cottage', 'windmill', 'route', 'circle', 'landmark'];
-const MAP_COLUMNS: readonly Source[] = [
-  'cottage',
-  'windmill',
-  'shore',
-  'route',
-  'circle',
-  'landmark',
-];
+/** All that brings points on a map, or on the island alone. */
+function columnsFor({ map }: SkyfolkView['board']): Source[] {
+  const plan = map === undefined ? null : chartOf(map).plan;
+  return [
+    'cottage',
+    'windmill',
+    ...(plan !== null && plan.prize > 0 ? (['shore'] as const) : []),
+    ...(plan?.lost === undefined ? [] : (['lantern'] as const)),
+    ...(plan?.villages === undefined ? [] : (['kite'] as const)),
+    ...(plan?.routeless ? [] : (['route'] as const)),
+    'circle',
+    'landmark',
+  ];
+}
 
 /** Who won, and what everyone's points were for. */
 export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
@@ -39,14 +45,19 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
         <h2>{words.gone}</h2>
       </div>
     );
-  const { winner } = view.step;
+  const { winner, winners = [winner], last = false } = view.step;
   const landmarks = (view.landmarks?.[winner] ?? []).filter(isLandmark);
   const ranked = [...view.players].sort(
     (a, b) =>
-      Number(b === winner) - Number(a === winner) ||
+      Number(winners.includes(b)) - Number(winners.includes(a)) ||
       (view.points[b] ?? 0) - (view.points[a] ?? 0),
   );
-  const columns = view.board.map === undefined ? COLUMNS : MAP_COLUMNS;
+  const top = view.points[winner];
+  // Then the kites decided.
+  const kites = view.players.some(
+    (id) => !winners.includes(id) && view.points[id] === top,
+  );
+  const columns = columnsFor(view.board);
   const parts = (id: string) => {
     const all = partsOf(view, id);
     return columns.map((column) =>
@@ -64,8 +75,9 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
           <Lanterns lit={view.points[winner] ?? 0} goal={view.goal} />
           <b>{view.points[winner]}</b>
         </span>
-        <h2>{winner === you ? words.you : words.wins(names.get(winner) ?? '')}</h2>
+        <h2>{winText(winners, you, (id) => names.get(id) ?? '')}</h2>
       </div>
+      {last ? <p>{words.last(kites)}</p> : null}
       {landmarks.length > 0 ? <p>{words.revealed(landmarks)}</p> : null}
       <table>
         <thead>
@@ -86,7 +98,7 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
         </thead>
         <tbody>
           {ranked.map((id) => (
-            <tr key={id} className={cx(id === winner && s.won)}>
+            <tr key={id} className={cx(winners.includes(id) && s.won)}>
               <th scope="row">
                 <span className={s.who}>
                   <i style={{ background: SIDES[sideOf(view.players, id)].colour }} />

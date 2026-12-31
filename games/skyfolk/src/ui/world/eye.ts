@@ -10,6 +10,9 @@ export interface Frame {
   right: number;
   bottom: number;
   left: number;
+  /** How far the banners reach over the window's first corner. */
+  flags: number;
+  below: number;
 }
 
 /** What must be seen from the start, and how much room it takes around it on the screen. */
@@ -37,7 +40,20 @@ const LIFT = 0.4;
 /** How far out something behind the camera is, in halves of the screen. */
 const AWAY = 9;
 
-const EMPTY: Frame = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
+/** How far the picture may move down to where the banners end, as parts of the way. */
+const LOWER = [0, 0.25, 0.5, 0.75, 1];
+
+/** Before there is a window. */
+export const EMPTY: Frame = {
+  width: 1,
+  height: 1,
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+  flags: 0,
+  below: 0,
+};
 
 export class Eye {
   readonly camera = new PerspectiveCamera(32, 1, 0.1, 220);
@@ -123,9 +139,31 @@ export class Eye {
     this.#reach = isMap ? REACH.map : REACH.island;
   }
 
-  resize(frame: Frame, seen: readonly Seen[]) {
-    this.#frame = frame;
+  /** `seen` is always there; what is `far` out comes and goes, and never moves the picture down. */
+  resize(frame: Frame, seen: readonly Seen[], far: readonly Seen[] = []) {
     this.#seen = seen;
+    const { top, below } = frame;
+    let best = Number.POSITIVE_INFINITY;
+    let lower = top;
+    // A wide map is larger some way down than behind the banners' corner.
+    for (const part of below > top ? LOWER : []) {
+      this.#show({ ...frame, top: top + (below - top) * part });
+      const distance = this.#distance(...this.angle);
+      if (distance >= best) continue;
+      best = distance;
+      lower = this.#frame.top;
+    }
+    this.#show({ ...frame, top: lower });
+    this.#seen = [...seen, ...far];
+  }
+
+  /** What is free for the island, once the picture has moved down. */
+  get frame(): Frame {
+    return this.#frame;
+  }
+
+  #show(frame: Frame) {
+    this.#frame = frame;
     const { width, height, top, right, bottom, left } = frame;
     this.camera.aspect = width / height;
     this.camera.setViewOffset(
@@ -141,7 +179,7 @@ export class Eye {
 
   /** How far away all of the island is in the picture. */
   #distance(down: number, around: number): number {
-    const { width, height, top, right, bottom, left } = this.#frame;
+    const { width, height, top, right, bottom, left, flags, below } = this.#frame;
     const { position, quaternion } = this.camera.clone();
     let distance = 8;
     for (let i = 0; i < 60; i++) {
@@ -156,6 +194,7 @@ export class Eye {
           px > left + across &&
           px < width - right - across &&
           py > top + up &&
+          (px > flags || py > below) &&
           py < height - bottom - up
         );
       });

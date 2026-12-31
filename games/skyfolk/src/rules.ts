@@ -39,11 +39,16 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
       type: z.literal('place'),
       at: place,
       airship: z.boolean().optional(),
+      good: good.nullable().optional(),
     }),
     z.strictObject({ type: z.literal('return'), goods }),
     z.strictObject({ type: z.literal('storm'), to: place }),
     z.strictObject({ type: z.literal('raid'), to: place.nullable() }),
-    z.strictObject({ type: z.literal('steal'), from: player }),
+    z.strictObject({
+      type: z.literal('steal'),
+      from: player,
+      kite: z.boolean().optional(),
+    }),
     z.strictObject({ type: z.literal('pick'), goods }),
     z.strictObject({ type: z.literal('sail'), from: place, to: place }),
     z.strictObject({
@@ -83,7 +88,8 @@ export const skyfolk: GameModule<SkyfolkState, SkyfolkIntent, SkyfolkView> = {
   turnKey: stepKey,
   stepSeconds: ({ shows }, turnSec) => turnSec + Math.ceil(shows / 1000),
   standInPace: (s) => lengthOfAll(latest(s)) + THINKS_MS,
-  result: ({ step }) => (step.kind === 'over' ? { winners: [step.winner] } : null),
+  result: ({ step }) =>
+    step.kind === 'over' ? { winners: step.winners ?? [step.winner] } : null,
   summarize: (s) => ({
     points: Object.fromEntries(s.players.map((p) => [p, pointsOf(s, p)])),
   }),

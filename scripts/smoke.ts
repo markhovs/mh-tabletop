@@ -3,7 +3,7 @@
  * is sent: first the sandbox, a game and a rematch, then a table with a
  * password where someone watches, a player is removed and replaced, another
  * reconnects, and one more joins between games, then two whole Shootouts, the
- * second with Cowtown, an Ember Temple, and last a Mutiny. Fails if any message
+ * second with Cowtown, an Ember Temple, a Mutiny, and last the turns of a few rounds of Skyfolk. Fails if any message
  * reaches someone carrying another player's hand, role, crew or seat secret, or
  * the password.
  *

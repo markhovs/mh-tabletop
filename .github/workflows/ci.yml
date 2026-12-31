@@ -8,8 +8,8 @@ on:
 permissions: {}
 
 # A newer push to a pull request replaces the run before, and closing it ends
-# the run (see previews.yml). Runs on main never cancel each other: they deploy
-# one after the other.
+# the run (see previews.yml). Runs on main deploy one after the other; of
+# those that still wait, only the newest runs.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('pull-request-{0}', github.event.number) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

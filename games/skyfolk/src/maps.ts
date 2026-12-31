@@ -152,6 +152,9 @@ export const isGround = ({ gardens }: Pick<Board, 'gardens'>, hex: number): bool
   return garden !== undefined && (garden.kind ?? 'golden') === 'golden';
 };
 
+export const isSky = ({ gardens }: Pick<Board, 'gardens'>, hex: number): boolean =>
+  gardens[hex]?.kind === 'sky';
+
 /** Whether someone can live at a garden, and the storm go there. */
 export const isLived = (board: Board, hex: number): boolean =>
   isGround(board, hex) &&

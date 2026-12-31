@@ -19,7 +19,7 @@ function stockOf(s: SkyfolkState): Goods {
   const supply = supplyOf(s);
   const stock = none();
   // Whoever chooses at the golden gardens may count it.
-  if (s.step.kind === 'golden') return supply;
+  if (s.step.kind === 'golden' && s.step.dice === undefined) return supply;
   for (const good of ALL_GOODS) stock[good] = Math.min(2, supply[good]);
   return stock;
 }

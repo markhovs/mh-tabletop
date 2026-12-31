@@ -29,7 +29,6 @@ import {
   homesOf,
   isFree,
   islandsAt,
-  isSky,
   longestRoute,
   moorings,
   movable,
@@ -41,7 +40,7 @@ import {
 } from '../island';
 import { cornerOf, edgeOf } from '../land';
 import { canAttack, nextOnLine, stillToFly } from '../lines';
-import { chartOf, cornerAt, isLived, landOf, placeOf, planOf } from '../maps';
+import { chartOf, cornerAt, isLived, isSky, landOf, placeOf, planOf } from '../maps';
 import {
   type Good,
   type Goods,
@@ -524,7 +523,7 @@ export function lookAt(
       const rising = wonder === null ? undefined : now.wonders?.[wonder];
       if (wonder === null || rising === undefined) return null;
       const { by, level } = rising;
-      return looks.wonder(wonder, by === null || by === you ? by : nameOf(by), level);
+      return looks.wonder(wonder, by === null ? null : nameOf(by), level);
     }
   }
 }

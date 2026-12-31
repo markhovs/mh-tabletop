@@ -9,14 +9,17 @@ import {
   isOpen,
   lineOf,
   nextOnLine,
+  stillToFly,
   stormshipsOf,
 } from './lines';
 import { chartOf, cornerAt, edgeAt, placeOf } from './maps';
+import { stepKey } from './pace';
 import { prowl, takeCrews } from './raids';
 import { skyfolk } from './rules';
 import { draft, pointsOf } from './state';
 import { Game } from './testing';
 import type { Goods, MapId, SkyfolkState } from './types';
+import { questionOf } from './ui/staging';
 
 const names = (count: number) => Array.from({ length: count }, (_, i) => `p${i + 1}`);
 const RICH: Goods = [3, 3, 3, 3, 3];
@@ -195,6 +198,44 @@ describe('a line to the west', () => {
     }
   });
 
+  it('can still begin from another home when the first is closed in', () => {
+    const { state } = on({ airships: {}, homes: {} });
+    const { land } = chartOf(FOUR);
+    const from = (...corners: number[]): SkyfolkState => ({
+      ...state,
+      homes: Object.fromEntries(corners.map((at) => [at, { by: 'p1', windmill: false }])),
+    });
+    const [first = -1, ...rest] = firstCorners(state).filter((at) =>
+      Number.isFinite(stillToFly(from(at), 'p1')),
+    );
+    const other = rest.at(-1) ?? -1;
+    const around = land.corners[first]?.edges ?? [];
+    const airships = Object.fromEntries(around.map((edge) => [edge, 'p2']));
+    expect(stillToFly({ ...from(first), airships }, 'p1')).toBe(Number.POSITIVE_INFINITY);
+    expect(stillToFly({ ...from(first, other), airships }, 'p1')).toBe(
+      stillToFly(from(other), 'p1'),
+    );
+  });
+
+  it('keeps its stormships when a home is built in the middle of it', () => {
+    // A line that follows the coast for a while, with homes only where it begins.
+    let tried = 0;
+    const { map = FOUR } = on().state.board;
+    chartOf(map).land.corners.forEach((_, at) => {
+      const start = on({ airships: {}, homes: { [at]: { by: 'p1', windmill: false } } });
+      if (!firstCorners(on({ homes: {} }).state).includes(at)) return;
+      const game = extend(start, 'p1');
+      if (!canAttack(game.state, 'p1')) return;
+      game.state = { ...game.state, stormships: line(game).slice(0, 5) };
+      for (const corner of placesFor(game.state, 'p1', 'cottage')) {
+        const homes = { ...game.state.homes, [corner]: { by: 'p1', windmill: false } };
+        expect(stormshipsOf({ ...game.state, homes }, 'p1')).toHaveLength(5);
+        tried++;
+      }
+    });
+    expect(tried).toBeGreaterThan(0);
+  });
+
   it('never branches or goes past the roost', () => {
     const game = extend(on({ hands: hands(RICH) }), 'p1', 3);
     const { map = FOUR } = game.state.board;
@@ -356,6 +397,16 @@ describe('the fleet', () => {
     game.state = { ...game.state, stormships: line(game).slice(0, 2) };
     dice(game, 1, 3);
     expect(game.step).toMatchObject({ kind: 'golden', owes: { p1: 1 } });
+    // Nobody learns how much of everything the others hold.
+    expect(Math.max(...(game.view('p2').stock ?? []))).toBe(2);
+    // The golden gardens would ask the same of them right after it.
+    const after: SkyfolkState = {
+      ...game.state,
+      step: { kind: 'golden', owes: { p1: 1 }, number: 4, next: { kind: 'act' } },
+    };
+    expect(stepKey(after)).not.toBe(stepKey(game.state));
+    const asked = (s: SkyfolkState) => questionOf(skyfolk.viewFor(s, 'p1'));
+    expect(asked(after)).not.toBe(asked(game.state));
     game.do('p1', { type: 'pick', goods: [0, 0, 0, 0, 1] });
     expect(game.hand('p1')).toEqual([0, 0, 0, 0, 1]);
     expect(game.state.happened.at(-1)?.type).toBe('harvest');

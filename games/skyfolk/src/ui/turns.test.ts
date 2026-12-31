@@ -558,5 +558,14 @@ describe('the wonders', () => {
         expect(said?.title).toMatch(/Theatre|Wall|Bridge|Owl|Palace/);
       }
     expect(lookAt(view, { what: 'stone', at: stone }, nameOf)).toBeNull();
+    const [first = -1] = sights.wonder;
+    const wonder = wonderAt(view, first) ?? 'wall';
+    const own = {
+      ...view,
+      wonders: { ...view.wonders, [wonder]: { by: 'p1', level: 2 } },
+    };
+    expect(lookAt(own, { what: 'wonder', at: first }, nameOf)?.text).toBe(
+      'You: step 2 of 4.',
+    );
   });
 });

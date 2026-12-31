@@ -339,6 +339,22 @@ describe('on the maps with lanterns and kites', () => {
       .toBeVisible();
   });
 
+  it('tells the winner of their own lost home, and the others of theirs', async () => {
+    const over = {
+      ...atLostHome(4, 1),
+      step: { kind: 'over', winner: ANA, last: true },
+    } as const;
+    const own = await renderTable(entry, seenBy(over, ANA));
+    await expect
+      .element(own.screen.getByText('And your lost home is free again.'))
+      .toBeVisible();
+    await own.screen.unmount();
+    const other = await renderTable(entry, seenBy(over, BEN));
+    await expect
+      .element(other.screen.getByText('And their lost home is free again.'))
+      .toBeVisible();
+  });
+
   it('names everyone who won when the kites are gone', async () => {
     const over = flying({
       step: { kind: 'over', winner: BEN, winners: [BEN, ANA], last: true },

@@ -120,4 +120,6 @@ export const stepKey = ({ turns, step }: Pick<SkyfolkState, 'turns' | 'step'>): 
     'placed' in step ? step.placed : '',
     'round' in step ? step.round : '',
     step.kind === 'harbour' ? step.left : '',
+    // Goods for driving raiders off come before those of the golden gardens.
+    step.kind === 'golden' && step.dice !== undefined,
   ].join('.');

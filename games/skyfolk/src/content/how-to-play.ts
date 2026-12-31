@@ -105,7 +105,7 @@ export const sections = [
     title: 'Raiders’ Roost',
     lines: [
       'Everyone lives on the main island, and builds bridges there. The islands in the west belong to the raiders: the only other place for a home is your own landing place there, once your line of airships gets to it.',
-      'One line of airships may lead west: from a home of yours the shortest way to your landing place, the deck in your colour, and from there to your lost home. Any others stay along the coast of the main island. Lines never get in each other’s way while they can go elsewhere.',
+      'One line of airships may lead west: from a home of yours the shortest way to your landing place, the deck in your colour, and from there to your lost home. Any others stay along the coast of the main island. A line never gets in the way of another while another way is as short.',
       'A Stormcaller makes a stormship of the airship nearest to where your line begins. With four or more players the landmarks are Stormcallers too; with three they are left out.',
       'After every roll the raiders’ fleet first flies on by the lower of the dice. It attacks everyone with a home around its place: the lower die against all their stormships. Whoever has fewer loses a good, and one more for each windmill, by chance. Whoever has more takes any good. If both are equal, nothing happens. With five or six players there is one quiet place where it attacks nobody.',
       'Once your line reaches your lost home, you can attack at the end of your turn, and that ends it. One die for the raiders against the stormships in your line: with more you win one of their 3 lairs. With fewer you lose the 2 airships nearest to them, and if both are equal, 1.',

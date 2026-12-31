@@ -83,7 +83,7 @@ export function Result({ view, room, you }: ResultProps<SkyfolkView>) {
       {wonder === null ? null : (
         <p>{level >= STEPS ? words.finished(wonder) : words.highest(wonder, level)}</p>
       )}
-      {view.roosts === undefined ? null : <p>{words.home}</p>}
+      {view.roosts === undefined ? null : <p>{words.home(winner === you)}</p>}
       {landmarks.length > 0 ? <p>{words.revealed(landmarks)}</p> : null}
       <table>
         <thead>

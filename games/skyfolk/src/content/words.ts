@@ -748,7 +748,7 @@ export const ending = {
   finished: (wonder: Wonder) => `The ${WONDER_WORDS[wonder].name} is finished!`,
   highest: (wonder: Wonder, level: number) =>
     `The ${WONDER_WORDS[wonder].name} is the highest wonder, with ${several(level, 'step')}.`,
-  home: 'And their lost home is free again.',
+  home: (yours: boolean) => `And ${yours ? 'your' : 'their'} lost home is free again.`,
   gone: 'The game is over.',
   revealed: (landmarks: readonly Landmark[]) =>
     `Hidden landmarks revealed: ${names(landmarks.map((kind) => CARDS[kind].name))}.`,

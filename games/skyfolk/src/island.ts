@@ -24,9 +24,6 @@ export const canRaid = (
   (planOf(board.map)?.raider ?? null) !== null &&
   (villages === undefined || Object.values(villages).some((v) => v.with.includes(p)));
 
-export const isSky = ({ gardens }: Board, hex: number): boolean =>
-  gardens[hex]?.kind === 'sky';
-
 /** Whether a bridge can lie there: it takes ground on one side. */
 const carries = (board: Board, edge: number): boolean =>
   edgeOf(landOf(board), edge).hexes.some((hex) => isGround(board, hex));

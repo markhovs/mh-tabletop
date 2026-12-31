@@ -20,7 +20,6 @@ import {
   freeEdgesAt,
   growsAt,
   harbourPlaces,
-  isSky,
   moorings,
   movable,
   neighbours,
@@ -30,7 +29,7 @@ import {
 } from './island';
 import { cornerOf } from './land';
 import { canAttack } from './lines';
-import { isLived, landOf } from './maps';
+import { isLived, isSky, landOf } from './maps';
 import { whyNot } from './moves';
 import { chance, handOf, pointsOf, supplyOf } from './state';
 import { ACTIONS, type Goods, type SkyfolkIntent, type SkyfolkState } from './types';

@@ -62,6 +62,18 @@ describe('the start', () => {
     }
   });
 
+  it('has other harbours each time, even with the gardens as drawn', () => {
+    for (const count of [4, 6]) {
+      const seen = Array.from({ length: 8 }, (_, i) =>
+        skyfolk
+          .create(names(count), `harbours-${i}`, { map: 'wonders', board: 'first' })
+          .board.harbours.map(({ good }) => good)
+          .join(),
+      );
+      expect(new Set(seen).size).toBeGreaterThan(1);
+    }
+  });
+
   it('lets nobody begin on a small island, at a stone or next to those of a strait', () => {
     for (const [map, count] of [
       [MAP, 4],

@@ -81,6 +81,7 @@ export const questionOf = ({ turns, step, talk: _, ...view }: SkyfolkView): stri
     'round' in step ? step.round : '',
     step.kind === 'board' ? view.total : '',
     step.kind === 'golden' ? Object.keys(step.owes).join() : '',
+    step.kind === 'golden' && step.dice !== undefined,
   ].join('.');
 
 /** The dice of the turn that is being played. */

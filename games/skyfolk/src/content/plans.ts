@@ -116,7 +116,10 @@ const ROOST = {
   ...({ prize: 0, goal: 10, storm: 'none', raider: null } as const),
   ...({ routeless: true, shuffled: true } as const),
 };
-const WONDER = { prize: 1, goal: 10, storm: 'hollow', raider: null } as const;
+const WONDER = {
+  ...({ prize: 1, goal: 10, storm: 'hollow' } as const),
+  ...({ raider: null, shuffled: true } as const),
+};
 const ANYWHERE = { regions: null, prize: 1, goal: 12, harbours: [] } as const;
 
 export const PLANS: Record<MapId, Plan> = {

@@ -183,6 +183,8 @@ export class Raids {
       );
       mark.position.set((a.x + b.x) / 2, HIGH.way, (a.z + b.z) / 2);
       mark.rotation.y = Math.atan2(a.z - b.z, b.x - a.x);
+      // Shown once the fleet is there: it may be gone for good already.
+      mark.visible = false;
       this.#arrows.push(mark);
       this.group.add(mark);
     });
@@ -231,6 +233,7 @@ export class Raids {
     const first = from === null ? goal : this.#way.indexOf(from);
     const steps = (goal - first + this.#way.length) % this.#way.length;
     fleet.visible = true;
+    for (const arrow of this.#arrows) arrow.visible = true;
     return (k) => {
       const done = Math.min(steps * k, steps);
       const passed = Math.min(Math.floor(done), Math.max(0, steps - 1));

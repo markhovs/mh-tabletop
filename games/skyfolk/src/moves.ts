@@ -22,7 +22,6 @@ import {
   freeEdgesAt,
   goldenAt,
   harbourPlaces,
-  isSky,
   moorings,
   movable,
   neighbours,
@@ -33,7 +32,7 @@ import {
 } from './island';
 import { hexOf } from './land';
 import { canAttack, nextToArm } from './lines';
-import { isLived, landOf, planOf } from './maps';
+import { isLived, isSky, landOf, planOf } from './maps';
 import { lengthOfAll, stepKey } from './pace';
 import { attackRoost, prowl } from './raids';
 import {

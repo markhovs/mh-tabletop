@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@mh-tabletop/platform": "*",
-    "@mh-tabletop/ui": "*"
+    "@mh-tabletop/ui": "*",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "motion": "15.0.3",

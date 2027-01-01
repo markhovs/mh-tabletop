@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 
 import { cornerAt, planOf } from '../../../../games/skyfolk/src/maps';
+import { hear } from '../../../../games/skyfolk/src/ui/sound/play';
 import { playTable, renderTable } from '../test/crowd';
 import {
   ANA,
@@ -24,6 +25,8 @@ vi.mock(
   '../../../../games/skyfolk/src/ui/world/world',
   () => import('../test/still-island'),
 );
+
+vi.mock('../../../../games/skyfolk/src/ui/sound/play', { spy: true });
 
 afterEach(() => page.viewport(414, 896));
 
@@ -298,7 +301,7 @@ describe('on the maps with lanterns and kites', () => {
     });
     const { screen } = await playTable(entry, played(start));
     const victim = screen
-      .getByRole('group', { name: 'What you can build' })
+      .getByRole('group', { name: 'Who do you take something from?' })
       .getByRole('button', { name: 'Bartholomew, 2 goods, 2 kites' });
     await victim.click();
     await expect.element(button(screen, 'A good')).toBeVisible();
@@ -315,7 +318,7 @@ describe('on the maps with lanterns and kites', () => {
     });
     const { screen } = await playTable(entry, played(start));
     await screen
-      .getByRole('group', { name: 'What you can build' })
+      .getByRole('group', { name: 'Who do you take something from?' })
       .getByRole('button')
       .nth(1)
       .click();
@@ -476,7 +479,7 @@ describe('a 7', () => {
     const start = rich({ step: { kind: 'steal', from: [BEN, CLEO] } });
     const { screen } = await playTable(entry, played(start));
     await screen
-      .getByRole('group', { name: 'What you can build' })
+      .getByRole('group', { name: 'Who do you take a good from?' })
       .getByRole('button', { name: 'Bartholomew, 2 goods' })
       .click();
     await expect.element(held(screen, 4, 'amber')).toBeVisible();
@@ -489,7 +492,7 @@ describe('a 7', () => {
     });
     const { screen } = await playTable(entry, played(start));
     await screen
-      .getByRole('group', { name: 'What you can build' })
+      .getByRole('group', { name: 'Who do you take a good from?' })
       .getByRole('button', { name: 'Bartholomew, 0 goods' })
       .click();
     await expect.element(button(screen, 'End turn')).toBeVisible();
@@ -506,7 +509,7 @@ describe('the storm', () => {
     const start = rich({ step: { kind: 'steal', from: [BEN, CLEO] } });
     const { screen } = await playTable(entry, played(start));
     const from = screen
-      .getByRole('group', { name: 'What you can build' })
+      .getByRole('group', { name: 'Who do you take a good from?' })
       .getByRole('button', { name: 'Bartholomew, 2 goods' });
     await expect.element(from).toBeEnabled();
     await expect.poll(stormy).toBe(true);
@@ -599,6 +602,29 @@ describe('your cards', () => {
     await expect.element(button(screen, 'amber, 0')).toBeDisabled();
     await play.click();
     await expect.element(held(screen, 5, 'silk')).toBeVisible();
+  });
+
+  it('say so when they could do nothing now', async () => {
+    const start = structuredClone(cards);
+    start.homes = {};
+    start.bridges = {};
+    start.hands = {
+      [ANA]: [19, 19, 19, 19, 19],
+      [BEN]: [0, 0, 0, 0, 0],
+      [CLEO]: [0, 0, 0, 0, 0],
+    };
+    start.cards = {
+      ...start.cards,
+      [ANA]: [
+        { kind: 'windfall', turn: 1 },
+        { kind: 'builders', turn: 1 },
+      ],
+    };
+    const { screen } = await playTable(entry, played(start));
+    await button(screen, 'Cards: 2').click();
+    await expect.element(screen.getByText('The supply is empty')).toBeVisible();
+    await expect.element(screen.getByText('No place for one now')).toBeVisible();
+    expect(button(screen, /^Play /).elements()).toEqual([]);
   });
 
   it('are closed with Escape, back to where you were', async () => {
@@ -1015,6 +1041,19 @@ describe('a table of six', () => {
     await says('No dice, and only the supply trades.');
     expect(next.elements()).toEqual([]);
     expect(button(screen, 'Offer a trade').elements()).toEqual([]);
+  });
+
+  it('rings once for the second of a pair, not again for all they build', async () => {
+    const start = six({ turn: DEV, second: true });
+    start.hands[DEV] = [2, 2, 2, 2, 2];
+    vi.mocked(hear).mockClear();
+    const { screen } = await playTable(entry, played(start, DEV));
+    const bells = () => vi.mocked(hear).mock.calls.filter(([name]) => name === 'turn');
+    await says('Your turn to build.');
+    await expect.poll(bells).toHaveLength(1);
+    await button(screen, 'Trade').click();
+    await button(screen, 'Get one more silk').click();
+    await expect.poll(bells).toHaveLength(1);
   });
 
   it('has only the supply to trade with in the second of a pair', async () => {

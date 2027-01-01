@@ -1,4 +1,5 @@
 /** What is played on the table, and which view of the game everyone sees meanwhile. */
+import { dealTime, isTense, openingTime, roundOverTime } from '../pace';
 import type { Chamber, Counts, Opening, TempleView } from '../types';
 
 export type Act =
@@ -23,46 +24,8 @@ export interface Staging {
 
 export const idle: Staging = { latest: null, steps: [] };
 
-/** The moments of an opening, in ms, one after the other. */
-export const OPENING = {
-  /** The key flies to the door. */
-  fly: 480,
-  /** It turns in the lock. */
-  turn: 220,
-  /** Everyone holds their breath: longer where it could end the game. */
-  wait: 280,
-  tenseWait: 1500,
-  /** The slab goes up, until what is behind it can be seen. */
-  slab: 520,
-  /** What was found stays in sight. */
-  empty: 650,
-  find: 1150,
-  /** The door goes back to where it stands. */
-  back: 420,
-} as const;
-
-/** The end of a round, in ms: a word about it, the torch going out, the doors leaving. */
-export const ROUND_OVER = { word: 700, torch: 1100, clear: 620 } as const;
-
 /** The end of the game, in ms: the hall changes, then each character turns around. */
 export const ENDING = { before: 900, each: 170, turn: 480, look: 1800 } as const;
-
-type Progress = Pick<TempleView, 'found' | 'total'>;
-
-/** Whether the next chamber could end the game, as everyone can see. */
-export const isTense = ({ found, total }: Progress) =>
-  found.fire === total.fire - 1 || found.gold === total.gold - 1;
-
-const waitOf = (tense: boolean) => (tense ? OPENING.tenseWait : OPENING.wait);
-/** From the start of an opening until its slab moves. */
-export const slabAt = (tense: boolean) => OPENING.fly + OPENING.turn + waitOf(tense);
-const lookOf = (found: Chamber) => (found === 'empty' ? OPENING.empty : OPENING.find);
-
-/** How long an opening takes, in ms. */
-export const openingTime = (before: Progress, found: Chamber) =>
-  slabAt(isTense(before)) + OPENING.slab + lookOf(found) + OPENING.back;
-
-export const roundOverTime = ROUND_OVER.word + ROUND_OVER.torch + ROUND_OVER.clear;
 
 const less = (counts: Counts, one: Chamber): Counts => ({
   ...counts,
@@ -72,11 +35,6 @@ const less = (counts: Counts, one: Chamber): Counts => ({
 /** How long the hall tells how it ended, in ms. */
 export const endingTime = ({ doors }: Pick<TempleView, 'doors'>) =>
   ENDING.before + Object.keys(doors).length * ENDING.each + ENDING.turn + ENDING.look;
-
-/** How long after one door the next is dealt, in ms. */
-export const NEXT_DOOR = 24;
-/** How long it takes to deal so many doors, in ms. */
-export const dealTime = (doors: number) => Math.max(900, doors * NEXT_DOOR + 480);
 
 /** The table right after an opening, before anything is cleared away for the next round. */
 function revealed(view: TempleView, opening: Opening): TempleView {

@@ -65,11 +65,11 @@ export const PIECE_NAMES: Record<Piece | 'card', string> = {
 export const CARDS: Record<CardKind, { name: string; text: string }> = {
   stormcaller: {
     name: 'Stormcaller',
-    text: 'Move the storm, or the raider with Skyfarers, then take a good from someone there.',
+    text: 'Move the storm, then take a good from someone there.',
   },
   builders: {
     name: 'Bridge builders',
-    text: 'Build 2 bridges for free, or airships with Skyfarers.',
+    text: 'Build 2 bridges for free.',
   },
   windfall: { name: 'Windfall', text: 'Take any 2 goods from the supply.' },
   gathering: {
@@ -86,8 +86,19 @@ export const CARDS: Record<CardKind, { name: string; text: string }> = {
 /** The Stormcaller where raiders hold the homes: no storm is there to move. */
 export const ARMS =
   'Turn an airship of your line into a stormship: the one nearest to where the line begins.';
-export const cardText = (kind: CardKind, raided: boolean): string =>
-  raided && kind === 'stormcaller' ? ARMS : CARDS[kind].text;
+const STEERS = 'Move the storm or the raider, then take a good from someone there.';
+const LINKS = 'Build 2 bridges or airships for free, or one of each.';
+/** What a card does on this map: airships fly there, and there may be a raider, or raiders. */
+export interface Sky {
+  flies: boolean;
+  raider: boolean;
+  raided: boolean;
+}
+export const cardText = (kind: CardKind, { flies, raider, raided }: Sky): string => {
+  if (kind === 'builders' && flies) return LINKS;
+  if (kind === 'stormcaller' && raided) return ARMS;
+  return kind === 'stormcaller' && raider ? STEERS : CARDS[kind].text;
+};
 
 export const WONDER_WORDS: Record<Wonder, { name: string; needs: string }> = {
   theatre: { name: 'Sky Theatre', needs: '2 windmills' },
@@ -207,7 +218,7 @@ export function told(
     case 'harvest': {
       const got = Object.entries(what.got);
       const short = what.short.map((good) =>
-        line(null, `The supply had too little ${GOODS[good]} for everyone.`),
+        line(null, `The supply ran out of ${GOODS[good]}.`),
       );
       return [
         ...(got.length === 0 && short.length === 0
@@ -383,13 +394,13 @@ export const says = {
   rollFirst: 'Roll the dice first, then build.',
   needs: (what: Piece | 'card', goods: Goods) =>
     `${capital(what === 'card' ? 'a card' : a(what))} still needs ${goodsText(goods)}.`,
-  noPlace: (what: Piece) =>
+  noPlace: (what: Piece, flies: boolean) =>
     what === 'cottage'
-      ? 'No place for a cottage yet: extend your bridges first.'
+      ? `No place for a cottage yet: extend your ${flies ? 'bridges or airships' : 'bridges'} first.`
       : what === 'windmill'
         ? 'A windmill takes the place of a cottage, and you have none.'
         : what === 'airship'
-          ? 'No place for an airship: it starts from a home of yours on the coast.'
+          ? 'No place for an airship: it goes on from another of yours, or from a home on the coast.'
           : 'No place for another bridge.',
   noPieces: (what: Piece) => `You have no ${what}s left.`,
   noCards: (count: number) => `All ${count} cards are gone.`,
@@ -654,7 +665,12 @@ export const cardWords = {
   once: 'One card a turn',
   onTurn: 'On your turn',
   notNow: 'Not right now',
-  noAirship: 'No airship for it now',
+  /** There is nothing it could do. */
+  idle: {
+    place: 'No place for one now',
+    goods: 'The supply is empty',
+    airship: 'No airship for it now',
+  },
   callers: (count: number) =>
     `Stormcallers you played: ${count}. The first with 3 gets the storm circle, 2 points.`,
   choose: (count: number) =>
@@ -665,10 +681,10 @@ export const cardWords = {
   clear: 'Clear',
   drew: 'You drew a card',
   found: 'You found a card',
-  drawn: (kind: CardKind, landmark: boolean, raided: boolean) =>
+  drawn: (kind: CardKind, landmark: boolean, sky: Sky) =>
     landmark
       ? 'Worth 1 point. Hidden until it wins you the game.'
-      : `${cardText(kind, raided)} From your next turn.`,
+      : `${cardText(kind, sky)} From your next turn.`,
   plays: (name: string, card: Action) => `${name} played ${CARDS[card].name}`,
 };
 

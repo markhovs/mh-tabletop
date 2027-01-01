@@ -11,6 +11,7 @@ import { create } from './create';
 import { legalIntents, optionalPlayers } from './legal';
 import { move } from './moves';
 import { defaults, options, players } from './options';
+import { heldUp } from './pace';
 import { summaryOf } from './score';
 import { run } from './steps';
 import type { CharacterId, Intent, ShootoutState, ShootoutView } from './types';
@@ -81,6 +82,11 @@ function copy(s: ShootoutState): ShootoutState {
   };
 }
 
+const turnKey = (s: ShootoutState) => String(s.steps.at(-1)?.n ?? 'over');
+
+/** How long an empty seat seems to think, once everything has been read. */
+const THINKS_MS = 2_000;
+
 const counts = Object.keys(deal).map(Number);
 
 export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> = {
@@ -108,6 +114,8 @@ export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> 
     }
     result();
     run(s);
+    const shown = heldUp(s.log.filter(({ id }) => id > state.logged));
+    s.held = shown + (turnKey(s) === turnKey(state) ? (state.held ?? 0) : 0);
     return { ok: true, state: s };
   },
   viewFor,
@@ -116,10 +124,11 @@ export const shootout: GameModule<ShootoutState, Intent, ShootoutView, Carried> 
     return step === undefined ? [] : [step.player];
   },
   optionalPlayers,
-  turnKey: (s) => String(s.steps.at(-1)?.n ?? 'over'),
+  turnKey,
   result: (s) => (s.won === null ? null : { winners: s.won.players }),
   legalIntents,
   autoMove,
   stepSeconds,
+  standInPace: (s) => THINKS_MS + (s.held ?? 0),
   secretsOf,
 };

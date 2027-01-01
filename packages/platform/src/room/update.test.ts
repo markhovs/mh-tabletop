@@ -64,3 +64,34 @@ describe('a game whose rules changed with an update', () => {
     expect(t.state()).toMatchObject({ phase: 'playing', gameVersion: 1 });
   });
 });
+
+it('forgets options that an update took away, so the settings can still change', () => {
+  const rounds = {
+    key: 'rounds',
+    label: 'Rounds',
+    kind: 'choice',
+    choices: [
+      { value: 1, label: '1' },
+      { value: 3, label: '3' },
+    ],
+    default: 3,
+  } as const;
+  const jokers = {
+    key: 'jokers',
+    label: 'Jokers',
+    kind: 'toggle',
+    default: false,
+  } as const;
+  const before = { ...counterGame, options: [rounds, jokers] } as unknown as AnyGame;
+  const t = testTable({
+    game: before,
+    started: false,
+    settings: { options: { rounds: 3, jokers: true } },
+  });
+  t.update({
+    ...counterGame,
+    options: [{ ...rounds, choices: [{ value: 1, label: '1' }], default: 1 }, jokers],
+  } as unknown as AnyGame);
+  const shown = viewsIn(t.from('Ana', { t: 'ready', ready: true })).Host?.settings;
+  expect(shown?.options).toEqual({ jokers: true });
+});

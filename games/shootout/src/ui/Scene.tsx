@@ -3,6 +3,7 @@ import { useReducedMotionSafe } from '@mh-tabletop/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { back } from '../art';
+import { SHOW_TIME } from '../pace';
 import type { CardId, ShootoutView } from '../types';
 import { Arrival } from './Arrival';
 import { arc, type Place } from './arc';
@@ -20,7 +21,6 @@ import {
   isHeldUp,
   newSince,
   opening,
-  SHOW_TIME,
   type Spot,
   script,
 } from './script';

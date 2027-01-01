@@ -54,6 +54,8 @@ export interface Watcher {
   conn: string;
   /** So a page that reconnects keeps one place. */
   page: string;
+  /** The owl they would sit down with, if they chose one. */
+  owl: Owl | null;
   /** Wants a seat as soon as no game runs. */
   next: boolean;
 }
@@ -109,7 +111,7 @@ export type SavedRoom = Omit<RoomState, LaterFields | 'settings' | 'seats'> &
     /** What `endedBy` was while an update was the only reason. */
     endedByUpdate?: boolean;
     seats: Array<Later<Seat, 'open' | 'stoodIn' | 'owl'>>;
-    watchers?: Array<Later<Watcher, 'next'>>;
+    watchers?: Array<Later<Watcher, 'next' | 'owl'>>;
     claims?: Array<Later<Claim, 'name' | 'owl'>>;
   };
 type Later<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
@@ -142,7 +144,7 @@ export type RoomInput =
   | { kind: 'disconnect'; seatId: string | null; conn: string }
   /** Someone with the link, but no seat, ends a game that everyone has left. */
   | { kind: 'abandon' }
-  /** The alarm rang; `turnKey` is the turn it was set in, if a game was running. */
+  /** The alarm rang; `turnKey` is the turn it rang in, if a game was running. */
   | { kind: 'timer'; turnKey: string | null };
 
 /**

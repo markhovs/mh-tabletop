@@ -31,8 +31,8 @@ import {
   ratesOf,
 } from './island';
 import { hexOf } from './land';
-import { canAttack, nextToArm } from './lines';
-import { isLived, isSky, landOf, planOf } from './maps';
+import { canAttack, canLink, nextToArm, whyIdle } from './lines';
+import { isLived, isSky, landOf, planOf, roundsOf } from './maps';
 import { lengthOfAll, stepKey } from './pace';
 import { attackRoost, prowl } from './raids';
 import {
@@ -113,10 +113,6 @@ function newHand(s: SkyfolkState): void {
   };
 }
 
-/** How many homes everyone begins with. */
-const roundsOf = ({ board: { map } }: SkyfolkState): number =>
-  planOf(map)?.third ? 3 : 2;
-
 /** Draws the next harbour to place; the first cottages come after the last one. */
 function nextHarbour(s: SkyfolkState, first: PlayerId): void {
   const harbours = [...(s.hidden?.harbours ?? [])];
@@ -168,7 +164,7 @@ function place(s: SkyfolkState, p: PlayerId, intent: Of<'place'>): void {
     s.homes[at] = { by: p, windmill: false };
     tell(s, { type: 'placed', by: p, what: 'cottage', at });
     reach(s, p, at, true);
-    const last = s.step.placed >= (roundsOf(s) - 1) * s.players.length;
+    const last = s.step.placed >= (roundsOf(s.board) - 1) * s.players.length;
     if (last) bringGoods(s, p, at);
     s.step = { kind: 'bridge', placed: s.step.placed, from: at };
     if (last) askFinder(s, p, goldenAt(s, at));
@@ -187,7 +183,7 @@ function place(s: SkyfolkState, p: PlayerId, intent: Of<'place'>): void {
   const golden = explore(s, p, at);
   const placed = s.step.placed + 1;
   const count = s.players.length;
-  const rounds = roundsOf(s);
+  const rounds = roundsOf(s.board);
   if (placed === rounds * count) {
     // Whoever placed first begins: the last to place, or after three rounds the next.
     startTurn(s, rounds % 2 === 0 ? p : nextAfter(s, p));
@@ -464,10 +460,6 @@ function build(s: SkyfolkState, p: PlayerId, what: Piece, at: number): void {
   askFinder(s, p, golden);
 }
 
-/** Whether there is a place for another bridge or airship of theirs. */
-const canLink = (s: SkyfolkState, p: PlayerId): boolean =>
-  placesFor(s, p, 'bridge').length > 0 || placesFor(s, p, 'airship').length > 0;
-
 /** One airship a turn may fly somewhere else. */
 function sail(s: SkyfolkState, p: PlayerId, from: number, to: number): void {
   const { built = [], moved = false } = s.fleet ?? {};
@@ -531,6 +523,12 @@ function raise(s: SkyfolkState, p: PlayerId): void {
   newHand(s);
 }
 
+const IDLE = {
+  place: 'There is no place for one of them now.',
+  goods: 'The supply is empty.',
+  airship: 'You need another airship in your line to the west.',
+};
+
 /** Why a card can't be played now, or `null` when it can. */
 export function whyNot(s: SkyfolkState, p: PlayerId, card: Action): string | null {
   if (s.step.kind !== 'act' && s.step.kind !== 'roll')
@@ -540,12 +538,8 @@ export function whyNot(s: SkyfolkState, p: PlayerId, card: Action): string | nul
   if (own.length === 0) return 'You don’t have that card.';
   if (own.every((held) => held.turn === s.turns))
     return 'You can’t play a card in the turn you bought it.';
-  if (card === 'builders' && !canLink(s, p))
-    return 'There is no place for one of them now.';
-  if (card === 'windfall' && total(supplyOf(s)) === 0) return 'The supply is empty.';
-  if (card === 'stormcaller' && s.roosts !== undefined && nextToArm(s, p) === null)
-    return 'You need another airship in your line to the west.';
-  return null;
+  const idle = whyIdle(s, p, card, supplyOf(s));
+  return idle === null ? null : IDLE[idle];
 }
 
 function playCard(s: SkyfolkState, p: PlayerId, intent: Of<'play'>): void {

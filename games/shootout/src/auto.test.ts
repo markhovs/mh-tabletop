@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { shootout } from './rules';
-import { does, held, plays, type TestSeat, table, waits, who } from './testing';
+import { does, ends, held, plays, type TestSeat, table, waits, who } from './testing';
 import type { Intent, ShootoutState } from './types';
 
 const auto = (s: ShootoutState, id: string): Intent | undefined =>
@@ -125,5 +125,17 @@ describe('the time for a step', () => {
     const asked = asks('shot', { hand: ['dodge'] });
     expect(shootout.stepSeconds?.(asked, 90)).toBe(20);
     expect(shootout.stepSeconds?.(asked, 15)).toBe(15);
+  });
+
+  it('begins once everything that led up to it has been read', () => {
+    const jailed = table({ ana: {}, ben: { table: ['jail'] }, cy: {}, dana: {} });
+    const after = ends(jailed);
+    const flips = after.log.filter(({ what }) => what === 'flips').length;
+    expect(flips).toBeGreaterThan(0);
+    const alone = shootout.stepSeconds?.({ ...after, held: 0 }, 90) ?? 0;
+    expect(shootout.stepSeconds?.(after, 90)).toBe(alone + Math.ceil(flips * 1.9));
+    expect(shootout.standInPace?.(after)).toBe(
+      (shootout.standInPace?.(jailed) ?? 0) + flips * 1900,
+    );
   });
 });

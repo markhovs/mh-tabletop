@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { temple } from '../index';
+import { openingTime, roundOverTime } from '../pace';
 import type { Chamber, TempleState, TempleView } from '../types';
-import {
-  advance,
-  idle,
-  openingTime,
-  playTime,
-  receive,
-  roundOverTime,
-  type Staging,
-  seen,
-} from './staging';
+import { advance, idle, playTime, receive, type Staging, seen } from './staging';
 
 const people = ['ana', 'ben', 'cy'];
 const see = (state: TempleState) => temple.viewFor(state, 'ana');
@@ -169,14 +161,19 @@ describe('how long it takes', () => {
     expect(playTime(before, round)).toBe(0);
   });
 
-  it('is never more than an empty seat takes for a move', () => {
-    const danger = {
-      total: start.total,
-      found: { gold: 0, fire: start.total.fire - 1, empty: 0 },
-    };
-    const pace = temple.standInPace?.(
-      temple.create(['ana', 'ben', 'cy'], 'seed', {}, null),
-    );
-    expect(pace).toBeGreaterThanOrEqual(openingTime(danger, 'fire'));
+  it('is not taken from the time for the next step', () => {
+    let state = start;
+    const steps = ['ready', 'empty', 'gold', 'empty', 'ready', 'fire'] as const;
+    for (const step of steps) {
+      const next = play(state, step);
+      const shown = playTime(see(state), see(next));
+      expect(temple.stepSeconds?.(next, 30)).toBeGreaterThanOrEqual(30 + shown / 1000);
+      expect(temple.stepSeconds?.(next, 30)).toBeLessThan(31 + shown / 1000);
+      expect(temple.standInPace?.(next)).toBeGreaterThan(shown);
+      state = next;
+    }
+    expect(state.round).toBe(2);
+    // The first chambers are dealt too.
+    expect(temple.stepSeconds?.(start, 30)).toBeGreaterThan(30);
   });
 });

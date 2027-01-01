@@ -3,13 +3,13 @@ import { type RefObject, useRef, useState } from 'react';
 
 import { keyArt } from '../art';
 import { words } from '../content/words';
+import { dealTime, NEXT_DOOR, OPENING, ROUND_OVER, slabAt } from '../pace';
 import type { Chamber, Opening } from '../types';
 import { BigDoor } from './Door';
 import { fitted } from './layout';
 import s from './scene.module.css';
 import { hear } from './sound/play';
 import { burst } from './sparks';
-import { dealTime, NEXT_DOOR, OPENING, ROUND_OVER, slabAt } from './staging';
 
 type Sparks = RefObject<HTMLCanvasElement | null>;
 

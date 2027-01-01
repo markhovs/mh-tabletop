@@ -123,11 +123,11 @@ export function testTable({
   return {
     state: (): RoomState => state,
     now: () => now,
-    /** Puts the room in another state, such as one an older version saved. */
     /** The server is updated to these rules, from the next input on. */
     update: (next: GameModule<unknown, unknown, unknown>) => {
       rules = next;
     },
+    /** Puts the room in another state, such as one an older version saved. */
     load: (saved: SavedRoom, restore: (saved: SavedRoom) => RoomState) => {
       state = restore(saved);
     },

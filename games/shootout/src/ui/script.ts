@@ -3,10 +3,11 @@
  * who fires, ducks or is hit, and when. It only reads the log, so it never
  * shows more than everyone may know.
  */
-import type { PlayerId } from '@mh-tabletop/platform';
 
+import type { PlayerId } from '@mh-tabletop/platform';
 import { cards } from '../content/cards';
 import { kindOf } from '../deck';
+import { ARRIVAL_TIME, SHOW_TIME } from '../pace';
 import type { CardId, CardKind, EventId, LogEntry, Role, ShootoutView } from '../types';
 import { gunOf } from './guns';
 
@@ -65,10 +66,6 @@ export interface Cue {
 
 /** How long a card is under way, in ms. */
 export const FLIGHT_TIME = 440;
-/** How long one is held up, in ms: to see which it is, and what it is for. */
-export const SHOW_TIME = 1900;
-/** How long a new event is held up, and laid down again, in ms. */
-export const ARRIVAL_TIME = 3400;
 /**
  * The last thing starts after this at the latest, in ms, besides the time that
  * cards and events are held up to be read: the game goes on meanwhile.

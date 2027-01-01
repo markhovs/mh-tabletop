@@ -47,10 +47,10 @@ it('shows the maps only with Skyfarers, and remembers the one chosen', async () 
 
   await skyfarers.click();
   expect(changed).toHaveBeenLastCalledWith({ board: 'balanced', map: 'shores' });
-  await expect.element(maps.getByRole('radio', { name: 'New shores' })).toBeChecked();
+  await expect.element(maps.getByRole('radio', { name: 'New Shores' })).toBeChecked();
   await expect.element(screen.getByText('14 points win')).toBeVisible();
 
-  await maps.getByRole('radio', { name: 'Cloud islands' }).click();
+  await maps.getByRole('radio', { name: 'Cloud Islands' }).click();
   expect(changed).toHaveBeenLastCalledWith({ board: 'balanced', map: 'fog' });
   await expect.element(screen.getByText('12 points win')).toBeVisible();
 
@@ -92,7 +92,7 @@ it('offers only the layouts that change something', async () => {
   await expect
     .poll(() => layouts(screen))
     .toEqual(['Shuffled', 'Balanced', 'As drawn *']);
-  await screen.getByRole('radio', { name: 'Unknown sky' }).click();
+  await screen.getByRole('radio', { name: 'Unknown Sky' }).click();
   await expect.poll(() => layouts(screen)).toEqual(['Shuffled *', 'Balanced']);
 });
 
@@ -101,7 +101,7 @@ it('follows how many are at the table', async () => {
   expect(layouts(screen)).toEqual([]);
   await expect.element(screen.getByText(/always as drawn/)).toBeVisible();
   await expect.element(screen.getByText(/harbours are shuffled/)).toBeVisible();
-  await screen.getByRole('radio', { name: 'Cloud islands' }).click();
+  await screen.getByRole('radio', { name: 'Cloud Islands' }).click();
   await expect.element(screen.getByText(/the clouds hide is shuffled/)).toBeVisible();
 });
 
@@ -109,7 +109,7 @@ it('says what more players would change while nobody knows how many there will b
   const screen = await render(<Host given={{ map: 'islands' }} />);
   expect(layouts(screen)).toEqual(['Shuffled *', 'Balanced', 'As drawn']);
   await expect.element(screen.getByText(/With five or six players/)).toBeVisible();
-  await screen.getByRole('radio', { name: 'Unknown sky' }).click();
+  await screen.getByRole('radio', { name: 'Unknown Sky' }).click();
   await expect
     .element(screen.getByText(/With five or six players/))
     .not.toBeInTheDocument();
@@ -127,8 +127,8 @@ it('marks what is chosen in the platform’s colour', async () => {
     return getComputedStyle(found);
   };
   expect(label('Shuffled').backgroundColor).toBe(color);
-  expect(label('Cloud islands').outlineColor).toBe(color);
-  expect(label('New shores').outlineStyle).toBe('none');
+  expect(label('Cloud Islands').outlineColor).toBe(color);
+  expect(label('New Shores').outlineStyle).toBe('none');
   const legend = screen.getByText('Expansions').element();
   expect(getComputedStyle(legend).color).toBe(color);
 });

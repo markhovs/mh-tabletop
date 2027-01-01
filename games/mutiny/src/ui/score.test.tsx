@@ -46,7 +46,7 @@ const games = Array.from(
 describe('the score of the station', () => {
   it('lists everyone with their last games and what they won', async () => {
     const screen = await render(<Score games={games} room={room} you="ana" />);
-    const table = screen.getByRole('table', { name: 'At this table' });
+    const table = screen.getByRole('table', { name: 'Score at this table' });
     await expect.element(table).toBeVisible();
     const rows = [...table.element().querySelectorAll('tbody tr')];
     expect(rows.map((row) => row.textContent)).toEqual([

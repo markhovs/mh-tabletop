@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { GameModule } from '../game';
 import { PROTOCOL_VERSION } from '../protocol';
+import { tallyOf } from '../score';
 import { type CounterState, counterGame } from '../testing/counter-game';
 import { testTable, viewsIn } from '../testing/table';
 import { MAX_SCORES, restoreRoom } from './core';
@@ -44,6 +45,38 @@ describe('the score at a table', () => {
     const t = testTable({ game: remembering });
     t.playOut();
     expect(t.state().scores[0]?.summary).toEqual({ total: 10 });
+  });
+
+  it('stays with whoever played, not with the seat someone new takes', () => {
+    const summing = {
+      ...counterGame,
+      summarize: () => ({ best: anas }),
+    } as unknown as AnyGame;
+    const t = testTable({ game: summing });
+    const anas = id(t, 'Ana');
+    t.playOut();
+    t.from('Host', { t: 'rematch' });
+    t.from('Host', { t: 'remove', id: anas });
+    t.stranger('conn-Dana', {
+      t: 'claim',
+      v: PROTOCOL_VERSION,
+      page: 'page-Dana',
+      seatId: anas,
+      name: 'Dana',
+    });
+    t.answer('Host', true);
+    t.playOut();
+    const [first, second] = t.state().scores;
+    const gone = first?.players.find(({ name }) => name === 'Ana')?.id;
+    expect(gone).not.toBe(anas);
+    expect(first?.summary).toEqual({ best: gone });
+    expect(second?.players).toContainEqual({ id: anas, name: 'Dana' });
+    const rows = tallyOf(t.state().scores, t.state().seats);
+    expect(rows.find(({ name }) => name === 'Dana')).toMatchObject({ played: 1 });
+    expect(rows.find(({ name }) => name === 'Ana')).toMatchObject({
+      played: 1,
+      here: false,
+    });
   });
 
   it('counts a game the clock finished like any other', () => {

@@ -56,7 +56,7 @@ const PING = 'ping';
 const PONG = 'pong';
 
 /** A room nobody has touched for this long is deleted. */
-export const ROOM_TTL_MS = 14 * 86_400_000;
+const ROOM_TTL_MS = 14 * 86_400_000;
 
 /** Wrong passwords a table takes, from everyone together, before it stops listening for a while. */
 const GUESSES = { tries: 10, windowMs: 10 * 60_000 };

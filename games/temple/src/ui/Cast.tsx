@@ -1,4 +1,3 @@
-import type { RoomView } from '@mh-tabletop/platform';
 import { cx } from '@mh-tabletop/ui';
 
 import { portraitOf } from '../art';
@@ -9,17 +8,17 @@ import s from './cast.module.css';
 /** Everyone as who they really were; those who lost stand in the shadow. */
 export const Cast = ({
   over: { side, roles: dealt, faces },
-  seats,
+  people,
   you,
   className,
 }: {
   over: NonNullable<TempleView['over']>;
-  seats: RoomView<unknown>['seats'];
+  people: readonly { id: string; name: string }[];
   you: string | null;
   className?: string | undefined;
 }) => (
   <ul aria-label={words.whoWasWho} className={cx(s.cast, className)}>
-    {seats.map(({ id, name }) => {
+    {people.map(({ id, name }) => {
       const role = dealt[id];
       if (role === undefined) return null;
       return (

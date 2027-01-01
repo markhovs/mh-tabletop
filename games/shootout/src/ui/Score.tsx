@@ -56,7 +56,9 @@ export function Score({ games, room, you }: ScoreProps<ShootoutView>) {
                       <span className={s.face}>
                         <Owl owl={owlOf(row.id)} />
                       </span>
-                      <span className={s.name}>{row.id === you ? 'You' : row.name}</span>
+                      <span className={s.name}>
+                        {row.id === you ? scoreWords.you : row.name}
+                      </span>
                       {row.here ? null : ' '}
                       {row.here ? null : <small>{scoreWords.left}</small>}
                     </span>

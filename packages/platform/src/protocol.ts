@@ -96,6 +96,8 @@ export const zClientMessage = z.discriminatedUnion('t', [
     v: zVersion,
     page: zPage,
     name: zName,
+    /** The owl they would sit down with. */
+    owl: zOwl.optional(),
     /** Said before the connection was lost: they want to play the next game. */
     next: z.literal(true).optional(),
     password: zGiven,

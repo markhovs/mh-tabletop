@@ -30,7 +30,7 @@ export function drawnBy(
 }
 
 /** Everyone else in turn order, starting with the player after you. */
-export function opponents(view: RoomView<unknown>): Seat[] {
+function opponents(view: RoomView<unknown>): Seat[] {
   const at = view.seats.findIndex((s) => s.id === view.you);
   if (at === -1) return view.seats;
   return [...view.seats.slice(at + 1), ...view.seats.slice(0, at)];
@@ -67,7 +67,7 @@ function alongArc(
  * arc moves down if its top seat would reach the frame's controls (`top`).
  * `half` is half a seat's width and height, kept inside the stage.
  */
-export function aroundPositions(
+function aroundPositions(
   count: number,
   { width: w, height: h, piece }: Pick<StageSize, 'width' | 'height' | 'piece'>,
   top: number,

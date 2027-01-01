@@ -81,9 +81,14 @@ function room(others: number, settings = DEFAULT_SETTINGS) {
   return { state, seatIds };
 }
 
-function readyAll(state: RoomState, seatIds: string[]) {
+function readyAll(state: RoomState, seatIds: string[], game = ctx().game) {
   return seatIds.reduce(
-    (s, id, i) => send(s, `c${i}`, id, { t: 'ready', ready: true }).state,
+    (s, seatId, i) =>
+      reduceRoom(
+        s,
+        { kind: 'msg', conn: `c${i}`, seatId, msg: { t: 'ready', ready: true } },
+        { ...ctx(), game },
+      ).state,
     state,
   );
 }
@@ -460,7 +465,7 @@ describe('host controls', () => {
       { ...ctx(), game },
     ).state;
     reduceRoom(
-      readyAll(set, seatIds),
+      readyAll(set, seatIds, game),
       { kind: 'msg', conn: 'c0', seatId: seatIds[0] ?? '', msg: { t: 'start' } },
       { ...ctx(), game },
     );

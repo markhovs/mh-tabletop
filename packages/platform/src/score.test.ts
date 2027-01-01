@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-
+import { owlFor } from './owl';
 import type { FinishedGame } from './protocol';
-import { tallyOf } from './score';
+import { tallyOf, whoPlayed } from './score';
 
 const game = (number: number, players: string[], winners: string[]): FinishedGame => ({
   number,
@@ -55,4 +55,23 @@ describe('the tally of a table', () => {
   it('is empty before any game has finished', () => {
     expect(tallyOf([], seats('a'))).toEqual([]);
   });
+});
+
+it('still names someone who left after the game, in turn order', () => {
+  const owl = owlFor('a');
+  const seat = { owl, connected: true, ready: false, open: false };
+  const room = {
+    players: ['b', 'a', 'c'],
+    // One left, and someone else has sat down for the next game.
+    seats: [
+      { ...seat, id: 'a', name: 'Ana' },
+      { ...seat, id: 'c', name: 'Cy' },
+      { ...seat, id: 'd', name: 'Dana' },
+    ],
+    scores: [game(1, ['a', 'b', 'c'], ['b'])],
+  };
+  expect(whoPlayed(room).map(({ name }) => name)).toEqual(['B', 'Ana', 'Cy']);
+  expect(whoPlayed(room)[0]?.owl).toEqual(owlFor('b'));
+  // Without a score nothing is known of them any more.
+  expect(whoPlayed({ ...room, scores: [] }).map(({ id }) => id)).toEqual(['a', 'c']);
 });

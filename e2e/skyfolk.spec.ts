@@ -50,7 +50,7 @@ async function act(page: Page): Promise<string | null> {
     return 'take';
   }
   const from = page
-    .getByRole('group', { name: 'What you can build' })
+    .getByRole('group', { name: 'Who do you take a' })
     .getByRole('button', { name: /, \d+ goods?$/, disabled: false });
   for (const [what, answer] of [
     ['begin', button(page, 'Begin here')],
@@ -173,7 +173,7 @@ test('five friends play on the large island, two in each turn', async ({
 });
 
 for (const [map, points] of [
-  ['New shores', 2],
+  ['New Shores', 2],
   ['The Kitemakers', 3],
   ['Raiders’ Roost', 3],
   ['Wonders of the Sky', 2],

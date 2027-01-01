@@ -1,3 +1,4 @@
+import { whoPlayed } from '@mh-tabletop/platform';
 import { cx, type ResultProps } from '@mh-tabletop/ui';
 import type { CSSProperties } from 'react';
 
@@ -28,7 +29,7 @@ export function Result({ view, room, you }: ResultProps<ShootoutView>) {
   if (view.won === null) return null;
   const { side, players: winners } = view.won;
   const ending = endingOf(view);
-  const everyone = room.seats.flatMap((seat) => {
+  const everyone = whoPlayed(room).flatMap((seat) => {
     const person = view.people[seat.id];
     return person === undefined
       ? []

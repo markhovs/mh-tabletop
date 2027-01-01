@@ -222,7 +222,7 @@ export function TablePage({
         }}
         onWatch={(as) => {
           over.forget();
-          client.watch(as);
+          client.watch({ owl: owlToStart(), ...as });
         }}
         claiming={snapshot.claiming}
         reached={status.kind === 'open'}

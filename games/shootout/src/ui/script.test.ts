@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
+import { SHOW_TIME } from '../pace';
 import { shootout } from '../rules';
 import {
   answers,
@@ -13,15 +13,7 @@ import {
   who,
 } from '../testing';
 import type { CardKind, ShootoutState } from '../types';
-import {
-  cameFrom,
-  FLIGHT_TIME,
-  LONGEST,
-  newSince,
-  opening,
-  SHOW_TIME,
-  script,
-} from './script';
+import { cameFrom, FLIGHT_TIME, LONGEST, newSince, opening, script } from './script';
 
 const four = (ana: TestSeat, ben: TestSeat = {}, deck: string[] = []) =>
   table({ ana, ben, cy: {}, dana: {} }, { deck });

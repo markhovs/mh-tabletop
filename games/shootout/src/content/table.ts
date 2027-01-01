@@ -55,9 +55,9 @@ export const scoreWords = {
   player: 'Player',
   won: 'Won',
   played: 'Played',
-  asSheriff: `As ${roles.sheriff.name.toLowerCase()}`,
-  sheriff: (won: number, games: number) =>
-    games === 0 ? 'Never' : `${won} of ${games} won`,
+  asSheriff: `Won as ${roles.sheriff.name.toLowerCase()}`,
+  sheriff: (won: number, games: number) => (games === 0 ? '–' : `${won} of ${games}`),
+  you: 'You',
   left: 'left',
   bySide: 'Wins by side',
   sides: { law: 'Law', outlaws: 'Outlaws', renegade: roles.renegade.name } as Record<

@@ -354,6 +354,16 @@ function useCalls(view: SkyfolkView, asked: boolean, seconds: number) {
   useEffect(() => {
     if (calls) hear('turn');
   }, [calls]);
+  // The second of a pair has no dice to begin with: it rings once, as they can build.
+  const builds = view.second && turn === you;
+  const rung = useRef(false);
+  useEffect(() => {
+    if (!builds) rung.current = false;
+    else if (asked && !rung.current) {
+      rung.current = true;
+      hear('turn');
+    }
+  }, [builds, asked]);
 
   const offer = you === null || turn === you ? null : (talk.offer?.id ?? null);
   useEffect(() => {

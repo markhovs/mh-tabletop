@@ -67,15 +67,15 @@ export const sections = [
   {
     title: 'The maps of Skyfarers',
     lines: [
-      'New shores: 14 points win. Everyone begins on the main island. Your first home on each of the small islands brings 2 more.',
-      'Scattered isles: 13 points win. Everyone begins on one or two islands, and your first home on any other brings 2 more.',
-      'Cloud islands: 12 points win. A bridge or airship that reaches the clouds opens them. If there is a garden, you get one good of it at once.',
+      'New Shores: 14 points win. Everyone begins on the main island. Your first home on each of the small islands brings 2 more.',
+      'Scattered Isles: 13 points win. Everyone begins on one or two islands, and your first home on any other brings 2 more.',
+      'Cloud Islands: 12 points win. A bridge or airship that reaches the clouds opens them. If there is a garden, you get one good of it at once.',
       'Past the Hollows: 14 points win. Everyone begins on the main island. Your first home on each small island, or on the strip behind the Hollow Isles, brings 2 more.',
       'Lost Lanterns: 13 points win. Nobody can live on the small islands, but lanterns, cards and harbours lie around them.',
       'The Kitemakers: 14 points win. Everyone begins with three homes, and villages on the small islands make kites.',
       'Raiders’ Roost: 10 points win, but only together with the home that raiders took from you. Everyone has a cottage and an airship from the start, and places two more on the main island.',
       'Wonders of the Sky: whoever finishes a wonder wins. So does whoever has 10 points and the highest wonder. Your first home on each small island brings 1 more.',
-      'Unknown sky: 12 points win. The sky is different every time, and everyone places the harbours in turn before the first cottages. Your first home on each new island brings 1 more.',
+      'Unknown Sky: 12 points win. The sky is different every time, and everyone places the harbours in turn before the first cottages. Your first home on each new island brings 1 more.',
     ],
   },
   {
@@ -90,6 +90,7 @@ export const sections = [
   {
     title: 'The Kitemakers',
     lines: [
+      'Nobody can live on the small islands, and the storm never goes there.',
       'Everyone places a third cottage before the first turn. It is the third that brings your first goods.',
       'A line of airships from a home of yours to a village brings you a kite at once. From then on, you get one more whenever the number of the village is rolled. Several players can trade with the same village.',
       'Every two kites are worth 1 point.',

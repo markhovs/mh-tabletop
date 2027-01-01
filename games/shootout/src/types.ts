@@ -406,6 +406,8 @@ export interface ShootoutState {
   steps: Step[];
   /** How many steps have waited for someone so far. */
   waits: number;
+  /** How long cards and events were held up since the step began that waits now, in ms. */
+  held?: number;
   seed: string;
   /** How often chance has decided something, so it never decides the same way twice. */
   chances: number;

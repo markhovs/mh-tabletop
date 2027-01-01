@@ -1,4 +1,5 @@
 import type { RoomView } from '@mh-tabletop/platform';
+import { whoPlayed } from '@mh-tabletop/platform';
 import { Owl, useScript } from '@mh-tabletop/ui';
 import { useRef, useState } from 'react';
 
@@ -39,7 +40,7 @@ export function Ending({
     );
     at(endingTime(), () => setTold(true));
   });
-  const winner = room.seats.find(({ id }) => id === winnerOf(view));
+  const winner = whoPlayed(room).find(({ id }) => id === winnerOf(view));
   if (winner === undefined) return null;
   const isYou = winner.id === you;
   return (

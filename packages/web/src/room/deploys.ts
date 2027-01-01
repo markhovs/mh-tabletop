@@ -1,6 +1,6 @@
 /**
  * Which deploy of the server a page was made for. A page and its server are
- * deployed together, so the first deploy the page reaches is its own.
+ * deployed together, so the first deploy the page reaches counts as its own.
  */
 export interface DeployWatch {
   /** True for a deploy other than the page's own: the server was updated since it loaded. */

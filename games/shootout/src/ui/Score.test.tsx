@@ -58,10 +58,10 @@ describe('the score of a shootout', () => {
     const table = screen.getByRole('table', { name: 'Score at this table' });
     await expect.element(table).toBeVisible();
     expect(rowsOf(table.element())).toEqual([
-      ['Cy', '2', '3', 'Never'],
-      ['Eve left', '2', '3', 'Never'],
-      ['You', '1', '3', '1 of 2 won'],
-      ['Ben', '1', '3', '0 of 1 won'],
+      ['Cy', '2', '3', '–'],
+      ['Eve left', '2', '3', '–'],
+      ['You', '1', '3', '1 of 2'],
+      ['Ben', '1', '3', '0 of 1'],
     ]);
   });
 

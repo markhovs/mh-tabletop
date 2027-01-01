@@ -111,7 +111,6 @@ const MOST_WANTED = 2;
 function Make({ view, send, pending, connected }: Props) {
   const { open, plan, change } = usePlaying(view);
   const yours = open && isAsked(view) && view.step.kind === 'act';
-  const free = view.step.kind === 'bridges' || view.step.kind === 'bridge';
   const press = (what: Piece | 'card') => {
     hear('tap');
     const reason = whyNot(view, what);
@@ -160,7 +159,7 @@ function Make({ view, send, pending, connected }: Props) {
             aria-label={things.make(what, lacks)}
             aria-pressed={isOn}
             disabled={!yours}
-            className={cx(s.thing, can && s.can, yours && s.yours, free && s.wait)}
+            className={cx(s.thing, can && s.can, yours && s.yours)}
             style={{ '--i': i } as CSSProperties}
             onClick={() => press(what)}
           >
@@ -217,7 +216,15 @@ function Victims(props: Props) {
     );
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for forms
-    <div role="group" aria-label={things.build} className={s.make}>
+    <div
+      role="group"
+      aria-label={
+        view.step.kind === 'steal' && view.step.kites !== undefined
+          ? says.rob
+          : says.steal
+      }
+      className={s.make}
+    >
       {from.map((id) => (
         <button
           key={id}

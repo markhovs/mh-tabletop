@@ -1,11 +1,10 @@
 import { useReducedMotionSafe } from '@mh-tabletop/ui';
 import { useRef, useState } from 'react';
-
+import { ARRIVAL_TIME } from '../pace';
 import type { EventId } from '../types';
 import s from './events.module.css';
 import { FullHandbill } from './Handbill';
 import { elementAt, sceneBox } from './places';
-import { ARRIVAL_TIME } from './script';
 import { useOnce } from './use-once';
 
 /** Where the middle of a new event is held up, down the scene. */

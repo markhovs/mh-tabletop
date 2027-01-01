@@ -52,6 +52,19 @@ export function readOptions<const T extends readonly GameOption[]>(
   ) as OptionsOf<T>;
 }
 
+/** The options given that the game offers: the very same object when it offers all of them. */
+export function knownOptions(
+  list: readonly GameOption[],
+  given: GameOptions,
+): GameOptions {
+  if (optionsAllowed(list, given)) return given;
+  return Object.fromEntries(
+    Object.entries(given).filter(([key, value]) =>
+      optionsAllowed(list, { [key]: value }),
+    ),
+  );
+}
+
 /** True when every value given belongs to an option of the game that offers it. */
 export function optionsAllowed(list: readonly GameOption[], given: GameOptions): boolean {
   return Object.entries(given).every(([key, value]) => {
